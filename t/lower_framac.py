@@ -4355,7 +4355,7 @@ class Ctx:
 _RO_SEQ: set = set()
 
 
-def acsl_call(c: dict, ctx: Ctx) -> str:
+def acsl_call(c: dict, ctx: Ctx, name=None) -> str:
     fun = c["fun"]
     info = ctx.funs[fun]
     if info.get("is_task"):
@@ -4377,7 +4377,7 @@ def acsl_call(c: dict, ctx: Ctx) -> str:
         # everywhere; read there, a write elsewhere (a result buffer, a loop's accumulator) needs no frame fact,
         # which WP does not derive for a recursive logic function (filter_pos stepped out at 1,000,000 steps)
         lab = "{Pre}"
-    return f"{fun}{lab}({', '.join(parts)})"
+    return f"{name or fun}{lab}({', '.join(parts)})"
 
 
 def list_term(e: dict, ctx: Ctx) -> str:
@@ -4698,11 +4698,21 @@ def term(e: dict, ctx: Ctx) -> str:
 
 
 
+class _Conjunction(str):
+    """Keep the top-level facts that this predicate proves together."""
+
+    def __new__(cls, parts):
+        value = super().__new__(cls, "(" + " && ".join(parts) + ")")
+        value.facts = tuple(fact for p in parts for fact in getattr(p, "facts", (p,)))
+        return value
+
+
 def _conj(parts):
     parts = [x for x in parts if x is not None]
+    parts = [p for i, p in enumerate(parts) if "t_defined_" not in p or p not in parts[:i]]
     if not parts:
         return None
-    return parts[0] if len(parts) == 1 else "(" + " && ".join(parts) + ")"
+    return parts[0] if len(parts) == 1 else _Conjunction(parts)
 
 
 _DEFS_OPEN: set = set()          # spec_funs whose bodies are being expanded for definedness (no regress on recursion)
@@ -4722,12 +4732,6 @@ def defs(e: dict, ctx: Ctx):
     evaluate, and a quantifier body must be defined at EVERY range point,
     for exists as much as forall.
 
-    Residual, stated rather than hidden: spec_fun bodies are axiomatized
-    as total ACSL logic functions, so an `at` INSIDE a spec_fun applied
-    outside its guarded range keeps the reflexivity hole; the committed
-    tasks guard their ranges, and hostile tasks are the ground-truth
-    fuzzer's beat.
-
     `div`/`mod` (2026-09-08) is t's second partial operator: SPEC.md leaves
     both undefined at y == 0, so the domain obligation emitted here is
     `y != 0`, the same shape as `at`'s bound check. t_div/t_mod (see
@@ -4740,7 +4744,7 @@ def defs(e: dict, ctx: Ctx):
     if _old_array_read(e) is not None:
         a, idx = _old_array_read(e)            # SPEC.md "Heap (v1)": old(a) has a's length
         return None if idx is None else defs({"op": "at", "args": [{"var": a}, idx]}, ctx)
-    if "int" in e or "bool" in e or "var" in e:
+    if "int" in e or "bool" in e or "var" in e or "rat" in e:
         return None
     if "ite" in e:
         i = e["ite"]
@@ -4769,7 +4773,9 @@ def defs(e: dict, ctx: Ctx):
         c = e["call"]
         parts = [defs(a, ctx) for a in c.get("args", [])]
         info = ctx.funs.get(c["fun"]) if isinstance(ctx.funs, dict) else None
-        if (info and not info.get("is_task") and isinstance(info.get("body"), dict)
+        if info and info.get("domain"):
+            parts.append(acsl_call(c, ctx, info["domain"]))
+        elif (info and not info.get("is_task") and isinstance(info.get("body"), dict)
                 and c["fun"] not in _DEFS_OPEN and len(info.get("params", [])) == len(c.get("args", []))):
             # the callee's body must be defined at these arguments too (a `1 / x` inside it is a `1 / 0` here)
             _DEFS_OPEN.add(c["fun"])
@@ -5957,6 +5963,7 @@ def code_ats(e: dict, env: dict, guard: tuple = ()) -> list:
     if "call" in e:
         for a in e["call"]["args"]:
             out += code_ats(a, env, guard)
+        out.append(("call", e["call"], guard))
         return out
     if "ctor" in e:
         for a in e["ctor"]["args"]:
@@ -6103,6 +6110,11 @@ def at_asserts(e: dict, ctx: Ctx, indent: str, funs=None,
             body = (f"0 <= ({term(ix, ctx)}) "
                     f"&& ({term(ix, ctx)}) < "
                     f"({m}_off[({i_c}) + 1] - {m}_off[({i_c})])")
+        elif tag == "call":
+            (call,) = rest
+            domain = ctx.funs.get(call["fun"], {}).get("domain")
+            if domain:
+                body = acsl_call(call, ctx, domain)
         elif tag == "nz":
             (yx,) = rest
             body = f"({term(yx, ctx)}) != 0"
@@ -7953,6 +7965,27 @@ def _lemma_call_lines(c: dict, ctx: "Ctx", indent: str, task_name: str) -> list:
     return out
 
 
+def _entry_definedness(unit, ctx, cparams, type_clauses):
+    """Prove each entry expression is defined using only earlier preconditions."""
+    earlier, goals = [], []
+    for e in unit.get("requires", []):
+        d = defs(e, ctx)
+        if d is not None:
+            goals.append((_conj(earlier), d))
+        earlier.append(f"({pred(e, ctx)})")
+    if "decreases" in unit:
+        d = defs(unit["decreases"], ctx)
+        if d is not None:
+            goals.append((_conj(earlier), d))
+    if not goals:
+        return ""
+    clauses = [*type_clauses, "  assigns \\nothing;"]
+    for guard, goal in goals:
+        clauses.append(f"  ensures {guard} ==> {goal};" if guard else f"  ensures {goal};")
+    return ("/*@ ghost\n  /@\n" + "\n".join(clauses) + "\n  @/\n"
+            + f"  void {unit['name']}_entry_wf({', '.join(cparams) or 'void'}) {{}}\n*/\n")
+
+
 def _lemma_text(l: dict, funs: dict) -> str:
     """One t lemma as a ghost C function with its ACSL contract."""
     env = {}
@@ -7968,6 +8001,7 @@ def _lemma_text(l: dict, funs: dict) -> str:
     for s in seqs:
         clauses.append(f"  requires {s}_n >= 0;")
         clauses.append(f"  requires \\valid_read({s} + (0 .. {s}_n - 1));")
+    type_clauses = clauses.copy()
     for e in l["requires"]:
         d = defs(e, ctx)
         if d is not None:
@@ -8016,7 +8050,8 @@ def _lemma_text(l: dict, funs: dict) -> str:
             return x.replace("/*@", "/@").replace("*/", "@/")
         return x
     lines = [ghostly(x) for x in body(l["body"], "    ")]
-    return ("/*@ ghost\n  /@\n" + "\n".join(clauses) + "\n  @/\n"
+    return (_entry_definedness(l, ctx, cparams, type_clauses)
+            + "/*@ ghost\n  /@\n" + "\n".join(clauses) + "\n  @/\n"
             + f"  void {l['name']}_t({', '.join(cparams) or 'void'}) {{\n"
             + "".join(x + "\n" for x in lines)
             + "  }\n*/\n")
@@ -8459,9 +8494,11 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             guard_ats_body = at_asserts(w["cond"], ctx, indent + "  ",
                                         ctx.funs, task_name)
             ann = []
+            invariant_facts = set()
             for i in w.get("invariants", []):
                 d_i = defs(i, ctx)
                 if d_i is not None:
+                    invariant_facts.update(getattr(d_i, "facts", (d_i,)))
                     ann.append(f"{indent}  loop invariant {d_i};")   # the invariant is defined at every header
                 ann.append(f"{indent}  loop invariant {pred(i, ctx)};")
             hit, dec = assigned_names(w["body"], ctx.seq_len)
@@ -8532,6 +8569,14 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
                        f"({cexpr(w['cond'], ctx.env, ctx.funs, task_name)}) "
                        f"{{")
             out += guard_ats_body
+            domain = defs(w["decreases"], ctx)
+            if domain is not None:
+                guard_facts = {line.strip()[len("/*@ assert "):-len("; */")] for line in guard_ats_body}
+                missing = [fact for fact in getattr(domain, "facts", (domain,))
+                           if fact not in invariant_facts and fact not in guard_facts
+                           and not (fact.startswith("(") and fact.endswith(")") and fact[1:-1] in guard_facts)]
+                if missing:
+                    out.append(f"{indent}  /*@ assert {_conj(dict.fromkeys(missing))}; */")
             # THE NESTED-LOOP FRAME-FACT BUG (2026-09-18, ROADMAP WS-20
             # move 1). The prefix copy handed to the loop BODY must drop
             # every name this loop assigns, and so must this list's own
@@ -8655,6 +8700,13 @@ def self_calls(e: dict, fun: str, path: list) -> list:
     return out
 
 
+def _spec_domain(f, ctx):
+    checks = [defs(f["body"], ctx)]
+    if "decreases" in f:
+        checks.append(defs(f["decreases"], ctx))
+    return _conj(checks)
+
+
 def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
     """The recursive logic definition plus its measured termination lemmas
     (WP does not check logic-function termination itself; see docstring).
@@ -8721,13 +8773,22 @@ def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
             f"{shape(f['result'])} (SPEC.md 'Compositional types (v1)')")
     res = {"int": "integer", "bool": "boolean",
            "seq": "\\list<integer>"}[f["result"]]
+    domain = funs[f["name"]].get("domain")
+    signature = f"{domain}{lab}({', '.join(sig)})"
     if declare_only:
-        return [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}); */"]
+        lines = [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}); */"]
+        if domain:
+            lines.append(f"/*@ predicate {signature}; */")
+        return lines
     body_ctx = Ctx(env, funs, ret=None, label="L")
     body_txt = (list_term(f["body"], body_ctx) if f["result"] == "seq"
                 else term(f["body"], body_ctx))
     lines = [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}) =",
              f"      {body_txt};", "*/"]
+    if domain:
+        # A recursive call owes the same predicate at its own arguments.
+        obligation = _spec_domain(f, body_ctx)
+        lines.append(f"/*@ predicate {signature} = {obligation}; */")
     quant = ", ".join(
         (f"int *{p['name']}, integer {p['name']}_n"
          if p["type"] == "seq" else f"integer {p['name']}")
@@ -8814,6 +8875,9 @@ def _spec_fun_c(f: dict, funs: dict) -> list:
     else:
         contract = f"\\result == {f['name']}({args_acsl})"
     lines = ["/*@"]
+    domain = funs[f["name"]].get("domain")
+    if domain:
+        lines.append(f"  requires {domain}({args_acsl});")
     if self_calls(f["body"], f["name"], []):
         # ACSL's clause order puts `decreases` before assigns/ensures.
         measure = term(f["decreases"], Ctx(env, funs, ret=None, label="Here"))
@@ -11622,6 +11686,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import framac_lib
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    from return_flow import require_assigned_return
+    require_assigned_return(task, body, "framac")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
     # SPEC.md "Heap (v1)": carried natively since PREDICT T50 (C pointers)
     tshape.abstain_unless_carried(task, body, "framac", carried={"comp", "exit", "array", "float"},
@@ -11783,6 +11849,21 @@ def _lower(task: dict, body: list, witness: dict | None = None,
             "labeled": any(p["type"] == "seq" for p in f["params"]),
             "is_task": False,
             "executable": False}
+    reserved = t_names._collect_names(task)
+    used_funs = _called_funs([{k: v for k, v in task.items() if k not in ("body", "spec_funs")}, body])
+    for f in reversed(task.get("spec_funs", [])):
+        if f["name"] in used_funs:
+            used_funs.update(_called_funs(f))
+    for f in task.get("spec_funs", []):
+        if f["name"] not in used_funs or f["result"] not in ("int", "bool", "seq"):
+            continue
+        ctx = Ctx({p["name"]: p["type"] for p in f["params"]}, funs, label="L")
+        if _spec_domain(f, ctx) is not None:
+            domain = "t_defined_" + f["name"]
+            while domain in reserved:
+                domain += "_"
+            reserved.add(domain)
+            funs[f["name"]]["domain"] = domain
     # Widened 2026-09-26 (framac track; see `_spec_fun_c`'s RECURSIVE
     # MIRRORS note): self-recursion is allowed when the spec_fun states a
     # `decreases` (the mirror carries it), and calls to other spec_funs are
@@ -12257,6 +12338,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
             f"==> {m}_off[__t] <= {m}_off[__t + 1];")
         clauses.append(f"  requires \\valid_read({m}_data + "
                        f"(0 .. {m}_off[{m}_n] - 1));")
+    type_clauses = clauses.copy()
     if rett == "seq":
         # The return's own buffer: caller-provided, WRITABLE (`\valid`,
         # not `\valid_read`), and pinned to the length the body's own
@@ -12559,7 +12641,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
                   "void" if rett == "seq" and not capacity_mode
                   else "void" if nested_return_rows is not None
                   else "double" if rett == "float" else "int")
-    fn_text = ("/*@\n" + "\n".join(clauses) + "\n*/\n"
+    fn_text = (_entry_definedness(task, spec_ctx, cparams, type_clauses)
+               + "/*@\n" + "\n".join(clauses) + "\n*/\n"
                + f"{cfun_ret_ty} {name}_t({', '.join(cparams)}) {{\n"
                + ret_decl
                + "\n".join(body_lines) + "\n"
@@ -12577,21 +12660,9 @@ def _lower(task: dict, body: list, witness: dict | None = None,
                                       and _ensures_states_len(task))}
         return fn_text
     rc = t_names.rename_comment(renames)
-    if method_texts or lemma_texts:
-        return _place_mirrors(
-            "\n".join(header) + ("\n" if header else "")
-            + "".join(lemma_texts)
-            + "".join(method_texts)
-            + fn_text
-            + (cert or "")
-            + (f"\n// {rc}\n" if rc else ""), mirrors)
     return _place_mirrors(
         "\n".join(header) + ("\n" if header else "")
-        + "/*@\n" + "\n".join(clauses) + "\n*/\n"
-        + f"{cfun_ret_ty} {name}_t({', '.join(cparams)}) {{\n"
-        + ret_decl
-        + "\n".join(body_lines) + "\n"
-        + tail + "}\n"
+        + "".join(lemma_texts) + "".join(method_texts) + fn_text
         + (cert or "")
         + (f"\n// {rc}\n" if rc else ""), mirrors)
 

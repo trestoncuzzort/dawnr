@@ -239,6 +239,6 @@ def _check(unit, body, kernel):
 
 def require_assigned_return(task, body, kernel):
     """Check the selected body and each method before a backend constructs any placeholder terms."""
-    _check(task, body, kernel)
+    _check(task, task["body"] if body is None else body, kernel)
     for method in task.get("methods", []):
         _check(method, method["body"], kernel)

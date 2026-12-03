@@ -1,7 +1,9 @@
+import re
 from pathlib import Path
 
 import pytest
 
+import surface
 import tasks_io
 import tlib
 
@@ -48,7 +50,7 @@ def test_identity_spec_function(kernel, probe, definition):
 
 
 @pytest.mark.parametrize("probe", ["partial_return", "partial_loop"])
-@pytest.mark.parametrize("kernel", ["rocq", "fstar", "lean"])
+@pytest.mark.parametrize("kernel", [kernel for kernel, _, _ in tlib.BACKENDS])
 @pytest.mark.parametrize("twin", [False, True], ids=["real", "twin"])
 def test_partial_return(probe, kernel, twin):
     task = tasks_io.load_task(FIXTURES / (probe + ".t"))
@@ -84,3 +86,64 @@ def test_assignment(probe, rule):
     for kernel, _, _ in tlib.BACKENDS:
         with pytest.raises(ValueError, match="ill-formed task"):
             tlib.lower(task, kernel)
+
+
+@pytest.mark.parametrize(("kernel", "probe", "name"), [
+    ("verus", "u17b_array_partial_visible", "r"),
+    ("spark", "u17b_array_partial_visible", "r"),
+    ("spark", "a02_return_in_loop_seed_invariant", "r"),
+    ("spark", "method_early_return_loop", "q"),
+])
+def test_unassigned_before_desugaring(kernel, probe, name):
+    task = tasks_io.load_task(FIXTURES / (probe + ".t"))
+    assert tlib.check_task(task) == []
+    with pytest.raises(NotImplementedError, match=rf"unassigned return '{name}'.*SPEC\.md"):
+        tlib.lower(task, kernel)
+
+
+@pytest.mark.parametrize(("kernel", "probe", "obligation"), [
+    ("lean", "h_at_lemma_ens", r"theorem lm_l_wf\w* [^:]*.*?\+ \(41 : Int\)\) <"),
+    ("lean", "h_div_lemma_req", r"theorem lm_l_wf\w* .*?≠ \(0 : Int\)"),
+    ("verus", "h_at_lemma_ens", r"proof fn t_wf_\w*lm\w*\([^}]*assert\([^}]*< \(s\.len\("),
+    ("verus", "h_div_lemma_req", r"proof fn t_wf_\w*lm\w*\([^}]*assert\([^}]*!= \(0int\)"),
+    ("spark", "h_div_ifcond", r"T_Div \(Big_Integer'\(7\), \(Z - Big_Integer'\(1\)\)\)"),
+    ("fstar", "h_div_ifcond", r"7 / \(z - 1\)"),
+    ("spark", "h_at_overwritten", r"Elem \(S, \(X \+ Big_Integer'\(41\)\)\)"),
+    ("framac", "h_at_decreases", r"(?:assert|loop invariant) [^;]*x \+ 41[^;]*< s_n"),
+    ("framac", "h_at_requires", r"(?:assert|ensures) [^;]*x \+ 41[^;]*< s_n"),
+])
+def test_partial_operation_obligation(kernel, probe, obligation):
+    task = tasks_io.load_task(FIXTURES / (probe + ".t"))
+    assert tlib.check_task(task) == []
+    assert re.search(obligation, tlib.lower(task, kernel), re.DOTALL)
+
+
+@pytest.mark.parametrize(("probe", "function"), [
+    ("spec_fun_partial_reflexive", "head"),
+    ("spec_fun_recursive_partial_reflexive", "first_after"),
+])
+def test_spec_function_domain_at_call(probe, function):
+    task = tasks_io.load_task(FIXTURES / (probe + ".t"))
+    assert tlib.check_task(task) == []
+    src = tlib.lower(task, "framac")
+    domain = f"t_defined_{function}"
+    assert re.search(rf"predicate {domain}[^;]+< a_n", src, re.DOTALL)
+    assert re.search(rf"ensures [^;]*{domain}[^;]*\(s, s_n", src)
+    if function == "first_after":
+        assert re.search(rf"==> {domain}[^;]*\(a, a_n, \(k - 1\)\)", src)
+
+
+@pytest.mark.parametrize(("kernel", "guarded"), [
+    ("spark", r"if \(\(not B\)\) then \(Elem \(S, I\) = Elem \(S, I\)\) else True"),
+    ("fstar", r"if \(not b\) then \(let _ = \(Seq.index s i\) in \(\)\) else \(\)"),
+])
+def test_overwritten_index_checked_only_on_the_missing_path(kernel, guarded):
+    task = surface.parse("""t 1
+task read_before_branch(s: seq, i: int, b: bool) returns (r: int)
+  ensures true
+{
+  r := s[i];
+  if not b { r := 0; }
+}
+""")
+    assert re.search(guarded, tlib.lower(task, kernel))

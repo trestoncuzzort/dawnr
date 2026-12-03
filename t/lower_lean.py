@@ -7871,6 +7871,20 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
             self.used.add(name)
             ptypes = {p["name"]: p["type"] for p in l["params"]}
             pb = self.binders([(p["name"], p["type"]) for p in l["params"]])
+            # The definedness proofs have their own binders and local hypotheses.
+            from copy import copy
+            wf = copy(self)
+            wf.used = self.used.copy()
+            clauses = l["requires"] + l["ensures"]
+            for i, clause in enumerate(clauses + ([l["decreases"]] if "decreases" in l else [])):
+                domain = wf.dcond(clause, {}, ptypes)
+                if domain is not None:
+                    context = clauses[:i] if i < len(clauses) else l["requires"]
+                    guards = "".join(f"{wf.prop(p, {}, ptypes)} → " for p in context)
+                    theorem = f"{name}_wf{i + 1}"
+                    tactic = wf._close([clause], {}, ptypes, base)
+                    out.append(f"theorem {theorem} {pb} :\n    {guards}{domain} := by\n  {tactic}\n")
+                    thms.append((theorem, "lemma definedness"))
             hyps = " ".join(f"(h{i} : {self.prop(r, {}, dict(ptypes))})"
                             for i, r in enumerate(l["requires"], 1))
             concl = " ∧ ".join(f"({self.prop(e, {}, dict(ptypes))})"
@@ -7893,6 +7907,12 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
                 """Tactic lines that close the goal after `stmts`."""
                 lines = []
                 for idx, s in enumerate(stmts):
+                    evaluated = (s["lemma"]["args"] if "lemma" in s else
+                                 [s["assert"]] if "assert" in s else [s["if"]["cond"]])
+                    for e in evaluated:
+                        domain = wf.dcond(e, {}, ptypes)
+                        if domain is not None:
+                            lines.append(f"{ind}have : {domain} := by {base}")
                     if "lemma" in s:
                         c = s["lemma"]
                         callee = sigs[c["name"]]

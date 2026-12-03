@@ -5537,6 +5537,8 @@ class _V1:
             if "lemma" in s:
                 c = s["lemma"]
                 ptys = self.lemma_ptys[c["name"]]
+                for a in c["args"]:
+                    self._assert_defined(a, out, ind)
                 args = ", ".join(expr(a, t) for a, t in zip(c["args"], ptys))
                 out.append(f"{ind}{c['name']}({args});")
             elif "assert" in s:
@@ -5551,6 +5553,7 @@ class _V1:
                 facts.append(e)
             else:
                 c = s["if"]
+                self._assert_defined(c["cond"], out, ind)
                 cond = expr(c["cond"])
                 out.append(f"{ind}if {cond} {{")
                 out += self._lemma_body(c["then"], ind + "    ", facts + [cond])
@@ -5572,6 +5575,12 @@ class _V1:
             self.lemma_ptys[l["name"]] = [_vty(p["type"]) for p in l["params"]]
             ps = ", ".join(f"{p['name']}: {_vty(p['type'])}" for p in l["params"])
             lines = [f"proof fn {l['name']}({ps})"]
+            params = [(p["name"], _vty(p["type"])) for p in l["params"]]
+            clauses = l["requires"] + l["ensures"]
+            for j, clause in enumerate(clauses):
+                self._wf_lemma(f"t_wf_{l['name']}_clause{j}", params, clauses[:j], defined(clause))
+            if "decreases" in l:
+                self._wf_lemma(f"t_wf_{l['name']}_decreases", params, l["requires"], defined(l["decreases"]))
             if l["requires"]:
                 lines.append("    requires")
                 lines += [f"        {expr(e)}," for e in l["requires"]]
@@ -7530,6 +7539,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     tshape.abstain_on_library(task, body, "verus", carried=VERUS_LIB)   # SPEC.md "The library (v1)" (2026-10-06)
     # PREDICT T44: `break` and `continue` rewritten into `return` and branches (tshape.desugar_exits); `while true` stays
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    from return_flow import require_assigned_return
+    require_assigned_return(task, body, "verus")
     task, body = tshape.desugar_exits(task, body)
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
     tshape.abstain_on_floats(task, body, "verus")        # SPEC.md "Floats (v1)" (PREDICT T48)
