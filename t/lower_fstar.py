@@ -3805,7 +3805,9 @@ def _render(cx: "Ctx", e: dict, t, env: dict, local: dict) -> str:
 def _dummy(t) -> str:
     """A throwaway, well-typed literal for a slot that types but is never
     read (SPEC.md "Early exit"'s unreached branch, and a loop's initial
-    `env` before anything is threaded through it). `Seq.createL #int []`
+    `env` before anything is threaded through it). For the result slot,
+    return_flow.py's require_assigned_return checks reads and exits before emission.
+    `Seq.createL #int []`
     matches the empty-seq literal the certificate below already emits for
     `_seq: []`, rather than a second spelling of the same empty sequence.
     A pair type (SPEC.md "Pairs", 2026-09-10) recurses one level into its
@@ -6648,8 +6650,10 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    from return_flow import require_assigned_return
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    require_assigned_return(task, body, "fstar")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
     tshape.abstain_on_floats(task, body, "fstar")           # SPEC.md "Floats (v1)" (PREDICT T48)

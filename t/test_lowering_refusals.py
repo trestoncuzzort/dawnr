@@ -47,6 +47,29 @@ def test_identity_spec_function(kernel, probe, definition):
     assert definition in tlib.lower(task, kernel).splitlines()
 
 
+@pytest.mark.parametrize("probe", ["partial_return", "partial_loop"])
+@pytest.mark.parametrize("kernel", ["rocq", "fstar"])
+@pytest.mark.parametrize("twin", [False, True], ids=["real", "twin"])
+def test_partial_return(probe, kernel, twin):
+    task = tasks_io.load_task(FIXTURES / (probe + ".t"))
+    assert tlib.check_task(task) == []
+    with pytest.raises(NotImplementedError) as caught:
+        tlib.lower(task, kernel, twin_body=twin)
+    reason = str(caught.value)
+    assert "unassigned return 'r'" in reason
+    assert "SPEC.md" in reason
+
+
+@pytest.mark.parametrize(("kernel", "definition"), [
+    ("rocq", "Definition partial_loop_t (n : Z) : Z :="),
+    ("fstar", "let partial_loop (n:int)"),
+])
+def test_loop_that_must_enter_assigns_its_return(kernel, definition):
+    task = tasks_io.load_task(FIXTURES / "partial_loop.t")
+    task["requires"] = [{"op": ">=", "args": [{"var": "n"}, {"int": 1}]}]
+    assert definition in tlib.lower(task, kernel).splitlines()
+
+
 @pytest.mark.parametrize(("probe", "rule"), [
     ("missing_return", "return-unassigned"),
     ("read_return", "read-unassigned"),

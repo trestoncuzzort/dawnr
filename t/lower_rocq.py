@@ -7445,6 +7445,7 @@ def _dt_gterm(e: dict) -> str:
 
 def default_term(t) -> str:
     """A type-correct PLACEHOLDER Coq term for a not-yet-assigned return,
+    checked by return_flow.py's require_assigned_return before emission,
     the SAME role "0"/"false" already play in gen_plain/gen_loop/_plain_def/
     _rec_def/_loop_def's own env0: a pair recurses componentwise so a
     pair-typed return that is only ever assigned in a loop's SUFFIX
@@ -13310,9 +13311,11 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    from return_flow import require_assigned_return
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import rocq_lib
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    require_assigned_return(task, body, "rocq")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
     tshape.abstain_on_floats(task, body, "rocq")           # SPEC.md "Floats (v1)" (PREDICT T48)
