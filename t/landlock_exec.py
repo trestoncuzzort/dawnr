@@ -290,6 +290,9 @@ def seccomp(arch: str, me: int, abi: int = 99) -> None:
 
 
 def main(argv: list[str]) -> None:
+    require_truncate = argv[:1] == ["--require-truncate"]
+    if require_truncate:
+        argv = argv[1:]
     if len(argv) < 2:
         die("usage: landlock_exec.py JOB PROGRAM [ARG ...]")
     job, program, args = os.path.realpath(argv[0]), argv[1], argv[1:]
@@ -300,6 +303,8 @@ def main(argv: list[str]) -> None:
     abi = abi_version(nr)
     if abi < 1:
         die("this kernel has no Landlock (or it is disabled); the program was not run")
+    if require_truncate and abi < PRE_TRUNCATE_ABI:
+        die("native execution requires Landlock ABI 3 to restrict file truncation")
     try:
         os.makedirs(os.path.join(job, "tmp"), exist_ok=True)
     except OSError as e:

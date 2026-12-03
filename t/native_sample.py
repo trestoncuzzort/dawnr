@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_case as cases
 import native_check as native
+import native_run
 
 FORMAT = "dawnr-native-sample-v1"
 OPTIONS = r'''
@@ -217,18 +218,18 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
     if build["state"] != "finished" or build["exit"] != 0:
         report.update(status="not_compiled", reason=build["stderr"][:600])
     else:
-        run = native.run_process([str((out / "sample").resolve()), str(count), str(seed)], out, timeout)
+        run = native_run.run(out / "sample", [str(count), str(seed)], timeout)
         for stream in ("stdout", "stderr"):
             (out / f"sample.{stream}").write_text(run[stream])
         report.update(seconds=run["seconds"], exit=run["exit"])
         final = run["stdout"].splitlines()[-1] if run["stdout"].splitlines() else ""
-        counts = json.loads(final) if final.startswith("{") else {}
+        counts = json.loads(final) if run["state"] == "finished" and final.startswith("{") else {}
         report.update(counts)
         report["failed_properties"] = sorted(set(re.findall(r"(?m)^native-sample: assertion failed: (.*)$", run["stdout"])))
         report["first_inputs"] = re.findall(r"(?m)^native-sample: (?:input|died on|stopped on) draw (.*)$", run["stdout"])[:5]
         sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): .*)$", run["stderr"])
         if run["state"] != "finished":
-            report.update(status=run["state"])
+            report.update(status=run["state"], reason=run["stderr"][:600])
         elif sanitizer:
             report.update(status="sanitizer_report", report=sanitizer.group(1)[:300], access=native.memory_access(run["stderr"]))
         elif not counts:

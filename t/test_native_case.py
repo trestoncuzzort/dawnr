@@ -22,7 +22,7 @@ PILOT = Path(__file__).resolve().parent / "native_fixtures" / "px4-wrap-bin"
 
 def have_sanitizers() -> bool:
     """A compiler can be present without them: MinGW has neither library."""
-    if shutil.which("gcc") is None:
+    if sys.platform != "linux" or shutil.which("gcc") is None:
         return False
     with tempfile.TemporaryDirectory() as directory:
         (Path(directory) / "probe.c").write_text("int main(void) { return 0; }\n")
@@ -459,7 +459,7 @@ def test_a_witness_is_the_value_the_harness_drew_not_a_callee_copy():
                                                 "inputs": {"a": {"width": 32, "hex": "80000000"}, "b": {"width": 32, "hex": "ffffffff"}}}]
 
 
-@pytest.mark.skipif(not have_sanitizers(), reason="needs a native compiler with sanitizers")
+@pytest.mark.skipif(not have_sanitizers(), reason="needs the Linux native sandbox and a compiler with sanitizers")
 def test_native_replay_distinguishes_undefined_behavior_from_a_passing_run(tmp_path):
     root = write_case(tmp_path / "case")
     case = cases.load(root)
@@ -713,8 +713,13 @@ def test_a_leak_is_a_finding_only_when_the_case_asks_for_it(tmp_path):
     asked = custom_case(tmp_path / "asked", LEAK, LEAK, ["keep"], checks=["--memory-leak-check"], **LEAK_CASE)
     receipt = cases.check(asked, "fixed", tmp_path / "asked-out", cbmc=CBMC)
     assert receipt["verdict"] == "counterexample"
-    assert {witness["status"] for witness in receipt["native_replay"]["witnesses"]} == {"memory_error"}
-    assert "LeakSanitizer" in receipt["native_replay"]["witnesses"][0]["detail"]["sanitizer"]
+    witness = receipt["native_replay"]["witnesses"][0]
+    if native.native_run.py_sandbox.backend() == "landlock" and witness["status"] == "sandbox_error":
+        assert "LeakSanitizer could not inspect" in witness["detail"]["reason"]
+        assert cases.confirmed(receipt) == 0
+    else:
+        assert {row["status"] for row in receipt["native_replay"]["witnesses"]} == {"memory_error"}
+        assert "LeakSanitizer" in witness["detail"]["sanitizer"]
 
 
 BIG = "unsigned long churn(unsigned n, unsigned char b)\n{\n\tunsigned long h = 0;\n\tfor (unsigned i = 0; i < n; ++i) { h = h * 31 + b * b; }\n\treturn h;\n}\n"
@@ -877,7 +882,7 @@ def test_a_stop_is_not_counted_with_the_properties_of_the_unit(tmp_path):
     assert native.digest(unit) == summary["rows"][1]["unit_sha256"] and "native.stop" not in unit
 
 
-@pytest.mark.skipif(not have_sanitizers(), reason="needs a native compiler with sanitizers")
+@pytest.mark.skipif(not have_sanitizers(), reason="needs the Linux native sandbox and a compiler with sanitizers")
 def test_a_function_that_exits_with_the_assumption_code_is_not_an_assumption(tmp_path):
     source = CHECKED % "exit(3);"
     root = custom_case(tmp_path / "case", source, source, ["checked"], prelude="#include <stdlib.h>\n", **RETURNS)
@@ -1263,7 +1268,7 @@ def test_a_read_from_an_empty_input_fails_natively_as_it_does_in_the_model(tmp_p
     assert {witness["status"] for witness in replayed} == {"memory_error"} and "use-after-poison" in replayed[0]["detail"]["sanitizer"]
 
 
-@pytest.mark.skipif(not have_sanitizers(), reason="needs a native compiler with sanitizers")
+@pytest.mark.skipif(not have_sanitizers(), reason="needs the Linux native sandbox and a compiler with sanitizers")
 def test_an_empty_input_can_still_be_freed_and_the_code_under_check_keeps_the_real_malloc(tmp_path):
     source = "char *copy(const char *s, unsigned n)\n{\n\tchar *out = malloc(n + 1);\n\tif (out) { memcpy(out, s, n); out[n] = 0; }\n\treturn out;\n}\n"
     fields = dict(prelude="#include <stdlib.h>\n#include <string.h>\n", inputs=[{"name": "s", "type": "char", "array": {"max": 2}}], assertions=["copy.ran"],

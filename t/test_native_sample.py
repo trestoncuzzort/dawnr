@@ -15,14 +15,14 @@ import native_sample as sampler
 
 
 def have_sanitizers() -> bool:
-    if shutil.which("gcc") is None or os.name != "posix":
+    if shutil.which("gcc") is None or sys.platform != "linux":
         return False
     with tempfile.TemporaryDirectory() as directory:
         (Path(directory) / "probe.c").write_text("int main(void) { return 0; }\n")
         return native.run_process(["gcc", "-fsanitize=undefined", "-fsanitize=address", "probe.c", "-o", "probe"], Path(directory), 60)["exit"] == 0
 
 
-needs_compiler = pytest.mark.skipif(not have_sanitizers(), reason="needs a native compiler with sanitizers")
+needs_compiler = pytest.mark.skipif(not have_sanitizers(), reason="needs the Linux native sandbox and a compiler with sanitizers")
 CBMC = os.environ.get("CBMC", "")
 
 
@@ -188,3 +188,64 @@ def test_sample_reuses_the_checked_candidate_and_refuses_changed_bytes(tmp_path,
     material.write_bytes(material.read_bytes() + b" ")
     with pytest.raises(ValueError, match="saved candidate"):
         sampler.sample(root, "fixed", tmp_path / "changed", count=1, checked=checked)
+
+
+@needs_compiler
+def test_native_sampling_has_a_hard_cpu_budget(tmp_path):
+    source = ("int bounded(void)\n{\n    struct rlimit limit;\n"
+              "    return getrlimit(RLIMIT_CPU, &limit) == 0 && limit.rlim_max <= 10;\n}\n")
+    root = make_case(tmp_path / "case", source, function="bounded", prelude="#include <sys/resource.h>\n",
+                     assertions=["native.cpu_budget"], harness='    __CPROVER_assert(bounded(), "native.cpu_budget");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=1, timeout=10)
+    assert report["status"] == "no_failure", report["status"]
+
+
+@needs_compiler
+def test_native_job_can_write_privately_and_cannot_reach_host_file_or_listener(tmp_path):
+    import socket
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        outside = tmp_path / "host-marker"
+        prelude = "#include <arpa/inet.h>\n#include <stdio.h>\n#include <sys/resource.h>\n#include <unistd.h>\n"
+        source = f"""int permissions(void)
+{{
+    struct rlimit cpu;
+    if (getrlimit(RLIMIT_CPU, &cpu) || cpu.rlim_max > 10) return -1;
+    FILE *local = fopen("local-marker", "w");
+    if (!local) return -2;
+    fclose(local);
+    FILE *outside = fopen({json.dumps(str(outside))}, "wx");
+    if (outside) fclose(outside);
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in address = {{.sin_family = AF_INET, .sin_port = htons({port}), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)}};
+    int connected = fd >= 0 && connect(fd, (struct sockaddr *)&address, sizeof address) == 0;
+    if (fd >= 0) close(fd);
+    return !outside && !connected;
+}}
+"""
+        root = make_case(tmp_path / "case", source, function="permissions", prelude=prelude, assertions=["native.permissions"],
+                         harness='    __CPROVER_assert(permissions() == 1, "native.permissions");\n')
+        report = sampler.sample(root, "fixed", tmp_path / "out", count=1, timeout=10)
+        assert report["status"] == "no_failure", report
+        case = cases.load(root)
+        _, _, parts = cases.build_unit(case, "fixed", root)
+        replay_out = tmp_path / "replay"
+        replay_out.mkdir()
+        witness = {"property": "native.permissions", "inputs": {"a": {"width": 32, "hex": "0"}}}
+        replay = cases.replay(case, parts, [witness], replay_out, "gcc", 10)
+        assert replay["witnesses"][0]["status"] == "not_reproduced", replay
+        assert not any(path.exists() for path in (outside, tmp_path / "out/local-marker", replay_out / "local-marker"))
+
+
+def test_missing_native_sandbox_reports_why_and_never_starts_a_binary(tmp_path, monkeypatch):
+    import native_run
+
+    monkeypatch.setattr(native_run.py_sandbox, "available", lambda: False)
+    monkeypatch.setattr(native_run.py_sandbox, "why_unavailable", lambda: "sandbox unavailable for this test")
+    result = native_run.run(tmp_path / "no-binary", [], 10)
+    assert result["state"] == "sandbox_error" and result["exit"] is None
+    if sys.platform == "linux":
+        assert result["stderr"] == "sandbox unavailable for this test"

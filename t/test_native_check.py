@@ -351,3 +351,14 @@ def test_where_the_ceiling_is_not_enforced_the_run_still_happens(tmp_path, monke
     monkeypatch.setattr(native, "MEMORY_LIMIT_ENFORCED", False)
     run = native.run_process([sys.executable, "-c", "print('ran')"], tmp_path, 60, memory_limit_mb=1)
     assert run["exit"] == 0 and run["stdout"].strip() == "ran"
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None or sys.platform != "linux", reason="needs the Linux native compiler")
+def test_pilot_replay_reports_a_missing_sandbox(tmp_path, monkeypatch):
+    from native_run import py_sandbox
+
+    monkeypatch.setattr(py_sandbox, "available", lambda: False)
+    monkeypatch.setattr(py_sandbox, "why_unavailable", lambda: "no sandbox for this test")
+    definition, _ = native.extract("fixed")
+    report = native.replay(definition, [{"property": "range", "bin": 1, "bin_count": 72}], tmp_path, "gcc", 10)
+    assert report["witnesses"][0]["status"] == "sandbox_error"

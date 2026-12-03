@@ -316,17 +316,23 @@ def _seatbelt_command(job: Path, python: str | None = None, prefix: str | None =
             f"-DTMP={tmp}", python or sys.executable, "-I", str(job / "runner.py")]
 
 
-def _command(job: Path) -> list[str]:
+def _command(job: Path, program: str | None = None, args: tuple[str, ...] = ()) -> list[str]:
+    """Run the interpreter or a named job executable inside the configured sandbox."""
+    def payload(root: Path) -> list[str]:
+        return [str(root / program), *args] if program else ["/usr/bin/python3", "-I", str(root / "runner.py")]
+
     if sys.platform == "darwin":
+        if program:
+            raise RuntimeError("the native resource limits require Linux")
         return _seatbelt_command(job)
     if backend() == "landlock":
-        return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), str(job), "/usr/bin/python3", "-I", str(job / "runner.py")]
+        return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), *(["--require-truncate"] if program else []), str(job), *payload(job)]
     cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session",
            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home", "--chdir", "/tmp"]
     for d in ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives"):
         if Path(d).exists():
             cmd += ["--ro-bind", d, d]
-    return cmd + ["--ro-bind", str(job), "/job", "/usr/bin/python3", "-I", "/job/runner.py"]
+    return cmd + ["--ro-bind", str(job), "/job", *payload(Path("/job"))]
 
 
 def run_tests(code: str, asserts: list[str], per_test: int = 3, memory_mb: int = 1024) -> dict:

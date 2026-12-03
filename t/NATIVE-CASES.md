@@ -91,6 +91,23 @@ at `--max-bound`, or when a callee has no body. Its answer is a proposal: the ga
 with it. A large global bound multiplies the model by the longest loop, so per-loop bounds matter:
 one case took over 3 GB with a global bound of 26, and 9 seconds with 10.
 
+### Native execution limits
+
+Each replay witness and each sampler invocation gets a fresh job in the Python grader's selected
+Linux sandbox (bubblewrap, or Landlock ABI 3 or later with seccomp). The executable receives its arguments, a
+private writable temporary directory and no access to the host network. The artifact directory
+stays outside the sandbox. CPU time is capped at the timeout rounded up to whole seconds, with a
+separate wall-clock deadline. Each output file is limited to 1 MiB.
+
+A Linux cgroup v2 ceiling of at most 512 MiB and 16 tasks applies to the entire job, including
+sanitizer helpers. The launcher checks the kernel ceilings. It can inherit tighter limits or
+request a transient scope from `systemd-run --user`. An address-space limit of this size would
+prevent ASan from mapping its shadow memory. A missing confinement backend or unavailable kernel
+ceiling gives `sandbox_error`. A process killed at a resource limit cannot confirm a witness.
+Landlock restricts the process inspection LeakSanitizer needs. A fatal leak-checker diagnostic
+gives an unconfirmed `sandbox_error`. Bubblewrap supports native leak replay. Native execution
+on platforms without these enforced limits reports `sandbox_error`.
+
 ## Drafting a case
 
 ```bash
@@ -106,8 +123,9 @@ and system headers kept as includes, so a case needs no project header, but the 
 
 A draft only checks safety: it knows nothing of what the function is for, so its one assertion is that it ran. Add real assertions to make a case of it.
 
-**A scan runs the code it drafts**, natively, on arbitrary values. A function that calls the operating system (`kill`, `close`, `remove`, and so on) is refused by name, but that is a list and not a sandbox: run a scan of code you do not trust as an
-unprivileged user, away from the network. `--allow-system` drafts one such case to read, and a scan will not take it.
+A scan runs the drafted code natively on arbitrary values. It refuses functions that call the
+operating system by name. `--allow-system` drafts one such case for inspection. Replay and sampling
+also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
 

@@ -37,6 +37,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_check as native
+import native_run
 
 FORMAT = "dawnr-native-case-v1"
 VARIANTS = ("original", "fixed", "vacuous")
@@ -688,7 +689,7 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
     for index, witness in enumerate(found):
         args = [str(witness["inputs"][item["name"]]["width"]) for item in inputs]
         args += [witness["inputs"][item["name"]]["hex"] for item in inputs]
-        run = native.run_process([str((out / "replay").resolve()), *args], out, timeout)
+        run = native_run.run(out / "replay", args, timeout)
         for stream in ("stdout", "stderr"):
             (out / (f"replay-{index}." + stream)).write_text(run[stream])
         failed = re.findall(r"(?m)^native-replay: assertion failed: (.*)$", run["stdout"])
@@ -697,10 +698,14 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
         detail = {"assertions": failed, "sanitizer": sanitizer.group(0).strip() if sanitizer else None, "access": native.memory_access(run["stderr"])}
         if run["state"] != "finished":
             status = run["state"]
+            detail["reason"] = run["stderr"][:600] or status
         elif sanitizer:
             status = "undefined_behavior" if "runtime error" in sanitizer.group(1) else "memory_error"
         elif failed:
             status = "assertion_failed"
+        elif "LeakSanitizer has encountered a fatal error." in run["stderr"]:
+            status = "sandbox_error"
+            detail["reason"] = "LeakSanitizer could not inspect the process inside the sandbox"
         elif "native-replay: assumption rejected" in run["stdout"]:
             status = "assumption_rejected"
         elif run["exit"] == 0 and run["stdout"].endswith("native-replay: passed\n"):

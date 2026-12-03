@@ -40,7 +40,7 @@ END_NAMES = {"end", "endp", "end_ptr", "endptr", "eob", "pe", "limit", "lim", "s
 LARGEST_DECLARED_ARRAY = 1024
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # A scan runs each draft natively on arbitrary values, and a function that reaches these is not something to run that way: `kill(-1, 9)`, `close(1)` and `remove("a")` are all arbitrary values.
-# This is a list and not a sandbox. Run a scan as a user with nothing to lose, away from the network.
+# The scan skips operating-system calls when drafting. Replay and sampling confine each executable.
 SYSTEM_FUNCTIONS = {"system", "popen", "fork", "vfork", "clone", "daemon", "execl", "execlp", "execle", "execv", "execvp", "execve", "execvpe", "posix_spawn", "posix_spawnp", "kill", "killpg", "raise", "tgkill",
                     "open", "openat", "creat", "fopen", "freopen", "tmpfile", "mkstemp", "unlink", "unlinkat", "remove", "rename", "renameat", "rmdir", "mkdir", "mkdirat", "chmod", "fchmod", "chown", "fchown", "lchown",
                     "truncate", "ftruncate", "link", "linkat", "symlink", "symlinkat", "mknod", "mkfifo", "chdir", "fchdir", "chroot", "mount", "umount",

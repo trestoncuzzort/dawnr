@@ -22,6 +22,11 @@ import subprocess
 import sys
 import time
 
+try:
+    from . import native_run
+except ImportError:
+    import native_run
+
 FIXTURES = Path(__file__).resolve().parent / "native_fixtures" / "px4-wrap-bin"
 SOURCE_PATH = "src/lib/collision_prevention/ObstacleMath.cpp"
 SOURCES = {
@@ -350,10 +355,10 @@ _Static_assert(sizeof(int) == 4 && CHAR_BIT == 8, "int32 required");
         return report
     for index, witness in enumerate(found):
         args = [str(witness["bin"]), str(witness["bin_count"])]
-        run = run_process([str((out / "replay").resolve()), *args], out, timeout)
+        run = native_run.run(out / "replay", args, timeout)
         for stream in ("stdout", "stderr"):
             (out / (f"replay-{index}." + stream)).write_text(run[stream])
-        status = "unconfirmed"
+        status = "unconfirmed" if run["state"] == "finished" else run["state"]
         value = None
         if run["state"] == "finished" and run["exit"] == 0 and re.fullmatch(r"-?\d+\n", run["stdout"]):
             value = int(run["stdout"])
