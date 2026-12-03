@@ -192,7 +192,8 @@ def program_prefix(program: str) -> str | None:
     return os.path.dirname(here) if os.path.basename(here) == "bin" else here
 
 
-def landlock(nr: dict, abi: int, job: str, program: str | None = None, native_job: bool = False) -> None:
+def landlock(nr: dict, abi: int, job: str, program: str | None = None, native_job: bool = False,
+             read_only: tuple[str, ...] = ()) -> None:
     handled = fs_rights(abi, FS)
     net = (NET_BIND_TCP | NET_CONNECT_TCP if abi >= 4 else 0) | (NET_BIND_UDP | NET_CONNECT_SEND_UDP if abi >= 10 else 0)
     scoped = SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL if abi >= 6 else 0
@@ -211,6 +212,7 @@ def landlock(nr: dict, abi: int, job: str, program: str | None = None, native_jo
                  "/lib", "/lib64", "/bin", "/etc/alternatives"]
         rules = [(d, read_x) for d in roots]
         rules.append((job, read_x))
+        rules.extend((path, read) for path in read_only)
     prefix = program_prefix(program) if program and not native_job else None
     if prefix:
         rules.append((prefix, read_x))
@@ -300,6 +302,10 @@ def main(argv: list[str]) -> None:
     require_truncate = native_job or argv[:1] == ["--require-truncate"]
     if require_truncate:
         argv = argv[1:]
+    read_only = []
+    while argv[:1] == ["--read-only"] and len(argv) >= 2:
+        read_only.append(os.path.realpath(argv[1]))
+        argv = argv[2:]
     if len(argv) < 2:
         die("usage: landlock_exec.py JOB PROGRAM [ARG ...]")
     job, program, args = os.path.realpath(argv[0]), argv[1], argv[1:]
@@ -321,7 +327,7 @@ def main(argv: list[str]) -> None:
             die("could not tie this process to its parent")
         if prctl(PR_SET_NO_NEW_PRIVS, 1) != 0:
             die("could not set no_new_privs")
-        landlock(nr, abi, job, program, native_job)
+        landlock(nr, abi, job, program, native_job, tuple(read_only))
         seccomp(arch, me, abi)
     except Exception as e:                                  # noqa: BLE001 -- any failure: do not run the program
         die(f"the sandbox could not be applied ({type(e).__name__}: {e}); the program was not run")

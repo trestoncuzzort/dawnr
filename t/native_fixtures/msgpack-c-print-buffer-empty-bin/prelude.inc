@@ -95,10 +95,9 @@ typedef struct msgpack_object_kv {
     msgpack_object val;
 } msgpack_object_kv;
 
-#ifdef __CPROVER__
 /* The model has no body for the __ctype_b_loc() of the C library header and no snprintf that
- * writes the text, so it reads isprint and snprintf as the functions below. The native replay
- * of a counterexample is compiled without __CPROVER__ and calls the C library.
+ * writes the text, so both checked and native units read isprint and snprintf as the functions
+ * below. This keeps the candidate's preprocessed tokens identical in both configurations.
  *
  * case_isprint is isprint in the C locale (C11 7.4.1.8).
  *
@@ -165,4 +164,3 @@ static int case_snprintf(char *s, size_t n, const char *format, long long argume
 #undef isprint
 #define isprint(c) case_isprint(c)
 #define snprintf(s, n, ...) case_snprintf(s, n, __VA_ARGS__, 0)
-#endif

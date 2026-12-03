@@ -57,8 +57,8 @@ def regular_copy(source: Path, destination: Path, maximum: int) -> None:
             shutil.copyfileobj(stream, target)
 
 
-def bounded_copy(source: Path, destination: Path, maximum: int) -> bool:
-    """Copy at most `maximum` bytes from one regular file and report whether more existed."""
+def bounded_copy(source: Path, destination: Path, maximum: int, reached_is_exhausted: bool = False) -> bool:
+    """Copy at most `maximum` bytes and report an overflow or a conservatively exhausted exact cap."""
     fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(fd)
@@ -72,7 +72,7 @@ def bounded_copy(source: Path, destination: Path, maximum: int) -> bool:
                     break
                 target.write(block)
                 remaining -= len(block)
-        return info.st_size > maximum
+        return info.st_size > maximum or (reached_is_exhausted and info.st_size == maximum)
 
 
 def file_digest(path: Path) -> str:
@@ -133,6 +133,13 @@ def worker(stage: Path) -> None:
         raise ValueError("kernel job ceilings unavailable")
     work = volume / "tmp"
     work.mkdir()
+    read_only = spec.get("read_only", {})
+    for name, source in read_only.items():
+        target = work / name
+        if py_sandbox.backend() == "landlock":
+            target.symlink_to(source, target_is_directory=True)
+        else:
+            target.mkdir()
     for name, src in spec["inputs"].items():
         target = work / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -159,8 +166,8 @@ def worker(stage: Path) -> None:
     regular_copy(Path(__file__).with_name("native_payload.py"), volume / "native_payload.py", DISK)
     target = program if Path(program).is_absolute() else "@job/" + program
     arguments = ("-I", "-S", "@job/native_payload.py", target, *spec["args"])
-    command = py_sandbox._command(volume, "/usr/bin/python3", arguments, native_job=True)
-    limit = min(spec["disk"], OUTPUT) if spec["binary"] else spec["disk"]
+    command = py_sandbox._command(volume, "/usr/bin/python3", arguments, native_job=True, read_only=read_only)
+    limit = min(spec["disk"], spec["diagnostic"]) if spec["binary"] else spec["disk"]
     resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
     resource.setrlimit(resource.RLIMIT_CPU, (spec["seconds"], spec["seconds"]))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -193,7 +200,7 @@ def worker(stage: Path) -> None:
             (payload / "cgroup.kill").write_text("1")
     exhausted = []
     for stream in ("stdout", "stderr"):
-        if bounded_copy(volume / stream, stage / stream, spec["diagnostic"]):
+        if bounded_copy(volume / stream, stage / stream, spec["diagnostic"], reached_is_exhausted=True):
             exhausted.append(stream)
     if exhausted:
         (stage / "diagnostic-exhausted.json").write_text(json.dumps(exhausted))
@@ -213,12 +220,22 @@ def failed(reason: str) -> dict:
     return {"state": "sandbox_error", "exit": None, "stdout": "", "stderr": reason, "seconds": 0.0}
 
 
+def process_record(run: dict, arguments: list[str]) -> dict:
+    """Receipt fields for the exact native job that ran, without retaining its diagnostics."""
+    record = {key: run.get(key) for key in ("state", "exit", "seconds")}
+    record["arguments"] = list(arguments)
+    for key in ("resources", "tool", "limits", "output_exhausted", "artifact_exhausted"):
+        if run.get(key) is not None:
+            record[key] = run[key]
+    return record
+
+
 def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=None, support=None,
         memory: int = MEMORY, disk: int = DISK, binary: bool = False, diagnostic_limit: int = DIAGNOSTIC,
-        output_limits=None) -> dict:
-    """Stage only declared inputs, and publish only regular files requested by the caller."""
+        output_limits=None, read_only=None) -> dict:
+    """Stage declared files, mount declared source roots read-only, and publish requested regular files."""
     start = time.monotonic()
-    inputs, outputs, support = inputs or {}, outputs or {}, support or {}
+    inputs, outputs, support, read_only = inputs or {}, outputs or {}, support or {}, read_only or {}
     if not math.isfinite(timeout) or timeout <= 0:
         return failed("native jobs require a finite positive timeout")
     executable = resolve_program(program, binary)
@@ -227,6 +244,9 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
     try:
         if any(Path(n).is_absolute() or ".." in Path(n).parts or not n for n in inputs):
             raise ValueError("invalid job input path")
+        if any(Path(name).name != name or not Path(path).resolve(strict=True).is_dir()
+               for name, path in read_only.items()):
+            raise ValueError("invalid read-only job root")
         if any(not n or n != Path(n).name for n in (*outputs, *support)):
             raise ValueError("invalid job artifact path")
         if not isinstance(diagnostic_limit, int) or not 0 < diagnostic_limit <= disk:
@@ -244,6 +264,7 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                 "program_name": Path(executable).name,
                 "seconds": math.ceil(timeout), "system": not binary and Path(executable).resolve().parent == Path("/usr/bin"),
                 "inputs": {n: str(Path(v).absolute()) for n, v in inputs.items()},
+                "read_only": {n: str(Path(v).resolve()) for n, v in read_only.items()},
                 "support": {n: str(v) for n, v in support.items()}, "outputs": limits,
                 "diagnostic": diagnostic_limit, "binary": binary}))
             properties = [f"MemoryMax={memory}", "MemorySwapMax=0", f"TasksMax={TASKS + 8}", "Delegate=pids",
@@ -296,9 +317,12 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                         os.replace(generated, target)
                     else:
                         shutil.copyfile(generated, target)
+            declared_limits = {"diagnostic_bytes_per_stream": diagnostic_limit, "artifact_bytes": limits,
+                               "writable_filesystem_bytes": disk, "memory_bytes": memory, "tasks": TASKS}
             return dict(record, state=state, exit=status, memory_exhausted=memory_exhausted, resources=resources,
                         tool=tool, **({"output_exhausted": diagnostics[0]} if diagnostics else {}),
                         **({"artifact_exhausted": artifacts[0]} if artifacts else {}),
+                        limits=declared_limits,
                         seconds=round(time.monotonic() - start, 4))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return failed(str(error))
@@ -314,9 +338,12 @@ def tool(argv: list[str], cwd: Path, timeout: float, memory_limit_mb: int | None
                diagnostic_limit=diagnostic_limit, output_limits=output_limits)
 
 
-def adapter(action: str, request: dict, inputs: dict, timeout: float = 60, machine: str = "LP64") -> dict:
+def adapter(action: str, request: dict, inputs: dict, timeout: float = 60, machine: str = "LP64",
+            return_record: bool = False):
     """Run the trusted C adapter with private inputs and one structured result."""
-    reason = unavailable(machine=machine)
+    # Adapter jobs preprocess or analyse text. Public checker, sample and replay entry points
+    # perform the exact case-ABI build-and-run readiness check before they call an adapter.
+    reason = unavailable(machine="LP64")
     if reason:
         raise ValueError(reason)
     with tempfile.TemporaryDirectory(prefix="native-adapter-") as directory:
@@ -333,7 +360,8 @@ def adapter(action: str, request: dict, inputs: dict, timeout: float = 60, machi
         answer = json.loads(read_bounded(root / "answer", RESULT, "adapter result"))
         if "error" in answer:
             raise ValueError(answer["error"])
-        return answer["value"]
+        value = answer["value"]
+        return (value, process_record(result, [action])) if return_record else value
 
 
 @lru_cache(maxsize=32)
@@ -355,7 +383,7 @@ def _probe(compiler: str, backend: str, path: str, machine: str = "LP64", target
                      inputs={"probe.c": src}, outputs={"probe.i": root / "probe.i"})
         if result["state"] != "finished" or result["exit"] != 0:
             return "native sandbox unavailable: " + (result["stderr"].strip() or result["state"])
-        result = job(compiler, ["-fsanitize=address,undefined", "probe.c", "-o", "probe"], 15,
+        result = job(compiler, [*options, "-fsanitize=address,undefined", "probe.c", "-o", "probe"], 15,
                      inputs={"probe.c": src}, outputs={"probe": root / "probe"})
         if result["exit"] == 0 and (root / "probe").exists():
             (root / "probe").chmod(0o500)
@@ -381,8 +409,8 @@ def unavailable(compiler: str = "gcc", machine: str = "LP64") -> str:
         return str(error)
 
 
-def run(binary: Path, arguments: list[str], timeout: float) -> dict:
-    reason = unavailable()
+def run(binary: Path, arguments: list[str], timeout: float, machine: str = "LP64", compiler: str = "gcc") -> dict:
+    reason = unavailable(compiler, machine)
     if reason:
         return failed(reason)
     return job(str(binary), arguments, timeout, binary=True)

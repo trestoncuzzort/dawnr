@@ -99,12 +99,10 @@ def stops_unit(allowed: list[str], unit: str) -> tuple[str, list[str]]:
     for name, parameters in STOP_FUNCTIONS.items():
         if name not in allowed and not re.search(rf"\b{name}\s*\([^;{{}}]*\)\s*\{{", unit):
             text += f'void {name}({parameters})\n{{\n    __CPROVER_assert(0, "native.stop.{name}");\n    __CPROVER_assume(0);\n}}\n'
-    defines = []
     for name in STOP_BUILTINS:
         if name not in allowed:
             text += f'void dawnr_stop{name}(void)\n{{\n    __CPROVER_assert(0, "native.stop.{name}");\n    __CPROVER_assume(0);\n}}\n'
-            defines += ["-D", f"{name}()=dawnr_stop{name}()"]
-    return text, defines
+    return text, []
 
 
 def own_properties(results: list[dict]) -> list[dict]:
@@ -347,7 +345,7 @@ def setup(case: dict) -> tuple[str, int]:
             text += f"    __CPROVER_assume({clauses});\n"
             count += 1
         size = f"({name}_len + 1)" if terminated else f"{name}_len"
-        text += f"    {kind} *{name} = ({kind} *)malloc({size} * sizeof({kind}));\n    __CPROVER_assume({name} != 0);\n"
+        text += f"    {kind} *{name} = ({kind} *)dawnr_allocate({size} * sizeof({kind}));\n    __CPROVER_assume({name} != 0);\n"
         count += 1
         for index in range(high):
             guard = "" if index < low else f"if ({name}_len > {index}) "
@@ -439,47 +437,6 @@ def definitions(case: dict, label: str, root: Path, staged: bool = False) -> tup
                                        "preprocess the extracted definitions with ordinary GCC", "prepend the case prelude", "parse as C"]}
 
 
-def harness_macro_calls(macros: dict, harness: str) -> list[tuple[int, int, str]]:
-    """Concrete calls that can expand with their actual arguments in the candidate's environment."""
-    uses = []
-    plain = skeleton(harness)
-    definitions = [(a, b) for a, b, word in directives(plain) if word == "define"]
-    for token in re.finditer(r"[A-Za-z_$][\w$]*", plain):
-        name = token.group()
-        if name not in macros or not macros[name][0] or any(a <= token.start() < b for a, b in definitions):
-            continue
-        start, end = token.span()
-        opening = re.match(r"\s*\(", plain[end:])
-        if not opening or (uses and start < uses[-1][1]):
-            continue
-        end += opening.end()
-        depth = 1
-        while depth and end < len(plain):
-            depth += (plain[end] == "(") - (plain[end] == ")")
-            end += 1
-        if depth:
-            raise ValueError("unterminated macro call in the harness")
-        uses.append((start, end, name))
-    return uses
-
-
-def exported_macros(source: str, trusted: str, marker: str) -> dict:
-    """Prepare expansions for macro names passed as values or constructed by a trusted macro."""
-    declarations = re.findall(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)]*\))?", skeleton(source.replace("\\\n", "")))
-    trusted = skeleton(trusted)
-    names = set(re.findall(r"[A-Za-z_$][\w$]*", trusted))
-    exports = {}
-    for name, signature in declarations:
-        if name not in names and "##" not in trusted and "%:%:" not in trusted:
-            continue
-        parameters = signature[1:-1].split(",") if signature[1:-1].strip() else []
-        aliases = {f"{marker}_arg_{index}_": p.strip().replace("...", "") or "__VA_ARGS__" for index, p in enumerate(parameters)}
-        arguments = "(" + ", ".join(aliases) + ")" if signature else ""
-        request = f"#ifdef {name}\n{name}{arguments}\n#else\n{marker}_absent\n#endif"
-        exports[name] = (signature, aliases, request)
-    return exports
-
-
 def local_compiler_identity(compiler: str, root: Path, timeout: float = 30) -> dict:
     """Identity of the compiler resolved inside the adapter job that runs it."""
     executable = shutil.which(compiler)
@@ -494,113 +451,130 @@ def local_compiler_identity(compiler: str, root: Path, timeout: float = 30) -> d
     return identity
 
 
-def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harness: str,
-                       compiler_identity: dict | None = None) -> tuple[str, str]:
-    """Resolve the extracted C in one ordinary GCC configuration before building either unit."""
-    # Translate line splices before inspecting directives, as the C preprocessor does.
-    plain = skeleton(re.sub(r"\\[^\S\n]*\n", "", text))
-    if "%:" in plain or "??" in plain:
-        raise ValueError("alternative preprocessing punctuation is unsupported in candidate text")
-    if re.search(r"\b__(?:has_include|has_include_next|has_embed)\s*\(", plain):
-        raise ValueError("candidate file queries are unsupported")
-    if re.search(r"\b_Pragma\s*\(", plain):
-        raise ValueError("candidate pragma operator _Pragma is unsupported")
-    compiler_identity = compiler_identity or local_compiler_identity("gcc", root)
-    flags = ["gcc", "-E", "-P", "-std=gnu11", "-O0", "-U__CPROVER__", "-U__SANITIZE_ADDRESS__",
-             "-U__SANITIZE_THREAD__", "-U__SANITIZE_UNDEFINED__", "-U__OPTIMIZE__", "-U__OPTIMIZE_SIZE__",
-             "-Wno-builtin-macro-redefined", '-D__TIMESTAMP__="Thu Jan  1 00:00:00 1970"',
-             '-D__DATE__="Jan  1 1970"', '-D__TIME__="00:00:00"', '-D__FILE__="<candidate>"',
-             '-D__BASE_FILE__="<candidate>"', '-D__FILE_NAME__="<candidate>"', '-D__VERSION__="dawnr-fixed-gnu11"',
-             *native_run.compiler_options(machine, compiler_identity["target"]), "-x", "c", "-"]
-    # Fixed clock, file and compiler strings give separate jobs the same built-in values.
+LINE_MARKER = re.compile(r'^#\s+\d+\s+"((?:[^"\\]|\\.)*)"(?:\s+\d+)*\s*$')
+FIXED_BUILTINS = ["-Wno-builtin-macro-redefined", '-D__TIMESTAMP__="Thu Jan  1 00:00:00 1970"',
+                  '-D__DATE__="Jan  1 1970"', '-D__TIME__="00:00:00"', '-D__FILE__="<candidate>"',
+                  '-D__BASE_FILE__="<candidate>"', '-D__FILE_NAME__="<candidate>"',
+                  '-D__VERSION__="dawnr-fixed-gnu11"']
+
+
+def dependency_paths(text: str, root: Path) -> list[str]:
+    """Resolve GCC's make dependency rule without interpreting any C directive."""
+    rule = text.replace("\\\n", " ")
+    if ":" not in rule:
+        raise ValueError("preprocessor dependency output has no target")
+    words = re.findall(r"(?:\\.|[^\s])+", rule.split(":", 1)[1])
+    paths = []
+    for word in words:
+        name = re.sub(r"\\([ #:\\])", r"\1", word)
+        path = Path(name)
+        resolved = (root / path).resolve() if not path.is_absolute() else path.resolve()
+        if not resolved.is_file() or not (resolved.is_relative_to(root.resolve()) or resolved.is_relative_to(Path("/usr"))
+                                              or resolved.is_relative_to(Path("/lib")) or resolved.is_relative_to(Path("/bin"))):
+            raise ValueError(f"preprocessor dependency is outside the permitted roots: {name}")
+        paths.append(name)
+    return paths
+
+
+def candidate_tokens(output: str) -> str:
+    """Preprocessed bytes GCC attributes to candidate.c, using only its line markers."""
+    found = current = False
+    body = []
+    for line in output.splitlines():
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            current = Path(bytes(marker.group(1), "utf-8").decode("unicode_escape")).name == "candidate.c"
+            if current:
+                found = True
+            continue
+        if current:
+            body.append(line)
+    if not found:
+        raise ValueError("preprocessor output has no attributed candidate region")
+    return "\n".join(body) + "\n"
+
+
+def candidate_effect(output: str) -> str:
+    """Preprocessed bytes after GCC first enters candidate.c, excluding attribution markers."""
+    found = False
+    body = []
+    for line in output.splitlines():
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            if Path(bytes(marker.group(1), "utf-8").decode("unicode_escape")).name == "candidate.c":
+                found = True
+            continue
+        if found:
+            body.append(line)
+    if not found:
+        raise ValueError("preprocessor output has no attributed candidate region")
+    return "\n".join(body) + "\n"
+
+
+def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_source: str,
+                    compiler_identity: dict, stop_builtins: tuple[str, ...] = STOP_BUILTINS) -> dict:
+    """Preprocess the complete trusted-prelude, candidate and harness unit in both configurations."""
+    plain = skeleton(text)
+    reserved = sorted({token for token in re.findall(r"[A-Za-z_$][\w$]*", plain)
+                       if token.startswith(("CPROVER", "__CPROVER"))})
+    if reserved:
+        raise ValueError(f"candidate uses the reserved checker namespace: {reserved[0]}")
+    if re.search(r"(?m)^[ \t]*#[ \t]*(?:line\b|\d)", plain):
+        raise ValueError("line directives are not supported in candidate text")
+    if re.search(r"(?m)^[ \t]*#[ \t]*pragma\b|\b_Pragma\s*\(", plain):
+        raise ValueError("candidate pragmas are unsupported")
+    for name, value in (("prelude.h", prelude), ("candidate.c", text), ("harness.h", harness_source)):
+        (root / name).write_text(value)
+    builtin_prototypes = "".join(f"void dawnr_stop{name}(void);\n" for name in stop_builtins)
+    wrapper = ("void *__CPROVER_allocate(__SIZE_TYPE__, _Bool);\n"
+               "void *dawnr_allocate(__SIZE_TYPE__);\n"
+               "void __CPROVER_assume(_Bool);\n"
+               "void __CPROVER_assert(_Bool, const char *);\n"
+               + builtin_prototypes
+               + "#ifdef __CPROVER__\n"
+                 "void *dawnr_allocate(__SIZE_TYPE__ size) { return __CPROVER_allocate(size, 0); }\n"
+                 "#endif\n"
+                 "#include \"prelude.h\"\n"
+                 "#include \"candidate.c\"\n#include \"harness.h\"\n")
+    (root / "unit.c").write_text(wrapper)
+    options = native_run.compiler_options(machine, compiler_identity["target"])
+    stop_defines = [f"-D{name}()=dawnr_stop{name}()" for name in stop_builtins]
+    common = ["gcc", "-E", "-std=gnu11", "-O0", *FIXED_BUILTINS, *stop_defines, *options,
+              "-MD", "-MT", "unit.i", "-x", "c", "unit.c"]
+    configurations = {
+        "checker": ["-D__CPROVER__=1", "-U__SANITIZE_ADDRESS__", "-U__SANITIZE_THREAD__", "-U__SANITIZE_UNDEFINED__"],
+        "native": ["-U__CPROVER__", "-fsanitize=address,undefined"],
+    }
+    result = {"dependencies": {}, "candidate_tokens": {}, "candidate_effect": {}}
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
-    macros = subprocess.run([flags[0], flags[1], "-dM", *flags[2:]], input=prelude, capture_output=True,
-                            text=True, cwd=root, env=env)
-    if macros.returncode:
-        raise ValueError("prelude macro inventory failed: " + macros.stderr[:600])
-    prelude_names = set(re.findall(r"(?m)^#define\s+([A-Za-z_]\w*)", macros.stdout))
-    prelude_names.update({"__CPROVER__", "__SANITIZE_ADDRESS__", "__SANITIZE_THREAD__", "__SANITIZE_UNDEFINED__",
-                          "__OPTIMIZE__", "__OPTIMIZE_SIZE__"})
-    found_directives = directives(plain)
-    for start, end, word in found_directives:
-        if word not in (*CONDITIONALS, "define", "undef"):
-            raise ValueError(f"candidate directive #{word} is unsupported")
-        if word in ("define", "undef"):
-            changed = re.match(r"\s*#\s*(?:define|undef)\s+([A-Za-z_]\w*)", plain[start:end])
-            if changed and changed[1] in prelude_names:
-                raise ValueError(f"candidate macro {changed[1]} changes a trusted preprocessing binding")
-    marker = "dawnr_" + native.digest(prelude + text + harness)
-    # Trusted function-like bindings can name a different stand-in in each unit. Keep the call in
-    # the fragment so the trusted prelude supplies it, including when libc also defines it as a macro.
-    bindings = set(re.findall(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)\(", skeleton(prelude)))
-    # Keep the prelude's ordinary values in conditional directives. Defer calls in C expressions
-    # to the case author's bindings, where a model can supply a stand-in for a library function.
-    plain = skeleton(text)
-    protected = list(directives(plain))
-    names = re.compile(r"[A-Za-z_$][\w$]*")
-    matches = [m for m in names.finditer(plain) if m[0] in bindings and not any(a <= m.start() < b for a, b, _ in protected)]
-    for match in reversed(matches):
-        text = text[:match.start()] + marker + "_" + text[match.start():]
-    exports = exported_macros(text, prelude + "\n" + harness, marker)
-    uses = harness_macro_calls(exports, harness)
-    boundary = "\n" + marker + "\n"
-    request = boundary.join([prelude + "\n#undef __CPROVER__\n", text, *(harness[a:b] for a, b, _ in uses),
-                             *(query for _, _, query in exports.values())]) + "\n"
-    try:
-        result = subprocess.run(flags, input=request, cwd=root, env=env, capture_output=True, text=True, timeout=30)
-    except subprocess.TimeoutExpired as error:
-        raise ValueError("candidate preprocessing timed out") from error
-    if result.returncode:
-        raise ValueError("candidate preprocessing failed: " + result.stderr[:800])
-    sections = re.split(rf"(?m)^{marker}\n", result.stdout)
-    if len(sections) != 2 + len(uses) + len(exports):
-        raise ValueError("candidate preprocessing lost the definition boundary")
-    fragment = sections[1].replace(marker + "_", "").rstrip("\n") + "\n"
-    imports, definitions, needs_arguments = [], [], set()
-    for (name, (signature, aliases, _)), expansion in zip(exports.items(), sections[2 + len(uses):]):
-        definitions.append(f"#undef {name}\n")
-        value = expansion.strip()
-        if value == marker + "_absent":
-            continue
-        if re.search(r"(?m)^\s*(?:#|%:)|\\[ \t]*\n|\?\?[=/]", value):
-            raise ValueError(f"{name}: unsupported directive in a macro exported to the harness")
-        # Only whole argument tokens can move into a template. Stringification and token pasting
-        # need the actual arguments of a call.
-        plain = skeleton(value)
-        matches = list(names.finditer(plain))
-        intact = sum(1 for m in matches if m[0] in aliases)
-        if "..." in signature or intact != sum(value.count(token) for token in aliases):
-            needs_arguments.add(name)
-            value = r'_Pragma("GCC error \"indirect candidate macro needs its actual arguments\"")'
-        else:
-            free = [m[0] for m in matches if m[0] not in aliases]
-            imports.append(" ".join(free))
-            for m in reversed(matches):
-                if m[0] in aliases:
-                    value = value[:m.start()] + aliases[m[0]] + value[m.end():]
-        definitions.append(f"#define {name}{signature} " + value.replace("\n", " ") + "\n")
-    local = set(re.findall(r"(?m)^[ \t]*#[ \t]*(?:define|undef)[ \t]+([A-Za-z_]\w*)", skeleton(harness)))
-    for (start, end, name), value in reversed(list(zip(uses, sections[2:]))):
-        if name not in needs_arguments:
-            continue
-        if local.intersection(names.findall(skeleton(harness[start:end]))):
-            raise ValueError(f"{name}: the candidate macro needs arguments supplied by a harness macro")
-        value = value.strip()
-        imports.append(value)
-        harness = harness[:start] + value + harness[end:]
-    if re.search(r"(?m)^\s*(?:#|%:)|\\[ \t]*\n|\?\?[=/]", "\n".join([fragment, *imports])):
-        raise ValueError("a directive or line splice remains in the preprocessed candidate")
-    # The surrounding translation unit still needs its own preprocessor. An identifier left in
-    # ordinary C must stay an identifier even if the consumer has a macro of that name.
-    identifiers = set(re.findall(r"[A-Za-z_$][\w$]*", skeleton(fragment))) - bindings - set(STOP_BUILTINS)
-    saved = "".join(f'#pragma push_macro("{name}")\n#undef {name}\n' for name in sorted(identifiers))
-    restored = "".join(f'#pragma pop_macro("{name}")\n' for name in sorted(identifiers))
-    # An exported expression belongs to the frozen configuration. Refuse a consumer macro that
-    # would rescan an identifier in it instead of silently changing the expression.
-    leaves = set(re.findall(r"[A-Za-z_$][\w$]*", skeleton("\n".join(imports)))) - bindings
-    guards = "".join(f"#ifdef {name}\n#error macro collision in frozen harness expression\n#endif\n" for name in sorted(leaves))
-    return saved + fragment + restored + guards + "".join(definitions), harness
+    for name, configuration in configurations.items():
+        output, deps = root / f"{name}.i", root / f"{name}.d"
+        try:
+            done = subprocess.run([*common, *configuration, "-MF", deps.name, "-o", output.name], cwd=root,
+                                  env=env, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired as error:
+            raise ValueError(f"{name} preprocessing timed out") from error
+        if done.returncode:
+            raise ValueError(f"{name} preprocessing failed: {done.stderr[:800]}")
+        result[name] = output.read_text()
+        result["dependencies"][name] = dependency_paths(deps.read_text(), root)
+        result["candidate_tokens"][name] = candidate_tokens(result[name])
+        result["candidate_effect"][name] = candidate_effect(result[name])
+    if result["candidate_tokens"]["checker"] != result["candidate_tokens"]["native"]:
+        raise ValueError("candidate behaves differently under checker and native preprocessing configurations")
+    if result["candidate_effect"]["checker"] != result["candidate_effect"]["native"]:
+        raise ValueError("candidate changes the harness differently under checker and native preprocessing configurations")
+    return result
+
+
+def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harness: str,
+                       compiler_identity: dict | None = None) -> tuple[str, str]:
+    """Compatibility entry point that returns GCC's checker and native whole-unit outputs."""
+    compiler_identity = compiler_identity or local_compiler_identity("gcc", root)
+    probe = "void dawnr_probe(void) {\n" + harness + "}\n"
+    result = preprocess_pair(text, prelude, machine, root, probe, compiler_identity)
+    return result["checker"], result["native"]
 
 
 def build_unit(case: dict, variant: str, root: Path, checked: Path | None = None) -> tuple[str, dict, dict]:
@@ -611,40 +585,53 @@ def build_unit(case: dict, variant: str, root: Path, checked: Path | None = None
     inputs = {"case/source": root / name, "case/case.json": root / "case.json"}
     if checked is not None:
         inputs.update({f"checked/{key}": checked / key for key in ("receipt.json", "candidate.json")})
-    return tuple(native_run.adapter("prepare", {"case": case, "variant": variant, "checked": checked is not None},
-                                    inputs, machine=case["machine"]))
+    value, record = native_run.adapter("prepare", {"case": case, "variant": variant, "checked": checked is not None},
+                                       inputs, machine=case["machine"], return_record=True)
+    value[2].setdefault("jobs", {})["prepare"] = record
+    return tuple(value)
 
 
 def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) -> tuple[str, dict, dict]:
-    """Build the three consumers while the pinned source and compiler share a confined job."""
+    """Build the checker and native units while the pinned source and compiler share a confined job."""
     if variant not in VARIANTS:
         raise ValueError("unsupported variant")
     label = "original" if variant == "original" or "fixed" not in case["sources"] else "fixed"
     texts, source = definitions(case, label, root, staged=True)
+    candidate = "".join(texts)
     prelude, inputs = case.get("prelude", ""), scalars(case)
-    declared = "".join(f"{item['type']} nondet_{item['name']}(void);\n" for item in inputs)
-    drawn = "".join(f"    {item['type']} {item['name']} = nondet_{item['name']}();\n" for item in inputs)
+    parameters = ", ".join(f"{item['type']} dawnr_input_{item['name']}" for item in inputs) or "void"
+    drawn = "".join(f"    {item['type']} {item['name']} = dawnr_input_{item['name']};\n" for item in inputs)
     contradiction = "    __CPROVER_assume(0 != 0);\n" if variant == "vacuous" else ""
     generated, generated_assumptions = setup(case)
-    allocator = "void *malloc(__SIZE_TYPE__);\n" if generated else ""
     if re.search(r"(?m)^[ \t]*#[ \t]*(?:line\b|[0-9])", prelude + "".join(texts) + case["harness"]):
         raise ValueError("line directives are not supported in a checked unit")
     preprocessor = local_compiler_identity("gcc", root)
+    harness_source = (f"void harness({parameters}) {{\n"
+                      + f"    __CPROVER_assert({MACHINES[case['machine']][1]}, \"native.machine\");\n"
+                      + drawn + contradiction + generated + case["harness"] + END + "}\n")
     if checked is None:
-        frozen, harness = frozen_definitions("".join(texts), prelude, case["machine"], root, case["harness"], preprocessor)
+        stopped = tuple(name for name in STOP_BUILTINS if name not in case.get("allowed_stops", []))
+        prepared = preprocess_pair(candidate, prelude, case["machine"], root, harness_source, preprocessor, stopped)
     else:
         receipt = json.loads((checked / "receipt.json").read_bytes())
         material = (checked / "candidate.json").read_bytes()
         if (receipt.get("format") != FORMAT or receipt.get("case_sha256") != native.digest((root / "case.json").read_bytes())
                 or receipt["scope"]["variant"] != variant or receipt.get("candidate_file_sha256") != native.digest(material)):
             raise ValueError("the saved candidate does not match this case, variant and receipt")
-        frozen, harness = json.loads(material)
-    parts = {"prelude": prelude, "definitions": frozen, "harness": harness, "setup": generated,
-             "preprocessor": preprocessor}
-    unit = (prelude + parts["definitions"] + allocator + declared + "void harness(void) {\n"
-            + f"    __CPROVER_assert({MACHINES[case['machine']][1]}, \"native.machine\");\n" + drawn + contradiction + generated + harness + END + "}\n")
+        prepared = json.loads(material)
+    unit = prepared["checker"]
+    parts = {"prelude": prelude, "definitions": candidate, "harness": case["harness"], "setup": generated,
+             "preprocessor": preprocessor, "checker_unit": unit, "native_unit": prepared["native"],
+             "candidate_tokens": prepared["candidate_tokens"], "candidate_effect": prepared["candidate_effect"],
+             "dependencies": prepared["dependencies"],
+             "input_parameters": parameters, "inputs": inputs,
+             "stop_builtins": [name for name in STOP_BUILTINS if name not in case.get("allowed_stops", [])]}
     scope = {"case": case["id"], "variant": variant, "source": source, "unit_sha256": native.digest(unit),
-             "candidate_sha256": native.digest(frozen), "prelude_sha256": native.digest(prelude), "harness_sha256": native.digest(case["harness"]),
+             "checker_preprocessed_sha256": native.digest(unit),
+             "native_preprocessed_sha256": native.digest(prepared["native"]),
+             "candidate_sha256": native.digest(candidate), "candidate_tokens_sha256": native.digest(prepared["candidate_tokens"]["checker"]),
+             "candidate_effect_sha256": native.digest(prepared["candidate_effect"]["checker"]),
+             "prelude_sha256": native.digest(prelude), "harness_sha256": native.digest(case["harness"]),
              "entry": "harness", "machine_model": f"CBMC {case['machine']} little-endian; 8-bit byte",
              "inputs": case.get("input_domain", "every value of the declared inputs that satisfies the harness assumptions"),
              "allowed_stops": case.get("allowed_stops", []),
@@ -695,31 +682,35 @@ def array_views(case: dict, witness: dict) -> dict:
 # byte makes an empty input empty. In the harness's own text only: the code under check keeps the real malloc.
 # github.com/google/sanitizers/wiki/AddressSanitizerManualPoisoning
 EXACT_MALLOC = '''extern void __asan_poison_memory_region(void const volatile *, size_t);
-static void *dawnr_exact_malloc(size_t size) {
+void *dawnr_allocate(size_t size) {
     void *block = (malloc)(size);
     if (block != 0 && size == 0) __asan_poison_memory_region(block, 1);
     return block;
 }
-#define malloc(size) dawnr_exact_malloc(size)
 '''
 
 
+def native_stop_wrappers(parts: dict) -> str:
+    """Native implementations of the checker stop stand-ins used in the common preprocessed unit."""
+    return "".join(f"void dawnr_stop{name}(void) {{ {name}(); }}\n" for name in parts.get("stop_builtins", []))
+
+
 def replay_unit(case: dict, parts: dict) -> str:
-    """The same prelude, definitions and harness as a native program reading input bit patterns."""
+    """Trusted replay runtime linked with the exact native preprocessor output."""
     inputs, drawn = scalars(case), ""
     for index, item in enumerate(inputs, 1):
         drawn += (f"    {item['type']} {item['name']};\n    if (!dawnr_input(argv[{index}], argv[{index + len(inputs)}], "
                   f"&{item['name']}, sizeof {item['name']})) return 2;\n")
-    # A leak is a finding only when the case asks the model to look for one.
+    arguments = ", ".join(item["name"] for item in inputs)
     leaks = "" if "--memory-leak-check" in case.get("checks", []) else 'const char *__asan_default_options(void) { return "detect_leaks=0"; }\n'
-    # The prelude first, as in the checked unit: a feature macro it defines has to come before any system header.
-    return (leaks + parts["prelude"] + parts["definitions"] + '''#include <limits.h>
+    return (leaks + '''#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-''' + (EXACT_MALLOC if parts.get("setup") else "") + '''static int dawnr_failed;
-#define __CPROVER_assume(c) do { if (!(c)) { puts("native-replay: assumption rejected"); exit(3); } } while (0)
-#define __CPROVER_assert(c, name) do { if (!(c)) { printf("native-replay: assertion failed: %s\\n", name); dawnr_failed = 1; } } while (0)
+extern void harness(''' + parts["input_parameters"] + ''');
+''' + EXACT_MALLOC + native_stop_wrappers(parts) + '''static int dawnr_failed;
+void __CPROVER_assume(_Bool condition) { if (!condition) { puts("native-replay: assumption rejected"); exit(3); } }
+void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) { printf("native-replay: assertion failed: %s\\n", name); dawnr_failed = 1; } }
 static int dawnr_input(const char *width, const char *hex, void *target, size_t size) {
     unsigned long long bits = strtoull(hex, 0, 16);
     if (strtoul(width, 0, 10) != size * CHAR_BIT || size > sizeof bits) return 0;
@@ -730,7 +721,8 @@ int main(int argc, char **argv) {
     if (argc != ''' + str(1 + 2 * len(inputs)) + ''') return 2;
     setvbuf(stdout, 0, _IONBF, 0); /* keep assertion lines when a sanitizer aborts afterwards */
 ''' + drawn + '''    puts("native-replay: started");
-''' + parts.get("setup", "") + parts["harness"] + END + '''    puts(dawnr_failed ? "native-replay: failed" : "native-replay: passed");
+    harness(''' + arguments + ''');
+    puts(dawnr_failed ? "native-replay: failed" : "native-replay: passed");
     return dawnr_failed;
 }
 ''')
@@ -739,29 +731,38 @@ int main(int argc, char **argv) {
 def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str, timeout: float) -> dict:
     unit = parts["replay"]
     (out / "replay.c").write_text(unit)
+    (out / "native.i").write_text(parts["native_unit"])
     identity = native.compiler_identity(compiler, out, timeout)
-    flags = ["-std=gnu11", "-O0", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all", "replay.c", "-o", "replay"]
+    options = native_run.compiler_options(case["machine"], identity["target"])
+    flags = [*options, "-std=gnu11", "-O0", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all",
+             "native.i", "replay.c", "-o", "replay"]
     build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
-    report = {"source_sha256": native.digest(unit), "compiler": identity,
-              "compile": native.process_record(build, flags), "witnesses": []}
+    report = {"source_sha256": native.digest(unit), "native_preprocessed_sha256": native.digest(parts["native_unit"]),
+              "compiler": identity, "compile": native.process_record(build, flags), "witnesses": [],
+              "jobs": {"prepare": parts.get("jobs", {}).get("prepare"), "compile": native.process_record(build, flags)}}
     if build["state"] != "finished" or build["exit"] != 0:
         return report
     inputs = scalars(case)
     for index, witness in enumerate(found):
         args = [str(witness["inputs"][item["name"]]["width"]) for item in inputs]
         args += [witness["inputs"][item["name"]]["hex"] for item in inputs]
-        run = native_run.run(out / "replay", args, timeout)
+        run = native_run.run(out / "replay", args, timeout, machine=case["machine"], compiler=compiler)
         for stream in ("stdout", "stderr"):
             (out / (f"replay-{index}." + stream)).write_text(run[stream])
-        failed = re.findall(r"(?m)^native-replay: assertion failed: (.*)$", run["stdout"])
-        sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): \S+).*$", run["stderr"])
         status = "unconfirmed"
-        detail = {"assertions": failed, "sanitizer": sanitizer.group(0).strip() if sanitizer else None, "access": native.memory_access(run["stderr"])}
         if run["state"] != "finished":
             status = run["state"]
-            detail["reason"] = run["stderr"][:600] or status
+            failed, sanitizer = [], None
+            detail = {"assertions": [], "sanitizer": None, "access": None, "reason": run["stderr"][:600] or status}
+        else:
+            failed = re.findall(r"(?m)^native-replay: assertion failed: (.*)$", run["stdout"])
+            sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): \S+).*$", run["stderr"])
+            detail = {"assertions": failed, "sanitizer": sanitizer.group(0).strip() if sanitizer else None,
+                      "access": native.memory_access(run["stderr"])}
+        if run["state"] != "finished":
+            pass
         elif sanitizer:
             status = "undefined_behavior" if "runtime error" in sanitizer.group(1) else "memory_error"
         elif failed:
@@ -897,14 +898,23 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
         raise ValueError(reason)
     unit, scope, parts = build_unit(case, variant, root)
     out.mkdir(parents=True, exist_ok=False)
+    (out / "unit.i").write_text(unit)
     (out / "unit.c").write_text(unit)
     receipt = {"format": FORMAT, "scope": scope, "unwind": unwind, "stages": {}, "memory_limit_mb": memory_limit_mb, "solver": solver,
                "memory_limit_enforced": native.MEMORY_LIMIT_ENFORCED, **({"unwindset": bounds} if bounds else {}),
                "adapter_sha256": native.digest(Path(__file__).read_bytes()),
                "gate_sha256": native.digest(Path(native.__file__).read_bytes()),
                "case_sha256": native.digest((root / "case.json").read_bytes()),
-               "preprocessor": parts["preprocessor"]}
-    material = json.dumps([parts["definitions"], parts["harness"]]).encode()
+               "preprocessor": parts["preprocessor"], "jobs": {"prepare": parts["jobs"]["prepare"]},
+               "preprocessing": {"checker_sha256": scope["checker_preprocessed_sha256"],
+                                  "native_sha256": scope["native_preprocessed_sha256"],
+                                  "candidate_tokens_sha256": scope["candidate_tokens_sha256"],
+                                  "candidate_effect_sha256": scope["candidate_effect_sha256"],
+                                  "dependencies": parts["dependencies"]}}
+    material = json.dumps({"checker": parts["checker_unit"], "native": parts["native_unit"],
+                           "candidate_tokens": parts["candidate_tokens"], "candidate_effect": parts["candidate_effect"],
+                           "dependencies": parts["dependencies"]},
+                          sort_keys=True).encode()
     (out / "candidate.json").write_bytes(material)
     receipt["candidate_file_sha256"] = native.digest(material)
     executable, tool, verdict, reason = tool_identity(cbmc, out, timeout)
@@ -923,9 +933,9 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
         model = model_options(case, unwind, bounds)
         common = [*model[:5], "--sat-solver", solver, *model[5:], "--json-ui"]
         # Coverage reads the unit without the stops: its goals have to be the harness's own and the end marker reachable.
-        with_stops = ["unit.c", *linked, STOP_FILE, *defines, *common]
+        with_stops = ["unit.i", *linked, STOP_FILE, *defines, *common]
         configurations = {"inventory": [*with_stops, *checks, "--unwinding-assertions", "--show-properties"],
-                          "coverage": ["unit.c", *linked, *common, "--cover", "assume"],
+                          "coverage": ["unit.i", *linked, *common, "--cover", "assume"],
                           "checking": [*with_stops, *checks, "--unwinding-assertions", "--trace"]}
         runs = {}
         for name, args in configurations.items():
@@ -938,7 +948,7 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
         if receipt["verdict"] == "counterexample":
             receipt["native_replay"] = replay(case, parts, witnesses(receipt, scalars(case)), out, compiler, timeout)
         if certify_with and receipt["verdict"] == "complete":
-            formula_args = ["unit.c", *linked, STOP_FILE, *defines, *model, *checks, "--unwinding-assertions"]
+            formula_args = ["unit.i", *linked, STOP_FILE, *defines, *model, *checks, "--unwinding-assertions"]
             receipt["certificate"] = certify(executable, formula_args, out, *certify_with, timeout, memory_limit_mb, keep_proof)
             if receipt["certificate"]["status"] not in ("verified", "no_formula"):
                 # The checking stage's own word stays in the properties; the verdict says it could not be checked.
@@ -1020,6 +1030,7 @@ def find_bounds(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120,
     if ceiling < 2 or memory_limit_mb < 1 or not 0 < timeout <= 3600 or solver not in SOLVERS:
         raise ValueError("a ceiling of at least 2, a positive memory limit, timeout <= 3600 and a known solver are required")
     out.mkdir(parents=True, exist_ok=False)
+    (out / "unit.i").write_text(unit)
     (out / "unit.c").write_text(unit)
     stops, defines = parts["stops"]
     (out / STOP_FILE).write_text(stops)
@@ -1033,7 +1044,7 @@ def find_bounds(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120,
         summary.update(reason=f"{verdict}: {reason}")
         return summary
     model = model_options(case, 2, {})
-    base = ["unit.c", *linked, STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
+    base = ["unit.i", *linked, STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
             "--json-ui", "--verbosity", "8", *CHECKS, *case.get("checks", []), "--unwinding-assertions"]
 
     def attempt(bounds: dict) -> dict:

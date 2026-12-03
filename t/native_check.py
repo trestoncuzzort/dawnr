@@ -339,6 +339,7 @@ def process_record(run: dict, args: list[str]) -> dict:
              "arguments": args, "stdout_sha256": digest(run["stdout"]), "stderr_sha256": digest(run["stderr"])} |
             ({"resources": run["resources"]} if run.get("resources") else {}) |
             ({"tool": run["tool"]} if run.get("tool") else {}) |
+            ({"limits": run["limits"]} if run.get("limits") else {}) |
             ({"output_exhausted": run["output_exhausted"]} if run.get("output_exhausted") else {}) |
             ({"artifact_exhausted": run["artifact_exhausted"]} if run.get("artifact_exhausted") else {}))
 

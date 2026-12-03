@@ -135,18 +135,28 @@ def test_the_sampler_catches_what_a_wrong_library_model_lets_through(tmp_path):
 
 
 @needs_compiler
-@pytest.mark.parametrize("macro", ["__CPROVER__", "__SANITIZE_ADDRESS__", "__OPTIMIZE__"])
-def test_all_units_use_the_same_preprocessed_candidate(tmp_path, macro):
+@pytest.mark.parametrize(
+    ("macro", "message"),
+    [("__CPROVER__", "reserved checker namespace"),
+     ("__SANITIZE_ADDRESS__", "behaves differently")],
+)
+def test_configuration_dependent_candidate_tokens_are_refused(tmp_path, macro, message):
     source = (f"int same(int a)\n{{\n#ifdef {macro}\n    (void)sizeof(\"instrumented\");\n#else\n"
               '    (void)sizeof("ordinary");\n#endif\n    return a;\n}\n')
     prelude = "#ifdef __CPROVER__\nstatic int model_only;\n#endif\n"
     root = make_case(tmp_path / "case", source, function="same", prelude=prelude)
-    case = cases.load(root)
-    checked, _, parts = cases.build_unit(case, "fixed", root)
-    for unit in (checked, cases.replay_unit(case, parts), sampler.sample_unit(case, parts)):
-        assert '"instrumented"' not in unit, "candidate still contains the instrumented branch"
-        assert '"ordinary"' in unit
-        assert prelude in unit
+    with pytest.raises(ValueError, match=message):
+        cases.build_unit(cases.load(root), "fixed", root)
+
+
+@needs_compiler
+def test_common_compiler_configuration_keeps_identical_candidate_tokens(tmp_path):
+    source = ('int same(int a)\n{\n#ifdef __OPTIMIZE__\n    (void)sizeof("optimized");\n#else\n'
+              '    (void)sizeof("ordinary");\n#endif\n    return a;\n}\n')
+    root = make_case(tmp_path / "case", source, function="same")
+    checked, _, parts = cases.build_unit(cases.load(root), "fixed", root)
+    assert '"optimized"' not in checked and '"ordinary"' in checked
+    assert parts["candidate_tokens"]["checker"] == parts["candidate_tokens"]["native"]
 
 
 @needs_compiler
@@ -159,7 +169,7 @@ def test_the_harness_can_use_an_extracted_macro(tmp_path):
         source["definitions"][0]["kind"] = "macro"
     (root / "case.json").write_text(json.dumps(case))
     checked, _, _ = cases.build_unit(case, "fixed", root)
-    assert "#define DOUBLE(x) ((x) + (x))" in checked
+    assert "((3) + (3)) == 6 && ((4) + (4)) == 8" in checked
     assert sampler.sample(root, "fixed", tmp_path / "out", count=10)["status"] == "no_failure"
 
 
@@ -246,21 +256,21 @@ def test_missing_native_sandbox_reports_why_and_never_starts_a_binary(tmp_path, 
 
 
 @needs_compiler
-def test_candidate_include_is_refused_before_preprocessing(tmp_path):
+def test_candidate_include_outside_the_job_is_refused_by_gcc(tmp_path):
     host = tmp_path / "host-number.h"
     host.write_text("73019\n")
     source = ('int same(int a)\n{\n    (void)a;\n    return\n#include ' + json.dumps(str(host)) + '\n    ;\n}\n')
     root = make_case(tmp_path / "case", source, function="same")
-    with pytest.raises(ValueError, match="candidate directive #include"):
+    with pytest.raises(ValueError, match="preprocessing failed|outside the permitted roots"):
         cases.build_unit(cases.load(root), "fixed", root)
 
 
 @needs_compiler
-def test_candidate_file_query_is_refused_before_preprocessing(tmp_path):
+def test_candidate_file_query_is_frozen_by_gcc(tmp_path):
     source = "int same(int a)\n{\n#if __has_include(\"/etc/passwd\")\nreturn 1;\n#else\nreturn a;\n#endif\n}\n"
     root = make_case(tmp_path / "case", source, function="same")
-    with pytest.raises(ValueError, match="candidate file queries"):
-        cases.build_unit(cases.load(root), "fixed", root)
+    _, _, parts = cases.build_unit(cases.load(root), "fixed", root)
+    assert parts["candidate_tokens"]["checker"] == parts["candidate_tokens"]["native"]
 
 
 @needs_compiler

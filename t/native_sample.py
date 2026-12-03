@@ -194,11 +194,12 @@ def sample_unit(case: dict, parts: dict) -> str:
     declarations = "".join(f"        static {item['type']} {item['name']};\n" for item in inputs)
     draws = declarations + "".join(draw_statement(case, item, index) for index, item in enumerate(inputs))
     loop = LOOP.replace("NAMES", names).replace("COUNT", str(len(inputs)))
-    body = (f"static void dawnr_body({parameters})\n{{\n" + parts.get("setup", "") + parts["harness"] + cases.END + "}\n")
-    return (OPTIONS + parts["prelude"] + parts["definitions"] + RUNTIME + (cases.EXACT_MALLOC if parts.get("setup") else "") + loop
-            + "#define __CPROVER_assume(c) do { if (!(c)) longjmp(dawnr_jump, 1); } while (0)\n"
-            + "#define __CPROVER_assert(c, name) do { if (!(c)) dawnr_failure(name); } while (0)\n"
-            + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments))
+    body = (f"extern void harness({parts['input_parameters']});\n"
+            f"static void dawnr_body({parameters})\n{{\n    harness({arguments});\n}}\n")
+    support = (cases.EXACT_MALLOC + cases.native_stop_wrappers(parts)
+               + "void __CPROVER_assume(_Bool condition) { if (!condition) longjmp(dawnr_jump, 1); }\n"
+               + "void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) dawnr_failure(name); }\n")
+    return OPTIONS + RUNTIME + loop + support + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments)
 
 
 def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600,
@@ -211,40 +212,46 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
     out.mkdir(parents=True, exist_ok=False)
     unit = parts["sample"]
     (out / "sample.c").write_text(unit)
+    (out / "native.i").write_text(parts["native_unit"])
     # -O0, as in the replay: at -O1 the compiler removes a call whose result is unused, and the undefined behaviour with it.
     identity = native.compiler_identity(compiler, out, timeout)
-    flags = ["-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address",
-             "-fno-sanitize-recover=all", "sample.c", "-o", "sample"]
+    options = native_run.compiler_options(case["machine"], identity["target"])
+    flags = [*options, "-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address",
+             "-fno-sanitize-recover=all", "native.i", "sample.c", "-o", "sample"]
     report = {"format": FORMAT, "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "source_sha256": native.digest(unit),
               "candidate_sha256": scope["candidate_sha256"], "count": count, "seed": seed,
-              "compiler": identity}
+              "native_preprocessed_sha256": native.digest(parts["native_unit"]), "compiler": identity,
+              "jobs": {"prepare": parts.get("jobs", {}).get("prepare")}}
     build = native_run.tool([compiler, *flags], out, timeout, output_names=("sample",))
+    report["jobs"]["compile"] = native.process_record(build, flags)
     (out / "compile.stderr").write_text(build["stderr"])
     if build["state"] != "finished" or build["exit"] != 0:
         report.update(status="not_compiled", reason=build["stderr"][:600])
     else:
-        run = native_run.run(out / "sample", [str(count), str(seed)], timeout)
+        run = native_run.run(out / "sample", [str(count), str(seed)], timeout, machine=case["machine"], compiler=compiler)
+        report["jobs"]["execute"] = native.process_record(run, [str(count), str(seed)])
         for stream in ("stdout", "stderr"):
             (out / f"sample.{stream}").write_text(run[stream])
         report.update(seconds=run["seconds"], exit=run["exit"])
-        final = run["stdout"].splitlines()[-1] if run["stdout"].splitlines() else ""
-        counts = json.loads(final) if run["state"] == "finished" and final.startswith("{") else {}
-        report.update(counts)
-        report["failed_properties"] = sorted(set(re.findall(r"(?m)^native-sample: assertion failed: (.*)$", run["stdout"])))
-        report["first_inputs"] = re.findall(r"(?m)^native-sample: (?:input|died on|stopped on) draw (.*)$", run["stdout"])[:5]
-        sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): .*)$", run["stderr"])
         if run["state"] != "finished":
             report.update(status=run["state"], reason=run["stderr"][:600])
-        elif sanitizer:
-            report.update(status="sanitizer_report", report=sanitizer.group(1)[:300], access=native.memory_access(run["stderr"]))
-        elif not counts:
-            report.update(status="stopped", reason="the program ended before its last line")
-        elif counts["failed_assertions"]:
-            report.update(status="failed_assertions")
-        elif counts["reached_the_end"] == 0:
-            report.update(status="nothing_reached_the_end")
         else:
-            report.update(status="no_failure")
+            final = run["stdout"].splitlines()[-1] if run["stdout"].splitlines() else ""
+            counts = json.loads(final) if final.startswith("{") else {}
+            report.update(counts)
+            report["failed_properties"] = sorted(set(re.findall(r"(?m)^native-sample: assertion failed: (.*)$", run["stdout"])))
+            report["first_inputs"] = re.findall(r"(?m)^native-sample: (?:input|died on|stopped on) draw (.*)$", run["stdout"])[:5]
+            sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): .*)$", run["stderr"])
+            if sanitizer:
+                report.update(status="sanitizer_report", report=sanitizer.group(1)[:300], access=native.memory_access(run["stderr"]))
+            elif not counts:
+                report.update(status="stopped", reason="the program ended before its last line")
+            elif counts["failed_assertions"]:
+                report.update(status="failed_assertions")
+            elif counts["reached_the_end"] == 0:
+                report.update(status="nothing_reached_the_end")
+            else:
+                report.update(status="no_failure")
     (out / "sample.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     return report
 

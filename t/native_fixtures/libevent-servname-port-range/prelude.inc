@@ -3,8 +3,8 @@
  * CBMC 6.11.0 has a built-in strtol, but it is not exact. For "+ " (a sign and then no digit) it
  * sets the end pointer after the sign, where C11 7.22.1.4 paragraph 7 puts it at the start of the
  * string. parse_numeric_servname would then return 0 for "+" in the model and -1 with the C
- * library. So the model reads strtol as the stand-in below. The native replay of a counterexample
- * is compiled without __CPROVER__ and calls the C library.
+ * library. Both checked and native units read strtol as the stand-in below, so candidate tokens
+ * do not depend on the preprocessing configuration.
  *
  * case_strtol follows C11 7.22.1.4 for base 10: white space as isspace in the C locale (space
  * and \t \n \v \f \r), an optional sign, decimal digits, the end pointer at the first character
@@ -17,7 +17,6 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-#ifdef __CPROVER__
 static long case_strtol(const char *nptr, char **endptr, int base)
 {
     const char *p = nptr;
@@ -62,4 +61,3 @@ static long case_strtol(const char *nptr, char **endptr, int base)
     return (long)acc;
 }
 #define strtol(nptr, endptr, base) case_strtol(nptr, endptr, base)
-#endif

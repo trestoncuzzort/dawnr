@@ -428,12 +428,14 @@ def test_the_unit_carries_machine_inputs_harness_and_end_marker(tmp_path):
     case = cases.load(root)
     unit, scope, parts = cases.build_unit(case, "original", root)
     assert "int clamp_add(int a, int b)\n{\n" in unit and "static const char *text" not in unit
-    assert "int nondet_a(void);\nint nondet_b(void);\nvoid harness(void) {\n" in unit
-    assert 'sizeof(long) == 8 && sizeof(void *) == 8, "native.machine");\n    int a = nondet_a();\n    int b = nondet_b();\n' in unit
-    assert unit.endswith(HARNESS + cases.END + "}\n")
+    assert "void harness(int dawnr_input_a, int dawnr_input_b) {\n" in unit
+    assert 'sizeof(long) == 8 && sizeof(void *) == 8, "native.machine");\n    int a = dawnr_input_a;\n    int b = dawnr_input_b;\n' in unit
+    assert HARNESS + cases.END + "}\n" in unit
     assert scope["expected_assertions"] == ["native.machine", "clamp.saturates"] and scope["expected_assumptions"] == 1
     assert scope["source"]["definitions"] == [{"name": "clamp_add", "kind": "function", "lines": [4, 9], "sha256": native.digest(cases.extract(SOURCE, case["sources"]["original"]["definitions"][0]))}]
     assert scope["candidate_sha256"] == native.digest(parts["definitions"])
+    assert scope["checker_preprocessed_sha256"] == native.digest(parts["checker_unit"])
+    assert scope["native_preprocessed_sha256"] == native.digest(parts["native_unit"])
     fixed, fixed_scope, _ = cases.build_unit(case, "fixed", root)
     vacuous, vacuous_scope, _ = cases.build_unit(case, "vacuous", root)
     assert "__CPROVER_assume(0 != 0);" in vacuous and "__CPROVER_assume(0 != 0);" not in fixed
@@ -488,9 +490,11 @@ def test_missing_tool_writes_an_explicit_nonresult_and_keeps_the_unit(tmp_path):
 
 CBMC = os.environ.get("CBMC", "")
 real = pytest.mark.skipif(not CBMC or bool(NATIVE_REASON), reason=NATIVE_REASON or "set CBMC to run the native cases")
+ILP32_REASON = native.native_run.unavailable(machine="ILP32")
+real_ilp32 = pytest.mark.skipif(not CBMC or bool(ILP32_REASON), reason=ILP32_REASON or "set CBMC to run the ILP32 native cases")
 
 
-@real
+@real_ilp32
 def test_the_pilot_verdicts_and_witnesses_through_the_case_adapter(tmp_path):
     summary = cases.suite(PILOT, tmp_path / "suite", cbmc=CBMC)
     assert summary["ok"] and [(row["variant"], row["verdict"]) for row in summary["rows"]] == [
@@ -576,16 +580,18 @@ def test_an_array_input_is_a_heap_object_built_from_scalar_draws(tmp_path):
     case = cases.load(root)
     assert [item["name"] for item in cases.scalars(case)] == ["s_len", "s_e0", "s_e1", "s_e2", "t_len", "t_e0", "t_e1", "a"]
     unit, scope, parts = cases.build_unit(case, "fixed", root)
-    assert "void *malloc(__SIZE_TYPE__);" in unit and "unsigned int nondet_s_len(void);" in unit
+    assert "dawnr_allocate" in unit and "unsigned int dawnr_input_s_len" in unit
     assert "__CPROVER_assume(s_len >= 1 && s_len <= 3);" in unit and "__CPROVER_assume(t_len <= 2);" in unit
-    assert "s = (unsigned char *)malloc(s_len * sizeof(unsigned char));" in unit and "t = (char *)malloc((t_len + 1) * sizeof(char));" in unit
+    assert "s = (unsigned char *)dawnr_allocate(s_len * sizeof(unsigned char));" in unit
+    assert "t = (char *)dawnr_allocate((t_len + 1) * sizeof(char));" in unit
     # The first element is below the minimum length and so is always written; the others only when in range.
     assert "\n    s[0] = s_e0;\n    if (s_len > 1) s[1] = s_e1;\n" in unit and "\n    t[t_len] = 0;\n" in unit
     assert "__CPROVER_assume((t_len <= 0 || t_e0 != 0) && (t_len <= 1 || t_e1 != 0));" in unit
     # The end marker, plus: array range and non-null; string range, exact length and non-null.
     assert scope["expected_assumptions"] == 1 + 2 + 3
     native_text = cases.replay_unit(case, parts)
-    assert parts["setup"] in native_text and "argc != " + str(1 + 2 * 8) in native_text and "malloc(__SIZE_TYPE__)" not in native_text
+    assert "dawnr_allocate" in native_text and "argc != " + str(1 + 2 * 8) in native_text
+    assert "malloc(__SIZE_TYPE__)" not in native_text
 
 
 @needs_native

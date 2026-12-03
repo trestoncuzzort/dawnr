@@ -1,0 +1,614 @@
+{
+  "cases": 9,
+  "format": "dawnr-native-case-v1-fixture-check",
+  "memory_limit_mb": 4096,
+  "moved": 30,
+  "provenance": {
+    "ILP32": "named readiness refusal on this host",
+    "LP64": "rerun with the pinned checker and native ABI"
+  },
+  "report": [
+    {
+      "case": "betaflight-uvarint-encode",
+      "error": "case ABI sanitizer runtime unavailable on this host",
+      "fixture_gate_wall_seconds": 0.0,
+      "moved": [
+        "row 0 original: unit_sha256 changed from f8a73d0e065e869bfa3d5944ebd60357a49e369581f7fb6ef1fc12bee5b5c69e to e6cd4120568a6c5ed465eb225ad7503ad8bcf9db8f137ec66fb67ce75b5c0e63",
+        "row 1 fixed: unit_sha256 changed from 6f742bfc6f06bb4a431ff175872e2ce8f5a18775dfb770e89254d8e2bc4be1b7 to 909408aa2a5e7a4a1355e3532d227d74e0f21a2e928a0940bb77120a33e9cbb5",
+        "row 2 vacuous: unit_sha256 changed from 0f081948bc693ea6d234b3c85801e7d42962a5568372dd03ecf1d4189dc40eb1 to c44daef9826b7a5fcf1ca16968f8ca873201f42e29f754139542f602383c1ebf",
+        "row 3 fixed: unit_sha256 changed from 6f742bfc6f06bb4a431ff175872e2ce8f5a18775dfb770e89254d8e2bc4be1b7 to 909408aa2a5e7a4a1355e3532d227d74e0f21a2e928a0940bb77120a33e9cbb5"
+      ],
+      "ok": null,
+      "provenance": "unit hashes regenerated; verdict fields retained from suite-2026-12-03.json",
+      "published": "suite-whole-unit.json",
+      "resources": null,
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "expected": "counterexample",
+          "ok": true,
+          "properties": 86,
+          "reason": "a checked property has a concrete failing trace",
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.72,
+            "peak_service_cgroup_memory_mb": 39.9,
+            "service_cgroup_cpu_seconds": 0.6
+          },
+          "unit_sha256": "e6cd4120568a6c5ed465eb225ad7503ad8bcf9db8f137ec66fb67ce75b5c0e63",
+          "unwind": 6,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "expected": "complete",
+          "ok": true,
+          "properties": 86,
+          "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.76,
+            "peak_service_cgroup_memory_mb": 39.67,
+            "service_cgroup_cpu_seconds": 0.64
+          },
+          "unit_sha256": "909408aa2a5e7a4a1355e3532d227d74e0f21a2e928a0940bb77120a33e9cbb5",
+          "unwind": 6,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "expected": "vacuous",
+          "ok": true,
+          "properties": 84,
+          "reason": "assumption coverage has an unreachable before/after goal",
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.71,
+            "peak_service_cgroup_memory_mb": 38.26,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "c44daef9826b7a5fcf1ca16968f8ca873201f42e29f754139542f602383c1ebf",
+          "unwind": 6,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "expected": "incomplete or vacuous",
+          "ok": true,
+          "properties": 86,
+          "reason": "unwinding or another property is unresolved",
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.72,
+            "peak_service_cgroup_memory_mb": 38.28,
+            "service_cgroup_cpu_seconds": 0.61
+          },
+          "unit_sha256": "909408aa2a5e7a4a1355e3532d227d74e0f21a2e928a0940bb77120a33e9cbb5",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "incomplete"
+        }
+      ]
+    },
+    {
+      "case": "flac-metaflac-parse-uint32",
+      "error": null,
+      "fixture_gate_wall_seconds": 385.6,
+      "moved": [
+        "row 0 original: unit_sha256 was 'b97dd0a272f184ade54cd9909120903a6eacc4d083daa008865c7c9a7a806300', now 'cf48f03fc2caf188db6db06a22c6c111e77863b70cf4b5b6cfb2de9f19ce35b0'",
+        "row 1 fixed: unit_sha256 was 'db566402ec25472f7775d153bca0fa970e6549dc77169906fa733d815344569c', now 'e28d006bef3d442c9b1b749817c076d9631c1b6097d1a453fab11918276636c4'",
+        "row 2 vacuous: unit_sha256 was 'b97e460a86bada7aaf52ad1395c557b860123600285d9ef63c3e8b21bf89f7e7', now '11c04abb110f0800c236254d1d8d40a12f0c41e6c194399ce7f2dfa4fc641157'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-03.json",
+      "resources": {
+        "gate_wall_seconds": 375.99,
+        "payload_wall_seconds": 372.76,
+        "peak_service_cgroup_memory_mb": 174.64,
+        "service_cgroup_cpu_seconds": 378.35
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "properties": 240,
+          "resources": {
+            "gate_wall_seconds": 6.4,
+            "payload_wall_seconds": 5.34,
+            "peak_service_cgroup_memory_mb": 66.2,
+            "service_cgroup_cpu_seconds": 5.23
+          },
+          "unit_sha256": "cf48f03fc2caf188db6db06a22c6c111e77863b70cf4b5b6cfb2de9f19ce35b0",
+          "unwind": 12,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 241,
+          "resources": {
+            "gate_wall_seconds": 367.94,
+            "payload_wall_seconds": 366.71,
+            "peak_service_cgroup_memory_mb": 174.64,
+            "service_cgroup_cpu_seconds": 372.46
+          },
+          "unit_sha256": "e28d006bef3d442c9b1b749817c076d9631c1b6097d1a453fab11918276636c4",
+          "unwind": 12,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 241,
+          "resources": {
+            "gate_wall_seconds": 1.65,
+            "payload_wall_seconds": 0.71,
+            "peak_service_cgroup_memory_mb": 40.89,
+            "service_cgroup_cpu_seconds": 0.66
+          },
+          "unit_sha256": "11c04abb110f0800c236254d1d8d40a12f0c41e6c194399ce7f2dfa4fc641157",
+          "unwind": 12,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "inav-uvarint-encode",
+      "error": "case ABI sanitizer runtime unavailable on this host",
+      "fixture_gate_wall_seconds": 0.0,
+      "moved": [
+        "row 0 original: unit_sha256 changed from dacf0d7074dd13a0e1c0e2b27b8e3bfe7fa049850f2623dcc187e99103cd2561 to cd766443ba8b0ae4dfee8f6c9e2e0c350544af3fe3ececb806df0337a0316537",
+        "row 1 fixed: unit_sha256 changed from 26cb2faad544b9c9ca529b1b4cc12c55439bda1700c8432b7b7e826ed4f49f36 to f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a",
+        "row 2 vacuous: unit_sha256 changed from 4790e090c8296a835be2c36d9d8114c97bbe76c7ef38f5afc95b4dc09c5b17ab to e051e05a7cec225a9c669f5b2f1f33a0735261fa35c30db856344d5aaffe43c9",
+        "row 3 fixed: unit_sha256 changed from 26cb2faad544b9c9ca529b1b4cc12c55439bda1700c8432b7b7e826ed4f49f36 to f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a"
+      ],
+      "ok": null,
+      "provenance": "unit hashes regenerated; verdict fields retained from suite-2026-12-03.json",
+      "published": "suite-whole-unit.json",
+      "resources": null,
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "expected": "counterexample",
+          "ok": true,
+          "properties": 86,
+          "reason": "a checked property has a concrete failing trace",
+          "resources": {
+            "gate_wall_seconds": 1.45,
+            "payload_wall_seconds": 0.65,
+            "peak_service_cgroup_memory_mb": 39.83,
+            "service_cgroup_cpu_seconds": 0.61
+          },
+          "unit_sha256": "cd766443ba8b0ae4dfee8f6c9e2e0c350544af3fe3ececb806df0337a0316537",
+          "unwind": 6,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "expected": "complete",
+          "ok": true,
+          "properties": 86,
+          "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+          "resources": {
+            "gate_wall_seconds": 1.5,
+            "payload_wall_seconds": 0.61,
+            "peak_service_cgroup_memory_mb": 39.43,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a",
+          "unwind": 6,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "expected": "vacuous",
+          "ok": true,
+          "properties": 84,
+          "reason": "assumption coverage has an unreachable before/after goal",
+          "resources": {
+            "gate_wall_seconds": 1.4,
+            "payload_wall_seconds": 0.6,
+            "peak_service_cgroup_memory_mb": 38.29,
+            "service_cgroup_cpu_seconds": 0.54
+          },
+          "unit_sha256": "e051e05a7cec225a9c669f5b2f1f33a0735261fa35c30db856344d5aaffe43c9",
+          "unwind": 6,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "expected": "incomplete or vacuous",
+          "ok": true,
+          "properties": 86,
+          "reason": "unwinding or another property is unresolved",
+          "resources": {
+            "gate_wall_seconds": 1.45,
+            "payload_wall_seconds": 0.63,
+            "peak_service_cgroup_memory_mb": 38.3,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "incomplete"
+        }
+      ]
+    },
+    {
+      "case": "libcoap-opt-parse-delta",
+      "error": null,
+      "fixture_gate_wall_seconds": 16.2,
+      "moved": [
+        "row 0 original: unit_sha256 was 'b2a47ed8fa85f062dab29871a8f6140669b4e0126231c40881e52ff573d3f50d', now 'bfa72e55a187ac0861cda04329c5cf47ac91fa1c1f8abb558ac47e2d6585b6a2'",
+        "row 1 fixed: unit_sha256 was '3054a0c84d1d5c563241dfd91f169e31e582ab32580a2581e7bffb664e59ebe3', now 'b9ac3b80ea8933460c304399a50cfbd7dce71e87fa2c53c02f516d36961663dd'",
+        "row 2 vacuous: unit_sha256 was '3c109959ea7848e9332ef72fc171d73cce472fce5ac8c8d4bbc6177df026551f', now '77ed1635e33ac85e0c608d1b8ca461c8cb9ec9b1cd2144e9838d70307ed2db2d'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-03.json",
+      "resources": {
+        "gate_wall_seconds": 10.03,
+        "payload_wall_seconds": 7.36,
+        "peak_service_cgroup_memory_mb": 584.21,
+        "service_cgroup_cpu_seconds": 7.32
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 214,
+          "resources": {
+            "gate_wall_seconds": 4.88,
+            "payload_wall_seconds": 3.93,
+            "peak_service_cgroup_memory_mb": 584.21,
+            "service_cgroup_cpu_seconds": 3.95
+          },
+          "unit_sha256": "bfa72e55a187ac0861cda04329c5cf47ac91fa1c1f8abb558ac47e2d6585b6a2",
+          "unwind": 4,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 207,
+          "resources": {
+            "gate_wall_seconds": 3.65,
+            "payload_wall_seconds": 2.78,
+            "peak_service_cgroup_memory_mb": 406.3,
+            "service_cgroup_cpu_seconds": 2.78
+          },
+          "unit_sha256": "b9ac3b80ea8933460c304399a50cfbd7dce71e87fa2c53c02f516d36961663dd",
+          "unwind": 4,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 207,
+          "resources": {
+            "gate_wall_seconds": 1.5,
+            "payload_wall_seconds": 0.65,
+            "peak_service_cgroup_memory_mb": 40.11,
+            "service_cgroup_cpu_seconds": 0.59
+          },
+          "unit_sha256": "77ed1635e33ac85e0c608d1b8ca461c8cb9ec9b1cd2144e9838d70307ed2db2d",
+          "unwind": 4,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "libevent-servname-port-range",
+      "error": null,
+      "fixture_gate_wall_seconds": 37.1,
+      "moved": [
+        "row 0 original: unit_sha256 was '2b5be297e517f2e75609b0b0056470e1bdf6ecdc878f9178bfb1ec6b45144cfa', now 'a443ba330d4d30ecc620788c1e83a424dec54d44dd4577af61109eeb9e856aef'",
+        "row 0 original: confirmed_witnesses was 1, now 2",
+        "row 1 fixed: unit_sha256 was '54044ebda40c6f00f4ea3377afe43256ab56bb1dbe43853bfc6cf763b8684ddc', now '288f5c2650cb42d240a44bb6ab95c41dc59b944d9ec1d85fcd5356a73244b22e'",
+        "row 2 vacuous: unit_sha256 was '81a35c06f20567f35ef7b570596adef12f021f10f14a431910af02a7992d1174', now 'eb2ece032f50e2a3c67208b4e68b23ea1e5697b396f36a069657a7bc246363ac'",
+        "row 3 fixed: unit_sha256 was '54044ebda40c6f00f4ea3377afe43256ab56bb1dbe43853bfc6cf763b8684ddc', now '288f5c2650cb42d240a44bb6ab95c41dc59b944d9ec1d85fcd5356a73244b22e'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-03.json",
+      "resources": {
+        "gate_wall_seconds": 30.58,
+        "payload_wall_seconds": 27.13,
+        "peak_service_cgroup_memory_mb": 122.44,
+        "service_cgroup_cpu_seconds": 27.44
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "properties": 140,
+          "resources": {
+            "gate_wall_seconds": 5.0,
+            "payload_wall_seconds": 4.15,
+            "peak_service_cgroup_memory_mb": 81.22,
+            "service_cgroup_cpu_seconds": 4.18
+          },
+          "unit_sha256": "a443ba330d4d30ecc620788c1e83a424dec54d44dd4577af61109eeb9e856aef",
+          "unwind": 12,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 140,
+          "resources": {
+            "gate_wall_seconds": 22.58,
+            "payload_wall_seconds": 21.69,
+            "peak_service_cgroup_memory_mb": 122.44,
+            "service_cgroup_cpu_seconds": 22.14
+          },
+          "unit_sha256": "288f5c2650cb42d240a44bb6ab95c41dc59b944d9ec1d85fcd5356a73244b22e",
+          "unwind": 12,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 138,
+          "resources": {
+            "gate_wall_seconds": 1.5,
+            "payload_wall_seconds": 0.63,
+            "peak_service_cgroup_memory_mb": 39.95,
+            "service_cgroup_cpu_seconds": 0.55
+          },
+          "unit_sha256": "eb2ece032f50e2a3c67208b4e68b23ea1e5697b396f36a069657a7bc246363ac",
+          "unwind": 12,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 142,
+          "resources": {
+            "gate_wall_seconds": 1.5,
+            "payload_wall_seconds": 0.66,
+            "peak_service_cgroup_memory_mb": 39.96,
+            "service_cgroup_cpu_seconds": 0.57
+          },
+          "unit_sha256": "288f5c2650cb42d240a44bb6ab95c41dc59b944d9ec1d85fcd5356a73244b22e",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "incomplete"
+        }
+      ]
+    },
+    {
+      "case": "libuv-utf8-decode1",
+      "error": null,
+      "fixture_gate_wall_seconds": 9.6,
+      "moved": [
+        "row 0 original: unit_sha256 was '758b8446a035da110e45ef49c28e6fdaa2c57b5c82bd2f6eaa9e901f4201a56e', now '553690b86a83cbcab6ca6298553f378685c6872f12e4302cf477db779319d91d'",
+        "row 1 fixed: unit_sha256 was '3bec7c02bd8c0e6be8ebff9ced94d5ba0dd6ee2feed9eab9519e3dbee201becd', now 'c44b163bf6fc1212077c48611b393a5875cc4ee07d12aa60711367aa8e2438da'",
+        "row 2 vacuous: unit_sha256 was '2b5bf594929604a807a9ef66806a3c510a988e78910beb13d52d39f350208741', now '5865d738ca957801218ff75c000c0ec462df522cbc4c2e3b86381c9df5e5b0d4'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-03.json",
+      "resources": {
+        "gate_wall_seconds": 4.65,
+        "payload_wall_seconds": 1.93,
+        "peak_service_cgroup_memory_mb": 41.59,
+        "service_cgroup_cpu_seconds": 1.65
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 282,
+          "resources": {
+            "gate_wall_seconds": 1.5,
+            "payload_wall_seconds": 0.63,
+            "peak_service_cgroup_memory_mb": 41.45,
+            "service_cgroup_cpu_seconds": 0.54
+          },
+          "unit_sha256": "553690b86a83cbcab6ca6298553f378685c6872f12e4302cf477db779319d91d",
+          "unwind": 4,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 282,
+          "resources": {
+            "gate_wall_seconds": 1.6,
+            "payload_wall_seconds": 0.67,
+            "peak_service_cgroup_memory_mb": 41.35,
+            "service_cgroup_cpu_seconds": 0.58
+          },
+          "unit_sha256": "c44b163bf6fc1212077c48611b393a5875cc4ee07d12aa60711367aa8e2438da",
+          "unwind": 4,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 282,
+          "resources": {
+            "gate_wall_seconds": 1.55,
+            "payload_wall_seconds": 0.63,
+            "peak_service_cgroup_memory_mb": 41.59,
+            "service_cgroup_cpu_seconds": 0.53
+          },
+          "unit_sha256": "5865d738ca957801218ff75c000c0ec462df522cbc4c2e3b86381c9df5e5b0d4",
+          "unwind": 4,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "msgpack-c-print-buffer-empty-bin",
+      "error": null,
+      "fixture_gate_wall_seconds": 27.7,
+      "moved": [
+        "row 0 original: unit_sha256 was 'dc7febd027a15cd3647f22a7d5d971ac11d5805263ff5f5398d2c98ec1d78ab4', now '6a6c73594df87089e8c392082d0a493708d72bdfd7d402aff6fd3ad98cc2dde2'",
+        "row 1 fixed: unit_sha256 was '69180afd38261bb648fce05d29e06ed1f7708e742a19196a0568716bda254ef2', now '04c08c7e20e8e600325923a25bf933652706fa7e94716f2bf86b5a56b272d3f9'",
+        "row 2 vacuous: unit_sha256 was '7950d51f378c8b5a9560cb6b281bf8feedfbeb3ec110b7c4fe3b04debe83b2b9', now 'beab09d3a6ca291794106d7b14b183deee4d8fe009f4b842808c55c6d1a26c91'",
+        "row 3 fixed: unit_sha256 was '69180afd38261bb648fce05d29e06ed1f7708e742a19196a0568716bda254ef2', now '04c08c7e20e8e600325923a25bf933652706fa7e94716f2bf86b5a56b272d3f9'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-03.json",
+      "resources": {
+        "gate_wall_seconds": 21.52,
+        "payload_wall_seconds": 18.04,
+        "peak_service_cgroup_memory_mb": 391.79,
+        "service_cgroup_cpu_seconds": 17.95
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 445,
+          "resources": {
+            "gate_wall_seconds": 8.81,
+            "payload_wall_seconds": 7.91,
+            "peak_service_cgroup_memory_mb": 391.79,
+            "service_cgroup_cpu_seconds": 7.93
+          },
+          "unit_sha256": "6a6c73594df87089e8c392082d0a493708d72bdfd7d402aff6fd3ad98cc2dde2",
+          "unwind": 10,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 445,
+          "resources": {
+            "gate_wall_seconds": 9.46,
+            "payload_wall_seconds": 8.59,
+            "peak_service_cgroup_memory_mb": 390.82,
+            "service_cgroup_cpu_seconds": 8.66
+          },
+          "unit_sha256": "04c08c7e20e8e600325923a25bf933652706fa7e94716f2bf86b5a56b272d3f9",
+          "unwind": 10,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 443,
+          "resources": {
+            "gate_wall_seconds": 1.65,
+            "payload_wall_seconds": 0.74,
+            "peak_service_cgroup_memory_mb": 46.01,
+            "service_cgroup_cpu_seconds": 0.67
+          },
+          "unit_sha256": "beab09d3a6ca291794106d7b14b183deee4d8fe009f4b842808c55c6d1a26c91",
+          "unwind": 10,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 445,
+          "resources": {
+            "gate_wall_seconds": 1.6,
+            "payload_wall_seconds": 0.8,
+            "peak_service_cgroup_memory_mb": 46.5,
+            "service_cgroup_cpu_seconds": 0.69
+          },
+          "unit_sha256": "04c08c7e20e8e600325923a25bf933652706fa7e94716f2bf86b5a56b272d3f9",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "open62541-datetime-parse-year",
+      "error": null,
+      "fixture_gate_wall_seconds": 594.7,
+      "moved": [
+        "row 0 original: unit_sha256 was '547d17dcbea1eabf081b34a0a51443520d6cc72ed3345b9818523be1fcce095c', now '2ab2bf7a024f34c4b132598a8160c3460a24b48e836fe104b9d38f956fa9dadf'",
+        "row 1 fixed: unit_sha256 was '75b581ca8805295f9ad721dd7a3db7b58a48a0b389b71f99ae865132227603b6', now '1a868bc22da3e28a62ff1b0552c1425860e507f2c99a19413645829f6762abc7'",
+        "row 2 vacuous: unit_sha256 was 'cc4278b0bc07fcddf585e034e2ee91621881ba1baca1157acb3a81ef2939ed7c', now '880c4de8376dd8de3a54d8cb6a2db5bcd89880de23b095dca39ed7860072f403'",
+        "row 3 fixed: unit_sha256 was '75b581ca8805295f9ad721dd7a3db7b58a48a0b389b71f99ae865132227603b6', now '1a868bc22da3e28a62ff1b0552c1425860e507f2c99a19413645829f6762abc7'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-03.json",
+      "resources": {
+        "gate_wall_seconds": 588.63,
+        "payload_wall_seconds": 585.17,
+        "peak_service_cgroup_memory_mb": 389.08,
+        "service_cgroup_cpu_seconds": 596.79
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 574,
+          "resources": {
+            "gate_wall_seconds": 323.81,
+            "payload_wall_seconds": 322.92,
+            "peak_service_cgroup_memory_mb": 389.08,
+            "service_cgroup_cpu_seconds": 328.54
+          },
+          "unit_sha256": "2ab2bf7a024f34c4b132598a8160c3460a24b48e836fe104b9d38f956fa9dadf",
+          "unwind": 6,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 574,
+          "resources": {
+            "gate_wall_seconds": 261.47,
+            "payload_wall_seconds": 260.6,
+            "peak_service_cgroup_memory_mb": 338.52,
+            "service_cgroup_cpu_seconds": 266.68
+          },
+          "unit_sha256": "1a868bc22da3e28a62ff1b0552c1425860e507f2c99a19413645829f6762abc7",
+          "unwind": 6,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 571,
+          "resources": {
+            "gate_wall_seconds": 1.4,
+            "payload_wall_seconds": 0.6,
+            "peak_service_cgroup_memory_mb": 47.99,
+            "service_cgroup_cpu_seconds": 0.55
+          },
+          "unit_sha256": "880c4de8376dd8de3a54d8cb6a2db5bcd89880de23b095dca39ed7860072f403",
+          "unwind": 6,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 573,
+          "resources": {
+            "gate_wall_seconds": 1.95,
+            "payload_wall_seconds": 1.05,
+            "peak_service_cgroup_memory_mb": 73.14,
+            "service_cgroup_cpu_seconds": 1.02
+          },
+          "unit_sha256": "1a868bc22da3e28a62ff1b0552c1425860e507f2c99a19413645829f6762abc7",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "px4-wrap-bin",
+      "error": "case ABI sanitizer runtime unavailable on this host",
+      "fixture_gate_wall_seconds": 0.0,
+      "moved": [],
+      "ok": null,
+      "published": null,
+      "resources": null,
+      "rows": []
+    }
+  ],
+  "rows_compared": 29,
+  "solver": "minisat2",
+  "suites_failed": 0,
+  "suites_unavailable": 3
+}

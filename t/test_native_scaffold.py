@@ -119,9 +119,9 @@ def draft_compiles(tmp_path, text, target):
     root = tmp_path / "case"
     assert "refused" not in scaffold.draft(scaffold.analyse(text), target, root, "x.c")
     case = cases.load(root)
-    unit, _, _ = cases.build_unit(case, "original", root)
-    (tmp_path / "syntax.c").write_text("#define __CPROVER_assert(c, name) ((void)(c))\n#define __CPROVER_assume(c) ((void)(c))\n" + unit)
-    done = cases.native.run_process(["gcc", "-fsyntax-only", "-w", "syntax.c"], tmp_path, 60)
+    _, _, parts = cases.build_unit(case, "original", root)
+    (tmp_path / "syntax.i").write_text(parts["native_unit"])
+    done = cases.native.run_process(["gcc", "-fsyntax-only", "-w", "syntax.i"], tmp_path, 60)
     return done["exit"] == 0, done["stderr"], case["prelude"]
 
 

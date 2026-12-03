@@ -15,6 +15,7 @@ import pytest
 import native_case as cases
 import native_check
 import native_run
+import native_sample as sampler
 import native_scaffold as scaffold
 
 
@@ -33,10 +34,11 @@ needs_native = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "
         ("#define OBJ 2\nint f(void) { return OBJ; }\n", "OBJ"),
     ],
 )
-def test_candidate_cannot_change_a_prelude_macro(candidate, name, tmp_path):
+@needs_native
+def test_gcc_applies_candidate_changes_to_a_prelude_macro(candidate, name, tmp_path):
     prelude = "#define FN(x) ((x) + 40)\n#define OBJ 40\n"
-    with pytest.raises(ValueError, match=rf"\b{name}\b"):
-        cases.frozen_definitions(candidate, prelude, "LP64", tmp_path, "")
+    checker, native = cases.frozen_definitions(candidate, prelude, "LP64", tmp_path, "")
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native)
 
 
 @pytest.mark.parametrize(
@@ -44,18 +46,19 @@ def test_candidate_cannot_change_a_prelude_macro(candidate, name, tmp_path):
     [
         ('#define __FILE__ "changed"\nint f(void) { return 0; }\n', "__FILE__"),
         ("#undef __GNUC__\nint f(void) { return 0; }\n", "__GNUC__"),
-        ("#define __CPROVER__ 1\nint f(void) { return 0; }\n", "__CPROVER__"),
         ("#undef linux\nint f(void) { return 0; }\n", "linux"),
     ],
 )
-def test_candidate_cannot_change_the_fixed_compiler_environment(candidate, name, tmp_path):
-    with pytest.raises(ValueError, match=rf"\b{name}\b"):
-        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+@needs_native
+def test_gcc_applies_candidate_changes_to_ordinary_predefined_macros(candidate, name, tmp_path):
+    checker, native = cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native)
 
 
-def test_candidate_cannot_change_a_macro_from_a_prelude_header(tmp_path):
-    with pytest.raises(ValueError, match=r"\bassert\b"):
-        cases.frozen_definitions("#undef assert\nint f(void) { return 0; }\n", "#include <assert.h>\n", "LP64", tmp_path, "")
+@needs_native
+def test_gcc_applies_candidate_changes_to_a_macro_from_a_prelude_header(tmp_path):
+    checker, native = cases.frozen_definitions("#undef assert\nint f(void) { return 0; }\n", "#include <assert.h>\n", "LP64", tmp_path, "")
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native)
 
 
 @pytest.mark.parametrize(
@@ -67,11 +70,13 @@ def test_candidate_cannot_change_a_macro_from_a_prelude_header(tmp_path):
         '_Pragma("GCC poison token") int f(void) { return 0; }\n',
     ],
 )
+@needs_native
 def test_candidate_line_and_pragma_controls_are_refused(candidate, tmp_path):
     with pytest.raises(ValueError, match="line|pragma|directive"):
         cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
 
 
+@needs_native
 def test_prelude_macros_select_candidate_conditional_branches(tmp_path):
     candidate = """#if OBJ == 40
 int object_branch(void) { return 40; }
@@ -106,7 +111,7 @@ def test_current_fixture_baselines_match_every_current_unit_hash():
 
 
 def test_current_native_evidence_and_documented_counts_match_the_baselines():
-    evidence_root = HERE / "evidence" / "native-gate-2026-12-03"
+    evidence_root = HERE / "evidence" / "native-gate-whole-unit"
     evidence = json.loads((evidence_root / "fixture-check.json").read_text())
     suites = {}
     for root in sorted(path for path in FIXTURES.iterdir() if (path / "case.json").exists()):
@@ -118,8 +123,8 @@ def test_current_native_evidence_and_documented_counts_match_the_baselines():
         if entry["case"] in suites:
             assert [row["unit_sha256"] for row in entry["rows"]] == [row["unit_sha256"] for row in suites[entry["case"]]["rows"]]
     words = (evidence_root / "README.md").read_text()
-    assert f"Eight have published baselines" in words
-    assert f"covering {evidence['rows_compared']} compared rows" in words
+    assert "All six LP64 suites pass" in words
+    assert f"records {evidence['rows_compared']} active baseline rows" in words
 
 
 @needs_native
@@ -201,7 +206,7 @@ def test_a_project_header_link_outside_the_staged_roots_is_refused(tmp_path):
 
 
 @needs_native
-def test_a_project_header_directory_link_is_refused_by_name(tmp_path):
+def test_a_used_header_below_a_directory_link_is_staged_as_a_regular_input(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
     (project / "real").mkdir()
@@ -209,8 +214,7 @@ def test_a_project_header_directory_link_is_refused_by_name(tmp_path):
     (project / "linked").symlink_to("real", target_is_directory=True)
     source = project / "unit.c"
     source.write_text('#include "linked/bounds.h"\nint bound(void) { return LIMIT; }\n')
-    with pytest.raises(ValueError, match="linked.*directory"):
-        scaffold.preprocess(source, [], [])
+    assert "return 16" in scaffold.preprocess(source, [], [])
 
 
 def test_machine_options_follow_the_compiler_target():
@@ -381,3 +385,184 @@ def test_include_validator_accepts_preprocessing_whitespace_and_comments(tmp_pat
     source = project / "unit.c"
     source.write_text(directive + "\nint bound(void) { return LIMIT; }\n")
     assert "return 16" in scaffold.preprocess(source, [str(includes)], [])
+
+
+@needs_native
+def test_gcc_preserves_stringized_arguments_of_a_trusted_macro(tmp_path):
+    prelude = "#define SPELL(x) #x\n"
+    candidate = "#define KEY value\nconst char *word(void) { return SPELL(KEY); }\n"
+    frozen, _ = cases.frozen_definitions(candidate, prelude, "LP64", tmp_path, "")
+    assert '"KEY"' in frozen
+    assert 'SPELL(value)' not in frozen
+
+
+@needs_native
+def test_gcc_expands_an_object_alias_at_the_harness_call_site(tmp_path):
+    candidate = "#define INNER(x) ((x) + 1)\n#define ALIAS INNER\n"
+    harness = '    __CPROVER_assert(ALIAS(1) == 2, "alias");\n'
+    frozen, expanded = cases.frozen_definitions(candidate, "", "LP64", tmp_path, harness)
+    assert "INNER" not in frozen + expanded
+
+
+@needs_native
+def test_gcc_uses_the_active_conditional_macro_arity(tmp_path):
+    candidate = "#if 1\n#define M(x) ((x) + 1)\n#else\n#define M(x, y) ((x) + (y))\n#endif\n"
+    harness = '    __CPROVER_assert(M(1) == 2, "arity");\n'
+    _, expanded = cases.frozen_definitions(candidate, "", "LP64", tmp_path, harness)
+    assert "M(1)" not in expanded
+
+
+@needs_native
+def test_configuration_dependent_candidate_macro_effect_is_refused(tmp_path):
+    candidate = """#ifdef __SANITIZE_ADDRESS__
+#define VALUE(x) ((x) + 1)
+#else
+#define VALUE(x) ((x) + 2)
+#endif
+"""
+    harness = '    __CPROVER_assert(VALUE(1) > 0, "value");\n'
+    with pytest.raises(ValueError, match="changes the harness differently"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, harness)
+
+
+@needs_native
+def test_gcc_accepts_an_include_after_a_multiline_comment(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "bounds.h").write_text("#define LIMIT 16\n")
+    source = project / "unit.c"
+    source.write_text('/* heading\n */ #include "bounds.h"\nint bound(void) { return LIMIT; }\n')
+    assert "return 16" in scaffold.preprocess(source, [], [])
+
+
+@needs_native
+def test_prepare_binds_both_whole_unit_preprocessor_outputs(tmp_path):
+    root = FIXTURES / "libuv-utf8-decode1"
+    _, scope, parts = cases.build_unit(cases.load(root), "fixed", root)
+    assert scope["checker_preprocessed_sha256"] == cases.native.digest(parts["checker_unit"])
+    assert scope["native_preprocessed_sha256"] == cases.native.digest(parts["native_unit"])
+    assert parts["candidate_tokens"]["checker"] == parts["candidate_tokens"]["native"]
+    assert parts["candidate_effect"]["checker"] == parts["candidate_effect"]["native"]
+    assert parts["dependencies"]["checker"] and parts["dependencies"]["native"]
+
+
+@needs_native
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        "int __CPROVER_private(void) { return 0; }\n",
+        "#pragma CPROVER check disable overflow\nint f(void) { return 0; }\n",
+    ],
+)
+def test_the_whole_checker_namespace_is_refused_in_candidate_text(candidate, tmp_path):
+    with pytest.raises(ValueError, match="__CPROVER|CPROVER"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+def test_readiness_builds_the_sanitizer_probe_for_the_case_abi(monkeypatch, tmp_path):
+    calls = []
+
+    def fake_job(program, args, timeout, **kwargs):
+        calls.append(list(args))
+        for target in kwargs.get("outputs", {}).values():
+            target.write_bytes(b"binary")
+            target.chmod(0o500)
+        return {"state": "finished", "exit": 0, "stdout": "", "stderr": "", "seconds": 0.0}
+
+    monkeypatch.setattr(native_run, "job", fake_job)
+    assert native_run._probe("gcc", "bwrap", "path", "ILP32", "x86_64-linux-gnu") == ""
+    sanitizer_build = next(args for args in calls if "-fsanitize=address,undefined" in args)
+    assert "-m32" in sanitizer_build
+
+
+def test_sample_and_replay_compile_for_the_case_abi(monkeypatch, tmp_path):
+    calls = []
+
+    def fake_tool(argv, cwd, timeout, *args, **kwargs):
+        calls.append(list(argv))
+        return {"state": "sandbox_error", "exit": None, "stdout": "", "stderr": "stop", "seconds": 0.0}
+
+    monkeypatch.setattr(native_run, "tool", fake_tool)
+    monkeypatch.setattr(cases.native, "compiler_identity", lambda *args, **kwargs: {"target": "x86_64-linux-gnu"})
+    case = {"machine": "ILP32", "inputs": [], "checks": []}
+    parts = {"replay": "int main(void) { return 0; }", "native_unit": "void harness(void) {}\n",
+             "prelude": "", "definitions": "", "harness": "", "setup": "", "jobs": {}}
+    out = tmp_path / "replay"
+    out.mkdir()
+    cases.replay(case, parts, [], out, "gcc", 10)
+    assert "-m32" in calls[-1]
+
+    monkeypatch.setattr(cases, "load", lambda root: {**case, "id": "abi"})
+    monkeypatch.setattr(cases, "build_unit", lambda *args: ("", {"unit_sha256": "u", "candidate_sha256": "c"}, {**parts, "sample": "int main(void) { return 0; }"}))
+    monkeypatch.setattr(native_run, "unavailable", lambda *args, **kwargs: "")
+    sampler.sample(tmp_path, "fixed", tmp_path / "sample", count=1)
+    assert "-m32" in calls[-1]
+
+
+@needs_native
+def test_a_handled_stream_limit_is_an_explicit_nonresult():
+    cap = 2 << 20
+    program = "import os\nb=b'x'*65536\ntry:\n while True: os.write(1,b)\nexcept OSError:\n pass\n"
+    run = native_run.job("/usr/bin/python3", ["-c", program], 20, binary=True, diagnostic_limit=cap)
+    assert run["state"] == "output_limit"
+    assert run["output_exhausted"] == "stdout"
+    assert run["limits"]["diagnostic_bytes_per_stream"] == cap
+
+
+@needs_native
+def test_case_sample_replay_and_scaffold_keep_the_jobs_that_ran(tmp_path):
+    root = FIXTURES / "libuv-utf8-decode1"
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "fixed", root)
+    assert parts["jobs"]["prepare"]["tool"]["binary_sha256"]
+
+    sample = sampler.sample(root, "fixed", tmp_path / "sample", count=1)
+    assert sample["jobs"]["prepare"]["tool"]["binary_sha256"]
+    assert sample["jobs"]["compile"]["tool"]["binary_sha256"]
+    assert sample["jobs"]["execute"]["tool"]["binary_sha256"]
+
+    replay_out = tmp_path / "replay"
+    replay_out.mkdir()
+    replay = cases.replay(case, parts, [], replay_out, "gcc", 10)
+    assert replay["jobs"]["prepare"]["tool"]["binary_sha256"]
+    assert replay["jobs"]["compile"]["tool"]["binary_sha256"]
+
+    source = tmp_path / "unit.c"
+    source.write_text("int f(void) { return 0; }\n")
+    unit = scaffold.load_unit(source, [], [])
+    assert unit["jobs"]["discover"]["tool"]["binary_sha256"]
+    assert unit["jobs"]["preprocess"]["tool"]["binary_sha256"]
+
+
+@needs_native
+def test_scaffold_reads_only_the_source_and_headers_gcc_used(tmp_path):
+    source = tmp_path / "unit.c"
+    source.write_text("int f(void) { return 0; }\n")
+    (tmp_path / "unrelated.o").write_bytes(b"\xff\xfe\x00\x01")
+    assert "int f(void)" in scaffold.preprocess(source, [], [])
+
+
+def test_real_tool_closure_controls_declare_native_readiness():
+    tree = ast.parse(Path(__file__).read_text())
+    real_calls = {"frozen_definitions", "build_unit", "preprocess", "expand", "load_unit", "job", "run"}
+    missing = []
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test_"):
+            continue
+        if any(argument.arg == "monkeypatch" for argument in node.args.args):
+            continue
+        calls = {
+            child.func.attr
+            for child in ast.walk(node)
+            if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute)
+        }
+        if not calls & real_calls:
+            continue
+        marked = any(
+            (isinstance(decorator, ast.Name) and decorator.id == "needs_native")
+            or (isinstance(decorator, ast.Attribute) and decorator.attr == "needs_native")
+            for decorator in node.decorator_list
+        )
+        if not marked and node.name != "test_real_tool_closure_controls_declare_native_readiness":
+            missing.append(node.name)
+    assert missing == []

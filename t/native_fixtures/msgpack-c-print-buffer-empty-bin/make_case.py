@@ -4,7 +4,7 @@
 
 original.c is src/objectc.c at the pinned revision, fixed.c the same file with the proposed
 change, prelude.inc the type definitions from include/msgpack/object.h and stand-ins for
-snprintf and isprint that only the model uses, harness.inc the harness body. The harness prints a BIN or
+snprintf and isprint that both checked and native units use, harness.inc the harness body. The harness prints a BIN or
 an EXT object of zero to two bytes into every buffer size from 0 to 24 and compares the
 result with the text that msgpack_object_print() writes for the same object.
 cross_check.py compares the stand-ins and the whole input domain with the C library.
@@ -57,7 +57,7 @@ case = {
                     "msgpack_object_bin_print_buffer and MSGPACK_CHECKED_CALL; the other object types, and with them "
                     "arrays and maps, are not examined; the model reads snprintf and isprint as the stand-ins in the "
                     "prelude: snprintf with ordinary characters and one %i, %d or %02x directive, isprint as in the C "
-                    "locale; the replay of a counterexample calls the C library; the type definitions are not extracted by the gate "
+                    "locale; checked and native units both call the stand-ins; the type definitions are not extracted by the gate "
                     "but copied into the prelude from include/msgpack/object.h at the same revision; an unwinding "
                     "bound of 10"),
 }

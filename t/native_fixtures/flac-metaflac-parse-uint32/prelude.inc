@@ -80,10 +80,9 @@ static FLAC__bool parse_uint32(const char *src, FLAC__uint32 *dest);
 static FLAC__bool parse_uint64(const char *src, FLAC__uint64 *dest);
 static FLAC__bool parse_add_padding(const char *in, unsigned *out);
 
-#ifdef __CPROVER__
 /* The model has no body for strspn, strtoul and strtoull, and its strlen adds goals that the assumption
- * coverage stage of the gate counts. It reads the four functions as the ones below.
- * The native replay of a counterexample is compiled without __CPROVER__ and calls the C library.
+ * coverage stage of the gate counts. Both checked and native units read the four functions as the ones below,
+ * so the candidate has the same preprocessed tokens in both configurations.
  *
  * What the three functions of this case pass is a string of decimal digits: parse_uint32 and
  * parse_uint64 call strtoul and strtoull only after strspn has shown that every character is
@@ -163,4 +162,3 @@ static unsigned long case_strtoul(const char *nptr, char **endptr, int base)
 #define strspn(s, accept) case_strspn(s, accept)
 #define strtoul(nptr, endptr, base) case_strtoul(nptr, endptr, base)
 #define strtoull(nptr, endptr, base) case_strtoull(nptr, endptr, base)
-#endif

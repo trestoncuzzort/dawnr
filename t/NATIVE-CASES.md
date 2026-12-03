@@ -32,27 +32,24 @@ that writes `case.json` from the files beside it. See `native_fixtures/` for exa
 | `allowed_stops` | stops this case means to allow. See below |
 | `input_domain`, `limitations` | what is covered and what is not, in words. They go in every receipt |
 
-The pin and line ranges identify the submitted source. Before assembling a unit, the gate
-preprocesses those definitions once, in a confined job, with ordinary GCC in GNU C11 mode at
-`-O0` for the case's machine and with no checker, sanitizer or optimisation macro. Clock,
-input-file and compiler-version builtins have fixed values. Candidate text may use conditional
-directives and local `#define` and `#undef`, but it may not define or undefine a name owned by the
-prelude or fixed compiler environment. File directives, pragmas, file-query builtins and
-alternative directive punctuation are refused by name. The job sees only the pinned source under its fixed
-staged name and the installed system headers and toolchain. The checking stages, bounds search,
-certificate, native replay and sampler all consume the resulting fragment. The receipt records
-its `candidate_sha256` alongside the raw definition hashes.
-The gate saves the frozen definitions and harness in `candidate.json`. Pass its output directory
-as `--checked DIR` to the sampler to reuse those bytes. The sampler checks the source pins,
-case, variant and reconstructed unit hash. Scans and fixture comparisons use this path.
-A standalone sample without a receipt prepares its own fragment in the same configuration.
-Changing this preprocessing changes the unit hash a published fixture check compares.
+The pin and line ranges identify the submitted source. The confined adapter writes the trusted
+prelude, extracted candidate and harness to separate files, then ordinary GCC preprocesses the
+complete unit once for the checker configuration and once for the sanitizer configuration. Both
+passes use GNU C11, `-O0`, the case ABI and fixed clock, file and compiler-version builtins, and
+both retain GCC line markers and dependency output. Bytes attributed to the candidate file must
+match between the two outputs. A configuration-dependent candidate, checker-reserved identifier,
+line control or pragma is refused by name.
 
-The prelude and harness belong to the case author. Their checker-specific stand-ins and
-native library calls remain available. A candidate conditional uses the ordinary configuration.
-A harness can call an extracted macro directly or through a macro alias. An argument that is
-stringified, pasted into a token or passed variadically needs a concrete call in the harness.
-The gate refuses an indirect call whose expansion cannot be frozen.
+CBMC consumes the exact checker output. Replay and sampling compile the exact native output.
+The receipt hashes both, the attributed candidate bytes and both GCC dependency manifests. It
+saves the two outputs in `candidate.json`; `--checked DIR` reuses those bytes only after the source
+pins, case, variant and reconstructed checker hash match. Changing either preprocessing output
+changes the unit hash a published fixture check compares.
+
+The prelude and harness belong to the case author and can contain trusted checker-specific text.
+An extracted macro remains live through the harness, so aliases, conditional definitions,
+stringizing, token pasting, variadic arguments and argument prescan all follow GCC at their real
+call sites. The gate does not inventory, rename or reconstruct candidate macros.
 
 ### Inputs
 
@@ -149,12 +146,14 @@ A pointer named as the end of the one before it makes one array (`s, se`). Every
 function taking a struct, a function pointer or a pointer to a pointer is refused by name, as yet. The text is the file preprocessed, with project headers expanded
 and system headers kept as includes, so a case needs no project header, but the tree does need its generated headers: pass a configured build's directories with `-I`. It holds the functions the target reaches in that file, and links the C library models it needs.
 
-Staging preserves source-directory and `-I` order and keeps quote and angle lookup distinct. A
-symlinked regular file is copied at its include name only when its resolved target stays inside an
-explicit staged root. Broken, escaping, non-regular and directory links are refused by name, so a
-skipped project header cannot silently expose a same-named system header. Literal include names
-accept preprocessing whitespace and comments around the header-name token; macro-computed,
-absolute and parent-traversing includes remain refused.
+Staging preserves source-directory and `-I` order and keeps quote and angle lookup distinct. GCC
+runs dependency discovery inside a confined job with the original roots mounted read-only. Only
+the source and dependencies GCC reports are then copied into the preprocessing job. A symlinked
+file or a path below an internal directory link is copied at its include spelling only when its
+resolved regular target stays inside an explicit staged root. Broken and escaping links are
+refused by name, so a skipped project header cannot silently expose a same-named system header.
+GCC, rather than a directive parser, decides comment extent, preprocessing whitespace, computed
+header names and quote or angle search.
 
 A draft only checks safety: it knows nothing of what the function is for, so its one assertion is that it ran. Add real assertions to make a case of it.
 

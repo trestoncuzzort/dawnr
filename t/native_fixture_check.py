@@ -51,12 +51,12 @@ def model_size(root: Path, out: Path, cbmc: str, unwind: int, bounds: dict, time
     case = cases.load(root)
     unit, _, parts = cases.build_unit(case, "fixed", root)
     out.mkdir(parents=True, exist_ok=False)
-    (out / "unit.c").write_text(unit)
+    (out / "unit.i").write_text(unit)
     stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
     linked, _ = cases.link_models(case, out)
     model = cases.model_options(case, unwind, bounds)
-    args = ["unit.c", *linked, cases.STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
+    args = ["unit.i", *linked, cases.STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
             "--json-ui", "--verbosity", "8",
             *cases.CHECKS, *case.get("checks", []), "--unwinding-assertions"]
     run = cases.native_run.tool([cbmc, *args], out, timeout, memory_limit_mb)
@@ -95,12 +95,12 @@ def original_formula(root: Path, out: Path, args) -> dict:
     case = cases.load(root)
     unit, _, parts = cases.build_unit(case, "original", root)
     out.mkdir(parents=True, exist_ok=False)
-    (out / "unit.c").write_text(unit)
+    (out / "unit.i").write_text(unit)
     stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
     linked, _ = cases.link_models(case, out)
     # The same command as the gate's certificate (native_case.check), on the original.
-    formula = ["unit.c", *linked, cases.STOP_FILE, *defines, *cases.model_options(case, case.get("unwind", 4), case.get("unwindset", {})),
+    formula = ["unit.i", *linked, cases.STOP_FILE, *defines, *cases.model_options(case, case.get("unwind", 4), case.get("unwindset", {})),
                *cases.CHECKS, *case.get("checks", []), "--unwinding-assertions"]
     report = cases.certify(args.cbmc, formula, out, args.cadical, args.lrat_check, args.timeout, args.memory_limit_mb)
     for name in ("formula.cnf", "proof.lrat"):  # up to gigabytes, and nothing to read once the status is known
