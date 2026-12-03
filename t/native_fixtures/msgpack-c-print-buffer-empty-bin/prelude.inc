@@ -95,18 +95,18 @@ typedef struct msgpack_object_kv {
     msgpack_object val;
 } msgpack_object_kv;
 
-/* The model has no body for the __ctype_b_loc() of the C library header and no snprintf that
- * writes the text, so both checked and native units read isprint and snprintf as the functions
- * below. This keeps the candidate's preprocessed tokens identical in both configurations.
+/* The checker unit defines isprint and snprintf below. The native unit has no definitions and
+ * links the C library. Candidate calls keep the same names in both configurations.
  *
- * case_isprint is isprint in the C locale (C11 7.4.1.8).
+ * isprint follows the C locale (C11 7.4.1.8).
  *
- * case_snprintf follows C11 7.21.6.5 for what the BIN and EXT branches pass: ordinary
- * characters and at most one of %i or %d with an int and %02x with an unsigned int. It takes
- * that one argument as a fixed parameter and does not read the others. It returns -1 for
+ * snprintf follows C11 7.21.6.5 for what the BIN and EXT branches pass: ordinary
+ * characters and at most one of %i or %d with an int and %02x with an unsigned int. It returns -1 for
  * every other directive, and msgpack_object_print_buffer then returns 0. The digits are
  * written without a loop, so that the unwinding bound of the case stays small. */
-static int case_isprint(int c)
+#undef isprint
+#ifdef __CPROVER__
+int isprint(int c)
 {
     return c >= 0x20 && c <= 0x7e;
 }
@@ -124,7 +124,7 @@ static int case_put(char *s, size_t n, int at, char c)
 #define CASE_HEX(shift) \
     if (value >> shift != 0u || shift <= 4) at = case_put(s, n, at, digit[value >> shift & 15u])
 
-static int case_snprintf(char *s, size_t n, const char *format, long long argument, ...)
+int snprintf(char *s, size_t n, const char *format, ...)
 {
     static const char digit[] = "0123456789abcdef";
     unsigned int value;
@@ -136,7 +136,10 @@ static int case_snprintf(char *s, size_t n, const char *format, long long argume
         } else if (used) {
             return -1;
         } else if (format[1] == 'i' || format[1] == 'd') {
-            int number = (int)argument;
+            va_list arguments;
+            va_start(arguments, format);
+            int number = format[1] == 'i' ? va_arg(arguments, signed char) : va_arg(arguments, int);
+            va_end(arguments);
             value = number < 0 ? 0u - (unsigned int)number : (unsigned int)number;
             if (number < 0) {
                 at = case_put(s, n, at, '-');
@@ -147,7 +150,10 @@ static int case_snprintf(char *s, size_t n, const char *format, long long argume
             used = 1;
             format += 1;
         } else if (format[1] == '0' && format[2] == '2' && format[3] == 'x') {
-            value = (unsigned int)argument;
+            va_list arguments;
+            va_start(arguments, format);
+            value = va_arg(arguments, unsigned char);
+            va_end(arguments);
             CASE_HEX(28); CASE_HEX(24); CASE_HEX(20); CASE_HEX(16);
             CASE_HEX(12); CASE_HEX(8); CASE_HEX(4); CASE_HEX(0);
             used = 1;
@@ -161,6 +167,7 @@ static int case_snprintf(char *s, size_t n, const char *format, long long argume
     }
     return at;
 }
-#undef isprint
-#define isprint(c) case_isprint(c)
-#define snprintf(s, n, ...) case_snprintf(s, n, __VA_ARGS__, 0)
+#endif
+
+/* A common declaration boundary keeps the following candidate attribution byte-identical. */
+;

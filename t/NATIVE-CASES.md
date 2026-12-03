@@ -40,13 +40,21 @@ both retain GCC line markers and dependency output. Bytes attributed to the cand
 match between the two outputs. A configuration-dependent candidate, checker-reserved identifier,
 line control or pragma is refused by name.
 
+`native_cbmc.py` generates the reserved-identifier inventory by scanning every byte of the pinned
+CBMC executable for C identifiers in its embedded built-in declaration and library text, selecting
+every embedded `__CPROVER` identifier, sorting and deduplicating it, and recording the executable's
+SHA-256. `test_native_closure.py` regenerates the inventory from the configured checker. GCC poisons
+those exact identifiers after reading the trusted prelude and before reading the candidate, so it
+also catches an identifier formed by token pasting while preserving trusted prelude definitions.
+
 CBMC consumes the exact checker output. Replay and sampling compile the exact native output.
 The receipt hashes both, the attributed candidate bytes and both GCC dependency manifests. It
 saves the two outputs in `candidate.json`; `--checked DIR` reuses those bytes only after the source
 pins, case, variant and reconstructed checker hash match. Changing either preprocessing output
 changes the unit hash a published fixture check compares.
 
-The prelude and harness belong to the case author and can contain trusted checker-specific text.
+The harness must preprocess identically in both configurations; checker-only text belongs in the
+trusted prelude.
 An extracted macro remains live through the harness, so aliases, conditional definitions,
 stringizing, token pasting, variadic arguments and argument prescan all follow GCC at their real
 call sites. The gate does not inventory, rename or reconstruct candidate macros.

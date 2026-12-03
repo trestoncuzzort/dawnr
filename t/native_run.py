@@ -349,8 +349,8 @@ def adapter(action: str, request: dict, inputs: dict, timeout: float = 60, machi
     with tempfile.TemporaryDirectory(prefix="native-adapter-") as directory:
         root = Path(directory)
         (root / "request").write_text(json.dumps(request))
-        modules = ("native_case", "native_check", "native_run", "py_sandbox", "check_scratch", "native_sample",
-                   "native_scaffold", "native_adapter")
+        modules = ("native_case", "native_cbmc_identifiers", "native_check", "native_run", "py_sandbox",
+                   "check_scratch", "native_sample", "native_scaffold", "native_adapter")
         support = {m + ".py": Path(__file__).with_name(m + ".py") for m in modules}
         result = job("/usr/bin/python3", ["-I", "@job/native_adapter.py", action], timeout,
                      inputs={**inputs, "request.json": root / "request"}, support=support,

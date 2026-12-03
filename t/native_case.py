@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import mmap
 import os
 from pathlib import Path
 import re
@@ -37,6 +38,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_check as native
+from native_cbmc_identifiers import IDENTIFIERS as CBMC_IDENTIFIERS
 import native_run
 
 FORMAT = "dawnr-native-case-v1"
@@ -451,7 +453,9 @@ def local_compiler_identity(compiler: str, root: Path, timeout: float = 30) -> d
     return identity
 
 
-LINE_MARKER = re.compile(r'^#\s+\d+\s+"((?:[^"\\]|\\.)*)"(?:\s+\d+)*\s*$')
+LINE_MARKER = re.compile(r'^#\s+(\d+)\s+"((?:[^"\\]|\\.)*)"(?:\s+\d+)*\s*$')
+PCH_IDENTIFIER = re.compile(rb"(?<![A-Za-z0-9_$])[A-Za-z_$][A-Za-z0-9_$]*(?![A-Za-z0-9_$])")
+PCH_LIMIT = 64 * 1024 * 1024
 FIXED_BUILTINS = ["-Wno-builtin-macro-redefined", '-D__TIMESTAMP__="Thu Jan  1 00:00:00 1970"',
                   '-D__DATE__="Jan  1 1970"', '-D__TIME__="00:00:00"', '-D__FILE__="<candidate>"',
                   '-D__BASE_FILE__="<candidate>"', '-D__FILE_NAME__="<candidate>"',
@@ -476,6 +480,56 @@ def dependency_paths(text: str, root: Path) -> list[str]:
     return paths
 
 
+def marker_name(marker: re.Match) -> str:
+    """Decode the file name in a GCC linemarker."""
+    return bytes(marker.group(2), "utf-8").decode("unicode_escape")
+
+
+def validate_preprocessor_output(output: str, dependencies: list[str], root: Path, candidate_lines: int) -> None:
+    """Refuse preprocessing controls using GCC's linemarkers, dependencies and retained pragmas."""
+    allowed = set()
+    for name in dependencies:
+        path = Path(name)
+        allowed.add((root / path).resolve() if not path.is_absolute() else path.resolve())
+    candidate = (root / "candidate.c").resolve()
+    entered_candidate = False
+    for line in output.splitlines():
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            name = marker_name(marker)
+            if name not in ("<built-in>", "<command-line>"):
+                path = Path(name)
+                resolved = (root / path).resolve() if not path.is_absolute() else path.resolve()
+                if resolved not in allowed:
+                    raise ValueError(f"line directives are unsupported: GCC names a file it did not read: {name}")
+                if resolved == candidate:
+                    entered_candidate = True
+                    if int(marker.group(1)) > candidate_lines + 1:
+                        raise ValueError("line directives are unsupported: GCC moves past the end of candidate.c")
+            continue
+        if entered_candidate and re.match(r"^#pragma(?:\s|$)", line):
+            raise ValueError("candidate pragmas are unsupported")
+
+
+def gcc_poisoned_identifiers(source: Path, tag: str, flags: list[str], root: Path, env: dict[str, str]) -> set[str]:
+    """Ask GCC which identifiers a header poisoned, using a PCH to enumerate its own state."""
+    pch = root / f"{source.name}.{tag}.gch"
+    built = subprocess.run([*flags, "-x", "c-header", source.name, "-o", pch.name], cwd=root, env=env,
+                           capture_output=True, text=True, timeout=30)
+    if built.returncode:
+        # A unit that GCC cannot parse cannot reach a native verdict; its ordinary build reports that non-result.
+        return set()
+    if pch.stat().st_size > PCH_LIMIT:
+        raise ValueError(f"{tag} pragma policy artifact exceeded {PCH_LIMIT} bytes")
+    with pch.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        names = sorted({match.group().decode("ascii") for match in PCH_IDENTIFIER.finditer(data)})
+    probe = root / f"{tag}-poison-probe.c"
+    probe.write_text("".join(f"#if defined({name})\n#endif\n" for name in names))
+    checked = subprocess.run([*flags, "-include", source.name, "-fsyntax-only", probe.name], cwd=root, env=env,
+                             capture_output=True, text=True, timeout=30)
+    return set(re.findall(r'attempt to use poisoned [‘\'"]([^’\'"]+)', checked.stderr))
+
+
 def candidate_tokens(output: str) -> str:
     """Preprocessed bytes GCC attributes to candidate.c, using only its line markers."""
     found = current = False
@@ -483,7 +537,7 @@ def candidate_tokens(output: str) -> str:
     for line in output.splitlines():
         marker = LINE_MARKER.fullmatch(line)
         if marker:
-            current = Path(bytes(marker.group(1), "utf-8").decode("unicode_escape")).name == "candidate.c"
+            current = Path(marker_name(marker)).name == "candidate.c"
             if current:
                 found = True
             continue
@@ -501,7 +555,7 @@ def candidate_effect(output: str) -> str:
     for line in output.splitlines():
         marker = LINE_MARKER.fullmatch(line)
         if marker:
-            if Path(bytes(marker.group(1), "utf-8").decode("unicode_escape")).name == "candidate.c":
+            if Path(marker_name(marker)).name == "candidate.c":
                 found = True
             continue
         if found:
@@ -519,28 +573,26 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
                        if token.startswith(("CPROVER", "__CPROVER"))})
     if reserved:
         raise ValueError(f"candidate uses the reserved checker namespace: {reserved[0]}")
-    if re.search(r"(?m)^[ \t]*#[ \t]*(?:line\b|\d)", plain):
-        raise ValueError("line directives are not supported in candidate text")
-    if re.search(r"(?m)^[ \t]*#[ \t]*pragma\b|\b_Pragma\s*\(", plain):
-        raise ValueError("candidate pragmas are unsupported")
     for name, value in (("prelude.h", prelude), ("candidate.c", text), ("harness.h", harness_source)):
         (root / name).write_text(value)
     builtin_prototypes = "".join(f"void dawnr_stop{name}(void);\n" for name in stop_builtins)
-    wrapper = ("void *__CPROVER_allocate(__SIZE_TYPE__, _Bool);\n"
-               "void *dawnr_allocate(__SIZE_TYPE__);\n"
-               "void __CPROVER_assume(_Bool);\n"
-               "void __CPROVER_assert(_Bool, const char *);\n"
-               + builtin_prototypes
-               + "#ifdef __CPROVER__\n"
-                 "void *dawnr_allocate(__SIZE_TYPE__ size) { return __CPROVER_allocate(size, 0); }\n"
-                 "#endif\n"
-                 "#include \"prelude.h\"\n"
-                 "#include \"candidate.c\"\n#include \"harness.h\"\n")
-    (root / "unit.c").write_text(wrapper)
+    prefix = ("void *__CPROVER_allocate(__SIZE_TYPE__, _Bool);\n"
+              "void *dawnr_allocate(__SIZE_TYPE__);\n"
+              "void __CPROVER_assume(_Bool);\n"
+              "void __CPROVER_assert(_Bool, const char *);\n"
+              + builtin_prototypes
+              + "#ifdef __CPROVER__\n"
+                "void *dawnr_allocate(__SIZE_TYPE__ size) { return __CPROVER_allocate(size, 0); }\n"
+                "#endif\n")
+    (root / "unit.c").write_text(prefix + '#include "prelude.h"\n#include "candidate.c"\n#include "harness.h"\n')
+    poison = "#pragma GCC poison " + " ".join(CBMC_IDENTIFIERS) + "\n"
+    (root / "policy.c").write_text(prefix + '#include "prelude.h"\n' + poison + '#include "candidate.c"\n')
+    (root / "pragma-trusted.c").write_text(prefix + '#include "prelude.h"\n')
+    (root / "pragma-candidate.c").write_text(prefix + '#include "prelude.h"\n#include "candidate.c"\n')
     options = native_run.compiler_options(machine, compiler_identity["target"])
     stop_defines = [f"-D{name}()=dawnr_stop{name}()" for name in stop_builtins]
-    common = ["gcc", "-E", "-std=gnu11", "-O0", *FIXED_BUILTINS, *stop_defines, *options,
-              "-MD", "-MT", "unit.i", "-x", "c", "unit.c"]
+    compiler_common = ["gcc", "-std=gnu11", "-O0", *FIXED_BUILTINS, *stop_defines, *options]
+    common = [*compiler_common, "-E", "-MD", "-MT", "unit.i", "-x", "c"]
     configurations = {
         "checker": ["-D__CPROVER__=1", "-U__SANITIZE_ADDRESS__", "-U__SANITIZE_THREAD__", "-U__SANITIZE_UNDEFINED__"],
         "native": ["-U__CPROVER__", "-fsanitize=address,undefined"],
@@ -549,9 +601,10 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
     for name, configuration in configurations.items():
+        compiler_flags = [*compiler_common, *configuration]
         output, deps = root / f"{name}.i", root / f"{name}.d"
         try:
-            done = subprocess.run([*common, *configuration, "-MF", deps.name, "-o", output.name], cwd=root,
+            done = subprocess.run([*common, *configuration, "-MF", deps.name, "-o", output.name, "unit.c"], cwd=root,
                                   env=env, capture_output=True, text=True, timeout=30)
         except subprocess.TimeoutExpired as error:
             raise ValueError(f"{name} preprocessing timed out") from error
@@ -559,8 +612,28 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
             raise ValueError(f"{name} preprocessing failed: {done.stderr[:800]}")
         result[name] = output.read_text()
         result["dependencies"][name] = dependency_paths(deps.read_text(), root)
+        validate_preprocessor_output(result[name], result["dependencies"][name], root, len(text.splitlines()))
         result["candidate_tokens"][name] = candidate_tokens(result[name])
         result["candidate_effect"][name] = candidate_effect(result[name])
+        policy_output, policy_deps = root / f"policy-{name}.i", root / f"policy-{name}.d"
+        try:
+            policy = subprocess.run([*common, *configuration, "-MF", policy_deps.name, "-o", policy_output.name, "policy.c"],
+                                    cwd=root, env=env, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired as error:
+            raise ValueError(f"{name} preprocessing policy timed out") from error
+        if policy.returncode:
+            poisoned = re.search(r'attempt to use poisoned [‘\'"]([^’\'"]+)', policy.stderr)
+            if poisoned:
+                raise ValueError(f"candidate uses a reserved checker identifier: {poisoned.group(1)}")
+            raise ValueError(f"{name} preprocessing policy failed: {policy.stderr[:800]}")
+        policy_dependencies = dependency_paths(policy_deps.read_text(), root)
+        validate_preprocessor_output(policy_output.read_text(), policy_dependencies, root, len(text.splitlines()))
+        trusted_poison = gcc_poisoned_identifiers(root / "pragma-trusted.c", f"{name}-trusted",
+                                                  compiler_flags, root, env)
+        candidate_poison = gcc_poisoned_identifiers(root / "pragma-candidate.c", f"{name}-candidate",
+                                                    compiler_flags, root, env)
+        if candidate_poison - trusted_poison:
+            raise ValueError("candidate pragmas are unsupported")
     if result["candidate_tokens"]["checker"] != result["candidate_tokens"]["native"]:
         raise ValueError("candidate behaves differently under checker and native preprocessing configurations")
     if result["candidate_effect"]["checker"] != result["candidate_effect"]["native"]:
@@ -603,8 +676,6 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
     drawn = "".join(f"    {item['type']} {item['name']} = dawnr_input_{item['name']};\n" for item in inputs)
     contradiction = "    __CPROVER_assume(0 != 0);\n" if variant == "vacuous" else ""
     generated, generated_assumptions = setup(case)
-    if re.search(r"(?m)^[ \t]*#[ \t]*(?:line\b|[0-9])", prelude + "".join(texts) + case["harness"]):
-        raise ValueError("line directives are not supported in a checked unit")
     preprocessor = local_compiler_identity("gcc", root)
     harness_source = (f"void harness({parameters}) {{\n"
                       + f"    __CPROVER_assert({MACHINES[case['machine']][1]}, \"native.machine\");\n"

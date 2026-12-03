@@ -8,11 +8,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 import pytest
 
 import native_case as cases
+import native_cbmc
+import native_cbmc_identifiers
 import native_check
 import native_run
 import native_sample as sampler
@@ -423,6 +426,97 @@ def test_configuration_dependent_candidate_macro_effect_is_refused(tmp_path):
     harness = '    __CPROVER_assert(VALUE(1) > 0, "value");\n'
     with pytest.raises(ValueError, match="changes the harness differently"):
         cases.frozen_definitions(candidate, "", "LP64", tmp_path, harness)
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        "%:pragma pack(1)\nstruct packed { char c; int i; };\n",
+        '%:line 40 "elsewhere.c"\nint f(void) { return 0; }\n',
+        '#define CAT(a, b) a##b\nCAT(_Pra, gma)("pack(1)")\nstruct packed { char c; int i; };\n',
+        "#define CAT(a, b) a##b\nint f(int x) { if (x == 42) CAT(__CPRO, VER_assume)(0); return x; }\n",
+        "int f(int x) { __CPROVER_assume(x != 0); return x; }\n",
+        "#pragma pack(1)\nstruct packed { char c; int i; };\n",
+    ],
+)
+@needs_native
+def test_gcc_output_refuses_every_candidate_preprocessing_control(candidate, tmp_path):
+    with pytest.raises(ValueError, match="reserved|pragma|line|marker"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_a_trusted_prelude_macro_may_expand_to_a_checker_builtin(tmp_path):
+    prelude = "#define TRUSTED_ASSUME(condition) __CPROVER_assume(condition)\n"
+    candidate = "int f(int x) { TRUSTED_ASSUME(x != 0); return x; }\n"
+    checker, native = cases.frozen_definitions(candidate, prelude, "LP64", tmp_path, "")
+    assert "__CPROVER_assume(x != 0)" in checker
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "standins"),
+    [
+        ("flac-metaflac-parse-uint32", ("case_strtoull", "size_t strlen(const char *s)\n{")),
+        ("libevent-servname-port-range", ("case_strtol", "long strtol(const char *nptr, char **endptr, int base)\n{")),
+        ("msgpack-c-print-buffer-empty-bin", ("case_snprintf", "int snprintf(char *s, size_t n, const char *format, ...)\n{")),
+    ],
+)
+@needs_native
+def test_native_units_link_the_library_instead_of_containing_model_standins(fixture, standins):
+    root = FIXTURES / fixture
+    _, _, parts = cases.build_unit(cases.load(root), "fixed", root)
+    assert all(standin not in parts["native_unit"] for standin in standins)
+
+
+@needs_native
+def test_reserved_identifier_inventory_matches_the_configured_cbmc():
+    checker = shutil.which(os.environ.get("CBMC", "cbmc"))
+    assert checker is not None
+    digest, identifiers = native_cbmc.inventory(Path(checker))
+    assert digest == native_cbmc_identifiers.CBMC_SHA256
+    assert identifiers == native_cbmc_identifiers.IDENTIFIERS
+
+
+@pytest.mark.parametrize(
+    ("fixture", "functions"),
+    [
+        ("flac-metaflac-parse-uint32", ("strlen", "strspn", "strtoul", "strtoull")),
+        ("libevent-servname-port-range", ("strtol",)),
+        ("msgpack-c-print-buffer-empty-bin", ("isprint", "snprintf")),
+    ],
+)
+@needs_native
+def test_cbmc_uses_the_fixture_bodies_for_library_standins(fixture, functions, tmp_path):
+    root = FIXTURES / fixture
+    checker_unit, _, _ = cases.build_unit(cases.load(root), "fixed", root)
+    unit = tmp_path / "unit.i"
+    unit.write_text(checker_unit)
+    checker = shutil.which(os.environ.get("CBMC", "cbmc"))
+    assert checker is not None
+    done = subprocess.run([checker, unit, "--function", "harness", "--show-goto-functions"],
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    for function in functions:
+        start = f"\n{function} /* {function} */\n"
+        assert start in done.stdout
+        body = done.stdout.split(start, 1)[1].split("^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^", 1)[0]
+        assert "file prelude.h" in body
+
+
+@needs_native
+def test_a_configuration_dependent_harness_is_refused_and_documented(tmp_path):
+    harness = """#ifdef __SANITIZE_ADDRESS__
+    int configuration_value = 1;
+#else
+    int configuration_value = 2;
+#endif
+    (void)configuration_value;
+"""
+    with pytest.raises(ValueError, match="harness differently"):
+        cases.frozen_definitions("int f(void) { return 0; }\n", "", "LP64", tmp_path, harness)
+    documentation = (HERE / "NATIVE-CASES.md").read_text()
+    assert "The harness must preprocess identically in both configurations" in documentation
 
 
 @needs_native

@@ -64,6 +64,12 @@ import native_case
 out = pathlib.Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 case = native_case.load(root)
+standin_prelude = case["prelude"].replace(
+    "#ifdef __CPROVER__",
+    "#define strlen case_strlen\n#define strspn case_strspn\n#define strtoul case_strtoul\n"
+    "#define strtoull case_strtoull\n#ifdef __CPROVER__",
+    1,
+)
 
 standin = r'''#include <limits.h>
 #include <stdio.h>
@@ -80,7 +86,7 @@ static void refuse(int ok, const char *name)
 }
 #define __CPROVER_assert(c, name) refuse((c) != 0, name)
 #define __CPROVER__ 1
-''' + case["prelude"] + r'''
+''' + standin_prelude + r'''
 #undef strlen
 #undef strspn
 #undef strtoul
