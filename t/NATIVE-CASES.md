@@ -32,6 +32,23 @@ that writes `case.json` from the files beside it. See `native_fixtures/` for exa
 | `allowed_stops` | stops this case means to allow. See below |
 | `input_domain`, `limitations` | what is covered and what is not, in words. They go in every receipt |
 
+The pin and line ranges identify the submitted source. Before assembling a unit, the gate
+preprocesses those definitions once with ordinary GCC in GNU C11 mode at `-O0`, for the
+case's machine, with a fixed preprocessing clock and no checker or sanitizer flags. The
+checking stages, bounds search, certificate, native replay and sampler all consume that
+fragment. The receipt records its `candidate_sha256` alongside the raw definition hashes.
+The gate saves the frozen definitions and harness in `candidate.json`. Pass its output directory
+as `--checked DIR` to the sampler to reuse those bytes. The sampler checks the source pins,
+case, variant and reconstructed unit hash. Scans and fixture comparisons use this path.
+A standalone sample without a receipt prepares its own fragment in the same configuration.
+Changing this preprocessing changes the unit hash a published fixture check compares.
+
+The prelude and harness belong to the case author. Their checker-specific stand-ins and
+native library calls remain available. A candidate conditional uses the ordinary configuration.
+A harness can call an extracted macro directly or through a macro alias. An argument that is
+stringified, pasted into a token or passed variadically needs a concrete call in the harness.
+The gate refuses an indirect call whose expansion cannot be frozen.
+
 ### Inputs
 
 ```json

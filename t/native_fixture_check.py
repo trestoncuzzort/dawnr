@@ -150,12 +150,15 @@ def main(argv=None) -> int:
         entry = {"case": root.name, "seconds": round(time.monotonic() - start, 1), "ok": summary.get("ok"), "error": summary.get("error"),
                  "rows": [{key: row.get(key) for key in (*FIELDS, "seconds", "certificate") if key in row} for row in summary["rows"]],
                  "peak_rss_mb": summary.get("peak_rss_mb"), "published": published[-1].name if published else None}
-        entry["moved"] = compare(json.loads(published[-1].read_text()), summary, args.solver == "minisat2") if published else []
+        baseline = json.loads(published[-1].read_text()) if published else None
+        entry["moved"] = compare(baseline, summary, args.solver == baseline.get("solver", "minisat2")) if baseline else []
         if certify_with:
             entry["original_formula"] = original_formula(root, args.out / root.name / "original-formula", args)
             entry["certificates"] = [row["certificate"]["status"] for row in entry["rows"] if "certificate" in row]
         if args.sample:
-            result = sampler.sample(root, "fixed", args.out / root.name / "native-sample", args.sample, compiler=args.compiler, timeout=args.timeout)
+            checked = args.out / root.name / "fixed"
+            result = sampler.sample(root, "fixed", args.out / root.name / "native-sample", args.sample, compiler=args.compiler,
+                                    timeout=args.timeout, checked=checked if (checked / "receipt.json").is_file() else None)
             entry["sample"] = {key: result.get(key) for key in ("status", "draws", "reached_the_end", "rejected", "failed_assertions", "failed_properties", "seconds", "report")}
         report.append(entry)
         print(json.dumps({key: entry[key] for key in ("case", "seconds", "ok", "published", "moved", "error", "peak_rss_mb", "certificates", "original_formula", "sample") if key in entry}), flush=True)

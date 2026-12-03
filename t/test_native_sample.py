@@ -141,3 +141,50 @@ def test_the_sampler_catches_what_a_wrong_library_model_lets_through(tmp_path):
     assert cases.check(root, "fixed", tmp_path / "gate", cbmc=CBMC)["verdict"] == "complete"
     report = sampler.sample(root, "fixed", tmp_path / "sample", count=10)
     assert report["status"] == "failed_assertions" and report["failed_properties"] == ["parse.wrong"]
+
+
+@pytest.mark.parametrize("macro", ["__CPROVER__", "__SANITIZE_ADDRESS__", "__OPTIMIZE__"])
+def test_all_units_use_the_same_preprocessed_candidate(tmp_path, macro):
+    source = (f"int same(int a)\n{{\n#ifdef {macro}\n    (void)sizeof(\"instrumented\");\n#else\n"
+              '    (void)sizeof("ordinary");\n#endif\n    return a;\n}\n')
+    prelude = "#ifdef __CPROVER__\nstatic int model_only;\n#endif\n"
+    root = make_case(tmp_path / "case", source, function="same", prelude=prelude)
+    case = cases.load(root)
+    checked, _, parts = cases.build_unit(case, "fixed", root)
+    for unit in (checked, cases.replay_unit(case, parts), sampler.sample_unit(case, parts)):
+        assert '"instrumented"' not in unit, "candidate still contains the instrumented branch"
+        assert '"ordinary"' in unit
+        assert prelude in unit
+
+
+@needs_compiler
+def test_the_harness_can_use_an_extracted_macro(tmp_path):
+    text = "#define DOUBLE(x) ((x) + (x))\n"
+    harness = '#ifdef DOUBLE\n#define APPLY DOUBLE\n    __CPROVER_assert(DOUBLE(3) == 6 && APPLY(4) == 8, "twice");\n#endif\n'
+    root = make_case(tmp_path / "case", text, function="DOUBLE", harness=harness, assertions=["twice"])
+    case = cases.load(root)
+    for source in case["sources"].values():
+        source["definitions"][0]["kind"] = "macro"
+    (root / "case.json").write_text(json.dumps(case))
+    checked, _, _ = cases.build_unit(case, "fixed", root)
+    assert "#define DOUBLE(x) ((x) + (x))" in checked
+    assert sampler.sample(root, "fixed", tmp_path / "out", count=10)["status"] == "no_failure"
+
+
+@needs_compiler
+def test_sample_reuses_the_checked_candidate_and_refuses_changed_bytes(tmp_path, monkeypatch):
+    source = "int same(int a)\n{\n    return a;\n}\n"
+    root = make_case(tmp_path / "case", source, function="same", assertions=["same"],
+                     harness='    __CPROVER_assert(same(a) == a, "same");\n')
+    checked = tmp_path / "checked"
+    receipt = cases.check(root, "fixed", checked, cbmc=CBMC or "absent-cbmc-for-test")
+    monkeypatch.setattr(cases, "frozen_definitions", lambda *args: pytest.fail("the candidate was preprocessed again"))
+    report = sampler.sample(root, "fixed", tmp_path / "sample", count=1, checked=checked)
+    assert report["status"] == "no_failure" and report["unit_sha256"] == receipt["scope"]["unit_sha256"]
+    assert report["candidate_sha256"] == receipt["scope"]["candidate_sha256"]
+    with pytest.raises(ValueError, match="case, variant"):
+        sampler.sample(root, "original", tmp_path / "other", count=1, checked=checked)
+    material = checked / "candidate.json"
+    material.write_bytes(material.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="saved candidate"):
+        sampler.sample(root, "fixed", tmp_path / "changed", count=1, checked=checked)

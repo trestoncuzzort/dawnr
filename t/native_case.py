@@ -28,9 +28,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -433,10 +435,130 @@ def definitions(case: dict, label: str, root: Path) -> tuple[list[str], dict]:
     return texts, {"repository": case["repository"], "path": case["path"], "revision": entry["revision"], "sha256": entry["sha256"],
                    "note": entry.get("note", ""), "definitions": listed,
                    "transformations": ["extract the listed line ranges unchanged", "omit the rest of the file",
-                                       "prepend the case prelude", "parse as C"]}
+                                       "preprocess the extracted definitions with ordinary GCC", "prepend the case prelude", "parse as C"]}
 
 
-def build_unit(case: dict, variant: str, root: Path) -> tuple[str, dict, dict]:
+def harness_macro_calls(macros: dict, harness: str) -> list[tuple[int, int, str]]:
+    """Concrete calls that can expand with their actual arguments in the candidate's environment."""
+    uses = []
+    plain = skeleton(harness)
+    definitions = [(a, b) for a, b, word in directives(plain) if word == "define"]
+    for token in re.finditer(r"[A-Za-z_$][\w$]*", plain):
+        name = token.group()
+        if name not in macros or not macros[name][0] or any(a <= token.start() < b for a, b in definitions):
+            continue
+        start, end = token.span()
+        opening = re.match(r"\s*\(", plain[end:])
+        if not opening or (uses and start < uses[-1][1]):
+            continue
+        end += opening.end()
+        depth = 1
+        while depth and end < len(plain):
+            depth += (plain[end] == "(") - (plain[end] == ")")
+            end += 1
+        if depth:
+            raise ValueError("unterminated macro call in the harness")
+        uses.append((start, end, name))
+    return uses
+
+
+def exported_macros(source: str, trusted: str, marker: str) -> dict:
+    """Prepare expansions for macro names passed as values or constructed by a trusted macro."""
+    declarations = re.findall(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)]*\))?", skeleton(source.replace("\\\n", "")))
+    trusted = skeleton(trusted)
+    names = set(re.findall(r"[A-Za-z_$][\w$]*", trusted))
+    exports = {}
+    for name, signature in declarations:
+        if name not in names and "##" not in trusted and "%:%:" not in trusted:
+            continue
+        parameters = signature[1:-1].split(",") if signature[1:-1].strip() else []
+        aliases = {f"{marker}_arg_{index}_": p.strip().replace("...", "") or "__VA_ARGS__" for index, p in enumerate(parameters)}
+        arguments = "(" + ", ".join(aliases) + ")" if signature else ""
+        request = f"#ifdef {name}\n{name}{arguments}\n#else\n{marker}_absent\n#endif"
+        exports[name] = (signature, aliases, request)
+    return exports
+
+
+def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harness: str) -> tuple[str, str]:
+    """Resolve the extracted C in one ordinary GCC configuration before building either unit."""
+    flags = ["gcc", "-E", "-P", "-std=gnu11", "-O0", "-U__CPROVER__", "-m32" if machine == "ILP32" else "-m64", "-x", "c", "-"]
+    # A fixed clock and input filename give separate sampling and checking runs the same built-in values.
+    env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
+    env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
+    marker = "dawnr_" + native.digest(prelude + text + harness)
+    # Trusted function-like bindings can name a different stand-in in each unit. Keep the call in
+    # the fragment so the trusted prelude supplies it, including when libc also defines it as a macro.
+    bindings = set(re.findall(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)\(", skeleton(prelude)))
+    # Keep the prelude's ordinary values in conditional directives. Defer calls in C expressions
+    # to the case author's bindings, where a model can supply a stand-in for a library function.
+    plain = skeleton(text)
+    protected = list(directives(plain))
+    names = re.compile(r"[A-Za-z_$][\w$]*")
+    matches = [m for m in names.finditer(plain) if m[0] in bindings and not any(a <= m.start() < b for a, b, _ in protected)]
+    for match in reversed(matches):
+        text = text[:match.start()] + marker + "_" + text[match.start():]
+    exports = exported_macros(text, prelude + "\n" + harness, marker)
+    uses = harness_macro_calls(exports, harness)
+    boundary = "\n" + marker + "\n"
+    request = boundary.join([prelude + "\n#undef __CPROVER__\n", text, *(harness[a:b] for a, b, _ in uses),
+                             *(query for _, _, query in exports.values())]) + "\n"
+    try:
+        result = subprocess.run(flags, input=request, cwd=root, env=env, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("candidate preprocessing timed out") from error
+    if result.returncode:
+        raise ValueError("candidate preprocessing failed: " + result.stderr[:800])
+    sections = re.split(rf"(?m)^{marker}\n", result.stdout)
+    if len(sections) != 2 + len(uses) + len(exports):
+        raise ValueError("candidate preprocessing lost the definition boundary")
+    fragment = sections[1].replace(marker + "_", "").rstrip("\n") + "\n"
+    imports, definitions, needs_arguments = [], [], set()
+    for (name, (signature, aliases, _)), expansion in zip(exports.items(), sections[2 + len(uses):]):
+        definitions.append(f"#undef {name}\n")
+        value = expansion.strip()
+        if value == marker + "_absent":
+            continue
+        if re.search(r"(?m)^\s*(?:#|%:)|\\[ \t]*\n|\?\?[=/]", value):
+            raise ValueError(f"{name}: unsupported directive in a macro exported to the harness")
+        # Only whole argument tokens can move into a template. Stringification and token pasting
+        # need the actual arguments of a call.
+        plain = skeleton(value)
+        matches = list(names.finditer(plain))
+        intact = sum(1 for m in matches if m[0] in aliases)
+        if "..." in signature or intact != sum(value.count(token) for token in aliases):
+            needs_arguments.add(name)
+            value = r'_Pragma("GCC error \"indirect candidate macro needs its actual arguments\"")'
+        else:
+            free = [m[0] for m in matches if m[0] not in aliases]
+            imports.append(" ".join(free))
+            for m in reversed(matches):
+                if m[0] in aliases:
+                    value = value[:m.start()] + aliases[m[0]] + value[m.end():]
+        definitions.append(f"#define {name}{signature} " + value.replace("\n", " ") + "\n")
+    local = set(re.findall(r"(?m)^[ \t]*#[ \t]*(?:define|undef)[ \t]+([A-Za-z_]\w*)", skeleton(harness)))
+    for (start, end, name), value in reversed(list(zip(uses, sections[2:]))):
+        if name not in needs_arguments:
+            continue
+        if local.intersection(names.findall(skeleton(harness[start:end]))):
+            raise ValueError(f"{name}: the candidate macro needs arguments supplied by a harness macro")
+        value = value.strip()
+        imports.append(value)
+        harness = harness[:start] + value + harness[end:]
+    if re.search(r"(?m)^\s*(?:#|%:)|\\[ \t]*\n|\?\?[=/]", "\n".join([fragment, *imports])):
+        raise ValueError("a directive or line splice remains in the preprocessed candidate")
+    # The surrounding translation unit still needs its own preprocessor. An identifier left in
+    # ordinary C must stay an identifier even if the consumer has a macro of that name.
+    identifiers = set(re.findall(r"[A-Za-z_$][\w$]*", skeleton(fragment))) - bindings - set(STOP_BUILTINS)
+    saved = "".join(f'#pragma push_macro("{name}")\n#undef {name}\n' for name in sorted(identifiers))
+    restored = "".join(f'#pragma pop_macro("{name}")\n' for name in sorted(identifiers))
+    # An exported expression belongs to the frozen configuration. Refuse a consumer macro that
+    # would rescan an identifier in it instead of silently changing the expression.
+    leaves = set(re.findall(r"[A-Za-z_$][\w$]*", skeleton("\n".join(imports)))) - bindings
+    guards = "".join(f"#ifdef {name}\n#error macro collision in frozen harness expression\n#endif\n" for name in sorted(leaves))
+    return saved + fragment + restored + guards + "".join(definitions), harness
+
+
+def build_unit(case: dict, variant: str, root: Path, checked: Path | None = None) -> tuple[str, dict, dict]:
     if variant not in VARIANTS:
         raise ValueError("unsupported variant")
     label = "original" if variant == "original" or "fixed" not in case["sources"] else "fixed"
@@ -447,20 +569,30 @@ def build_unit(case: dict, variant: str, root: Path) -> tuple[str, dict, dict]:
     contradiction = "    __CPROVER_assume(0 != 0);\n" if variant == "vacuous" else ""
     generated, generated_assumptions = setup(case)
     allocator = "void *malloc(__SIZE_TYPE__);\n" if generated else ""
-    parts = {"prelude": prelude, "definitions": "".join(texts), "harness": case["harness"], "setup": generated}
-    unit = (prelude + parts["definitions"] + allocator + declared + "void harness(void) {\n"
-            + f"    __CPROVER_assert({MACHINES[case['machine']][1]}, \"native.machine\");\n" + drawn + contradiction + generated + case["harness"] + END + "}\n")
-    # A line directive could give an assumption a library file name and hide it from the coverage count.
-    if re.search(r"(?m)^[ \t]*#[ \t]*(?:line\b|[0-9])", unit):
+    if re.search(r"(?m)^[ \t]*#[ \t]*(?:line\b|[0-9])", prelude + "".join(texts) + case["harness"]):
         raise ValueError("line directives are not supported in a checked unit")
+    if checked is None:
+        frozen, harness = frozen_definitions("".join(texts), prelude, case["machine"], root, case["harness"])
+    else:
+        receipt = json.loads((checked / "receipt.json").read_bytes())
+        material = (checked / "candidate.json").read_bytes()
+        if (receipt.get("format") != FORMAT or receipt.get("case_sha256") != native.digest((root / "case.json").read_bytes())
+                or receipt["scope"]["variant"] != variant or receipt.get("candidate_file_sha256") != native.digest(material)):
+            raise ValueError("the saved candidate does not match this case, variant and receipt")
+        frozen, harness = json.loads(material)
+    parts = {"prelude": prelude, "definitions": frozen, "harness": harness, "setup": generated}
+    unit = (prelude + parts["definitions"] + allocator + declared + "void harness(void) {\n"
+            + f"    __CPROVER_assert({MACHINES[case['machine']][1]}, \"native.machine\");\n" + drawn + contradiction + generated + harness + END + "}\n")
     scope = {"case": case["id"], "variant": variant, "source": source, "unit_sha256": native.digest(unit),
-             "prelude_sha256": native.digest(prelude), "harness_sha256": native.digest(case["harness"]),
+             "candidate_sha256": native.digest(frozen), "prelude_sha256": native.digest(prelude), "harness_sha256": native.digest(case["harness"]),
              "entry": "harness", "machine_model": f"CBMC {case['machine']} little-endian; 8-bit byte",
              "inputs": case.get("input_domain", "every value of the declared inputs that satisfies the harness assumptions"),
              "allowed_stops": case.get("allowed_stops", []),
              "input_types": case["inputs"], "expected_assertions": ["native.machine", *case["assertions"]],
              "expected_loops": case["loops"], "expected_assumptions": case["assumptions"] + generated_assumptions + 1 + (variant == "vacuous"),
              "limitations": case.get("limitations", "extracted definitions and stated harness only; no callers, concurrency, hardware or timing")}
+    if checked is not None and scope["unit_sha256"] != receipt["scope"]["unit_sha256"]:
+        raise ValueError("the saved candidate does not reconstruct the checked unit")
     return unit, scope, parts
 
 
@@ -699,6 +831,9 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
                "gate_sha256": native.digest(Path(native.__file__).read_bytes()),
                "case_sha256": native.digest((root / "case.json").read_bytes()),
                "preprocessor": native.compiler_identity("gcc", out, timeout)}
+    material = json.dumps([parts["definitions"], parts["harness"]]).encode()
+    (out / "candidate.json").write_bytes(material)
+    receipt["candidate_file_sha256"] = native.digest(material)
     executable, tool, verdict, reason = tool_identity(cbmc, out, timeout)
     if tool:
         receipt["tool"] = tool

@@ -427,12 +427,13 @@ def test_the_unit_carries_machine_inputs_harness_and_end_marker(tmp_path):
     root = write_case(tmp_path / "case")
     case = cases.load(root)
     unit, scope, parts = cases.build_unit(case, "original", root)
-    assert unit.startswith("int clamp_add(int a, int b)\n{\n") and "static const char *text" not in unit
+    assert "int clamp_add(int a, int b)\n{\n" in unit and "static const char *text" not in unit
     assert "int nondet_a(void);\nint nondet_b(void);\nvoid harness(void) {\n" in unit
     assert 'sizeof(long) == 8 && sizeof(void *) == 8, "native.machine");\n    int a = nondet_a();\n    int b = nondet_b();\n' in unit
     assert unit.endswith(HARNESS + cases.END + "}\n")
     assert scope["expected_assertions"] == ["native.machine", "clamp.saturates"] and scope["expected_assumptions"] == 1
-    assert scope["source"]["definitions"] == [{"name": "clamp_add", "kind": "function", "lines": [4, 9], "sha256": native.digest(parts["definitions"])}]
+    assert scope["source"]["definitions"] == [{"name": "clamp_add", "kind": "function", "lines": [4, 9], "sha256": native.digest(cases.extract(SOURCE, case["sources"]["original"]["definitions"][0]))}]
+    assert scope["candidate_sha256"] == native.digest(parts["definitions"])
     fixed, fixed_scope, _ = cases.build_unit(case, "fixed", root)
     vacuous, vacuous_scope, _ = cases.build_unit(case, "vacuous", root)
     assert "__CPROVER_assume(0 != 0);" in vacuous and "__CPROVER_assume(0 != 0);" not in fixed

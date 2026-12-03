@@ -641,8 +641,9 @@ def scan_one(entry: dict, args) -> dict:
     """The gate and the sampler on one draft. A candidate needs a witness confirmed natively, or a sanitizer report from the sampler."""
     root = Path(entry["case"])
     row = dict(entry)
+    checked = root.parent / (root.name + "-gate")
     try:
-        receipt = cases.check(root, "original", root.parent / (root.name + "-gate"), args.cbmc, None, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
+        receipt = cases.check(root, "original", checked, args.cbmc, None, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
     except (OSError, ValueError, KeyError, TypeError) as error:
         return {**row, "verdict": "input_error", "reason": str(error)[:300], "candidate": False}
     witnesses = receipt.get("native_replay", {}).get("witnesses", [])
@@ -652,7 +653,7 @@ def scan_one(entry: dict, args) -> dict:
     row["witness"] = next((witness.get("arrays") or {key: value["hex"] for key, value in witness["inputs"].items()} for witness in witnesses if witness["status"] in ("memory_error", "undefined_behavior")), None)
     row["stops"] = sorted(text for text in failing if text.startswith("native.stop."))
     if args.sample:
-        result = sampler.sample(root, "original", root.parent / (root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout)
+        result = sampler.sample(root, "original", root.parent / (root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout, checked=checked)
         row["sample"] = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs")}
     native_failure = bool({"memory_error", "undefined_behavior"} & set(row["witness_statuses"]))
     row["candidate"] = native_failure or sampler_failed(row)

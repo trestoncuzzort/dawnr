@@ -200,15 +200,17 @@ def sample_unit(case: dict, parts: dict) -> str:
             + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments))
 
 
-def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600) -> dict:
+def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600,
+           checked: Path | None = None) -> dict:
     case = cases.load(root)
-    _, scope, parts = cases.build_unit(case, variant, root)
+    _, scope, parts = cases.build_unit(case, variant, root, checked)
     out.mkdir(parents=True, exist_ok=False)
     unit = sample_unit(case, parts)
     (out / "sample.c").write_text(unit)
     # -O0, as in the replay: at -O1 the compiler removes a call whose result is unused, and the undefined behaviour with it.
     flags = ["-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all", "sample.c", "-o", "sample"]
-    report = {"format": FORMAT, "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "source_sha256": native.digest(unit), "count": count, "seed": seed,
+    report = {"format": FORMAT, "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "source_sha256": native.digest(unit),
+              "candidate_sha256": scope["candidate_sha256"], "count": count, "seed": seed,
               "compiler": native.compiler_identity(compiler, out, timeout)}
     build = native.run_process([compiler, *flags], out, timeout)
     (out / "compile.stderr").write_text(build["stderr"])
@@ -248,11 +250,12 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, default=1_000_000)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--compiler", default="gcc")
+    parser.add_argument("--checked", type=Path, help="use the frozen candidate from this gate output directory")
     parser.add_argument("--timeout", type=float, default=600)
     parser.add_argument("--out", type=Path, required=True, help="new artifact directory; existing directories are refused")
     args = parser.parse_args(argv)
     try:
-        report = sample(args.case, args.variant, args.out, args.count, args.seed, args.compiler, args.timeout)
+        report = sample(args.case, args.variant, args.out, args.count, args.seed, args.compiler, args.timeout, args.checked)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(json.dumps({"status": "input_error", "reason": str(error)}))
         return 2
