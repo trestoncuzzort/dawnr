@@ -48,7 +48,7 @@ def test_identity_spec_function(kernel, probe, definition):
 
 
 @pytest.mark.parametrize("probe", ["partial_return", "partial_loop"])
-@pytest.mark.parametrize("kernel", ["rocq", "fstar"])
+@pytest.mark.parametrize("kernel", ["rocq", "fstar", "lean"])
 @pytest.mark.parametrize("twin", [False, True], ids=["real", "twin"])
 def test_partial_return(probe, kernel, twin):
     task = tasks_io.load_task(FIXTURES / (probe + ".t"))

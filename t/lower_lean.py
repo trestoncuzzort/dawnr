@@ -2557,6 +2557,7 @@ if str(HERE) not in sys.path:
 import harness                                 # noqa: E402
 import interp                                  # noqa: E402
 import names                                   # noqa: E402
+import return_flow                             # noqa: E402
 import surface                                 # noqa: E402
 import tshape                                  # noqa: E402
 from verifiers import lean as lean_backend     # noqa: E402
@@ -11580,10 +11581,16 @@ def _uses_sets(obj) -> bool:
     return obj == "set"
 
 
-def lower(task: dict, body: list, witness: dict | None = None) -> str:
-    import tshape
+def lower(task: dict, body: list | None, witness: dict | None = None) -> str:
+    if body is None:
+        body = task["body"]
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    return _lower(task, body, witness)
+
+
+def _lower(task: dict, body: list, witness: dict | None) -> str:
+    return_flow.require_assigned_return(task, body, "lean")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
     tshape.abstain_on_floats(task, body, "lean")           # SPEC.md "Floats (v1)" (PREDICT T48)
