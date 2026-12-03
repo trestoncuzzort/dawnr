@@ -42,6 +42,12 @@ jobs:
       - name: install pytest
         run: python -m pip install pytest
 
+      - name: install the native sandbox
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bubblewrap
+          sudo bash t/apparmor-bwrap.sh
+
       - name: install the pinned CBMC
         # The digest is the one GitHub publishes for this release asset, and the one recorded
         # in t/PREDICT-2026-11-05-native-cases.md. The gate refuses any other version.

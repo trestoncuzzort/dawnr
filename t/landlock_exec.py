@@ -29,7 +29,8 @@ What the seccomp filter refuses (EPERM), where bubblewrap's namespaces would hav
   - chmod, chown, utime and xattr changes by path: Landlock does not restrict these (its documentation's own
     warning), so a path outside the sandbox would otherwise be fair game;
   - TIOCSTI (pushing keystrokes into a terminal), as a second wall behind the absent terminal.
-New processes and threads are refused by RLIMIT_NPROC 0, set here and again by the runner, as under bubblewrap.
+Python solution jobs refuse new processes and threads with RLIMIT_NPROC 0. Native jobs instead receive the same
+bounded task cgroup under Landlock and bubblewrap, so ordinary candidate threads have the advertised allowance.
 
 It fails closed: if Landlock or seccomp cannot be applied the program is not run, and the exit code is 125.
 """
@@ -191,7 +192,7 @@ def program_prefix(program: str) -> str | None:
     return os.path.dirname(here) if os.path.basename(here) == "bin" else here
 
 
-def landlock(nr: dict, abi: int, job: str, program: str | None = None) -> None:
+def landlock(nr: dict, abi: int, job: str, program: str | None = None, native_job: bool = False) -> None:
     handled = fs_rights(abi, FS)
     net = (NET_BIND_TCP | NET_CONNECT_TCP if abi >= 4 else 0) | (NET_BIND_UDP | NET_CONNECT_SEND_UDP if abi >= 10 else 0)
     scoped = SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL if abi >= 6 else 0
@@ -205,7 +206,12 @@ def landlock(nr: dict, abi: int, job: str, program: str | None = None) -> None:
                             "MAKE_DIR", "MAKE_REG", "MAKE_SYM", "REFER"))
     dev_rw = fs_rights(abi, ("READ_FILE", "WRITE_FILE", "TRUNCATE"))
     rules = [(d, read_x) for d in ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives")]
-    prefix = program_prefix(program) if program else None
+    if native_job:
+        roots = ["/usr/bin", "/usr/include", "/usr/lib", "/usr/lib64", "/usr/libexec/gcc",
+                 "/lib", "/lib64", "/bin", "/etc/alternatives"]
+        rules = [(d, read_x) for d in roots]
+        rules.append((job, read_x))
+    prefix = program_prefix(program) if program and not native_job else None
     if prefix:
         rules.append((prefix, read_x))
     rules += [(job, read), (os.path.join(job, "tmp"), write), (f"/proc/{os.getpid()}", read)]
@@ -290,7 +296,8 @@ def seccomp(arch: str, me: int, abi: int = 99) -> None:
 
 
 def main(argv: list[str]) -> None:
-    require_truncate = argv[:1] == ["--require-truncate"]
+    native_job = argv[:1] == ["--native-job"]
+    require_truncate = native_job or argv[:1] == ["--require-truncate"]
     if require_truncate:
         argv = argv[1:]
     if len(argv) < 2:
@@ -314,11 +321,12 @@ def main(argv: list[str]) -> None:
             die("could not tie this process to its parent")
         if prctl(PR_SET_NO_NEW_PRIVS, 1) != 0:
             die("could not set no_new_privs")
-        landlock(nr, abi, job, program)
+        landlock(nr, abi, job, program, native_job)
         seccomp(arch, me, abi)
     except Exception as e:                                  # noqa: BLE001 -- any failure: do not run the program
         die(f"the sandbox could not be applied ({type(e).__name__}: {e}); the program was not run")
-    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+    if not native_job:
+        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
     tmp = os.path.join(job, "tmp")
     os.chdir(tmp)
     env = {"HOME": tmp, "TMPDIR": tmp, "PATH": "/usr/bin:/bin"}

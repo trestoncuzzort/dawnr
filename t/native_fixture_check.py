@@ -49,19 +49,19 @@ def compare(published: dict, summary: dict, same_solver: bool = True) -> list[st
 def model_size(root: Path, out: Path, cbmc: str, unwind: int, bounds: dict, timeout: float, memory_limit_mb: int, solver: str) -> dict:
     """SAT variables and clauses of the fixed variant under the given bounds, and how long it took."""
     case = cases.load(root)
-    unit, _, _ = cases.build_unit(case, "fixed", root)
+    unit, _, parts = cases.build_unit(case, "fixed", root)
     out.mkdir(parents=True, exist_ok=False)
     (out / "unit.c").write_text(unit)
-    stops, defines = cases.stops_unit(case.get("allowed_stops", []), unit)
+    stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
     linked, _ = cases.link_models(case, out)
     model = cases.model_options(case, unwind, bounds)
     args = ["unit.c", *linked, cases.STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
             "--json-ui", "--verbosity", "8",
             *cases.CHECKS, *case.get("checks", []), "--unwinding-assertions"]
-    run = cases.native.run_process([cbmc, *args], out, timeout, memory_limit_mb)
+    run = cases.native_run.tool([cbmc, *args], out, timeout, memory_limit_mb)
     sizes = re.findall(r"(\d+) variables, (\d+) clauses", run["stdout"])
-    return {"state": run["state"], "exit": run["exit"], "seconds": run["seconds"],
+    return {"state": run["state"], "exit": run["exit"], "seconds": run["seconds"], "arguments": args,
             "variables": max((int(pair[0]) for pair in sizes), default=None), "clauses": max((int(pair[1]) for pair in sizes), default=None)}
 
 
@@ -93,10 +93,10 @@ def original_formula(root: Path, out: Path, args) -> dict:
     """What a solver says about the formula of the original. It has to have a solution: if it were proved to have
     none, the exported formula would not carry the failing property, and no certificate of it would mean anything."""
     case = cases.load(root)
-    unit, _, _ = cases.build_unit(case, "original", root)
+    unit, _, parts = cases.build_unit(case, "original", root)
     out.mkdir(parents=True, exist_ok=False)
     (out / "unit.c").write_text(unit)
-    stops, defines = cases.stops_unit(case.get("allowed_stops", []), unit)
+    stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
     linked, _ = cases.link_models(case, out)
     # The same command as the gate's certificate (native_case.check), on the original.
@@ -105,7 +105,8 @@ def original_formula(root: Path, out: Path, args) -> dict:
     report = cases.certify(args.cbmc, formula, out, args.cadical, args.lrat_check, args.timeout, args.memory_limit_mb)
     for name in ("formula.cnf", "proof.lrat"):  # up to gigabytes, and nothing to read once the status is known
         (out / name).unlink(missing_ok=True)
-    return {key: report.get(key) for key in ("status", "variables", "clauses")} | {"solve_seconds": report.get("solve", {}).get("seconds")}
+    return {key: report.get(key) for key in ("status", "variables", "clauses")} | {
+        "arguments": report.get("export", {}).get("arguments", []), "solve_seconds": report.get("solve", {}).get("seconds")}
 
 
 def main(argv=None) -> int:

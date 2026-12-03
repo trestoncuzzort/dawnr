@@ -33,10 +33,14 @@ that writes `case.json` from the files beside it. See `native_fixtures/` for exa
 | `input_domain`, `limitations` | what is covered and what is not, in words. They go in every receipt |
 
 The pin and line ranges identify the submitted source. Before assembling a unit, the gate
-preprocesses those definitions once with ordinary GCC in GNU C11 mode at `-O0`, for the
-case's machine, with a fixed preprocessing clock and no checker or sanitizer flags. The
-checking stages, bounds search, certificate, native replay and sampler all consume that
-fragment. The receipt records its `candidate_sha256` alongside the raw definition hashes.
+preprocesses those definitions once, in a confined job, with ordinary GCC in GNU C11 mode at
+`-O0` for the case's machine and with no checker, sanitizer or optimisation macro. Clock,
+input-file and compiler-version builtins have fixed values. Candidate text may use conditional
+directives and local `#define` and `#undef`; file directives, file-query builtins and alternative
+directive punctuation are refused by name. The job sees only the pinned source under its fixed
+staged name and the installed system headers and toolchain. The checking stages, bounds search,
+certificate, native replay and sampler all consume the resulting fragment. The receipt records
+its `candidate_sha256` alongside the raw definition hashes.
 The gate saves the frozen definitions and harness in `candidate.json`. Pass its output directory
 as `--checked DIR` to the sampler to reuse those bytes. The sampler checks the source pins,
 case, variant and reconstructed unit hash. Scans and fixture comparisons use this path.
@@ -93,20 +97,31 @@ one case took over 3 GB with a global bound of 26, and 9 seconds with 10.
 
 ### Native execution limits
 
-Each replay witness and each sampler invocation gets a fresh job in the Python grader's selected
-Linux sandbox (bubblewrap, or Landlock ABI 3 or later with seccomp). The executable receives its arguments, a
-private writable temporary directory and no access to the host network. The artifact directory
-stays outside the sandbox. CPU time is capped at the timeout rounded up to whole seconds, with a
-separate wall-clock deadline. Each output file is limited to 1 MiB.
+Every step that interprets candidate bytes gets a fresh job in the Python grader's selected Linux
+sandbox (bubblewrap, or Landlock ABI 3 or later with seccomp): candidate preprocessing, compilation,
+CBMC, bounds search, formula export, solver and proof checking, replay, sampling, and scaffold
+preprocessing. Only declared regular inputs are staged. The sandbox can read those files and the
+installed system headers and toolchain. It receives a private writable temporary filesystem and no
+host network or host write access. Only declared regular output names are copied back; the artifact
+directory stays outside the sandbox.
 
-A Linux cgroup v2 ceiling of at most 512 MiB and 16 tasks applies to the entire job, including
-sanitizer helpers. The launcher checks the kernel ceilings. It can inherit tighter limits or
-request a transient scope from `systemd-run --user`. An address-space limit of this size would
-prevent ASan from mapping its shadow memory. A missing confinement backend or unavailable kernel
-ceiling gives `sandbox_error`. A process killed at a resource limit cannot confirm a witness.
-Landlock restricts the process inspection LeakSanitizer needs. A fatal leak-checker diagnostic
-gives an unconfirmed `sandbox_error`. Bubblewrap supports native leak replay. Native execution
-on platforms without these enforced limits reports `sandbox_error`.
+Each job is a new `systemd-run --user` service. Its cgroup has an explicit memory ceiling and
+`MemorySwapMax=0`; replay, sampling and compilation use 512 MiB, while model and certificate jobs
+use `--memory-limit-mb` (4096 by default). The candidate payload gets 16 tasks under both sandbox
+backends, with the trusted supervisors accounted for separately. One CPU and the non-extendible
+wall deadline bound CPU consumed across all tasks, instead of applying a CPU allowance separately
+to each child. All writable files, including captured output, share one tmpfs: 64 MiB for
+preprocessing, compilation and execution, and a finite tmpfs as large as the requested memory
+ceiling for model and certificate jobs. A binary's stdout, stderr and each published file are also
+limited to 1 MiB.
+
+The launcher verifies the cgroup memory, zero-swap and task settings, its one-CPU affinity and the
+tmpfs size before starting the payload. Native readiness is one build-and-run probe covering the
+selected compiler and sanitizers, sandbox backend, user service manager and kernel ceilings. A
+platform or runner that cannot pass it refuses native work with its reason; tests that need native
+execution use the same answer to skip. A process killed at a resource limit cannot confirm a
+witness. Landlock restricts the process inspection LeakSanitizer needs. A fatal leak-checker
+diagnostic gives an unconfirmed `sandbox_error`; bubblewrap supports native leak replay.
 
 ## Drafting a case
 
@@ -215,9 +230,9 @@ Measured on CBMC 6.11.0 with the gate's check list, each as one statement in a h
   `limitations`.
   - A function range holds only the function's declarator (with old-style parameter declarations after it) and its
     body. `int counter;` before it is refused.
-  - A preprocessor directive outside the function's braces is refused unless it is a conditional one: a `#define` or
-    `#include` before the function, or between its declarator and its body, is refused. Directives inside the body
-    are its own text.
+  - The extractor permits a directive inside the selected item's braces, but candidate preprocessing accepts only
+    conditional directives, `#define` and `#undef`. Candidate `#include`, `#include_next`, `#import`, `#embed` and
+    file-query builtins are refused. Includes and checker-specific conditionals belong in the trusted prelude.
 - More than 256 addressed objects, such as allocations in a long loop, stop CBMC with "too many
   addressed objects". Set `object_bits`: 10 gives 1024.
 - `__CPROVER_assume` stands on its own line, in the harness only, and is counted. None in the

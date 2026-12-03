@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 
 import pytest
 
@@ -21,13 +20,12 @@ PILOT = Path(__file__).resolve().parent / "native_fixtures" / "px4-wrap-bin"
 
 
 def have_sanitizers() -> bool:
-    """A compiler can be present without them: MinGW has neither library."""
-    if sys.platform != "linux" or shutil.which("gcc") is None:
-        return False
-    with tempfile.TemporaryDirectory() as directory:
-        (Path(directory) / "probe.c").write_text("int main(void) { return 0; }\n")
-        flags = ["-fsanitize=undefined", "-fsanitize=address", "probe.c", "-o", "probe"]
-        return native.run_process(["gcc", *flags], Path(directory), 60)["exit"] == 0
+    """The shared readiness probe includes the compiler, sanitizers, sandbox and kernel ceilings."""
+    return not native.native_run.unavailable()
+
+
+NATIVE_REASON = native.native_run.unavailable()
+needs_native = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
 
 
 SOURCE = """/* a brace in a comment: { */
@@ -379,6 +377,7 @@ def test_a_range_of_alternative_bodies_is_refused_as_not_one_function(ending):
         cases.extract(clean, {"name": "f", "line": 1, "end_line": clean.count("\n")})
 
 
+@needs_native
 def test_no_source_byte_can_change_under_the_pinned_identity(tmp_path):
     root = write_case(tmp_path / "case")
     cases.build_unit(cases.load(root), "original", root)
@@ -423,6 +422,7 @@ def test_object_bits_cbmc_would_refuse_or_read_otherwise_are_refused_at_load(tmp
         cases.load(write_case(tmp_path / "case", machine=machine, object_bits=bits))
 
 
+@needs_native
 def test_the_unit_carries_machine_inputs_harness_and_end_marker(tmp_path):
     root = write_case(tmp_path / "case")
     case = cases.load(root)
@@ -478,6 +478,7 @@ def test_native_replay_distinguishes_undefined_behavior_from_a_passing_run(tmp_p
     assert cases.replay(case, fixed, found[:1], tmp_path / "again", "gcc", 60)["witnesses"][0]["status"] == "not_reproduced"
 
 
+@needs_native
 def test_missing_tool_writes_an_explicit_nonresult_and_keeps_the_unit(tmp_path):
     receipt = cases.check(write_case(tmp_path / "case"), "original", tmp_path / "out", cbmc="definitely-absent-cbmc")
     assert receipt["verdict"] == "absent" and (tmp_path / "out" / "unit.c").exists() and cases.confirmed(receipt) == 0
@@ -486,7 +487,7 @@ def test_missing_tool_writes_an_explicit_nonresult_and_keeps_the_unit(tmp_path):
 
 
 CBMC = os.environ.get("CBMC", "")
-real = pytest.mark.skipif(not CBMC, reason="set CBMC to run the native cases")
+real = pytest.mark.skipif(not CBMC or bool(NATIVE_REASON), reason=NATIVE_REASON or "set CBMC to run the native cases")
 
 
 @real
@@ -569,6 +570,7 @@ ARRAY = {"name": "s", "type": "unsigned char", "array": {"min": 1, "max": 3}}
 TEXT = {"name": "t", "type": "char", "string": {"max": 2}}
 
 
+@needs_native
 def test_an_array_input_is_a_heap_object_built_from_scalar_draws(tmp_path):
     root = write_case(tmp_path / "case", inputs=[ARRAY, TEXT, {"name": "a", "type": "int"}], harness="    (void)s; (void)t; (void)a;\n")
     case = cases.load(root)
@@ -586,6 +588,7 @@ def test_an_array_input_is_a_heap_object_built_from_scalar_draws(tmp_path):
     assert parts["setup"] in native_text and "argc != " + str(1 + 2 * 8) in native_text and "malloc(__SIZE_TYPE__)" not in native_text
 
 
+@needs_native
 def test_a_case_without_array_inputs_keeps_its_unit_free_of_the_allocator(tmp_path):
     root = write_case(tmp_path / "case")
     unit, _, parts = cases.build_unit(cases.load(root), "original", root)
@@ -628,6 +631,7 @@ def test_the_input_itself_is_still_refused(tmp_path, line):
 
 @pytest.mark.parametrize("field, text", [("prelude", '#line 1 "<builtin-library-malloc>"\n__CPROVER_assume(0);\n'), ("prelude", '# 1 "<builtin-library-malloc>"\n'),
                                          ("harness", '  #  line 9 "x.c"\n')])
+@needs_native
 def test_a_line_directive_cannot_move_an_assumption_out_of_the_count(tmp_path, field, text):
     root = write_case(tmp_path / "case", **{field: text + (HARNESS if field == "harness" else "")})
     with pytest.raises(ValueError, match="line directives"):
@@ -883,6 +887,7 @@ def test_a_stop_is_not_counted_with_the_properties_of_the_unit(tmp_path):
 
 
 @pytest.mark.skipif(not have_sanitizers(), reason="needs the Linux native sandbox and a compiler with sanitizers")
+@needs_native
 def test_a_function_that_exits_with_the_assumption_code_is_not_an_assumption(tmp_path):
     source = CHECKED % "exit(3);"
     root = custom_case(tmp_path / "case", source, source, ["checked"], prelude="#include <stdlib.h>\n", **RETURNS)
@@ -894,6 +899,7 @@ def test_a_function_that_exits_with_the_assumption_code_is_not_an_assumption(tmp
     assert report["witnesses"][0]["status"] == "stopped_early" and report["witnesses"][0]["detail"]["exit"] == 3
 
 
+@needs_native
 def test_an_unknown_solver_is_refused_since_cbmc_would_quietly_use_its_default(tmp_path):
     root = write_case(tmp_path / "case")
     with pytest.raises(ValueError, match="solver"):
@@ -916,8 +922,10 @@ def test_each_solver_in_the_pinned_build_gives_the_same_verdicts_and_says_which_
 
 
 CADICAL, LRAT_CHECK = os.environ.get("CADICAL", ""), os.environ.get("LRAT_CHECK", "")
-certifying = pytest.mark.skipif(not (CBMC and CADICAL and LRAT_CHECK), reason="set CBMC, CADICAL and LRAT_CHECK; see t/build_certify_tools.sh")
-posix = pytest.mark.skipif(os.name != "posix", reason="the stand-in tools are shell scripts")
+certifying = pytest.mark.skipif(not (CBMC and CADICAL and LRAT_CHECK) or bool(NATIVE_REASON),
+                               reason=NATIVE_REASON or "set CBMC, CADICAL and LRAT_CHECK; see t/build_certify_tools.sh")
+posix = pytest.mark.skipif(os.name != "posix" or bool(NATIVE_REASON),
+                           reason=NATIVE_REASON or "the stand-in tools are shell scripts")
 
 
 def tool(path, body):
@@ -1013,10 +1021,10 @@ def export_and_solve(tmp_path, root, variant, unwind=None, tools=None):
     cbmc, solver, checker = tools or (CBMC, CADICAL, LRAT_CHECK)
     out = tmp_path / f"{root.name}-{variant}-{unwind}"
     case = cases.load(root)
-    unit, _, _ = cases.build_unit(case, variant, root)
+    unit, _, parts = cases.build_unit(case, variant, root)
     out.mkdir()
     (out / "unit.c").write_text(unit)
-    stops, defines = cases.stops_unit(case.get("allowed_stops", []), unit)
+    stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
     linked, _ = cases.link_models(case, out)
     # As the gate does: an explicit bound applies to every loop, and the case's own per-loop bounds stay out of it.
@@ -1031,8 +1039,8 @@ def test_the_helper_of_the_certificate_tests_gives_cbmc_what_the_gate_gives_it(t
     """The formula of a case is built through model_options and the models link, so object_bits and models are in it."""
     _, solver, checker = fake_tools(tmp_path / "tools")
     root = write_case(tmp_path / "case", object_bits=12, models=["string"], checks=["--nan-check"])
-    _, out = export_and_solve(tmp_path, root, "fixed", 3, tools=(logging_cbmc(tmp_path / "fake-cbmc"), solver, checker))
-    call = (out / "calls.txt").read_text().split()
+    report, out = export_and_solve(tmp_path, root, "fixed", 3, tools=(logging_cbmc(tmp_path / "fake-cbmc"), solver, checker))
+    call = report["export"]["arguments"]
     assert call[call.index("--object-bits") + 1] == "12" and call[call.index("--unwind") + 1] == "3"
     assert "model_string.c" in call and (out / "model_string.c").exists() and "--nan-check" in call
     assert call[call.index("--dimacs"):call.index("--dimacs") + 3] == ["--dimacs", "--outfile", "formula.cnf"]
@@ -1118,6 +1126,7 @@ def test_a_damaged_proof_is_refused_by_the_real_checker(tmp_path, damage):
     assert not cases.check_proof(LRAT_CHECK, "formula.cnf", "bad.lrat", out, 60)["accepted"]
 
 
+@needs_native
 def test_the_case_gate_describes_itself_in_the_receipt_when_tools_are_absent(tmp_path):
     receipt = cases.check(write_case(tmp_path / "case"), "fixed", tmp_path / "out", cbmc="definitely-absent-cbmc", certify_with=("a", "b"))
     assert receipt["verdict"] == "absent" and "certificate" not in receipt
@@ -1294,9 +1303,8 @@ def test_the_object_bits_of_a_case_reach_every_cbmc_stage(tmp_path):
 
 
 def logging_cbmc(path):
-    """A stand-in cbmc that adds each command it is given to calls.txt where it runs, and writes a formula when asked
-    for one."""
-    return tool(path, '[ "$1" = "--version" ] && { echo "6.11.0 (cbmc-6.11.0)"; exit 0; }\necho "$*" >> calls.txt\n'
+    """A stand-in cbmc that writes a formula when asked for one."""
+    return tool(path, '[ "$1" = "--version" ] && { echo "6.11.0 (cbmc-6.11.0)"; exit 0; }\n'
                       'while [ $# -gt 1 ]; do [ "$1" = "--outfile" ] && printf "p cnf 2 3\\n1 0\\n" > "$2"; shift; done\necho "[]"\n')
 
 
@@ -1310,14 +1318,17 @@ def commands_of(tmp_path, run, **fields):
     _, solver, checker = fake_tools(tmp_path / "tools")
     root, out = write_case(tmp_path / "case", **fields), tmp_path / "out"
     if run == "the gate":
-        cases.check(root, "fixed", out, cbmc=cbmc)
+        receipt = cases.check(root, "fixed", out, cbmc=cbmc)
+        return [stage["arguments"] for stage in receipt["stages"].values()]
     elif run == "the bounds search":
-        cases.find_bounds(root, out, cbmc=cbmc)
+        summary = cases.find_bounds(root, out, cbmc=cbmc)
+        return [attempt["arguments"] for attempt in summary["attempts"]]
     elif run == "the fixture check's model size":
-        fixture_check.model_size(root, out, cbmc, 4, {}, 30, 1024, "minisat2")
+        result = fixture_check.model_size(root, out, cbmc, 4, {}, 30, 1024, "minisat2")
+        return [result["arguments"]]
     else:
-        fixture_check.original_formula(root, out, argparse.Namespace(cbmc=cbmc, cadical=solver, lrat_check=checker, timeout=30, memory_limit_mb=1024))
-    return [call.split() for call in (out / "calls.txt").read_text().splitlines()]
+        result = fixture_check.original_formula(root, out, argparse.Namespace(cbmc=cbmc, cadical=solver, lrat_check=checker, timeout=30, memory_limit_mb=1024))
+        return [result["arguments"]]
 
 
 @posix

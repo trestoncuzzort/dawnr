@@ -2,27 +2,19 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import sys
-import tempfile
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_case as cases
 import native_check as native
+import native_run
 import native_sample as sampler
 
 
-def have_sanitizers() -> bool:
-    if shutil.which("gcc") is None or sys.platform != "linux":
-        return False
-    with tempfile.TemporaryDirectory() as directory:
-        (Path(directory) / "probe.c").write_text("int main(void) { return 0; }\n")
-        return native.run_process(["gcc", "-fsanitize=undefined", "-fsanitize=address", "probe.c", "-o", "probe"], Path(directory), 60)["exit"] == 0
-
-
-needs_compiler = pytest.mark.skipif(not have_sanitizers(), reason="needs the Linux native sandbox and a compiler with sanitizers")
+NATIVE_REASON = native_run.unavailable()
+needs_compiler = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
 CBMC = os.environ.get("CBMC", "")
 
 
@@ -120,9 +112,8 @@ def test_a_seed_repeats_a_run_and_another_seed_does_not(tmp_path):
     assert runs[0] == runs[1] and runs[0] != runs[2]
 
 
+@needs_compiler
 def test_a_case_that_does_not_compile_natively_says_so(tmp_path):
-    if shutil.which("gcc") is None:
-        pytest.skip("needs a compiler")
     root = make_case(tmp_path / "case", "int same(int a)\n{\n\treturn a;\n}\n", function="same", assertions=["same.value"],
                      harness='    __CPROVER_assert(no_such_function(a), "same.value");\n')
     assert sampler.sample(root, "fixed", tmp_path / "out", count=10)["status"] == "not_compiled"
@@ -143,6 +134,7 @@ def test_the_sampler_catches_what_a_wrong_library_model_lets_through(tmp_path):
     assert report["status"] == "failed_assertions" and report["failed_properties"] == ["parse.wrong"]
 
 
+@needs_compiler
 @pytest.mark.parametrize("macro", ["__CPROVER__", "__SANITIZE_ADDRESS__", "__OPTIMIZE__"])
 def test_all_units_use_the_same_preprocessed_candidate(tmp_path, macro):
     source = (f"int same(int a)\n{{\n#ifdef {macro}\n    (void)sizeof(\"instrumented\");\n#else\n"
@@ -245,7 +237,119 @@ def test_missing_native_sandbox_reports_why_and_never_starts_a_binary(tmp_path, 
 
     monkeypatch.setattr(native_run.py_sandbox, "available", lambda: False)
     monkeypatch.setattr(native_run.py_sandbox, "why_unavailable", lambda: "sandbox unavailable for this test")
-    result = native_run.run(tmp_path / "no-binary", [], 10)
+    marker = tmp_path / "binary-ran"
+    result = native_run.run(Path("/usr/bin/touch"), [str(marker)], 10)
     assert result["state"] == "sandbox_error" and result["exit"] is None
+    assert not marker.exists()
     if sys.platform == "linux":
         assert result["stderr"] == "sandbox unavailable for this test"
+
+
+@needs_compiler
+def test_candidate_include_is_refused_before_preprocessing(tmp_path):
+    host = tmp_path / "host-number.h"
+    host.write_text("73019\n")
+    source = ('int same(int a)\n{\n    (void)a;\n    return\n#include ' + json.dumps(str(host)) + '\n    ;\n}\n')
+    root = make_case(tmp_path / "case", source, function="same")
+    with pytest.raises(ValueError, match="candidate directive #include"):
+        cases.build_unit(cases.load(root), "fixed", root)
+
+
+@needs_compiler
+def test_candidate_file_query_is_refused_before_preprocessing(tmp_path):
+    source = "int same(int a)\n{\n#if __has_include(\"/etc/passwd\")\nreturn 1;\n#else\nreturn a;\n#endif\n}\n"
+    root = make_case(tmp_path / "case", source, function="same")
+    with pytest.raises(ValueError, match="candidate file queries"):
+        cases.build_unit(cases.load(root), "fixed", root)
+
+
+@needs_compiler
+def test_native_jobs_budget_the_writable_filesystem(tmp_path):
+    import native_run
+    run = native_run.run(Path("/usr/bin/stat"), ["-f", "-c", "%T %b %S", "."], 10)
+    kind, blocks, unit = run["stdout"].strip().split()
+    assert kind == "tmpfs" and int(blocks) * int(unit) <= 64 << 20
+
+
+@needs_compiler
+def test_native_jobs_share_one_disk_budget_across_files():
+    code = ("import os\ncount=0\n"
+            "while True:\n"
+            " name='block-'+str(count)\n"
+            " try:\n"
+            "  with open(name, 'wb') as stream: stream.write(b'x'*(1<<20))\n"
+            "  count += 1\n"
+            " except OSError:\n"
+            "  if os.path.exists(name): os.unlink(name)\n"
+            "  print(count)\n"
+            "  break\n")
+    result = native_run.run(Path("/usr/bin/python3"), ["-I", "-S", "-c", code], 10)
+    assert result["state"] == "finished" and result["exit"] == 0
+    assert 1 <= int(result["stdout"].strip()) < 64
+
+
+@needs_compiler
+def test_missing_native_compiler_has_a_named_refusal(tmp_path, monkeypatch):
+    root = make_case(tmp_path / "case", "int same(int a)\n{\nreturn a;\n}\n", function="same")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(ValueError, match="native compiler.*unavailable"):
+        cases.build_unit(cases.load(root), "fixed", root)
+
+
+def test_readiness_checks_the_selected_backend(monkeypatch):
+    import native_run
+    monkeypatch.setattr(native_run.py_sandbox, "available", lambda: False)
+    monkeypatch.setattr(native_run.py_sandbox, "why_unavailable", lambda: "no native backend")
+    reason = native_run.unavailable()
+    assert ("no native backend" in reason) if sys.platform == "linux" else bool(reason)
+
+
+@needs_compiler
+def test_native_job_has_one_cpu_for_its_wall_budget():
+    import native_run
+    result = native_run.run(Path("/usr/bin/nproc"), [], 10)
+    assert result["stdout"].strip() == "1"
+
+
+@needs_compiler
+def test_native_threads_can_join_the_job():
+    import native_run
+    code = "import threading; t=threading.Thread(target=lambda:print('joined')); t.start(); t.join()"
+    result = native_run.run(Path("/usr/bin/python3"), ["-I", "-S", "-c", code], 10)
+    assert result["stdout"].strip() == "joined", result["stderr"]
+
+
+def test_native_job_checks_the_swap_ceiling(tmp_path, monkeypatch):
+    import native_run
+    group = tmp_path / "cgroup"
+    group.mkdir()
+    for name, value in [("memory.max", "536870912"), ("pids.max", "16"), ("memory.swap.max", "max")]:
+        (group / name).write_text(value)
+    assert not native_run.capped_group(group, 512 << 20)
+    (group / "memory.swap.max").write_text("0")
+    assert native_run.capped_group(group, 512 << 20)
+
+
+@needs_compiler
+def test_native_job_shares_its_cpu_budget_across_children():
+    import native_run
+    code = ("import os,resource,time\nchildren=[]\n"
+            "for _ in range(4):\n p=os.fork()\n if p==0:\n  start=time.process_time()\n"
+            "  while time.process_time()-start < .9: pass\n  os._exit(0)\n children.append(p)\n"
+            "for p in children: os.waitpid(p,0)\n"
+            "r=resource.getrusage(resource.RUSAGE_CHILDREN)\nprint(r.ru_utime+r.ru_stime)\n")
+    result = native_run.run(Path("/usr/bin/python3"), ["-I", "-S", "-c", code], 3)
+    used = float(result["stdout"].strip() or 0)
+    assert result["state"] != "finished" or result["exit"] != 0 or used <= 3.1
+
+
+@needs_compiler
+def test_frozen_clock_and_file_builtins_repeat(tmp_path):
+    import time
+    source = ('const char *stamp(void)\n{\nreturn __TIMESTAMP__ " " __DATE__ " " __TIME__ " " '
+              '__FILE__ " " __BASE_FILE__ " " __FILE_NAME__ " " __VERSION__;\n}\n')
+    root = make_case(tmp_path / "case", source, function="stamp")
+    case = cases.load(root)
+    first = cases.build_unit(case, "fixed", root)[1]["candidate_sha256"]
+    time.sleep(1.1)
+    assert cases.build_unit(case, "fixed", root)[1]["candidate_sha256"] == first

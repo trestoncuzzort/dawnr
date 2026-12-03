@@ -316,15 +316,33 @@ def _seatbelt_command(job: Path, python: str | None = None, prefix: str | None =
             f"-DTMP={tmp}", python or sys.executable, "-I", str(job / "runner.py")]
 
 
-def _command(job: Path, program: str | None = None, args: tuple[str, ...] = ()) -> list[str]:
+def native_roots() -> list[str]:
+    """The installed compiler, headers, interpreter and dynamic loader a native job needs."""
+    return [d for d in ("/bin", "/lib", "/lib64", "/usr/bin", "/usr/include", "/usr/lib", "/usr/lib64",
+                        "/usr/libexec/gcc", "/etc/alternatives") if Path(d).exists()]
+
+
+def _command(job: Path, program: str | None = None, args: tuple[str, ...] = (), *, native_job: bool = False) -> list[str]:
     """Run the interpreter or a named job executable inside the configured sandbox."""
     def payload(root: Path) -> list[str]:
-        return [str(root / program), *args] if program else ["/usr/bin/python3", "-I", str(root / "runner.py")]
+        values = [str(root / arg[5:]) if native_job and arg.startswith("@job/") else arg for arg in args]
+        return [str(root / program), *values] if program else ["/usr/bin/python3", "-I", str(root / "runner.py")]
 
     if sys.platform == "darwin":
         if program:
             raise RuntimeError("the native resource limits require Linux")
         return _seatbelt_command(job)
+    if native_job:
+        if backend() == "landlock":
+            return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), "--native-job", str(job), *payload(job)]
+        cmd = ["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent", "--new-session",
+               "--as-pid-1", "--proc", "/proc", "--remount-ro", "/proc", "--dir", "/dev"]
+        for d in native_roots():
+            cmd += ["--ro-bind", d, d]
+        for name in ("null", "zero", "random", "urandom"):
+            cmd += ["--dev-bind", "/dev/" + name, "/dev/" + name]
+        return cmd + ["--ro-bind", str(job), "/job", "--bind", str(job / "tmp"), "/tmp",
+                      "--remount-ro", "/", "--chdir", "/tmp", *payload(Path("/job"))]
     if backend() == "landlock":
         return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), *(["--require-truncate"] if program else []), str(job), *payload(job)]
     cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session",

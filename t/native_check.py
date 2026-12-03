@@ -347,7 +347,7 @@ _Static_assert(sizeof(int) == 4 && CHAR_BIT == 8, "int32 required");
     (out / "replay.c").write_text(unit)
     flags = ["-std=c11", "-O0", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "replay.c", "-o", "replay"]
     identity = compiler_identity(compiler, out, timeout)
-    build = run_process([compiler, *flags], out, timeout)
+    build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
     report = {"source_sha256": digest(unit), "compiler": identity, "compile": process_record(build, flags), "witnesses": []}
@@ -372,6 +372,9 @@ _Static_assert(sizeof(int) == 4 && CHAR_BIT == 8, "int32 required");
 def check(case: str, out: Path, cbmc: str = "cbmc", unwind: int = 4, timeout: float = 30, compiler: str = "gcc", root: Path = FIXTURES) -> dict:
     if unwind < 1 or not 0 < timeout <= 3600:
         raise ValueError("positive unwind and timeout <= 3600 required")
+    reason = native_run.unavailable(compiler)
+    if reason:
+        raise ValueError(reason)
     unit, scope, definition = build_case(case, root)
     out.mkdir(parents=True, exist_ok=False)
     (out / "unit.c").write_text(unit)
@@ -396,7 +399,7 @@ def check(case: str, out: Path, cbmc: str = "cbmc", unwind: int = 4, timeout: fl
                               "checking": [*common, *CHECKS, "--unwinding-assertions", "--trace"]}
             runs = {}
             for name, args in configurations.items():
-                runs[name] = run_process([executable, *args], out, timeout)
+                runs[name] = native_run.tool([executable, *args], out, timeout)
                 for stream in ("stdout", "stderr"):
                     (out / (name + "." + stream)).write_text(runs[name][stream])
                 receipt["stages"][name] = process_record(runs[name], args)

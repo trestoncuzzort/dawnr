@@ -10,6 +10,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_check as native
 
+NATIVE_REASON = native.native_run.unavailable()
+needs_native = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
+
 
 def completed(data, code=0):
     return {"state": "finished", "exit": code, "stdout": json.dumps(data), "stderr": "", "seconds": 0.0}
@@ -125,6 +128,7 @@ def test_mutation_and_harness_assumptions_have_distinct_identities():
     assert all(scope["unit_sha256"] == native.digest(unit) for unit, scope, _ in generated.values())
 
 
+@needs_native
 def test_missing_tool_writes_explicit_nonresult_and_retains_harness(tmp_path):
     result = native.check("fixed", tmp_path / "run", cbmc="/no-such-cbmc-for-this-test")
     assert result["verdict"] == "absent"
@@ -145,7 +149,7 @@ def test_public_locations_omit_working_directory():
 CBMC = os.environ.get("CBMC", "")
 
 
-@pytest.mark.skipif(not CBMC, reason="set CBMC to run the native pilot")
+@pytest.mark.skipif(not CBMC or bool(NATIVE_REASON), reason=NATIVE_REASON or "set CBMC to run the native pilot")
 @pytest.mark.parametrize("case,unwind,verdict", [("original", 4, "counterexample"), ("fixed", 4, "complete"),
                                                ("mutant", 4, "counterexample"), ("vacuous", 4, "vacuous"),
                                                ("loop", 1, "incomplete"), ("loop", 4, "complete")])
@@ -353,7 +357,7 @@ def test_where_the_ceiling_is_not_enforced_the_run_still_happens(tmp_path, monke
     assert run["exit"] == 0 and run["stdout"].strip() == "ran"
 
 
-@pytest.mark.skipif(shutil.which("gcc") is None or sys.platform != "linux", reason="needs the Linux native compiler")
+@needs_native
 def test_pilot_replay_reports_a_missing_sandbox(tmp_path, monkeypatch):
     from native_run import py_sandbox
 

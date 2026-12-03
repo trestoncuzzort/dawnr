@@ -485,6 +485,19 @@ def closure(unit: dict, target: str) -> set[int]:
 def draft(unit: dict, target: str, root: Path, source_name: str, machine: str = "LP64", max_length: int = 4, unwind: int = 6,
           repository: str = "unknown", revision: str = "unpinned", allow_system: bool = False) -> dict:
     """Write a case directory for one function, or return why not. The source of the case is the preprocessed text."""
+    request = {"unit": {**unit, "types": unit["types"].typedefs, "own": sorted(unit.get("own", []))},
+               "target": target, "source_name": source_name, "machine": machine, "max_length": max_length,
+               "unwind": unwind, "repository": repository, "revision": revision, "allow_system": allow_system}
+    result = cases.native_run.adapter("draft", request, {})
+    if "case" in result:
+        root.mkdir(parents=True, exist_ok=False)
+        for name in ("case.json", "original.c"):
+            (root / name).write_bytes(result.pop(name).encode())
+        result["case"] = str(root)
+    return result
+
+
+def draft_staged(unit, target, root, source_name, machine, max_length, unwind, repository, revision, allow_system):
     items, types = unit["items"], unit["types"]
     parts = function_parts(items[unit["functions"][target]])
     if parts is None:
@@ -569,7 +582,7 @@ def strip_system_headers(text: str, directories: list[str]) -> str:
     return "\n".join(out) + "\n"
 
 
-def expand(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
+def expand_staged(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
     flags = ["-E", "-dD", "-std=gnu11", *(["-m32"] if machine == "ILP32" else []), *[f"-I{path}" for path in includes], *[f"-D{item}" for item in defines], str(source)]
     done = subprocess.run([compiler, *flags], capture_output=True, text=True, timeout=timeout, errors="replace")
     if done.returncode != 0:
@@ -577,8 +590,34 @@ def expand(source: Path, includes: list[str], defines: list[str], compiler: str 
     return done.stdout
 
 
+def scaffold_job(action: str, source: Path, includes: list[str], defines: list[str], compiler: str, machine: str, timeout: float):
+    """Stage the chosen project source and regular headers under fixed, private names."""
+    if Path(compiler).name != compiler and not str(Path(compiler).resolve()).startswith("/usr/bin/"):
+        raise ValueError("drafting requires an installed system compiler")
+    reason = cases.native_run.unavailable(compiler)
+    if reason:
+        raise ValueError(reason)
+    inputs = {"project/" + source.name: source}
+    roots = [source.parent, *map(Path, includes)]
+    search = []
+    for index, root in enumerate(roots):
+        prefix = "project" if not index else f"include-{index}"
+        if index:
+            search.append(prefix)
+        for file in root.rglob("*"):
+            if file.suffix in (".h", ".hh", ".hpp", ".inc") and file.is_file() and not file.is_symlink():
+                inputs[prefix + "/" + file.relative_to(root).as_posix()] = file
+    request = {"source": "project/" + source.name, "includes": search, "defines": defines,
+               "compiler": Path(compiler).name, "machine": machine, "timeout": timeout}
+    return cases.native_run.adapter(action, request, inputs, timeout)
+
+
+def expand(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
+    return scaffold_job("expand", source, includes, defines, compiler, machine, timeout)
+
+
 def preprocess(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
-    return strip_system_headers(expand(source, includes, defines, compiler, machine, timeout), search_directories(compiler, machine, timeout))
+    return scaffold_job("preprocess", source, includes, defines, compiler, machine, timeout)
 
 
 def own_functions(expanded: str) -> set[str]:
@@ -603,8 +642,11 @@ def own_functions(expanded: str) -> set[str]:
 
 def load_unit(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> dict:
     """The items come from the text with system headers as includes, and the types from the whole expansion: size_t is declared in a system header."""
-    expanded = expand(source, includes, defines, compiler, machine, timeout)
-    return {**analyse(strip_system_headers(expanded, search_directories(compiler, machine, timeout)), expanded), "own": own_functions(expanded)}
+    unit = scaffold_job("analyse", source, includes, defines, compiler, machine, timeout)
+    types = Types([])
+    types.typedefs = unit["types"]
+    unit.update(types=types, own=set(unit["own"]))
+    return unit
 
 
 ABORT_REPORT = "AddressSanitizer: ABRT"

@@ -419,13 +419,13 @@ def load(root: Path) -> dict:
     return case
 
 
-def definitions(case: dict, label: str, root: Path) -> tuple[list[str], dict]:
+def definitions(case: dict, label: str, root: Path, staged: bool = False) -> tuple[list[str], dict]:
     entry = case["sources"][label]
     if set(entry) - {"file", "sha256", "revision", "note", "definitions"} or not {"file", "sha256", "revision", "definitions"} <= set(entry):
         raise ValueError(f"source {label} needs file, sha256, revision and definitions")
     if Path(entry["file"]).name != entry["file"]:
         raise ValueError("source files live beside case.json")
-    data = (root / entry["file"]).read_bytes()
+    data = (root / ("source" if staged else entry["file"])).read_bytes()
     if native.digest(data) != entry["sha256"]:
         raise ValueError(f"source mismatch: {entry['file']} is not the pinned file")
     texts = [extract(data.decode(), item) for item in entry["definitions"]]
@@ -482,8 +482,22 @@ def exported_macros(source: str, trusted: str, marker: str) -> dict:
 
 def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harness: str) -> tuple[str, str]:
     """Resolve the extracted C in one ordinary GCC configuration before building either unit."""
-    flags = ["gcc", "-E", "-P", "-std=gnu11", "-O0", "-U__CPROVER__", "-m32" if machine == "ILP32" else "-m64", "-x", "c", "-"]
-    # A fixed clock and input filename give separate sampling and checking runs the same built-in values.
+    # Translate line splices before inspecting directives, as the C preprocessor does.
+    plain = skeleton(re.sub(r"\\[^\S\n]*\n", "", text))
+    if "%:" in plain or "??" in plain:
+        raise ValueError("alternative preprocessing punctuation is unsupported in candidate text")
+    if re.search(r"\b__(?:has_include|has_include_next|has_embed)\s*\(", plain):
+        raise ValueError("candidate file queries are unsupported")
+    for _, _, word in directives(plain):
+        if word not in (*CONDITIONALS, "define", "undef"):
+            raise ValueError(f"candidate directive #{word} is unsupported")
+    flags = ["gcc", "-E", "-P", "-std=gnu11", "-O0", "-U__CPROVER__", "-U__SANITIZE_ADDRESS__",
+             "-U__SANITIZE_THREAD__", "-U__SANITIZE_UNDEFINED__", "-U__OPTIMIZE__", "-U__OPTIMIZE_SIZE__",
+             "-Wno-builtin-macro-redefined", '-D__TIMESTAMP__="Thu Jan  1 00:00:00 1970"',
+             '-D__DATE__="Jan  1 1970"', '-D__TIME__="00:00:00"', '-D__FILE__="<candidate>"',
+             '-D__BASE_FILE__="<candidate>"', '-D__FILE_NAME__="<candidate>"', '-D__VERSION__="dawnr-fixed-gnu11"',
+             "-m32" if machine == "ILP32" else "-m64", "-x", "c", "-"]
+    # Fixed clock, file and compiler strings give separate jobs the same built-in values.
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
     marker = "dawnr_" + native.digest(prelude + text + harness)
@@ -560,10 +574,22 @@ def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harnes
 
 
 def build_unit(case: dict, variant: str, root: Path, checked: Path | None = None) -> tuple[str, dict, dict]:
+    label = "original" if variant == "original" or "fixed" not in case["sources"] else "fixed"
+    name = case["sources"][label]["file"]
+    if not name or Path(name).name != name or name in (".", ".."):
+        raise ValueError("source files live beside case.json")
+    inputs = {"case/source": root / name, "case/case.json": root / "case.json"}
+    if checked is not None:
+        inputs.update({f"checked/{key}": checked / key for key in ("receipt.json", "candidate.json")})
+    return tuple(native_run.adapter("prepare", {"case": case, "variant": variant, "checked": checked is not None}, inputs))
+
+
+def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) -> tuple[str, dict, dict]:
+    """Build the three consumers while the pinned source and compiler share a confined job."""
     if variant not in VARIANTS:
         raise ValueError("unsupported variant")
     label = "original" if variant == "original" or "fixed" not in case["sources"] else "fixed"
-    texts, source = definitions(case, label, root)
+    texts, source = definitions(case, label, root, staged=True)
     prelude, inputs = case.get("prelude", ""), scalars(case)
     declared = "".join(f"{item['type']} nondet_{item['name']}(void);\n" for item in inputs)
     drawn = "".join(f"    {item['type']} {item['name']} = nondet_{item['name']}();\n" for item in inputs)
@@ -594,6 +620,9 @@ def build_unit(case: dict, variant: str, root: Path, checked: Path | None = None
              "limitations": case.get("limitations", "extracted definitions and stated harness only; no callers, concurrency, hardware or timing")}
     if checked is not None and scope["unit_sha256"] != receipt["scope"]["unit_sha256"]:
         raise ValueError("the saved candidate does not reconstruct the checked unit")
+    import native_sample
+    parts.update(stops=stops_unit(case.get("allowed_stops", []), unit),
+                 sample=native_sample.sample_unit(case, parts), replay=replay_unit(case, parts))
     return unit, scope, parts
 
 
@@ -675,10 +704,10 @@ int main(int argc, char **argv) {
 
 
 def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str, timeout: float) -> dict:
-    unit = replay_unit(case, parts)
+    unit = parts["replay"]
     (out / "replay.c").write_text(unit)
     flags = ["-std=gnu11", "-O0", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all", "replay.c", "-o", "replay"]
-    build = native.run_process([compiler, *flags], out, timeout)
+    build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
     report = {"source_sha256": native.digest(unit), "compiler": native.compiler_identity(compiler, out, timeout),
@@ -758,7 +787,7 @@ def check_proof(checker: str, formula: str, proof: str, cwd: Path, timeout: floa
     """Whether the proof checker accepts: its exact line and exit 0, and nothing else. On failure lrat-check prints
     `c NOT VERIFIED`, so a search for the word would accept a failure, and some of its error paths exit 0, so the
     exit status alone is not enough. A crash on a malformed proof is a refusal."""
-    run = native.run_process([checker, formula, proof], cwd, timeout, memory_limit_mb)
+    run = native_run.tool([checker, formula, proof], cwd, timeout, memory_limit_mb)
     accepted = run["state"] == "finished" and run["exit"] == 0 and re.search(r"(?m)^c VERIFIED$", run["stdout"]) is not None
     return {"accepted": accepted, "state": run["state"], "exit": run["exit"], "seconds": run["seconds"], "stdout": run["stdout"], "stderr": run["stderr"]}
 
@@ -781,8 +810,9 @@ def certify(executable: str, args: list[str], out: Path, cadical: str, checker: 
     report["tools"] = {"solver": {"name": "CaDiCaL", "version": version["stdout"].strip(), "binary_sha256": native.digest(Path(solver).read_bytes())},
                        "checker": {"name": "lrat-check", "binary_sha256": native.digest(Path(proof_checker).read_bytes())}}
     formula, proof = out / "formula.cnf", out / "proof.lrat"
-    export = native.run_process([executable, *args, "--dimacs", "--outfile", formula.name], out, timeout, memory_limit_mb)
-    report["export"] = native.process_record(export, args)
+    export_args = [*args, "--dimacs", "--outfile", formula.name]
+    export = native_run.tool([executable, *export_args], out, timeout, memory_limit_mb, output_names=(formula.name,))
+    report["export"] = native.process_record(export, export_args)
     if export["state"] != "finished" or export["exit"] != 0 or not formula.exists():
         return {**report, "status": export["state"] if export["state"] != "finished" else "export_failed"}
     with formula.open() as stream:
@@ -795,7 +825,7 @@ def certify(executable: str, args: list[str], out: Path, cadical: str, checker: 
         report["seconds"] = export["seconds"]
         return {**report, "status": "no_formula"}
     arguments = ["--lrat", "--no-binary", "-q", formula.name, proof.name]
-    solved = native.run_process([solver, *arguments], out, timeout, memory_limit_mb)
+    solved = native_run.tool([solver, *arguments], out, timeout, memory_limit_mb, output_names=(proof.name,))
     report["solve"] = native.process_record(solved, arguments)
     if solved["state"] != "finished":
         return {**report, "status": solved["state"]}
@@ -827,6 +857,9 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
         raise ValueError("positive unwind and memory limit, and timeout <= 3600, required")
     if solver not in SOLVERS:
         raise ValueError(f"solver must be one of {', '.join(SOLVERS)}")
+    reason = native_run.unavailable(compiler)
+    if reason:
+        raise ValueError(reason)
     unit, scope, parts = build_unit(case, variant, root)
     out.mkdir(parents=True, exist_ok=False)
     (out / "unit.c").write_text(unit)
@@ -846,7 +879,7 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
         receipt.update(verdict=verdict, reason=reason)
     else:
         checks = [*CHECKS, *case.get("checks", [])]
-        stops, defines = stops_unit(case.get("allowed_stops", []), unit)
+        stops, defines = parts["stops"]
         (out / STOP_FILE).write_text(stops)
         receipt["stops_sha256"] = native.digest(stops)
         linked, identities = link_models(case, out)
@@ -861,7 +894,7 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
                           "checking": [*with_stops, *checks, "--unwinding-assertions", "--trace"]}
         runs = {}
         for name, args in configurations.items():
-            runs[name] = native.run_process([executable, *args], out, timeout, memory_limit_mb)
+            runs[name] = native_run.tool([executable, *args], out, timeout, memory_limit_mb)
             for stream in ("stdout", "stderr"):
                 (out / (name + "." + stream)).write_text(runs[name][stream])
             receipt["stages"][name] = native.process_record(runs[name], args)
@@ -946,12 +979,12 @@ def find_bounds(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120,
     """
     case = load(root)
     variant = variant or ("fixed" if "fixed" in case["sources"] else "original")
-    unit, scope, _ = build_unit(case, variant, root)
+    unit, scope, parts = build_unit(case, variant, root)
     if ceiling < 2 or memory_limit_mb < 1 or not 0 < timeout <= 3600 or solver not in SOLVERS:
         raise ValueError("a ceiling of at least 2, a positive memory limit, timeout <= 3600 and a known solver are required")
     out.mkdir(parents=True, exist_ok=False)
     (out / "unit.c").write_text(unit)
-    stops, defines = stops_unit(case.get("allowed_stops", []), unit)
+    stops, defines = parts["stops"]
     (out / STOP_FILE).write_text(stops)
     linked, _ = link_models(case, out)
     summary = {"format": FORMAT + "-bounds", "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "ceiling": ceiling,
@@ -968,8 +1001,8 @@ def find_bounds(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120,
 
     def attempt(bounds: dict) -> dict:
         args = [*base, *(["--unwindset", render_bounds(bounds)] if bounds else [])]
-        run = native.run_process([executable, *args], out, timeout, memory_limit_mb)
-        record = {"unwindset": dict(bounds), "state": run["state"], "exit": run["exit"], "seconds": run["seconds"]}
+        run = native_run.tool([executable, *args], out, timeout, memory_limit_mb)
+        record = {"unwindset": dict(bounds), "arguments": args, "state": run["state"], "exit": run["exit"], "seconds": run["seconds"]}
         summary["attempts"].append(record)
         if len(summary["attempts"]) > MAX_ATTEMPTS:
             record["stop"] = "too many attempts"
