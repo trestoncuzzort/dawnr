@@ -597,7 +597,7 @@ def make_dependencies(text: str, cwd: Path) -> list[Path]:
     for word in re.findall(r"(?:\\.|[^\s])+", rule.split(":", 1)[1]):
         name = re.sub(r"\\([ #:\\])", r"\1", word)
         path = Path(name)
-        found.append(path if path.is_absolute() else cwd / path)
+        found.append((path if path.is_absolute() else cwd / path).resolve())
     return found
 
 
@@ -619,7 +619,7 @@ def expand_staged(source: Path, includes: list[str], defines: list[str], compile
 
 
 def discover_project(source: Path, includes: list[str], defines: list[str], compiler: str, machine: str,
-                     timeout: float) -> tuple[dict[str, Path], list[str], dict]:
+                     timeout: float) -> tuple[dict[str, Path], list[str], dict, str, list[str]]:
     """Ask GCC which headers it reads, validate them, and stage only those regular inputs."""
     executable = cases.native_run.resolve_program(compiler)
     if executable is None or Path(executable).resolve().parent != Path("/usr/bin"):
@@ -628,7 +628,8 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
     if identity["state"] != "finished" or identity["exit"] != 0:
         raise ValueError("the compiler target query failed inside the native job")
     options = cases.native_run.compiler_options(machine, identity["stdout"].strip())
-    roots = [source.parent, *map(Path, includes)]
+    include_roots = list(map(Path, includes))
+    roots = [source.parent, *include_roots]
     try:
         lexical_roots = [root.absolute() for root in roots]
         resolved_roots = [root.resolve(strict=True) for root in roots]
@@ -646,10 +647,23 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
                 raise ValueError(f"staged link {path.relative_to(root)} is unavailable: {error}") from error
             if not any(resolved.is_relative_to(allowed) for allowed in resolved_roots):
                 raise ValueError(f"staged link {path.relative_to(root)} resolves outside the staged roots")
-    mounts = {"project": resolved_roots[0], **{f"include-{index}": root for index, root in enumerate(resolved_roots[1:], 1)}}
+    resolved_source = source.resolve(strict=True)
+    containing = [root for root in resolved_roots[1:] if resolved_source.is_relative_to(root)]
+    project_root = min(containing, key=lambda path: len(path.parts)) if containing else resolved_roots[0]
+    mounts = {"project": project_root}
+    staged_includes = []
+    for index, root in enumerate(resolved_roots[1:], 1):
+        if root.is_relative_to(project_root):
+            staged = Path("project") / root.relative_to(project_root)
+        else:
+            name = f"include-{index}"
+            mounts[name] = root
+            staged = Path(name)
+        staged_includes.append(staged.as_posix())
+    staged_source = (Path("project") / resolved_source.relative_to(project_root)).as_posix()
     args = ["-M", "-MT", "unit.o", "-std=gnu11", *options,
-            *[f"-I/tmp/include-{index}" for index in range(1, len(resolved_roots))],
-            *[f"-D{item}" for item in defines], "/tmp/project/" + source.name]
+            *[f"-I/tmp/{path}" for path in staged_includes],
+            *[f"-D{item}" for item in defines], "/tmp/" + staged_source]
     discovery = cases.native_run.job(executable, args, timeout, read_only=mounts)
     if discovery["state"] != "finished" or discovery["exit"] != 0:
         raise ValueError(f"the dependency preprocessor failed: {discovery['stderr'][:800] or discovery['state']}")
@@ -665,7 +679,7 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
             raise ValueError(f"preprocessor dependency is outside the permitted roots: {dependency}")
         name, root = selected
         relative = dependency.relative_to(Path("/tmp") / name)
-        spelling = lexical_roots[list(mounts).index(name)] / relative
+        spelling = root / relative
         try:
             resolved = spelling.resolve(strict=True)
         except OSError as error:
@@ -679,7 +693,7 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
         expected.append(logical)
     records = {"discover_target": cases.native_run.process_record(identity, ["-dumpmachine"]),
                "discover": cases.native_run.process_record(discovery, args)}
-    return inputs, sorted(set(expected)), records
+    return inputs, sorted(set(expected)), records, staged_source, staged_includes
 
 
 def scaffold_job(action: str, source: Path, includes: list[str], defines: list[str], compiler: str, machine: str, timeout: float):
@@ -689,9 +703,8 @@ def scaffold_job(action: str, source: Path, includes: list[str], defines: list[s
     reason = cases.native_run.unavailable(compiler, machine)
     if reason:
         raise ValueError(reason)
-    inputs, expected, discovery = discover_project(source, includes, defines, compiler, machine, timeout)
-    search = [f"include-{index}" for index in range(1, len(includes) + 1)]
-    request = {"source": "project/" + source.name, "includes": search, "defines": defines,
+    inputs, expected, discovery, staged_source, staged_includes = discover_project(source, includes, defines, compiler, machine, timeout)
+    request = {"source": staged_source, "includes": staged_includes, "defines": defines,
                "compiler": Path(compiler).name, "machine": machine, "timeout": timeout,
                "expected_project_dependencies": expected}
     value, preprocessing = cases.native_run.adapter(action, request, inputs, timeout, machine, return_record=True)

@@ -2,33 +2,31 @@
   "cases": 9,
   "format": "dawnr-native-case-v1-fixture-check",
   "memory_limit_mb": 4096,
-  "moved": 16,
-  "provenance": {
-    "ILP32": "named readiness refusal on this host",
-    "LP64": "rerun with the pinned checker and native ABI"
-  },
+  "moved": 0,
   "report": [
     {
       "case": "betaflight-uvarint-encode",
-      "error": "case ABI sanitizer runtime unavailable on this host",
-      "fixture_gate_wall_seconds": 0.0,
+      "error": null,
+      "fixture_gate_wall_seconds": 21.5,
       "moved": [],
-      "ok": null,
-      "provenance": "unit hashes regenerated; verdict fields retained from suite-2026-12-03.json",
+      "ok": true,
       "published": "suite-whole-unit.json",
-      "resources": null,
+      "resources": {
+        "gate_wall_seconds": 7.55,
+        "payload_wall_seconds": 3.63,
+        "peak_service_cgroup_memory_mb": 39.86,
+        "service_cgroup_cpu_seconds": 3.42
+      },
       "rows": [
         {
           "confirmed_witnesses": 2,
-          "expected": "counterexample",
-          "ok": true,
+          "native_preprocessed_sha256": "2c16bc62072784d7c1b5c60607ae3e30f6000a343c2e1693f153b2fe13fbc9a8",
           "properties": 86,
-          "reason": "a checked property has a concrete failing trace",
           "resources": {
-            "gate_wall_seconds": 1.7,
-            "payload_wall_seconds": 0.72,
-            "peak_service_cgroup_memory_mb": 39.9,
-            "service_cgroup_cpu_seconds": 0.6
+            "gate_wall_seconds": 1.85,
+            "payload_wall_seconds": 0.9,
+            "peak_service_cgroup_memory_mb": 39.86,
+            "service_cgroup_cpu_seconds": 0.85
           },
           "unit_sha256": "e6cd4120568a6c5ed465eb225ad7503ad8bcf9db8f137ec66fb67ce75b5c0e63",
           "unwind": 6,
@@ -37,15 +35,13 @@
         },
         {
           "confirmed_witnesses": 0,
-          "expected": "complete",
-          "ok": true,
+          "native_preprocessed_sha256": "6cef8e467907e09040f816e89ee6069473a90528b772c8bb283ae08cf506b374",
           "properties": 86,
-          "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
           "resources": {
-            "gate_wall_seconds": 1.7,
-            "payload_wall_seconds": 0.76,
-            "peak_service_cgroup_memory_mb": 39.67,
-            "service_cgroup_cpu_seconds": 0.64
+            "gate_wall_seconds": 1.9,
+            "payload_wall_seconds": 0.89,
+            "peak_service_cgroup_memory_mb": 39.72,
+            "service_cgroup_cpu_seconds": 0.86
           },
           "unit_sha256": "909408aa2a5e7a4a1355e3532d227d74e0f21a2e928a0940bb77120a33e9cbb5",
           "unwind": 6,
@@ -54,15 +50,13 @@
         },
         {
           "confirmed_witnesses": 0,
-          "expected": "vacuous",
-          "ok": true,
+          "native_preprocessed_sha256": "7d01e9e792e7ce6d9bfad5c7f204719d8fe7e0eb4e932a8de9e77335fd051200",
           "properties": 84,
-          "reason": "assumption coverage has an unreachable before/after goal",
           "resources": {
-            "gate_wall_seconds": 1.7,
-            "payload_wall_seconds": 0.71,
-            "peak_service_cgroup_memory_mb": 38.26,
-            "service_cgroup_cpu_seconds": 0.56
+            "gate_wall_seconds": 1.9,
+            "payload_wall_seconds": 0.91,
+            "peak_service_cgroup_memory_mb": 38.25,
+            "service_cgroup_cpu_seconds": 0.86
           },
           "unit_sha256": "c44daef9826b7a5fcf1ca16968f8ca873201f42e29f754139542f602383c1ebf",
           "unwind": 6,
@@ -71,15 +65,13 @@
         },
         {
           "confirmed_witnesses": 0,
-          "expected": "incomplete or vacuous",
-          "ok": true,
+          "native_preprocessed_sha256": "6cef8e467907e09040f816e89ee6069473a90528b772c8bb283ae08cf506b374",
           "properties": 86,
-          "reason": "unwinding or another property is unresolved",
           "resources": {
-            "gate_wall_seconds": 1.7,
-            "payload_wall_seconds": 0.72,
-            "peak_service_cgroup_memory_mb": 38.28,
-            "service_cgroup_cpu_seconds": 0.61
+            "gate_wall_seconds": 1.9,
+            "payload_wall_seconds": 0.93,
+            "peak_service_cgroup_memory_mb": 38.27,
+            "service_cgroup_cpu_seconds": 0.85
           },
           "unit_sha256": "909408aa2a5e7a4a1355e3532d227d74e0f21a2e928a0940bb77120a33e9cbb5",
           "unwind": 1,
@@ -91,29 +83,26 @@
     {
       "case": "flac-metaflac-parse-uint32",
       "error": null,
-      "fixture_gate_wall_seconds": 485.1,
-      "moved": [
-        "row 0 original: unit_sha256 was 'cf48f03fc2caf188db6db06a22c6c111e77863b70cf4b5b6cfb2de9f19ce35b0', now 'd92d8662008f2d34dd1697738bfe03beb033658b626e5a444ef99c88f4efcf90'",
-        "row 1 fixed: unit_sha256 was 'e28d006bef3d442c9b1b749817c076d9631c1b6097d1a453fab11918276636c4', now 'ab4f315e27399f1011550abb3587355625e8fb67c7dc4b99488deb0c72b8c131'",
-        "row 2 vacuous: unit_sha256 was '11c04abb110f0800c236254d1d8d40a12f0c41e6c194399ce7f2dfa4fc641157', now '13ef1883b6374fb8ede2b159f70be0ad310c4d795ceda5baa701fa1b139dae51'"
-      ],
+      "fixture_gate_wall_seconds": 433.9,
+      "moved": [],
       "ok": true,
       "published": "suite-whole-unit.json",
       "resources": {
-        "gate_wall_seconds": 472.99,
-        "payload_wall_seconds": 469.57,
-        "peak_service_cgroup_memory_mb": 156.79,
-        "service_cgroup_cpu_seconds": 483.03
+        "gate_wall_seconds": 425.14,
+        "payload_wall_seconds": 422.17,
+        "peak_service_cgroup_memory_mb": 156.92,
+        "service_cgroup_cpu_seconds": 429.03
       },
       "rows": [
         {
           "confirmed_witnesses": 2,
+          "native_preprocessed_sha256": "9f7792fa14be362c918cd215de42ca6cb2875f6f7d1f234fd66ca3094d396993",
           "properties": 240,
           "resources": {
-            "gate_wall_seconds": 4.06,
-            "payload_wall_seconds": 2.75,
+            "gate_wall_seconds": 2.55,
+            "payload_wall_seconds": 1.6,
             "peak_service_cgroup_memory_mb": 55.89,
-            "service_cgroup_cpu_seconds": 2.79
+            "service_cgroup_cpu_seconds": 1.53
           },
           "unit_sha256": "d92d8662008f2d34dd1697738bfe03beb033658b626e5a444ef99c88f4efcf90",
           "unwind": 12,
@@ -122,12 +111,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "3cf843d2b6c9425f35875d3cf1221b2ade554d38ea29f40f318ed36ea5b77f91",
           "properties": 241,
           "resources": {
-            "gate_wall_seconds": 466.98,
-            "payload_wall_seconds": 465.95,
-            "peak_service_cgroup_memory_mb": 156.79,
-            "service_cgroup_cpu_seconds": 479.43
+            "gate_wall_seconds": 420.69,
+            "payload_wall_seconds": 419.68,
+            "peak_service_cgroup_memory_mb": 156.92,
+            "service_cgroup_cpu_seconds": 426.69
           },
           "unit_sha256": "ab4f315e27399f1011550abb3587355625e8fb67c7dc4b99488deb0c72b8c131",
           "unwind": 12,
@@ -136,11 +126,12 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "928e6852a457c2bb1073a522c86fd85dda85b436882d23856aaaddfc33b433e7",
           "properties": 241,
           "resources": {
-            "gate_wall_seconds": 1.95,
-            "payload_wall_seconds": 0.87,
-            "peak_service_cgroup_memory_mb": 40.75,
+            "gate_wall_seconds": 1.9,
+            "payload_wall_seconds": 0.89,
+            "peak_service_cgroup_memory_mb": 41.15,
             "service_cgroup_cpu_seconds": 0.81
           },
           "unit_sha256": "13ef1883b6374fb8ede2b159f70be0ad310c4d795ceda5baa701fa1b139dae51",
@@ -152,25 +143,27 @@
     },
     {
       "case": "inav-uvarint-encode",
-      "error": "case ABI sanitizer runtime unavailable on this host",
-      "fixture_gate_wall_seconds": 0.0,
+      "error": null,
+      "fixture_gate_wall_seconds": 17.9,
       "moved": [],
-      "ok": null,
-      "provenance": "unit hashes regenerated; verdict fields retained from suite-2026-12-03.json",
+      "ok": true,
       "published": "suite-whole-unit.json",
-      "resources": null,
+      "resources": {
+        "gate_wall_seconds": 8.4,
+        "payload_wall_seconds": 4.0,
+        "peak_service_cgroup_memory_mb": 40.12,
+        "service_cgroup_cpu_seconds": 3.69
+      },
       "rows": [
         {
           "confirmed_witnesses": 2,
-          "expected": "counterexample",
-          "ok": true,
+          "native_preprocessed_sha256": "4139037376b803cf2f0395dd856740a3404acebd01d3cfdd3f914d568a44d785",
           "properties": 86,
-          "reason": "a checked property has a concrete failing trace",
           "resources": {
-            "gate_wall_seconds": 1.45,
-            "payload_wall_seconds": 0.65,
-            "peak_service_cgroup_memory_mb": 39.83,
-            "service_cgroup_cpu_seconds": 0.61
+            "gate_wall_seconds": 1.95,
+            "payload_wall_seconds": 0.93,
+            "peak_service_cgroup_memory_mb": 40.12,
+            "service_cgroup_cpu_seconds": 0.87
           },
           "unit_sha256": "cd766443ba8b0ae4dfee8f6c9e2e0c350544af3fe3ececb806df0337a0316537",
           "unwind": 6,
@@ -179,15 +172,13 @@
         },
         {
           "confirmed_witnesses": 0,
-          "expected": "complete",
-          "ok": true,
+          "native_preprocessed_sha256": "441bb9de0ef100223758413990f8dff70cc13f4f22eab97cf2b6c35bbcea86c4",
           "properties": 86,
-          "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
           "resources": {
-            "gate_wall_seconds": 1.5,
-            "payload_wall_seconds": 0.61,
-            "peak_service_cgroup_memory_mb": 39.43,
-            "service_cgroup_cpu_seconds": 0.56
+            "gate_wall_seconds": 1.95,
+            "payload_wall_seconds": 0.99,
+            "peak_service_cgroup_memory_mb": 39.82,
+            "service_cgroup_cpu_seconds": 0.91
           },
           "unit_sha256": "f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a",
           "unwind": 6,
@@ -196,15 +187,13 @@
         },
         {
           "confirmed_witnesses": 0,
-          "expected": "vacuous",
-          "ok": true,
+          "native_preprocessed_sha256": "6ab6e8e1aaaf22d02e6c45856dd8f9a16bd890efffd93b75f96dc2fda240ea94",
           "properties": 84,
-          "reason": "assumption coverage has an unreachable before/after goal",
           "resources": {
-            "gate_wall_seconds": 1.4,
-            "payload_wall_seconds": 0.6,
-            "peak_service_cgroup_memory_mb": 38.29,
-            "service_cgroup_cpu_seconds": 0.54
+            "gate_wall_seconds": 1.8,
+            "payload_wall_seconds": 0.88,
+            "peak_service_cgroup_memory_mb": 38.34,
+            "service_cgroup_cpu_seconds": 0.79
           },
           "unit_sha256": "e051e05a7cec225a9c669f5b2f1f33a0735261fa35c30db856344d5aaffe43c9",
           "unwind": 6,
@@ -213,15 +202,13 @@
         },
         {
           "confirmed_witnesses": 0,
-          "expected": "incomplete or vacuous",
-          "ok": true,
+          "native_preprocessed_sha256": "441bb9de0ef100223758413990f8dff70cc13f4f22eab97cf2b6c35bbcea86c4",
           "properties": 86,
-          "reason": "unwinding or another property is unresolved",
           "resources": {
-            "gate_wall_seconds": 1.45,
-            "payload_wall_seconds": 0.63,
+            "gate_wall_seconds": 2.7,
+            "payload_wall_seconds": 1.2,
             "peak_service_cgroup_memory_mb": 38.3,
-            "service_cgroup_cpu_seconds": 0.56
+            "service_cgroup_cpu_seconds": 1.12
           },
           "unit_sha256": "f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a",
           "unwind": 1,
@@ -233,25 +220,26 @@
     {
       "case": "libcoap-opt-parse-delta",
       "error": null,
-      "fixture_gate_wall_seconds": 20.9,
+      "fixture_gate_wall_seconds": 20.0,
       "moved": [],
       "ok": true,
       "published": "suite-whole-unit.json",
       "resources": {
-        "gate_wall_seconds": 11.13,
-        "payload_wall_seconds": 8.26,
-        "peak_service_cgroup_memory_mb": 584.24,
-        "service_cgroup_cpu_seconds": 8.28
+        "gate_wall_seconds": 11.38,
+        "payload_wall_seconds": 8.5,
+        "peak_service_cgroup_memory_mb": 584.62,
+        "service_cgroup_cpu_seconds": 8.37
       },
       "rows": [
         {
           "confirmed_witnesses": 1,
+          "native_preprocessed_sha256": "458518d446a37bf8b82332498a5bf1f40cd785b2620163b7b054f2499015607f",
           "properties": 214,
           "resources": {
             "gate_wall_seconds": 5.33,
-            "payload_wall_seconds": 4.33,
-            "peak_service_cgroup_memory_mb": 584.24,
-            "service_cgroup_cpu_seconds": 4.35
+            "payload_wall_seconds": 4.38,
+            "peak_service_cgroup_memory_mb": 584.62,
+            "service_cgroup_cpu_seconds": 4.37
           },
           "unit_sha256": "bfa72e55a187ac0861cda04329c5cf47ac91fa1c1f8abb558ac47e2d6585b6a2",
           "unwind": 4,
@@ -260,12 +248,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "f3ee17442bc2e4121e8bf9d729f7463ebb2e432d183befbf322a39032133ba4c",
           "properties": 207,
           "resources": {
-            "gate_wall_seconds": 4.15,
+            "gate_wall_seconds": 4.1,
             "payload_wall_seconds": 3.2,
-            "peak_service_cgroup_memory_mb": 406.2,
-            "service_cgroup_cpu_seconds": 3.23
+            "peak_service_cgroup_memory_mb": 406.29,
+            "service_cgroup_cpu_seconds": 3.17
           },
           "unit_sha256": "b9ac3b80ea8933460c304399a50cfbd7dce71e87fa2c53c02f516d36961663dd",
           "unwind": 4,
@@ -274,12 +263,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "ae9094df9c8940c96b0036b76a73353e0cbd3b1b3f9d9be35c8c2b5cb469d4f4",
           "properties": 207,
           "resources": {
-            "gate_wall_seconds": 1.65,
-            "payload_wall_seconds": 0.73,
-            "peak_service_cgroup_memory_mb": 40.1,
-            "service_cgroup_cpu_seconds": 0.7
+            "gate_wall_seconds": 1.95,
+            "payload_wall_seconds": 0.92,
+            "peak_service_cgroup_memory_mb": 40.6,
+            "service_cgroup_cpu_seconds": 0.83
           },
           "unit_sha256": "77ed1635e33ac85e0c608d1b8ca461c8cb9ec9b1cd2144e9838d70307ed2db2d",
           "unwind": 4,
@@ -291,31 +281,26 @@
     {
       "case": "libevent-servname-port-range",
       "error": null,
-      "fixture_gate_wall_seconds": 50.7,
-      "moved": [
-        "row 0 original: unit_sha256 was 'a443ba330d4d30ecc620788c1e83a424dec54d44dd4577af61109eeb9e856aef', now '08d55f22b0d1d10df77f8867999e850f6593f7b400a14d089a826e6846770f53'",
-        "row 0 original: confirmed_witnesses was 2, now 1",
-        "row 1 fixed: unit_sha256 was '288f5c2650cb42d240a44bb6ab95c41dc59b944d9ec1d85fcd5356a73244b22e', now '960da34077361a130a8e9a191f01f67210f0589a6dcb76ffe49c2b16b9ed49ba'",
-        "row 2 vacuous: unit_sha256 was 'eb2ece032f50e2a3c67208b4e68b23ea1e5697b396f36a069657a7bc246363ac', now 'aef7d4da2abf74c4a86612277606d21a39fca3896ed07581d09aa20fecac3869'",
-        "row 3 fixed: unit_sha256 was '288f5c2650cb42d240a44bb6ab95c41dc59b944d9ec1d85fcd5356a73244b22e', now '960da34077361a130a8e9a191f01f67210f0589a6dcb76ffe49c2b16b9ed49ba'"
-      ],
+      "fixture_gate_wall_seconds": 39.6,
+      "moved": [],
       "ok": true,
       "published": "suite-whole-unit.json",
       "resources": {
-        "gate_wall_seconds": 41.82,
-        "payload_wall_seconds": 37.79,
-        "peak_service_cgroup_memory_mb": 126.21,
-        "service_cgroup_cpu_seconds": 38.68
+        "gate_wall_seconds": 29.79,
+        "payload_wall_seconds": 25.98,
+        "peak_service_cgroup_memory_mb": 126.2,
+        "service_cgroup_cpu_seconds": 26.18
       },
       "rows": [
         {
           "confirmed_witnesses": 1,
+          "native_preprocessed_sha256": "c4744620a2292357a1df9b45fcae82d7b8e3e213759c46c7f0c3d9fc59d0bb5f",
           "properties": 140,
           "resources": {
-            "gate_wall_seconds": 4.35,
-            "payload_wall_seconds": 3.36,
-            "peak_service_cgroup_memory_mb": 73.73,
-            "service_cgroup_cpu_seconds": 3.54
+            "gate_wall_seconds": 4.2,
+            "payload_wall_seconds": 3.27,
+            "peak_service_cgroup_memory_mb": 73.71,
+            "service_cgroup_cpu_seconds": 3.21
           },
           "unit_sha256": "08d55f22b0d1d10df77f8867999e850f6593f7b400a14d089a826e6846770f53",
           "unwind": 12,
@@ -324,12 +309,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "07cf5b28819731881ef8c4976e8933a64fdc8b9880e70008f9ee65985b2525e8",
           "properties": 140,
           "resources": {
-            "gate_wall_seconds": 33.82,
-            "payload_wall_seconds": 32.78,
-            "peak_service_cgroup_memory_mb": 126.21,
-            "service_cgroup_cpu_seconds": 33.58
+            "gate_wall_seconds": 21.99,
+            "payload_wall_seconds": 20.97,
+            "peak_service_cgroup_memory_mb": 126.2,
+            "service_cgroup_cpu_seconds": 21.34
           },
           "unit_sha256": "960da34077361a130a8e9a191f01f67210f0589a6dcb76ffe49c2b16b9ed49ba",
           "unwind": 12,
@@ -338,12 +324,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "13ce383657c1d41dc703c2960a055c414b6c4ba8005e89971cfec2d846185014",
           "properties": 138,
           "resources": {
-            "gate_wall_seconds": 1.75,
-            "payload_wall_seconds": 0.78,
-            "peak_service_cgroup_memory_mb": 39.93,
-            "service_cgroup_cpu_seconds": 0.76
+            "gate_wall_seconds": 1.8,
+            "payload_wall_seconds": 0.88,
+            "peak_service_cgroup_memory_mb": 40.2,
+            "service_cgroup_cpu_seconds": 0.81
           },
           "unit_sha256": "aef7d4da2abf74c4a86612277606d21a39fca3896ed07581d09aa20fecac3869",
           "unwind": 12,
@@ -352,12 +339,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "07cf5b28819731881ef8c4976e8933a64fdc8b9880e70008f9ee65985b2525e8",
           "properties": 142,
           "resources": {
-            "gate_wall_seconds": 1.9,
-            "payload_wall_seconds": 0.87,
-            "peak_service_cgroup_memory_mb": 39.93,
-            "service_cgroup_cpu_seconds": 0.8
+            "gate_wall_seconds": 1.8,
+            "payload_wall_seconds": 0.86,
+            "peak_service_cgroup_memory_mb": 40.18,
+            "service_cgroup_cpu_seconds": 0.82
           },
           "unit_sha256": "960da34077361a130a8e9a191f01f67210f0589a6dcb76ffe49c2b16b9ed49ba",
           "unwind": 1,
@@ -369,25 +357,26 @@
     {
       "case": "libuv-utf8-decode1",
       "error": null,
-      "fixture_gate_wall_seconds": 11.4,
+      "fixture_gate_wall_seconds": 13.3,
       "moved": [],
       "ok": true,
       "published": "suite-whole-unit.json",
       "resources": {
-        "gate_wall_seconds": 5.1,
-        "payload_wall_seconds": 2.31,
-        "peak_service_cgroup_memory_mb": 41.07,
-        "service_cgroup_cpu_seconds": 2.14
+        "gate_wall_seconds": 6.05,
+        "payload_wall_seconds": 3.04,
+        "peak_service_cgroup_memory_mb": 41.31,
+        "service_cgroup_cpu_seconds": 2.89
       },
       "rows": [
         {
           "confirmed_witnesses": 1,
+          "native_preprocessed_sha256": "1f38a97554ad48db626b2f22a80fc473fa329efae81c008f5071d842e18ed5a1",
           "properties": 282,
           "resources": {
-            "gate_wall_seconds": 1.65,
-            "payload_wall_seconds": 0.76,
-            "peak_service_cgroup_memory_mb": 41.07,
-            "service_cgroup_cpu_seconds": 0.72
+            "gate_wall_seconds": 1.9,
+            "payload_wall_seconds": 0.92,
+            "peak_service_cgroup_memory_mb": 41.31,
+            "service_cgroup_cpu_seconds": 0.89
           },
           "unit_sha256": "553690b86a83cbcab6ca6298553f378685c6872f12e4302cf477db779319d91d",
           "unwind": 4,
@@ -396,12 +385,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "270f7fcd4d14f99aafea77f8bf5e1a850650ca5ec8ce12339143bf695379f8a1",
           "properties": 282,
           "resources": {
-            "gate_wall_seconds": 1.7,
-            "payload_wall_seconds": 0.8,
-            "peak_service_cgroup_memory_mb": 40.77,
-            "service_cgroup_cpu_seconds": 0.73
+            "gate_wall_seconds": 1.8,
+            "payload_wall_seconds": 0.92,
+            "peak_service_cgroup_memory_mb": 40.84,
+            "service_cgroup_cpu_seconds": 0.86
           },
           "unit_sha256": "c44b163bf6fc1212077c48611b393a5875cc4ee07d12aa60711367aa8e2438da",
           "unwind": 4,
@@ -410,12 +400,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "b826d9c5d7420e0f4f73e5ca498d30e2c4b399b674d6a1150e841abf60dc0920",
           "properties": 282,
           "resources": {
-            "gate_wall_seconds": 1.75,
-            "payload_wall_seconds": 0.75,
-            "peak_service_cgroup_memory_mb": 40.86,
-            "service_cgroup_cpu_seconds": 0.69
+            "gate_wall_seconds": 2.35,
+            "payload_wall_seconds": 1.2,
+            "peak_service_cgroup_memory_mb": 41.02,
+            "service_cgroup_cpu_seconds": 1.14
           },
           "unit_sha256": "5865d738ca957801218ff75c000c0ec462df522cbc4c2e3b86381c9df5e5b0d4",
           "unwind": 4,
@@ -427,78 +418,73 @@
     {
       "case": "msgpack-c-print-buffer-empty-bin",
       "error": null,
-      "fixture_gate_wall_seconds": 40.7,
-      "moved": [
-        "row 0 original: unit_sha256 was '6a6c73594df87089e8c392082d0a493708d72bdfd7d402aff6fd3ad98cc2dde2', now '9837b188ab9ff026aab407cbb614dd9bb8eb2aa8caedf59baac2874f134ef39d'",
-        "row 0 original: properties was 445, now 487",
-        "row 1 fixed: unit_sha256 was '04c08c7e20e8e600325923a25bf933652706fa7e94716f2bf86b5a56b272d3f9', now '872e674ee2700d21c427b4e9ebd5c547a3f6442ee5f60cc5710e4908f0c8312f'",
-        "row 1 fixed: properties was 445, now 487",
-        "row 2 vacuous: unit_sha256 was 'beab09d3a6ca291794106d7b14b183deee4d8fe009f4b842808c55c6d1a26c91', now '6a76a3453e6c73cd12303dcfd8bf9baf42922177e34b0fb9d919aad22fb76de5'",
-        "row 2 vacuous: properties was 443, now 485",
-        "row 3 fixed: unit_sha256 was '04c08c7e20e8e600325923a25bf933652706fa7e94716f2bf86b5a56b272d3f9', now '872e674ee2700d21c427b4e9ebd5c547a3f6442ee5f60cc5710e4908f0c8312f'",
-        "row 3 fixed: properties was 445, now 487"
-      ],
+      "fixture_gate_wall_seconds": 53.7,
+      "moved": [],
       "ok": true,
       "published": "suite-whole-unit.json",
       "resources": {
-        "gate_wall_seconds": 29.0,
-        "payload_wall_seconds": 24.95,
-        "peak_service_cgroup_memory_mb": 393.83,
-        "service_cgroup_cpu_seconds": 25.36
+        "gate_wall_seconds": 40.45,
+        "payload_wall_seconds": 35.33,
+        "peak_service_cgroup_memory_mb": 394.44,
+        "service_cgroup_cpu_seconds": 35.66
       },
       "rows": [
         {
           "confirmed_witnesses": 1,
-          "properties": 487,
+          "native_preprocessed_sha256": "50db310d2263070a88491427c481024c496428209ed2988c0f4befa888d3ed2a",
+          "properties": 451,
           "resources": {
-            "gate_wall_seconds": 12.23,
-            "payload_wall_seconds": 11.13,
-            "peak_service_cgroup_memory_mb": 393.83,
-            "service_cgroup_cpu_seconds": 11.28
+            "gate_wall_seconds": 17.25,
+            "payload_wall_seconds": 16.09,
+            "peak_service_cgroup_memory_mb": 394.44,
+            "service_cgroup_cpu_seconds": 16.29
           },
-          "unit_sha256": "9837b188ab9ff026aab407cbb614dd9bb8eb2aa8caedf59baac2874f134ef39d",
+          "unit_sha256": "4686039f65b3be14ad9d7c053fcb78155fd8b1f26e547ce3708676c1d5dcf43f",
           "unwind": 10,
           "variant": "original",
           "verdict": "counterexample"
         },
         {
           "confirmed_witnesses": 0,
-          "properties": 487,
+          "native_preprocessed_sha256": "04f90534ae8562b977a1e4666aa987868e02240882e3dfcf5c218d446e8e0bc5",
+          "properties": 451,
           "resources": {
-            "gate_wall_seconds": 12.92,
-            "payload_wall_seconds": 11.91,
-            "peak_service_cgroup_memory_mb": 393.06,
-            "service_cgroup_cpu_seconds": 12.29
+            "gate_wall_seconds": 18.6,
+            "payload_wall_seconds": 16.89,
+            "peak_service_cgroup_memory_mb": 393.34,
+            "service_cgroup_cpu_seconds": 17.13
           },
-          "unit_sha256": "872e674ee2700d21c427b4e9ebd5c547a3f6442ee5f60cc5710e4908f0c8312f",
+          "unit_sha256": "f3abb933334695aa84b7e6a90ccf5a78a5a974978392d7e70244a94f7c216b49",
           "unwind": 10,
           "variant": "fixed",
           "verdict": "complete"
         },
         {
           "confirmed_witnesses": 0,
-          "properties": 485,
+          "native_preprocessed_sha256": "08ecdba6c38cada842449d1866f21125eeb7b752329c707596e6ab6a03290e06",
+          "properties": 449,
           "resources": {
-            "gate_wall_seconds": 1.8,
-            "payload_wall_seconds": 0.87,
-            "peak_service_cgroup_memory_mb": 46.73,
-            "service_cgroup_cpu_seconds": 0.82
+            "gate_wall_seconds": 2.3,
+            "payload_wall_seconds": 1.14,
+            "peak_service_cgroup_memory_mb": 46.23,
+            "service_cgroup_cpu_seconds": 1.09
           },
-          "unit_sha256": "6a76a3453e6c73cd12303dcfd8bf9baf42922177e34b0fb9d919aad22fb76de5",
+          "unit_sha256": "8ad2d746c297b2e531ead47279311facb884687a1819b085a5890b28f005e27b",
           "unwind": 10,
           "variant": "vacuous",
           "verdict": "vacuous"
         },
         {
           "confirmed_witnesses": 0,
-          "properties": 487,
+          "native_preprocessed_sha256": "04f90534ae8562b977a1e4666aa987868e02240882e3dfcf5c218d446e8e0bc5",
+          "properties": 451,
           "resources": {
-            "gate_wall_seconds": 2.05,
-            "payload_wall_seconds": 1.04,
-            "peak_service_cgroup_memory_mb": 46.72,
-            "service_cgroup_cpu_seconds": 0.97
+            "gate_wall_seconds": 2.3,
+            "payload_wall_seconds": 1.21,
+            "peak_service_cgroup_memory_mb": 46.69,
+            "service_cgroup_cpu_seconds": 1.15
           },
-          "unit_sha256": "872e674ee2700d21c427b4e9ebd5c547a3f6442ee5f60cc5710e4908f0c8312f",
+          "unit_sha256": "f3abb933334695aa84b7e6a90ccf5a78a5a974978392d7e70244a94f7c216b49",
           "unwind": 1,
           "variant": "fixed",
           "verdict": "vacuous"
@@ -508,25 +494,26 @@
     {
       "case": "open62541-datetime-parse-year",
       "error": null,
-      "fixture_gate_wall_seconds": 750.0,
+      "fixture_gate_wall_seconds": 967.9,
       "moved": [],
       "ok": true,
       "published": "suite-whole-unit.json",
       "resources": {
-        "gate_wall_seconds": 741.64,
-        "payload_wall_seconds": 737.74,
-        "peak_service_cgroup_memory_mb": 388.69,
-        "service_cgroup_cpu_seconds": 761.08
+        "gate_wall_seconds": 957.1,
+        "payload_wall_seconds": 952.99,
+        "peak_service_cgroup_memory_mb": 388.79,
+        "service_cgroup_cpu_seconds": 958.0
       },
       "rows": [
         {
           "confirmed_witnesses": 1,
+          "native_preprocessed_sha256": "567b8936753872240bafb9557da21b24db43c6eb60fe5c77bebb949ce134ae35",
           "properties": 574,
           "resources": {
-            "gate_wall_seconds": 399.88,
-            "payload_wall_seconds": 398.88,
-            "peak_service_cgroup_memory_mb": 388.69,
-            "service_cgroup_cpu_seconds": 411.41
+            "gate_wall_seconds": 548.95,
+            "payload_wall_seconds": 547.85,
+            "peak_service_cgroup_memory_mb": 388.79,
+            "service_cgroup_cpu_seconds": 556.37
           },
           "unit_sha256": "2ab2bf7a024f34c4b132598a8160c3460a24b48e836fe104b9d38f956fa9dadf",
           "unwind": 6,
@@ -535,12 +522,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "169d1590f23eb4355e5d8a92489f851af45cbc99e428f8d4ed658aa284bec07f",
           "properties": 574,
           "resources": {
-            "gate_wall_seconds": 337.76,
-            "payload_wall_seconds": 336.78,
-            "peak_service_cgroup_memory_mb": 338.56,
-            "service_cgroup_cpu_seconds": 347.7
+            "gate_wall_seconds": 403.95,
+            "payload_wall_seconds": 402.77,
+            "peak_service_cgroup_memory_mb": 338.59,
+            "service_cgroup_cpu_seconds": 399.44
           },
           "unit_sha256": "1a868bc22da3e28a62ff1b0552c1425860e507f2c99a19413645829f6762abc7",
           "unwind": 6,
@@ -549,12 +537,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "290c3cf31082fe9711117723d804a4a224080b27d8ab27ab8094ff1e3ea51a60",
           "properties": 571,
           "resources": {
-            "gate_wall_seconds": 1.8,
-            "payload_wall_seconds": 0.83,
-            "peak_service_cgroup_memory_mb": 48.22,
-            "service_cgroup_cpu_seconds": 0.77
+            "gate_wall_seconds": 2.0,
+            "payload_wall_seconds": 1.0,
+            "peak_service_cgroup_memory_mb": 48.42,
+            "service_cgroup_cpu_seconds": 0.92
           },
           "unit_sha256": "880c4de8376dd8de3a54d8cb6a2db5bcd89880de23b095dca39ed7860072f403",
           "unwind": 6,
@@ -563,12 +552,13 @@
         },
         {
           "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "169d1590f23eb4355e5d8a92489f851af45cbc99e428f8d4ed658aa284bec07f",
           "properties": 573,
           "resources": {
             "gate_wall_seconds": 2.2,
-            "payload_wall_seconds": 1.25,
-            "peak_service_cgroup_memory_mb": 72.95,
-            "service_cgroup_cpu_seconds": 1.2
+            "payload_wall_seconds": 1.37,
+            "peak_service_cgroup_memory_mb": 73.42,
+            "service_cgroup_cpu_seconds": 1.27
           },
           "unit_sha256": "1a868bc22da3e28a62ff1b0552c1425860e507f2c99a19413645829f6762abc7",
           "unwind": 1,
@@ -579,17 +569,67 @@
     },
     {
       "case": "px4-wrap-bin",
-      "error": "case ABI sanitizer runtime unavailable on this host",
-      "fixture_gate_wall_seconds": 0.0,
+      "error": null,
+      "fixture_gate_wall_seconds": 13.6,
       "moved": [],
-      "ok": null,
-      "published": null,
-      "resources": null,
-      "rows": []
+      "ok": true,
+      "published": "suite-whole-unit.json",
+      "resources": {
+        "gate_wall_seconds": 5.8,
+        "payload_wall_seconds": 2.77,
+        "peak_service_cgroup_memory_mb": 39.38,
+        "service_cgroup_cpu_seconds": 2.52
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "native_preprocessed_sha256": "fab960a2be91c01412f13b92986c061d88bf12828b13d609b3f5d394655aa2bc",
+          "properties": 15,
+          "resources": {
+            "gate_wall_seconds": 1.9,
+            "payload_wall_seconds": 0.87,
+            "peak_service_cgroup_memory_mb": 39.38,
+            "service_cgroup_cpu_seconds": 0.83
+          },
+          "unit_sha256": "56f44b92922e30ed710bfc32c382618a3f889820c3bdc9b7b3b446c3dfb58adb",
+          "unwind": 4,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "003c52316a2fa38f340f3288cf46e5c0f7f7426905ec248907b1cf3eadb92687",
+          "properties": 15,
+          "resources": {
+            "gate_wall_seconds": 1.9,
+            "payload_wall_seconds": 0.92,
+            "peak_service_cgroup_memory_mb": 38.25,
+            "service_cgroup_cpu_seconds": 0.82
+          },
+          "unit_sha256": "b36cb03ab0e0e844ce1ddbc5cbc24f5a4420d6ec040217195fe365174f632c25",
+          "unwind": 4,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "native_preprocessed_sha256": "01c9960f810a0fa375a1e2da5e914019acea8b062f472337868d20b9dbe4f706",
+          "properties": 15,
+          "resources": {
+            "gate_wall_seconds": 2.0,
+            "payload_wall_seconds": 0.98,
+            "peak_service_cgroup_memory_mb": 39.27,
+            "service_cgroup_cpu_seconds": 0.87
+          },
+          "unit_sha256": "30a519ee59b5180d27bb4a77e4cb332a14845f4949102ac2262321e1e86ca11f",
+          "unwind": 4,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
     }
   ],
-  "rows_compared": 29,
+  "rows_compared": 32,
   "solver": "minisat2",
-  "suites_failed": 0,
-  "suites_unavailable": 3
+  "suites_failed": 0
 }

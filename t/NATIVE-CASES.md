@@ -37,8 +37,11 @@ prelude, extracted candidate and harness to separate files, then ordinary GCC pr
 complete unit once for the checker configuration and once for the sanitizer configuration. Both
 passes use GNU C11, `-O0`, the case ABI and fixed clock, file and compiler-version builtins, and
 both retain GCC line markers and dependency output. Bytes attributed to the candidate file must
-match between the two outputs. A configuration-dependent candidate, checker-reserved identifier,
-line control or pragma is refused by name.
+match between the two outputs. Candidate text may use the null directive, conditional directives,
+`#define` and `#undef`. GCC's retained include records, pragmas and line markers refuse every other
+directive by candidate origin, including include, embed, line-control, diagnostic, identification
+and assertion directives. A failed GCC audit refuses the case. A configuration-dependent candidate
+or checker-reserved identifier is also refused by name.
 
 `native_cbmc.py` generates the reserved-identifier inventory by scanning every byte of the pinned
 CBMC executable for C identifiers in its embedded built-in declaration and library text, selecting
@@ -47,14 +50,16 @@ SHA-256. `test_native_closure.py` regenerates the inventory from the configured 
 those exact identifiers after reading the trusted prelude and before reading the candidate, so it
 also catches an identifier formed by token pasting while preserving trusted prelude definitions.
 
-CBMC consumes the exact checker output. Replay and sampling compile the exact native output.
+CBMC consumes the exact checker output. Replay and sampling compile the exact native output followed
+by their trusted wrapper in the same translation unit, so the wrapper sees every declaration without
+preprocessing the candidate again.
 The receipt hashes both, the attributed candidate bytes and both GCC dependency manifests. It
 saves the two outputs in `candidate.json`; `--checked DIR` reuses those bytes only after the source
 pins, case, variant and reconstructed checker hash match. Changing either preprocessing output
 changes the unit hash a published fixture check compares.
 
 The harness must preprocess identically in both configurations; checker-only text belongs in the
-trusted prelude.
+trusted prelude. The harness may not contain a pragma; a trusted pragma belongs in the prelude.
 An extracted macro remains live through the harness, so aliases, conditional definitions,
 stringizing, token pasting, variadic arguments and argument prescan all follow GCC at their real
 call sites. The gate does not inventory, rename or reconstruct candidate macros.
@@ -121,7 +126,9 @@ preprocessing, compilation and execution, and a finite tmpfs as large as the req
 ceiling for model and certificate jobs. Standard output and standard error each have a 48 MiB
 diagnostic cap, structured adapter results have an 8 MiB cap, and proof artifacts retain their
 separate job-disk cap. Crossing any cap is an explicit `output_limit` or `artifact_limit`
-non-result. Successful CBMC JSON logs are parsed and compacted as each stage finishes, so the gate
+non-result. Filling the writable filesystem, reaching its inode allowance, exhausting memory or
+tasks, reaching CPU or wall time, and hitting the file-size ceiling are explicit `resource_limit`
+non-results. Successful CBMC JSON logs are parsed and compacted as each stage finishes, so the gate
 does not retain the raw logs of all three stages in memory.
 
 The launcher verifies the cgroup memory, zero-swap and task settings, its one-CPU affinity and the
@@ -258,8 +265,9 @@ Measured on CBMC 6.11.0 with the gate's check list, each as one statement in a h
   - A function range holds only the function's declarator (with old-style parameter declarations after it) and its
     body. `int counter;` before it is refused.
   - The extractor permits a directive inside the selected item's braces, but candidate preprocessing accepts only
-    conditional directives, `#define` and `#undef`. Candidate `#include`, `#include_next`, `#import`, `#embed` and
-    file-query builtins are refused. Includes and checker-specific conditionals belong in the trusted prelude.
+    the null directive, `#if`, `#ifdef`, `#ifndef`, `#elif`, `#elifdef`, `#elifndef`, `#else`, `#endif`, `#define`
+    and `#undef`. Every other directive GCC accepts is refused from GCC's own output by candidate origin.
+    Includes and checker-specific conditionals belong in the trusted prelude.
 - More than 256 addressed objects, such as allocations in a long loop, stop CBMC with "too many
   addressed objects". Set `object_bits`: 10 gives 1024.
 - `__CPROVER_assume` stands on its own line, in the harness only, and is counted. None in the

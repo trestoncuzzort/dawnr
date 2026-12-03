@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_case as cases
 import native_sample as sampler
 
-FIELDS = ("variant", "unwind", "verdict", "unit_sha256", "properties", "confirmed_witnesses")
+FIELDS = ("variant", "unwind", "verdict", "unit_sha256", "native_preprocessed_sha256", "properties", "confirmed_witnesses")
 
 
 def compare(published: dict, summary: dict, same_solver: bool = True) -> list[str]:

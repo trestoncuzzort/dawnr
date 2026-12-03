@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -26,6 +27,9 @@ OUTPUT = 1 << 20
 DIAGNOSTIC = 48 << 20
 RESULT = 8 << 20
 METADATA = 1 << 16
+FILESYSTEM_INODES = 16384
+_cpu_lock = threading.Lock()
+_cpu_turn = 0
 
 
 def capped_group(group: Path, memory: int, tasks: int = TASKS) -> bool:
@@ -43,6 +47,37 @@ def oom_killed(group: Path) -> bool:
         events = dict(line.split() for line in (group / "memory.events").read_text().splitlines())
         return int(events.get("oom_kill", "0")) > 0 or int(events.get("oom_group_kill", "0")) > 0
     except (OSError, ValueError):
+        return False
+
+
+def tasks_exhausted(group: Path) -> bool:
+    """Whether the payload reached its delegated cgroup task ceiling."""
+    try:
+        events = dict(line.split() for line in (group / "pids.events").read_text().splitlines())
+        return int(events.get("max", "0")) > 0
+    except (OSError, ValueError):
+        return False
+
+
+def next_cpu() -> int:
+    """Give each new job one eligible CPU and rotate concurrent work across the set."""
+    global _cpu_turn
+    eligible = sorted(os.sched_getaffinity(0))
+    if not eligible:
+        raise ValueError("native jobs have no eligible CPU")
+    with _cpu_lock:
+        selected = eligible[_cpu_turn % len(eligible)]
+        _cpu_turn += 1
+    return selected
+
+
+def file_size_exhausted(work: Path, inputs: dict[str, str], maximum: int) -> bool:
+    """Treat a writable regular file at the hard file-size ceiling as exhaustion."""
+    staged = {(work / name).resolve() for name in inputs}
+    try:
+        return any(path.is_file() and not path.is_symlink() and path.resolve() not in staged and path.stat().st_size >= maximum
+                   for path in work.rglob("*"))
+    except OSError:
         return False
 
 
@@ -167,9 +202,9 @@ def worker(stage: Path) -> None:
     target = program if Path(program).is_absolute() else "@job/" + program
     arguments = ("-I", "-S", "@job/native_payload.py", target, *spec["args"])
     command = py_sandbox._command(volume, "/usr/bin/python3", arguments, native_job=True, read_only=read_only)
-    limit = min(spec["disk"], spec["diagnostic"]) if spec["binary"] else spec["disk"]
+    limit = spec["file_size"]
     resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
-    resource.setrlimit(resource.RLIMIT_CPU, (spec["seconds"], spec["seconds"]))
+    resource.setrlimit(resource.RLIMIT_CPU, (spec["cpu_seconds"], spec["cpu_seconds"]))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     env = {"PATH": "/usr/bin:/bin", "HOME": "/tmp", "TMPDIR": "/tmp", "LC_ALL": "C", "SOURCE_DATE_EPOCH": "0",
            "PYTHONDONTWRITEBYTECODE": "1"}
@@ -197,6 +232,15 @@ def worker(stage: Path) -> None:
             (stage / "resources.json").write_text(json.dumps(resources))
             if oom_killed(group):
                 (stage / "memory-exhausted").write_text("1")
+            if tasks_exhausted(payload):
+                (stage / "tasks-exhausted").write_text("1")
+            current_fs = os.statvfs(volume)
+            if current_fs.f_bavail == 0 or current_fs.f_favail == 0:
+                (stage / "filesystem-exhausted").write_text("1")
+            if file_size_exhausted(work, spec["inputs"], limit):
+                (stage / "file-size-exhausted").write_text("1")
+            if status in (-signal.SIGXCPU, -signal.SIGKILL, 128 + signal.SIGXCPU, 128 + signal.SIGKILL) and not oom_killed(group):
+                (stage / "cpu-exhausted").write_text("1")
             (payload / "cgroup.kill").write_text("1")
     exhausted = []
     for stream in ("stdout", "stderr"):
@@ -224,7 +268,7 @@ def process_record(run: dict, arguments: list[str]) -> dict:
     """Receipt fields for the exact native job that ran, without retaining its diagnostics."""
     record = {key: run.get(key) for key in ("state", "exit", "seconds")}
     record["arguments"] = list(arguments)
-    for key in ("resources", "tool", "limits", "output_exhausted", "artifact_exhausted"):
+    for key in ("resources", "tool", "limits", "output_exhausted", "artifact_exhausted", "limit_exhausted"):
         if run.get(key) is not None:
             record[key] = run[key]
     return record
@@ -232,7 +276,7 @@ def process_record(run: dict, arguments: list[str]) -> dict:
 
 def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=None, support=None,
         memory: int = MEMORY, disk: int = DISK, binary: bool = False, diagnostic_limit: int = DIAGNOSTIC,
-        output_limits=None, read_only=None) -> dict:
+        output_limits=None, read_only=None, cpu_seconds: int | None = None) -> dict:
     """Stage declared files, mount declared source roots read-only, and publish requested regular files."""
     start = time.monotonic()
     inputs, outputs, support, read_only = inputs or {}, outputs or {}, support or {}, read_only or {}
@@ -251,10 +295,18 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
             raise ValueError("invalid job artifact path")
         if not isinstance(diagnostic_limit, int) or not 0 < diagnostic_limit <= disk:
             raise ValueError("invalid diagnostic cap")
+        cpu_seconds = math.ceil(timeout) if cpu_seconds is None else cpu_seconds
+        if not isinstance(cpu_seconds, int) or cpu_seconds <= 0:
+            raise ValueError("invalid CPU time cap")
         output_limits = output_limits or {}
         if set(output_limits) - set(outputs) or any(not isinstance(value, int) or not 0 < value <= disk for value in output_limits.values()):
             raise ValueError("invalid job artifact cap")
         limits = {name: output_limits.get(name, disk) for name in outputs}
+        file_size = min(disk, diagnostic_limit) if binary else disk
+        declared_limits = {"diagnostic_bytes_per_stream": diagnostic_limit, "artifact_bytes": limits,
+                           "writable_filesystem_bytes": disk, "writable_filesystem_inodes": FILESYSTEM_INODES,
+                           "memory_bytes": memory, "tasks": TASKS, "file_size_bytes": file_size,
+                           "cpu_seconds": cpu_seconds, "wall_seconds": timeout}
         with tempfile.TemporaryDirectory(prefix="native-job-") as directory:
             stage = Path(directory).resolve()
             volume = stage / "volume"
@@ -266,11 +318,12 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                 "inputs": {n: str(Path(v).absolute()) for n, v in inputs.items()},
                 "read_only": {n: str(Path(v).resolve()) for n, v in read_only.items()},
                 "support": {n: str(v) for n, v in support.items()}, "outputs": limits,
-                "diagnostic": diagnostic_limit, "binary": binary}))
+                "diagnostic": diagnostic_limit, "binary": binary, "file_size": file_size,
+                "cpu_seconds": cpu_seconds}))
             properties = [f"MemoryMax={memory}", "MemorySwapMax=0", f"TasksMax={TASKS + 8}", "Delegate=pids",
-                          f"CPUAffinity={min(os.sched_getaffinity(0))}", "SystemCallFilter=~sched_setaffinity",
+                          f"CPUAffinity={next_cpu()}", "SystemCallFilter=~sched_setaffinity",
                           f"RuntimeMaxSec={timeout}s", "KillMode=control-group", "KillSignal=SIGKILL",
-                          f"TemporaryFileSystem={volume}:size={disk},nr_inodes=16384,mode=0700"]
+                          f"TemporaryFileSystem={volume}:size={disk},nr_inodes={FILESYSTEM_INODES},mode=0700"]
             command = ["systemd-run", "--user", "--pipe", "--wait", "--quiet", "--collect",
                        "--setenv=T_SANDBOX=" + py_sandbox.backend()]
             for value in properties:
@@ -284,6 +337,7 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                     record = failed("native service diagnostics exceed their host read cap")
                     record["state"] = "output_limit"
                     record["output_exhausted"] = "service.stderr"
+                    record["limit_exhausted"] = "service.stderr"
                 else:
                     detail = read_bounded(service_error, OUTPUT, "service diagnostics").decode(errors="replace")[-700:]
                     record = failed(detail or "the native job could not finish within its ceilings")
@@ -291,8 +345,11 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                 elapsed = time.monotonic() - start
                 if elapsed >= timeout:
                     record["state"] = "timeout"
+                    record["limit_exhausted"] = "wall_time"
                 elif record["memory_exhausted"] or result.returncode in (-signal.SIGKILL, 128 + signal.SIGKILL):
                     record["state"] = "resource_limit"
+                    record["limit_exhausted"] = "memory" if record["memory_exhausted"] else "cpu_time"
+                record["limits"] = declared_limits
                 return record
             status = int(read_bounded(stage / "exit", 64, "exit status"))
             record = {k: read_bounded(stage / k, diagnostic_limit, k).decode(errors="replace") for k in ("stdout", "stderr")}
@@ -306,10 +363,27 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                            if (stage / "diagnostic-exhausted.json").is_file() else [])
             artifacts = (json.loads(read_bounded(stage / "artifact-exhausted.json", METADATA, "artifact marker"))
                          if (stage / "artifact-exhausted.json").is_file() else [])
+            exhausted_limit = None
             if diagnostics:
                 state = "output_limit"
+                exhausted_limit = diagnostics[0]
             elif artifacts:
                 state = "artifact_limit"
+                exhausted_limit = "artifact:" + artifacts[0]
+            elif (stage / "filesystem-exhausted").is_file():
+                state, exhausted_limit = "resource_limit", "writable_filesystem"
+            elif (stage / "file-size-exhausted").is_file():
+                state, exhausted_limit = "resource_limit", "file_size"
+            elif (stage / "tasks-exhausted").is_file():
+                state, exhausted_limit = "resource_limit", "tasks"
+            elif memory_exhausted:
+                state, exhausted_limit = "resource_limit", "memory"
+            elif (stage / "cpu-exhausted").is_file():
+                state, exhausted_limit = "resource_limit", "cpu_time"
+            elif status in (-signal.SIGXFSZ, 128 + signal.SIGXFSZ):
+                state, exhausted_limit = "resource_limit", "file_size"
+            elif status in (-signal.SIGKILL, 128 + signal.SIGKILL):
+                state, exhausted_limit = "resource_limit", "cpu_time"
             for name, target in outputs.items():
                 generated = stage / ("out-" + name)
                 if generated.is_file():
@@ -317,14 +391,19 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                         os.replace(generated, target)
                     else:
                         shutil.copyfile(generated, target)
-            declared_limits = {"diagnostic_bytes_per_stream": diagnostic_limit, "artifact_bytes": limits,
-                               "writable_filesystem_bytes": disk, "memory_bytes": memory, "tasks": TASKS}
             return dict(record, state=state, exit=status, memory_exhausted=memory_exhausted, resources=resources,
                         tool=tool, **({"output_exhausted": diagnostics[0]} if diagnostics else {}),
                         **({"artifact_exhausted": artifacts[0]} if artifacts else {}),
+                        **({"limit_exhausted": exhausted_limit} if exhausted_limit else {}),
                         limits=declared_limits,
                         seconds=round(time.monotonic() - start, 4))
-    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+    except subprocess.TimeoutExpired:
+        record = failed("the native job exceeded its host wall-time guard")
+        record.update(state="timeout", limit_exhausted="wall_time")
+        if "declared_limits" in locals():
+            record["limits"] = declared_limits
+        return record
+    except (OSError, ValueError, RuntimeError) as error:
         return failed(str(error))
 
 

@@ -318,7 +318,8 @@ def _seatbelt_command(job: Path, python: str | None = None, prefix: str | None =
 
 def native_roots() -> list[str]:
     """The installed compiler, headers, interpreter and dynamic loader a native job needs."""
-    return [d for d in ("/bin", "/lib", "/lib64", "/usr/bin", "/usr/include", "/usr/lib", "/usr/lib64",
+    return [d for d in ("/bin", "/lib", "/lib32", "/lib64", "/libx32", "/usr/bin", "/usr/include",
+                        "/usr/lib", "/usr/lib32", "/usr/lib64", "/usr/libx32",
                         "/usr/libexec/gcc", "/etc/alternatives") if Path(d).exists()]
 
 

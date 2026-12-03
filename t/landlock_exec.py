@@ -13,7 +13,7 @@ codex-rs/linux-sandbox/src/landlock.rs); this one is narrower on files, since a 
 read nothing of the user's.
 
 What the program can do afterwards, mirroring the bubblewrap backend (t/py_sandbox.py `_command`):
-  read and execute beneath /usr, /lib, /lib64, /bin and /etc/alternatives, and beneath the program's own install
+  read and execute beneath the installed system and multilib roots, and beneath the program's own install
   root when it lies elsewhere (a toolcache or venv interpreter); read JOB; read and write JOB/tmp
   (its working folder, HOME and TMPDIR); /dev/null, /dev/zero, /dev/full, /dev/random, /dev/urandom; its own
   /proc entry. Nothing else on any filesystem: not /home, not /tmp, not other processes' /proc.
@@ -185,7 +185,7 @@ def program_prefix(program: str) -> str | None:
     read+execute only, the same right /usr already has; writes stay confined to JOB/tmp. None when the
     program already lies beneath one of the fixed roots."""
     real = os.path.realpath(program)
-    for root in ("/usr", "/lib", "/lib64", "/bin"):
+    for root in ("/usr", "/lib", "/lib32", "/lib64", "/libx32", "/bin"):
         if real == root or real.startswith(root + "/"):
             return None
     here = os.path.dirname(real)
@@ -206,10 +206,10 @@ def landlock(nr: dict, abi: int, job: str, program: str | None = None, native_jo
     write = fs_rights(abi, ("READ_FILE", "READ_DIR", "WRITE_FILE", "TRUNCATE", "REMOVE_DIR", "REMOVE_FILE",
                             "MAKE_DIR", "MAKE_REG", "MAKE_SYM", "REFER"))
     dev_rw = fs_rights(abi, ("READ_FILE", "WRITE_FILE", "TRUNCATE"))
-    rules = [(d, read_x) for d in ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives")]
+    rules = [(d, read_x) for d in ("/usr", "/lib", "/lib32", "/lib64", "/libx32", "/bin", "/etc/alternatives")]
     if native_job:
-        roots = ["/usr/bin", "/usr/include", "/usr/lib", "/usr/lib64", "/usr/libexec/gcc",
-                 "/lib", "/lib64", "/bin", "/etc/alternatives"]
+        roots = ["/usr/bin", "/usr/include", "/usr/lib", "/usr/lib32", "/usr/lib64", "/usr/libx32", "/usr/libexec/gcc",
+                 "/lib", "/lib32", "/lib64", "/libx32", "/bin", "/etc/alternatives"]
         rules = [(d, read_x) for d in roots]
         rules.append((job, read_x))
         rules.extend((path, read) for path in read_only)

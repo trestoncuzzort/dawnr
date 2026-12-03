@@ -37,8 +37,6 @@ standin_prelude = case["prelude"].replace(
     "#ifdef __CPROVER__",
     "#define isprint case_isprint\n#define snprintf case_snprintf\n#ifdef __CPROVER__",
     1,
-).replace("va_arg(arguments, signed char)", "va_arg(arguments, int)").replace(
-    "va_arg(arguments, unsigned char)", "va_arg(arguments, unsigned int)"
 )
 
 standin = r'''#include <limits.h>

@@ -453,7 +453,11 @@ def local_compiler_identity(compiler: str, root: Path, timeout: float = 30) -> d
     return identity
 
 
-LINE_MARKER = re.compile(r'^#\s+(\d+)\s+"((?:[^"\\]|\\.)*)"(?:\s+\d+)*\s*$')
+LINE_MARKER = re.compile(r'^#\s+(\d+)\s+"((?:[^"\\]|\\.)*)"((?:\s+\d+)*)\s*$')
+DIRECTIVE_RECORD = re.compile(r"^(?:#|%:)\s*([A-Za-z_][A-Za-z0-9_]*)\b")
+ALLOWED_CANDIDATE_DIRECTIVES = {
+    "if", "ifdef", "ifndef", "elif", "elifdef", "elifndef", "else", "endif", "define", "undef",
+}
 PCH_IDENTIFIER = re.compile(rb"(?<![A-Za-z0-9_$])[A-Za-z_$][A-Za-z0-9_$]*(?![A-Za-z0-9_$])")
 PCH_LIMIT = 64 * 1024 * 1024
 FIXED_BUILTINS = ["-Wno-builtin-macro-redefined", '-D__TIMESTAMP__="Thu Jan  1 00:00:00 1970"',
@@ -492,7 +496,8 @@ def validate_preprocessor_output(output: str, dependencies: list[str], root: Pat
         path = Path(name)
         allowed.add((root / path).resolve() if not path.is_absolute() else path.resolve())
     candidate = (root / "candidate.c").resolve()
-    entered_candidate = False
+    harness = (root / "harness.h").resolve()
+    current = None
     for line in output.splitlines():
         marker = LINE_MARKER.fullmatch(line)
         if marker:
@@ -502,30 +507,67 @@ def validate_preprocessor_output(output: str, dependencies: list[str], root: Pat
                 resolved = (root / path).resolve() if not path.is_absolute() else path.resolve()
                 if resolved not in allowed:
                     raise ValueError(f"line directives are unsupported: GCC names a file it did not read: {name}")
+                current = resolved
                 if resolved == candidate:
-                    entered_candidate = True
                     if int(marker.group(1)) > candidate_lines + 1:
                         raise ValueError("line directives are unsupported: GCC moves past the end of candidate.c")
+            else:
+                current = None
             continue
-        if entered_candidate and re.match(r"^#pragma(?:\s|$)", line):
-            raise ValueError("candidate pragmas are unsupported")
+        if current in (candidate, harness) and re.match(r"^#pragma(?:\s|$)", line):
+            origin = "candidate" if current == candidate else "harness"
+            raise ValueError(f"{origin} preprocessing control is unsupported: pragma")
+
+
+def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]) -> None:
+    """Ask GCC to retain candidate directives, then enforce the allowed complement on its records."""
+    try:
+        audit = subprocess.run([*flags, "-E", "-fpreprocessed", "-dI", "candidate.c"], cwd=root, env=env,
+                               capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("candidate preprocessing control audit timed out") from error
+    if audit.returncode:
+        named = re.search(r"(?:directive\s+|error:\s*)#([A-Za-z_][A-Za-z0-9_]*)", audit.stderr)
+        name = named.group(1) if named else "unknown"
+        raise ValueError(f"candidate preprocessing control is unsupported: {name}: {audit.stderr[:600]}")
+    first_marker = True
+    for line in audit.stdout.splitlines():
+        if LINE_MARKER.fullmatch(line):
+            if first_marker:
+                first_marker = False
+                continue
+            raise ValueError("candidate preprocessing control is unsupported: line")
+        directive = DIRECTIVE_RECORD.match(line)
+        if directive and directive.group(1) not in ALLOWED_CANDIDATE_DIRECTIVES:
+            raise ValueError(f"candidate preprocessing control is unsupported: {directive.group(1)}")
 
 
 def gcc_poisoned_identifiers(source: Path, tag: str, flags: list[str], root: Path, env: dict[str, str]) -> set[str]:
     """Ask GCC which identifiers a header poisoned, using a PCH to enumerate its own state."""
-    pch = root / f"{source.name}.{tag}.gch"
-    built = subprocess.run([*flags, "-x", "c-header", source.name, "-o", pch.name], cwd=root, env=env,
+    state = root / f"{tag}-state.h"
+    state.write_text("\n")
+    pch = Path(str(state) + ".gch")
+    built = subprocess.run([*flags, "-imacros", source.name, "-x", "c-header", state.name, "-o", pch.name], cwd=root, env=env,
                            capture_output=True, text=True, timeout=30)
     if built.returncode:
-        # A unit that GCC cannot parse cannot reach a native verdict; its ordinary build reports that non-result.
-        return set()
+        origin = "candidate preprocessing control is unsupported: pragma" if "candidate" in tag else f"{tag} pragma policy failed"
+        raise ValueError(f"{origin}: {built.stderr[:600]}")
     if pch.stat().st_size > PCH_LIMIT:
         raise ValueError(f"{tag} pragma policy artifact exceeded {PCH_LIMIT} bytes")
     with pch.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        names = sorted({match.group().decode("ascii") for match in PCH_IDENTIFIER.finditer(data)})
+        names = {match.group().decode("ascii") for match in PCH_IDENTIFIER.finditer(data)}
+    normal_pch = root / f"{tag}-normal.gch"
+    normal = subprocess.run([*flags, "-x", "c-header", source.name, "-o", normal_pch.name], cwd=root, env=env,
+                            capture_output=True, text=True, timeout=30)
+    if normal.returncode == 0:
+        if normal_pch.stat().st_size > PCH_LIMIT:
+            raise ValueError(f"{tag} pragma policy artifact exceeded {PCH_LIMIT} bytes")
+        with normal_pch.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            names.update(match.group().decode("ascii") for match in PCH_IDENTIFIER.finditer(data))
     probe = root / f"{tag}-poison-probe.c"
-    probe.write_text("".join(f"#if defined({name})\n#endif\n" for name in names))
-    checked = subprocess.run([*flags, "-include", source.name, "-fsyntax-only", probe.name], cwd=root, env=env,
+    probe.write_text("".join(f"#if defined({name})\n#endif\n" for name in sorted(names)))
+    loading = ["-include", source.name] if normal.returncode == 0 else ["-imacros", source.name]
+    checked = subprocess.run([*flags, *loading, "-fsyntax-only", probe.name], cwd=root, env=env,
                              capture_output=True, text=True, timeout=30)
     return set(re.findall(r'attempt to use poisoned [‘\'"]([^’\'"]+)', checked.stderr))
 
@@ -600,6 +642,7 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
     result = {"dependencies": {}, "candidate_tokens": {}, "candidate_effect": {}}
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
+    audit_candidate_directives(compiler_common, root, env)
     for name, configuration in configurations.items():
         compiler_flags = [*compiler_common, *configuration]
         output, deps = root / f"{name}.i", root / f"{name}.d"
@@ -633,7 +676,7 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
         candidate_poison = gcc_poisoned_identifiers(root / "pragma-candidate.c", f"{name}-candidate",
                                                     compiler_flags, root, env)
         if candidate_poison - trusted_poison:
-            raise ValueError("candidate pragmas are unsupported")
+            raise ValueError("candidate preprocessing control is unsupported: pragma")
     if result["candidate_tokens"]["checker"] != result["candidate_tokens"]["native"]:
         raise ValueError("candidate behaves differently under checker and native preprocessing configurations")
     if result["candidate_effect"]["checker"] != result["candidate_effect"]["native"]:
@@ -752,8 +795,10 @@ def array_views(case: dict, witness: dict) -> dict:
 # ASan gives malloc(0) one readable byte, so a read from an empty input would pass natively where the model fails it. Poisoning that
 # byte makes an empty input empty. In the harness's own text only: the code under check keeps the real malloc.
 # github.com/google/sanitizers/wiki/AddressSanitizerManualPoisoning
-EXACT_MALLOC = '''extern void __asan_poison_memory_region(void const volatile *, size_t);
-void *dawnr_allocate(size_t size) {
+NATIVE_TYPES = "typedef __typeof__(sizeof 0) dawnr_size_t;\n"
+EXACT_MALLOC = '''extern void *malloc(dawnr_size_t);
+extern void __asan_poison_memory_region(void const volatile *, dawnr_size_t);
+void *dawnr_allocate(dawnr_size_t size) {
     void *block = (malloc)(size);
     if (block != 0 && size == 0) __asan_poison_memory_region(block, 1);
     return block;
@@ -774,26 +819,26 @@ def replay_unit(case: dict, parts: dict) -> str:
                   f"&{item['name']}, sizeof {item['name']})) return 2;\n")
     arguments = ", ".join(item["name"] for item in inputs)
     leaks = "" if "--memory-leak-check" in case.get("checks", []) else 'const char *__asan_default_options(void) { return "detect_leaks=0"; }\n'
-    return (leaks + '''#include <limits.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+    return (leaks + NATIVE_TYPES + '''extern int dprintf(int, const char *, ...);
+extern _Noreturn void exit(int);
+extern unsigned long strtoul(const char *, char **, int);
+extern unsigned long long strtoull(const char *, char **, int);
+extern void *memcpy(void *, const void *, dawnr_size_t);
 extern void harness(''' + parts["input_parameters"] + ''');
 ''' + EXACT_MALLOC + native_stop_wrappers(parts) + '''static int dawnr_failed;
-void __CPROVER_assume(_Bool condition) { if (!condition) { puts("native-replay: assumption rejected"); exit(3); } }
-void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) { printf("native-replay: assertion failed: %s\\n", name); dawnr_failed = 1; } }
-static int dawnr_input(const char *width, const char *hex, void *target, size_t size) {
+void __CPROVER_assume(_Bool condition) { if (!condition) { dprintf(1, "native-replay: assumption rejected\\n"); exit(3); } }
+void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) { dprintf(1, "native-replay: assertion failed: %s\\n", name); dawnr_failed = 1; } }
+static int dawnr_input(const char *width, const char *hex, void *target, dawnr_size_t size) {
     unsigned long long bits = strtoull(hex, 0, 16);
-    if (strtoul(width, 0, 10) != size * CHAR_BIT || size > sizeof bits) return 0;
+    if (strtoul(width, 0, 10) != size * 8 || size > sizeof bits) return 0;
     memcpy(target, &bits, size); /* little-endian host, as in the model */
     return 1;
 }
 int main(int argc, char **argv) {
     if (argc != ''' + str(1 + 2 * len(inputs)) + ''') return 2;
-    setvbuf(stdout, 0, _IONBF, 0); /* keep assertion lines when a sanitizer aborts afterwards */
-''' + drawn + '''    puts("native-replay: started");
+''' + drawn + '''    dprintf(1, "native-replay: started\\n");
     harness(''' + arguments + ''');
-    puts(dawnr_failed ? "native-replay: failed" : "native-replay: passed");
+    dprintf(1, "%s", dawnr_failed ? "native-replay: failed\\n" : "native-replay: passed\\n");
     return dawnr_failed;
 }
 ''')
@@ -805,14 +850,17 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
     (out / "native.i").write_text(parts["native_unit"])
     identity = native.compiler_identity(compiler, out, timeout)
     options = native_run.compiler_options(case["machine"], identity["target"])
+    (out / "replay.i").write_text(parts["native_unit"] + unit)
+    report = {"source_sha256": native.digest(unit), "native_preprocessed_sha256": native.digest(parts["native_unit"]),
+              "compiler": identity, "witnesses": [],
+              "jobs": {"prepare": parts.get("jobs", {}).get("prepare")}}
     flags = [*options, "-std=gnu11", "-O0", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all",
-             "native.i", "replay.c", "-o", "replay"]
+             "replay.i", "-o", "replay"]
     build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
-    report = {"source_sha256": native.digest(unit), "native_preprocessed_sha256": native.digest(parts["native_unit"]),
-              "compiler": identity, "compile": native.process_record(build, flags), "witnesses": [],
-              "jobs": {"prepare": parts.get("jobs", {}).get("prepare"), "compile": native.process_record(build, flags)}}
+    report["compile"] = native.process_record(build, flags)
+    report["jobs"]["compile"] = native.process_record(build, flags)
     if build["state"] != "finished" or build["exit"] != 0:
         return report
     inputs = scalars(case)
@@ -1056,6 +1104,7 @@ def suite(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120, compi
                      "peak_service_cgroup_memory_mb": round(max((item["peak_service_cgroup_memory_bytes"] for item in stage_resources), default=0) / (1 << 20), 2)}
         row = {"variant": variant, "unwind": receipt["unwind"], "expected": expected, "verdict": receipt["verdict"],
                "reason": receipt["reason"], "unit_sha256": receipt["scope"]["unit_sha256"],
+               "native_preprocessed_sha256": receipt["scope"]["native_preprocessed_sha256"],
                "properties": len(own_properties(receipt.get("properties", []))), "confirmed_witnesses": confirmed(receipt),
                "resources": resources}
         if "certificate" in receipt:

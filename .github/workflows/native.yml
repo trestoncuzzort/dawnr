@@ -53,7 +53,7 @@ jobs:
       - name: install the native sandbox
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y bubblewrap
+          sudo apt-get install -y bubblewrap gcc-multilib
           sudo bash t/apparmor-bwrap.sh
 
       - name: install the pinned CBMC
@@ -79,6 +79,11 @@ jobs:
 
       - name: the C library models agree with this runner's C library
         run: python t/native_models/cross_check.py --out "$RUNNER_TEMP/models"
+
+      - name: the ILP32 compiler and sanitizer runtime are ready
+        working-directory: t
+        run: |
+          python -c 'import native_run; reason = native_run.unavailable(machine="ILP32"); assert not reason, reason'
 
       # CaDiCaL, because MiniSat takes about three times as long here. A different solver may find a different
       # witness, so the comparison asks only that a confirmed witness still exists. The sample runs each fix natively,

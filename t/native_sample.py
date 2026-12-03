@@ -30,17 +30,15 @@ OPTIONS = r'''
 const char *__asan_default_options(void) { return "detect_leaks=0:handle_abort=1:allocator_may_return_null=1"; }
 const char *__ubsan_default_options(void) { return "print_stacktrace=0"; }
 '''
-# After the prelude, as in the checked unit: a feature macro it defines has to come before any system header.
 RUNTIME = r'''
-#include <limits.h>
-#include <setjmp.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+extern int atexit(void (*)(void));
+extern int dprintf(int, const char *, ...);
+extern void *memcpy(void *, const void *, dawnr_size_t);
+extern unsigned long long strtoull(const char *, char **, int);
 extern void __sanitizer_set_death_callback(void (*)(void));
 '''
 LOOP = r'''
-static jmp_buf dawnr_jump;
+static void *dawnr_jump[5];
 static unsigned long long dawnr_state, dawnr_ran, dawnr_rejected, dawnr_failures, dawnr_draw_number;
 static int dawnr_inside;
 static const char *const dawnr_names[] = {NAMES};
@@ -49,11 +47,11 @@ static int dawnr_failed_this_draw, dawnr_profile;
 
 static void dawnr_show_input(const char *label)
 {
-    printf("%s draw %llu:", label, dawnr_draw_number);
+    dprintf(1, "%s draw %llu:", label, dawnr_draw_number);
     for (int i = 0; i < COUNT; ++i) {
-        printf(" %s=%llx", dawnr_names[i], dawnr_values[i]);
+        dprintf(1, " %s=%llx", dawnr_names[i], dawnr_values[i]);
     }
-    printf("\n");
+    dprintf(1, "\n");
 }
 
 static void dawnr_failure(const char *name)
@@ -62,7 +60,7 @@ static void dawnr_failure(const char *name)
     dawnr_failed_this_draw = 1;
     static unsigned long long shown;
     if (shown++ < 20) {
-        printf("native-sample: assertion failed: %s\n", name);
+        dprintf(1, "native-sample: assertion failed: %s\n", name);
         dawnr_show_input("native-sample: input");
     }
 }
@@ -147,7 +145,6 @@ int main(int argc, char **argv)
     }
     unsigned long long total = strtoull(argv[1], 0, 10);
     dawnr_state = strtoull(argv[2], 0, 10) * 2 + 1;
-    setvbuf(stdout, 0, _IONBF, 0);
     __sanitizer_set_death_callback(dawnr_on_death);
     atexit(dawnr_at_exit);
     for (dawnr_draw_number = 0; dawnr_draw_number < total; ++dawnr_draw_number) {
@@ -155,7 +152,7 @@ int main(int argc, char **argv)
 DRAWS
         dawnr_failed_this_draw = 0;
         dawnr_inside = 1;
-        if (setjmp(dawnr_jump) == 0) {
+        if (__builtin_setjmp(dawnr_jump) == 0) {
             dawnr_body(ARGUMENTS);
             ++dawnr_ran;
         } else {
@@ -163,7 +160,7 @@ DRAWS
         }
         dawnr_inside = 0;
     }
-    printf("{\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu}\n", total, dawnr_ran, dawnr_rejected, dawnr_failures);
+    dprintf(1, "{\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu}\n", total, dawnr_ran, dawnr_rejected, dawnr_failures);
     return 0;
 }
 '''
@@ -197,9 +194,9 @@ def sample_unit(case: dict, parts: dict) -> str:
     body = (f"extern void harness({parts['input_parameters']});\n"
             f"static void dawnr_body({parameters})\n{{\n    harness({arguments});\n}}\n")
     support = (cases.EXACT_MALLOC + cases.native_stop_wrappers(parts)
-               + "void __CPROVER_assume(_Bool condition) { if (!condition) longjmp(dawnr_jump, 1); }\n"
+               + "void __CPROVER_assume(_Bool condition) { if (!condition) __builtin_longjmp(dawnr_jump, 1); }\n"
                + "void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) dawnr_failure(name); }\n")
-    return OPTIONS + RUNTIME + loop + support + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments)
+    return OPTIONS + cases.NATIVE_TYPES + RUNTIME + loop + support + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments)
 
 
 def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600,
@@ -216,8 +213,9 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
     # -O0, as in the replay: at -O1 the compiler removes a call whose result is unused, and the undefined behaviour with it.
     identity = native.compiler_identity(compiler, out, timeout)
     options = native_run.compiler_options(case["machine"], identity["target"])
+    (out / "sample.i").write_text(parts["native_unit"] + unit)
     flags = [*options, "-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address",
-             "-fno-sanitize-recover=all", "native.i", "sample.c", "-o", "sample"]
+             "-fno-sanitize-recover=all", "sample.i", "-o", "sample"]
     report = {"format": FORMAT, "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "source_sha256": native.digest(unit),
               "candidate_sha256": scope["candidate_sha256"], "count": count, "seed": seed,
               "native_preprocessed_sha256": native.digest(parts["native_unit"]), "compiler": identity,

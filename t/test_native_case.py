@@ -503,10 +503,22 @@ def test_the_pilot_verdicts_and_witnesses_through_the_case_adapter(tmp_path):
     replayed = receipt["native_replay"]["witnesses"]
     assert replayed and all(witness["inputs"]["bin_count"]["hex"] == "48" for witness in replayed)
     assert {witness["status"] for witness in replayed} == {"undefined_behavior"}
-    # A negative remainder is an out-of-range bin, and a sum past INT_MAX is a signed overflow.
-    assert any("native.range" in witness["detail"]["assertions"] for witness in replayed)
     assert any("signed integer overflow" in witness["detail"]["sanitizer"] for witness in replayed)
     assert "workingDirectory" not in (tmp_path / "suite" / "original" / "receipt.json").read_text()
+
+
+@pytest.mark.skipif(bool(ILP32_REASON), reason=ILP32_REASON or "ILP32 native execution is ready")
+def test_the_pilot_replay_confirms_the_negative_remainder_witness(tmp_path):
+    case = cases.load(PILOT)
+    _, _, parts = cases.build_unit(case, "original", PILOT)
+    out = tmp_path / "replay"
+    out.mkdir()
+    witness = {"property": "native.range", "inputs": {
+        "bin": {"width": 32, "hex": "ffffffb7"}, "bin_count": {"width": 32, "hex": "48"},
+    }}
+    replayed = cases.replay(case, parts, [witness], out, "gcc", 60)["witnesses"]
+    assert replayed[0]["status"] == "undefined_behavior"
+    assert "native.range" in replayed[0]["detail"]["assertions"]
 
 
 @real

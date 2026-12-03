@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import concurrent.futures
 import fnmatch
 import hashlib
 import json
@@ -26,6 +27,71 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "native_fixtures"
 NATIVE_REASON = native_run.unavailable()
 needs_native = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
+ILP32_REASON = native_run.unavailable(machine="ILP32")
+needs_ilp32 = pytest.mark.skipif(bool(ILP32_REASON), reason=ILP32_REASON or "ILP32 native execution is ready")
+
+
+@needs_native
+def test_candidate_directive_complement_allows_only_the_named_controls(tmp_path):
+    candidate = """#define VALUE 4
+#undef UNUSED
+#if VALUE == 4
+#ifdef VALUE
+#ifndef UNUSED
+#elifdef UNUSED
+#elifndef VALUE
+#elif VALUE == 5
+#else
+#endif
+#endif
+#endif
+#
+int f(void) { return VALUE; }
+"""
+    checker, native_unit = cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+    assert "return 4" in checker and cases.candidate_tokens(checker) == cases.candidate_tokens(native_unit)
+
+
+@pytest.mark.parametrize(
+    ("directive", "candidate"),
+    [
+        ("include", "#include <limits.h>\nint f(void) { return CHAR_BIT; }\n"),
+        ("include_next", "#include_next <limits.h>\nint f(void) { return CHAR_BIT; }\n"),
+        ("import", "#import <limits.h>\nint f(void) { return CHAR_BIT; }\n"),
+        ("embed", '#embed "missing.bin"\nint f(void) { return 0; }\n'),
+        ("line", "int before;\n#line 1\nint f(void) { return 0; }\n"),
+        ("line", 'int before;\n%:line 2 "candidate.c"\nint f(void) { return 0; }\n'),
+        ("pragma", "#pragma pack(1)\nstruct packed { char c; int i; };\n"),
+        ("pragma", "%:pragma pack(1)\nstruct packed { char c; int i; };\n"),
+        ("pragma", '#define CAT(a, b) a##b\nCAT(_Pra, gma)("pack(1)")\nstruct packed { char c; int i; };\n'),
+        ("error", "#error stop\nint f(void) { return 0; }\n"),
+        ("warning", "#warning stop\nint f(void) { return 0; }\n"),
+        ("ident", '#ident "candidate"\nint f(void) { return 0; }\n'),
+        ("ident", '#sccs "candidate"\nint f(void) { return 0; }\n'),
+        ("assert", "#assert candidate(value)\nint f(void) { return 0; }\n"),
+        ("unassert", "#unassert candidate\nint f(void) { return 0; }\n"),
+        ("frobnicate", "#frobnicate value\nint f(void) { return 0; }\n"),
+    ],
+)
+@needs_native
+def test_candidate_directive_complement_refuses_disallowed_controls(directive, candidate, tmp_path):
+    with pytest.raises(ValueError, match=rf"candidate preprocessing control.*{directive}"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_candidate_poison_policy_failure_refuses_instead_of_passing(tmp_path):
+    candidate = "#pragma GCC poison forbidden\nint broken[;\n"
+    with pytest.raises(ValueError, match="candidate preprocessing control.*pragma"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_trusted_prelude_and_harness_directives_are_not_candidate_controls(tmp_path):
+    prelude = "#include <limits.h>\n#pragma pack(push, 1)\n#pragma pack(pop)\n"
+    harness = "#if CHAR_BIT == 8\n#define HARNESS_VALUE 1\n(void)HARNESS_VALUE;\n#endif\n"
+    checker, native_unit = cases.frozen_definitions("int f(void) { return CHAR_BIT; }\n", prelude, "LP64", tmp_path, harness)
+    assert "return 8" in checker and cases.candidate_tokens(checker) == cases.candidate_tokens(native_unit)
 
 
 @pytest.mark.parametrize(
@@ -107,8 +173,9 @@ def test_current_fixture_baselines_match_every_current_unit_hash():
         published = json.loads(suites[-1].read_text())
         case = cases.load(root)
         for row in published["rows"]:
-            unit, _, _ = cases.build_unit(case, row["variant"], root)
-            if cases.native.digest(unit) != row["unit_sha256"]:
+            unit, _, parts = cases.build_unit(case, row["variant"], root)
+            if (cases.native.digest(unit) != row["unit_sha256"]
+                    or cases.native.digest(parts["native_unit"]) != row.get("native_preprocessed_sha256")):
                 moved.append((root.name, row["variant"]))
     assert moved == []
 
@@ -125,8 +192,11 @@ def test_current_native_evidence_and_documented_counts_match_the_baselines():
     for entry in evidence["report"]:
         if entry["case"] in suites:
             assert [row["unit_sha256"] for row in entry["rows"]] == [row["unit_sha256"] for row in suites[entry["case"]]["rows"]]
+            assert [row["native_preprocessed_sha256"] for row in entry["rows"]] == [
+                row["native_preprocessed_sha256"] for row in suites[entry["case"]]["rows"]
+            ]
     words = (evidence_root / "README.md").read_text()
-    assert "All six LP64 suites pass" in words
+    assert "All nine fixture suites pass" in words
     assert f"records {evidence['rows_compared']} active baseline rows" in words
 
 
@@ -138,6 +208,7 @@ def test_job_diagnostics_have_independent_host_read_caps(stream, descriptor):
     run = native_run.job("/usr/bin/python3", ["-c", program], 20, diagnostic_limit=cap)
     assert run["state"] == "output_limit"
     assert run["output_exhausted"] == stream
+    assert run["limit_exhausted"] == stream
     assert len(run[stream].encode()) <= cap
 
 
@@ -156,8 +227,103 @@ def test_structured_results_and_proof_artifacts_have_separate_caps(tmp_path):
     )
     assert run["state"] == "artifact_limit"
     assert run["artifact_exhausted"] == "answer.json"
+    assert run["limit_exhausted"] == "artifact:answer.json"
     assert not answer.exists()
     assert proof.read_bytes() == b"p" * (result_cap + 1)
+
+
+@needs_native
+@pytest.mark.parametrize("artifact", ["answer.json", "proof.lrat"])
+def test_each_artifact_limit_is_a_named_nonresult(tmp_path, artifact):
+    cap = 1 << 20
+    target = tmp_path / artifact
+    program = f"from pathlib import Path; Path({artifact!r}).write_bytes(b'x' * {cap + 1})"
+    run = native_run.job(
+        "/usr/bin/python3", ["-c", program], 20,
+        outputs={artifact: target}, output_limits={artifact: cap},
+    )
+    assert run["state"] == "artifact_limit"
+    assert run["limit_exhausted"] == f"artifact:{artifact}"
+    assert not target.exists()
+
+
+@needs_native
+def test_a_handled_writable_filesystem_limit_is_a_named_nonresult():
+    program = (
+        "from pathlib import Path\n"
+        "block=b'x'*(1<<20)\n"
+        "for number in range(1000):\n"
+        " try: Path('block-'+str(number)).write_bytes(block)\n"
+        " except OSError: break\n"
+        "try: print('handled')\n"
+        "except OSError: pass\n"
+    )
+    run = native_run.job("/usr/bin/python3", ["-c", program], 20)
+    assert run["state"] == "resource_limit"
+    assert run["limit_exhausted"] == "writable_filesystem"
+
+
+@needs_native
+def test_a_handled_task_limit_is_a_named_nonresult():
+    program = (
+        "import os,signal,time\n"
+        "children=[]\n"
+        "while True:\n"
+        " try:\n"
+        "  child=os.fork()\n"
+        "  if child==0:\n"
+        "   time.sleep(30); os._exit(0)\n"
+        "  children.append(child)\n"
+        " except OSError: break\n"
+        "for child in children: os.kill(child, signal.SIGKILL)\n"
+        "for child in children:\n"
+        " try: os.waitpid(child, 0)\n"
+        " except ChildProcessError: pass\n"
+    )
+    run = native_run.job("/usr/bin/python3", ["-c", program], 20)
+    assert run["state"] == "resource_limit"
+    assert run["limit_exhausted"] == "tasks"
+
+
+@needs_native
+def test_a_handled_file_size_limit_is_a_named_nonresult():
+    cap = 1 << 20
+    program = (
+        "import signal\n"
+        "signal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+        "try:\n"
+        " with open('large.bin','wb') as stream:\n"
+        "  while True: stream.write(b'x'*65536)\n"
+        "except OSError: pass\n"
+    )
+    run = native_run.job("/usr/bin/python3", ["-c", program], 20, binary=True, diagnostic_limit=cap)
+    assert run["state"] == "resource_limit"
+    assert run["limit_exhausted"] == "file_size"
+
+
+@needs_native
+def test_a_cpu_time_limit_is_a_named_nonresult():
+    run = native_run.job("/usr/bin/python3", ["-c", "while True: pass"], 10, cpu_seconds=1)
+    assert run["state"] == "resource_limit"
+    assert run["limit_exhausted"] == "cpu_time"
+
+
+@needs_native
+def test_wall_and_memory_limits_are_named_nonresults():
+    wall = native_run.job("/usr/bin/python3", ["-c", "import time; time.sleep(30)"], 0.5)
+    assert wall["state"] == "timeout" and wall["limit_exhausted"] == "wall_time"
+    memory = native_run.job("/usr/bin/python3", ["-c", "bytearray(256 << 20)"], 20, memory=64 << 20)
+    assert memory["state"] == "resource_limit" and memory["limit_exhausted"] == "memory"
+
+
+@needs_native
+def test_every_declared_job_limit_has_a_named_result():
+    run = native_run.job("/usr/bin/true", [], 20)
+    assert set(run["limits"]) == {
+        "diagnostic_bytes_per_stream", "artifact_bytes", "writable_filesystem_bytes",
+        "writable_filesystem_inodes", "memory_bytes", "tasks", "file_size_bytes",
+        "cpu_seconds", "wall_seconds",
+    }
 
 
 def _resolved_markers(text: str) -> set[str]:
@@ -220,6 +386,61 @@ def test_a_used_header_below_a_directory_link_is_staged_as_a_regular_input(tmp_p
     assert "return 16" in scaffold.preprocess(source, [], [])
 
 
+@needs_native
+@pytest.mark.parametrize("form", ["quoted", "parent-relative", "overlapping", "angle", "include-next"])
+def test_staging_preserves_each_include_resolution(form, tmp_path):
+    project = tmp_path / "project"
+    source_root = project / "src"
+    first = project / "include"
+    second = project / "include-next"
+    for directory in (source_root, first, second):
+        directory.mkdir(parents=True, exist_ok=True)
+    (source_root / "local.h").write_text("#define RESULT 11\n")
+    (project / "defs.h").write_text("#define RESULT 12\n")
+    (project / "chosen.h").write_text("#define RESULT 13\n")
+    (first / "chosen.h").write_text("#define RESULT 14\n")
+    (first / "next.h").write_text("#define FIRST_RESULT 15\n#include_next <next.h>\n")
+    (second / "next.h").write_text("#define RESULT (FIRST_RESULT + 1)\n")
+    configurations = {
+        "quoted": ('#include "local.h"\n', [project]),
+        "parent-relative": ('#include "../defs.h"\n', [project]),
+        "overlapping": ("#include <chosen.h>\n", [project, first]),
+        "angle": ("#include <chosen.h>\n", [first, project]),
+        "include-next": ("#include <next.h>\n", [first, second]),
+    }
+    directive, roots = configurations[form]
+    source = source_root / "unit.c"
+    source.write_text(directive + "int resolved(void) { return RESULT; }\n")
+    include_args = ["-I" + str(root) for root in roots]
+    direct = subprocess.run(["gcc", "-E", "-dD", *include_args, str(source)], capture_output=True, text=True, check=True).stdout
+    staged = scaffold.expand(source, [str(root) for root in roots], [])
+    direct_body = re.search(r"int resolved\(void\) \{ return ([^;]+); \}", direct).group(1)
+    staged_body = re.search(r"int resolved\(void\) \{ return ([^;]+); \}", staged).group(1)
+    assert staged_body == direct_body
+
+
+@needs_native
+@needs_ilp32
+@pytest.mark.parametrize("fixture", ["betaflight-uvarint-encode", "inav-uvarint-encode", "px4-wrap-bin"])
+def test_ilp32_fixture_replay_wrapper_sees_native_declarations(fixture, tmp_path):
+    root = FIXTURES / fixture
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "fixed", root)
+    out = tmp_path / fixture
+    out.mkdir()
+    replay = cases.replay(case, parts, [], out, "gcc", 60)
+    assert replay["compile"]["state"] == "finished" and replay["compile"]["exit"] == 0, replay["compile"]
+
+
+@needs_native
+@needs_ilp32
+@pytest.mark.parametrize("fixture", ["betaflight-uvarint-encode", "inav-uvarint-encode", "px4-wrap-bin"])
+def test_ilp32_fixture_sample_wrapper_sees_native_declarations(fixture, tmp_path):
+    root = FIXTURES / fixture
+    report = sampler.sample(root, "fixed", tmp_path / fixture, count=1, timeout=60)
+    assert report["status"] != "not_compiled", report.get("reason")
+
+
 def test_machine_options_follow_the_compiler_target():
     assert native_run.compiler_options("LP64", "x86_64-linux-gnu") == ["-m64"]
     assert native_run.compiler_options("ILP32", "x86_64-linux-gnu") == ["-m32"]
@@ -259,7 +480,7 @@ def test_suite_resource_labels_name_the_measurement_scope(monkeypatch, tmp_path)
             "unwind": 4,
             "verdict": verdict,
             "reason": "control",
-            "scope": {"unit_sha256": variant},
+            "scope": {"unit_sha256": variant, "native_preprocessed_sha256": "native-" + variant},
             "properties": [],
             "native_replay": {"witnesses": [{"status": "assertion_failed"}]} if variant == "original" else {},
             "stages": {
@@ -283,6 +504,28 @@ def test_suite_resource_labels_name_the_measurement_scope(monkeypatch, tmp_path)
         "peak_service_cgroup_memory_mb",
     }
     assert all("seconds" not in row and "resources" in row for row in summary["rows"])
+
+
+def test_suite_and_fixture_comparison_bind_the_native_unit(monkeypatch, tmp_path):
+    def fake_check(root, variant, out, cbmc, unwind, timeout, compiler, memory_limit_mb, solver, certify_with):
+        verdict = {"original": "counterexample", "fixed": "complete", "vacuous": "vacuous"}[variant]
+        return {
+            "unwind": 4, "verdict": verdict, "reason": "control",
+            "scope": {"unit_sha256": variant, "native_preprocessed_sha256": "native-" + variant},
+            "properties": [],
+            "native_replay": {"witnesses": [{"status": "assertion_failed"}]} if variant == "original" else {},
+            "stages": {},
+        }
+
+    monkeypatch.setattr(cases, "check", fake_check)
+    summary = cases.suite(FIXTURES / "px4-wrap-bin", tmp_path / "suite")
+    assert [row["native_preprocessed_sha256"] for row in summary["rows"]] == [
+        "native-original", "native-fixed", "native-vacuous"
+    ]
+    published = json.loads(json.dumps(summary))
+    published["rows"][1]["native_preprocessed_sha256"] = "different"
+    import native_fixture_check as fixture_check
+    assert any("native_preprocessed_sha256" in item for item in fixture_check.compare(published, summary))
 
 
 def test_compacted_checker_documents_do_not_retain_stage_logs():
@@ -368,6 +611,51 @@ def test_native_workflow_filters_cover_imported_and_executed_files():
     for event, patterns in filters.items():
         missing = sorted(path for path in dependencies if not any(fnmatch.fnmatch(path, pattern) for pattern in patterns))
         assert missing == [], f"{event}: {missing}"
+
+
+def test_native_ci_installs_and_requires_ilp32():
+    workflow = (HERE.parent / ".github" / "workflows" / "native.yml").read_text()
+    install = workflow.index("gcc-multilib")
+    readiness = workflow.index("ILP32")
+    fixtures = workflow.index("the published cases have not moved")
+    assert install < readiness < fixtures
+
+
+@needs_native
+def test_parallel_jobs_spread_over_eligible_cpus():
+    eligible = os.sched_getaffinity(0)
+    if len(eligible) < 2:
+        pytest.skip("needs two eligible CPUs")
+
+    def affinity(_):
+        run = native_run.job("/usr/bin/python3", ["-c", "import os; print(*sorted(os.sched_getaffinity(0)))"], 20)
+        assert run["state"] == "finished" and run["exit"] == 0
+        return tuple(map(int, run["stdout"].split()))
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        affinities = list(pool.map(affinity, range(2)))
+    assert all(len(item) == 1 for item in affinities)
+    assert len(set(affinities)) == 2
+
+
+def test_msgpack_model_reads_default_promoted_variadic_types():
+    root = FIXTURES / "msgpack-c-print-buffer-empty-bin"
+    prelude = (root / "prelude.inc").read_text()
+    cross_check = (root / "cross_check.py").read_text()
+    assert "va_arg(arguments, int)" in prelude
+    assert "va_arg(arguments, unsigned int)" in prelude
+    assert "va_arg(arguments, signed char)" not in prelude
+    assert "va_arg(arguments, unsigned char)" not in prelude
+    assert '.replace("va_arg' not in cross_check
+
+
+@needs_native
+def test_a_harness_pragma_is_refused_and_documented(tmp_path):
+    harness = "#pragma pack(1)\n(void)0;\n"
+    with pytest.raises(ValueError, match="harness.*pragma|pragma.*harness"):
+        cases.frozen_definitions("int f(void) { return 0; }\n", "", "LP64", tmp_path, harness)
+    documentation = (HERE / "NATIVE-CASES.md").read_text()
+    assert "The harness may not contain a pragma" in documentation
 
 
 @needs_native

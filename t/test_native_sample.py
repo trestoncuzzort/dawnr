@@ -261,7 +261,7 @@ def test_candidate_include_outside_the_job_is_refused_by_gcc(tmp_path):
     host.write_text("73019\n")
     source = ('int same(int a)\n{\n    (void)a;\n    return\n#include ' + json.dumps(str(host)) + '\n    ;\n}\n')
     root = make_case(tmp_path / "case", source, function="same")
-    with pytest.raises(ValueError, match="preprocessing failed|outside the permitted roots"):
+    with pytest.raises(ValueError, match="preprocessing control.*include|preprocessing failed|outside the permitted roots"):
         cases.build_unit(cases.load(root), "fixed", root)
 
 
