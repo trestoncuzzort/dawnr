@@ -147,6 +147,10 @@ def run_process(argv: list[str], cwd: Path, timeout: float, memory_limit_mb: int
 
 
 def document(run: dict) -> list[dict]:
+    if "document_error" in run:
+        raise ValueError(run["document_error"])
+    if "document" in run:
+        return run["document"]
     if run["state"] != "finished":
         raise ValueError(run["state"])
     data = json.loads(run["stdout"])
@@ -156,6 +160,20 @@ def document(run: dict) -> list[dict]:
     if errors:
         raise ValueError("CBMC reported a parser or tool error: " + "; ".join(errors)[:400])
     return data
+
+
+def compact_document(run: dict, collection: str) -> None:
+    """Keep only the parsed collection and terminal record needed after a stage log is saved."""
+    if out_of_memory(run) or run["state"] != "finished":
+        return
+    try:
+        data = document(run)
+    except ValueError as error:
+        run["document_error"] = str(error)
+        run["stdout"] = ""
+        return
+    run["document"] = [row for row in data if collection in row or "cProverStatus" in row]
+    run["stdout"] = ""
 
 
 def rows(data: list[dict], key: str) -> list[dict]:
@@ -318,17 +336,29 @@ def witnesses(result: dict) -> list[dict]:
 def process_record(run: dict, args: list[str]) -> dict:
     return ({key: run[key] for key in ("state", "exit", "seconds")} |
             ({"memory_exhausted": True} if run.get("memory_exhausted") else {}) | {
-             "arguments": args, "stdout_sha256": digest(run["stdout"]), "stderr_sha256": digest(run["stderr"])})
+             "arguments": args, "stdout_sha256": digest(run["stdout"]), "stderr_sha256": digest(run["stderr"])} |
+            ({"resources": run["resources"]} if run.get("resources") else {}) |
+            ({"tool": run["tool"]} if run.get("tool") else {}) |
+            ({"output_exhausted": run["output_exhausted"]} if run.get("output_exhausted") else {}) |
+            ({"artifact_exhausted": run["artifact_exhausted"]} if run.get("artifact_exhausted") else {}))
+
+
+def confined_identity(program: str, out: Path, timeout: float, arguments=("--version",)) -> tuple[dict, dict]:
+    """Identity and response from the same confined resolver used for tool work."""
+    response = native_run.tool([program, *arguments], out, timeout)
+    identity = {"name": Path(program).name}
+    if response.get("tool"):
+        identity["binary_sha256"] = response["tool"]["binary_sha256"]
+    if response["state"] == "finished" and response["exit"] == 0:
+        identity["version"] = response["stdout"].strip()
+    return identity, response
 
 
 def compiler_identity(compiler: str, out: Path, timeout: float) -> dict:
-    executable = shutil.which(compiler)
-    identity = {"name": Path(compiler).name}
-    if executable is not None:
-        identity["binary_sha256"] = digest(Path(executable).read_bytes())
-        for flag, key in (("--version", "version"), ("-dumpmachine", "target")):
-            response = run_process([executable, flag], out, timeout)
-            identity[key] = response["stdout"].strip()
+    identity, _ = confined_identity(compiler, out, timeout)
+    target_identity, response = confined_identity(compiler, out, timeout, ("-dumpmachine",))
+    if target_identity.get("binary_sha256") == identity.get("binary_sha256") and response["state"] == "finished" and response["exit"] == 0:
+        identity["target"] = response["stdout"].strip()
     return identity
 
 
@@ -347,8 +377,8 @@ _Static_assert(sizeof(int) == 4 && CHAR_BIT == 8, "int32 required");
 }
 '''
     (out / "replay.c").write_text(unit)
-    flags = ["-std=c11", "-O0", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "replay.c", "-o", "replay"]
     identity = compiler_identity(compiler, out, timeout)
+    flags = ["-std=c11", "-O0", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "replay.c", "-o", "replay"]
     build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
@@ -383,13 +413,12 @@ def check(case: str, out: Path, cbmc: str = "cbmc", unwind: int = 4, timeout: fl
     receipt = {"format": "dawnr-native-cbmc-v1", "scope": scope, "unwind": unwind, "stages": {},
                "adapter_sha256": digest(Path(__file__).read_bytes()),
                "preprocessor": compiler_identity("gcc", out, timeout)}
-    executable = shutil.which(cbmc)
+    executable = native_run.resolve_program(cbmc)
     if executable is None:
         receipt.update(verdict="absent", reason="CBMC executable unavailable")
     else:
-        executable = str(Path(executable).resolve())
-        version = run_process([executable, "--version"], out, timeout)
-        receipt["tool"] = {"name": "CBMC", "binary_sha256": digest(Path(executable).read_bytes()), "version": version["stdout"].strip()}
+        identity, version = confined_identity(executable, out, timeout)
+        receipt["tool"] = {**identity, "name": "CBMC"}
         if version["state"] != "finished":
             receipt.update(verdict=version["state"], reason="tool version query did not finish")
         elif version["exit"] != 0 or version["stdout"].strip() != "6.11.0 (cbmc-6.11.0)":
@@ -405,6 +434,7 @@ def check(case: str, out: Path, cbmc: str = "cbmc", unwind: int = 4, timeout: fl
                 for stream in ("stdout", "stderr"):
                     (out / (name + "." + stream)).write_text(runs[name][stream])
                 receipt["stages"][name] = process_record(runs[name], args)
+                compact_document(runs[name], {"inventory": "properties", "coverage": "goals", "checking": "result"}[name])
             receipt.update(interpret(runs["inventory"], runs["coverage"], runs["checking"], scope))
             if receipt["verdict"] == "counterexample" and case != "loop":
                 receipt["native_replay"] = replay(definition, witnesses(receipt), out, compiler, timeout)

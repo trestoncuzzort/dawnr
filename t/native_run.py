@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import hashlib
 import json
 import math
 import os
@@ -22,6 +23,9 @@ MEMORY = 512 << 20
 DISK = 64 << 20
 TASKS = 16
 OUTPUT = 1 << 20
+DIAGNOSTIC = 48 << 20
+RESULT = 8 << 20
+METADATA = 1 << 16
 
 
 def capped_group(group: Path, memory: int, tasks: int = TASKS) -> bool:
@@ -53,6 +57,71 @@ def regular_copy(source: Path, destination: Path, maximum: int) -> None:
             shutil.copyfileobj(stream, target)
 
 
+def bounded_copy(source: Path, destination: Path, maximum: int) -> bool:
+    """Copy at most `maximum` bytes from one regular file and report whether more existed."""
+    fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"unsupported job file: {source.name}")
+        with destination.open("xb") as target:
+            remaining = maximum
+            while remaining:
+                block = stream.read(min(1 << 20, remaining))
+                if not block:
+                    break
+                target.write(block)
+                remaining -= len(block)
+        return info.st_size > maximum
+
+
+def file_digest(path: Path) -> str:
+    """Hash an executable inside the job without holding it in memory."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def read_bounded(path: Path, maximum: int, label: str) -> bytes:
+    """Read a fixed-format job result only when its size fits its declared host cap."""
+    if path.stat().st_size > maximum:
+        raise ValueError(f"native {label} exceeds its host read cap")
+    with path.open("rb") as stream:
+        return stream.read(maximum + 1)
+
+
+def cpu_usage(group: Path) -> int:
+    values = dict(line.split() for line in (group / "cpu.stat").read_text().splitlines())
+    return int(values["usage_usec"])
+
+
+def compiler_options(machine: str, target: str) -> list[str]:
+    """GCC ABI options for the case model and the compiler's actual target."""
+    target = target.lower()
+    if target.startswith(("x86_64", "i386", "i486", "i586", "i686")):
+        return ["-m32" if machine == "ILP32" else "-m64"]
+    if target.startswith("aarch64"):
+        return ["-mabi=ilp32" if machine == "ILP32" else "-mabi=lp64"]
+    if machine == "LP64" and "64" in target:
+        return []
+    raise ValueError(f"compiler target {target or 'unknown'} does not support the {machine} case model")
+
+
+def resolve_program(program: str, binary: bool = False) -> str | None:
+    """Resolve installed system tools as the sandbox PATH does, then explicit staged tools."""
+    path = Path(program)
+    if binary and path.is_file():
+        return str(path.resolve())
+    if path.name == program:
+        system = Path("/usr/bin") / program
+        if system.is_file() and os.access(system, os.X_OK):
+            return str(system.resolve())
+    found = shutil.which(program)
+    return str(Path(found).resolve()) if found else None
+
+
 def worker(stage: Path) -> None:
     import resource
     spec = json.loads((stage / "job.json").read_text())
@@ -75,6 +144,8 @@ def worker(stage: Path) -> None:
         regular_copy(Path(program), volume / "program", spec["disk"])
         (volume / "program").chmod(0o500)
         program = "program"
+    executed = Path(program) if Path(program).is_absolute() else volume / program
+    (stage / "tool.json").write_text(json.dumps({"binary_sha256": file_digest(executed), "name": spec["program_name"]}))
     # The service owns its delegated subtree. Supervisors have a separate allowance so
     # a program and its threads get the same task ceiling on each backend.
     control, payload = group / "supervisor", group / "payload"
@@ -96,6 +167,8 @@ def worker(stage: Path) -> None:
     env = {"PATH": "/usr/bin:/bin", "HOME": "/tmp", "TMPDIR": "/tmp", "LC_ALL": "C", "SOURCE_DATE_EPOCH": "0",
            "PYTHONDONTWRITEBYTECODE": "1"}
     # stdout and stderr occupy the same bounded mount as all other writable files.
+    cpu_before = cpu_usage(group)
+    payload_start = time.monotonic()
     with (volume / "stdout").open("wb") as out, (volume / "stderr").open("wb") as err:
         import fcntl
         with (work / ".native-start").open("xb+") as latch, subprocess.Popen(
@@ -111,14 +184,28 @@ def worker(stage: Path) -> None:
                     break
                 time.sleep(0.005)
             status = proc.wait()
+            resources = {"peak_service_cgroup_memory_bytes": int((group / "memory.peak").read_text()),
+                         "service_cgroup_cpu_seconds": round((cpu_usage(group) - cpu_before) / 1_000_000, 6),
+                         "payload_wall_seconds": round(time.monotonic() - payload_start, 6)}
+            (stage / "resources.json").write_text(json.dumps(resources))
             if oom_killed(group):
                 (stage / "memory-exhausted").write_text("1")
             (payload / "cgroup.kill").write_text("1")
+    exhausted = []
     for stream in ("stdout", "stderr"):
-        regular_copy(volume / stream, stage / stream, spec["disk"])
-    for name in spec["outputs"]:
+        if bounded_copy(volume / stream, stage / stream, spec["diagnostic"]):
+            exhausted.append(stream)
+    if exhausted:
+        (stage / "diagnostic-exhausted.json").write_text(json.dumps(exhausted))
+    artifact_exhausted = []
+    for name, maximum in spec["outputs"].items():
         if (work / name).exists():
-            regular_copy(work / name, stage / ("out-" + name), spec["disk"])
+            target = stage / ("out-" + name)
+            if bounded_copy(work / name, target, maximum):
+                target.unlink()
+                artifact_exhausted.append(name)
+    if artifact_exhausted:
+        (stage / "artifact-exhausted.json").write_text(json.dumps(artifact_exhausted))
     (stage / "exit").write_text(str(status))
 
 
@@ -127,13 +214,14 @@ def failed(reason: str) -> dict:
 
 
 def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=None, support=None,
-        memory: int = MEMORY, disk: int = DISK, binary: bool = False) -> dict:
+        memory: int = MEMORY, disk: int = DISK, binary: bool = False, diagnostic_limit: int = DIAGNOSTIC,
+        output_limits=None) -> dict:
     """Stage only declared inputs, and publish only regular files requested by the caller."""
     start = time.monotonic()
     inputs, outputs, support = inputs or {}, outputs or {}, support or {}
     if not math.isfinite(timeout) or timeout <= 0:
         return failed("native jobs require a finite positive timeout")
-    executable = str(Path(program).resolve()) if binary and Path(program).is_file() else shutil.which(program)
+    executable = resolve_program(program, binary)
     if executable is None:
         return failed(f"native tool unavailable: {program}")
     try:
@@ -141,15 +229,23 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
             raise ValueError("invalid job input path")
         if any(not n or n != Path(n).name for n in (*outputs, *support)):
             raise ValueError("invalid job artifact path")
+        if not isinstance(diagnostic_limit, int) or not 0 < diagnostic_limit <= disk:
+            raise ValueError("invalid diagnostic cap")
+        output_limits = output_limits or {}
+        if set(output_limits) - set(outputs) or any(not isinstance(value, int) or not 0 < value <= disk for value in output_limits.values()):
+            raise ValueError("invalid job artifact cap")
+        limits = {name: output_limits.get(name, disk) for name in outputs}
         with tempfile.TemporaryDirectory(prefix="native-job-") as directory:
             stage = Path(directory).resolve()
             volume = stage / "volume"
             volume.mkdir()
             (stage / "job.json").write_text(json.dumps({
                 "program": str(Path(executable).resolve()), "args": args, "memory": memory, "disk": disk,
+                "program_name": Path(executable).name,
                 "seconds": math.ceil(timeout), "system": not binary and Path(executable).resolve().parent == Path("/usr/bin"),
                 "inputs": {n: str(Path(v).absolute()) for n, v in inputs.items()},
-                "support": {n: str(v) for n, v in support.items()}, "outputs": list(outputs), "binary": binary}))
+                "support": {n: str(v) for n, v in support.items()}, "outputs": limits,
+                "diagnostic": diagnostic_limit, "binary": binary}))
             properties = [f"MemoryMax={memory}", "MemorySwapMax=0", f"TasksMax={TASKS + 8}", "Delegate=pids",
                           f"CPUAffinity={min(os.sched_getaffinity(0))}", "SystemCallFilter=~sched_setaffinity",
                           f"RuntimeMaxSec={timeout}s", "KillMode=control-group", "KillSignal=SIGKILL",
@@ -158,11 +254,18 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                        "--setenv=T_SANDBOX=" + py_sandbox.backend()]
             for value in properties:
                 command += ["-p", value]
-            result = subprocess.run([*command, "--", sys.executable, "-I", str(Path(__file__).resolve()), str(stage)],
-                                    stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout + 10)
+            with (stage / "service.stdout").open("wb") as service_out, (stage / "service.stderr").open("wb") as service_err:
+                result = subprocess.run([*command, "--", sys.executable, "-I", str(Path(__file__).resolve()), str(stage)],
+                                        stdin=subprocess.DEVNULL, stdout=service_out, stderr=service_err, timeout=timeout + 10)
             if not (stage / "exit").is_file():
-                detail = result.stderr.decode(errors="replace")[-700:]
-                record = failed(detail or "the native job could not finish within its ceilings")
+                service_error = stage / "service.stderr"
+                if service_error.stat().st_size > OUTPUT:
+                    record = failed("native service diagnostics exceed their host read cap")
+                    record["state"] = "output_limit"
+                    record["output_exhausted"] = "service.stderr"
+                else:
+                    detail = read_bounded(service_error, OUTPUT, "service diagnostics").decode(errors="replace")[-700:]
+                    record = failed(detail or "the native job could not finish within its ceilings")
                 record["memory_exhausted"] = (stage / "memory-exhausted").is_file()
                 elapsed = time.monotonic() - start
                 if elapsed >= timeout:
@@ -170,12 +273,22 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                 elif record["memory_exhausted"] or result.returncode in (-signal.SIGKILL, 128 + signal.SIGKILL):
                     record["state"] = "resource_limit"
                 return record
-            status = int((stage / "exit").read_text())
-            record = {k: (stage / k).read_text(errors="replace") for k in ("stdout", "stderr")}
+            status = int(read_bounded(stage / "exit", 64, "exit status"))
+            record = {k: read_bounded(stage / k, diagnostic_limit, k).decode(errors="replace") for k in ("stdout", "stderr")}
             memory_exhausted = (stage / "memory-exhausted").is_file()
+            resources = json.loads(read_bounded(stage / "resources.json", METADATA, "resource record"))
+            tool = json.loads(read_bounded(stage / "tool.json", METADATA, "tool identity"))
             state = "sandbox_error" if status and record["stderr"].startswith(("bwrap:", "landlock_exec:")) else "finished"
             if status in (-signal.SIGXFSZ, -signal.SIGKILL, 128 + signal.SIGXFSZ, 128 + signal.SIGKILL):
                 state = "resource_limit"
+            diagnostics = (json.loads(read_bounded(stage / "diagnostic-exhausted.json", METADATA, "diagnostic marker"))
+                           if (stage / "diagnostic-exhausted.json").is_file() else [])
+            artifacts = (json.loads(read_bounded(stage / "artifact-exhausted.json", METADATA, "artifact marker"))
+                         if (stage / "artifact-exhausted.json").is_file() else [])
+            if diagnostics:
+                state = "output_limit"
+            elif artifacts:
+                state = "artifact_limit"
             for name, target in outputs.items():
                 generated = stage / ("out-" + name)
                 if generated.is_file():
@@ -183,23 +296,27 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                         os.replace(generated, target)
                     else:
                         shutil.copyfile(generated, target)
-            return dict(record, state=state, exit=status, memory_exhausted=memory_exhausted,
+            return dict(record, state=state, exit=status, memory_exhausted=memory_exhausted, resources=resources,
+                        tool=tool, **({"output_exhausted": diagnostics[0]} if diagnostics else {}),
+                        **({"artifact_exhausted": artifacts[0]} if artifacts else {}),
                         seconds=round(time.monotonic() - start, 4))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return failed(str(error))
 
 
-def tool(argv: list[str], cwd: Path, timeout: float, memory_limit_mb: int | None = None, *, output_names=()) -> dict:
+def tool(argv: list[str], cwd: Path, timeout: float, memory_limit_mb: int | None = None, *, output_names=(),
+         diagnostic_limit: int = DIAGNOSTIC, output_limits=None) -> dict:
     """Take the named input artifacts into the tool job and return its declared outputs."""
     inputs = {name: cwd / name for name in argv[1:] if name == Path(name).name and (cwd / name).is_file()}
     memory = memory_limit_mb << 20 if memory_limit_mb else MEMORY
     return job(argv[0], argv[1:], timeout, inputs=inputs, outputs={n: cwd / n for n in output_names},
-               memory=memory, disk=max(DISK, memory) if memory_limit_mb else DISK)
+               memory=memory, disk=max(DISK, memory) if memory_limit_mb else DISK,
+               diagnostic_limit=diagnostic_limit, output_limits=output_limits)
 
 
-def adapter(action: str, request: dict, inputs: dict, timeout: float = 60) -> dict:
+def adapter(action: str, request: dict, inputs: dict, timeout: float = 60, machine: str = "LP64") -> dict:
     """Run the trusted C adapter with private inputs and one structured result."""
-    reason = unavailable()
+    reason = unavailable(machine=machine)
     if reason:
         raise ValueError(reason)
     with tempfile.TemporaryDirectory(prefix="native-adapter-") as directory:
@@ -210,21 +327,34 @@ def adapter(action: str, request: dict, inputs: dict, timeout: float = 60) -> di
         support = {m + ".py": Path(__file__).with_name(m + ".py") for m in modules}
         result = job("/usr/bin/python3", ["-I", "@job/native_adapter.py", action], timeout,
                      inputs={**inputs, "request.json": root / "request"}, support=support,
-                     outputs={"answer.json": root / "answer"})
+                     outputs={"answer.json": root / "answer"}, output_limits={"answer.json": RESULT})
         if result["state"] != "finished" or result["exit"] != 0:
             raise ValueError(result["stderr"].strip() or result["state"])
-        answer = json.loads((root / "answer").read_bytes())
+        answer = json.loads(read_bounded(root / "answer", RESULT, "adapter result"))
         if "error" in answer:
             raise ValueError(answer["error"])
         return answer["value"]
 
 
-@lru_cache(maxsize=16)
-def _probe(compiler: str, backend: str, path: str) -> str:
+@lru_cache(maxsize=32)
+def _probe(compiler: str, backend: str, path: str, machine: str = "LP64", target: str = "") -> str:
     with tempfile.TemporaryDirectory(prefix="native-probe-") as directory:
         root = Path(directory)
         src = root / "probe.c"
         src.write_text("int __lsan_is_turned_off(void) { return 1; }\nint main(void) { return 0; }\n")
+        if not target:
+            identity = job(compiler, ["-dumpmachine"], 15)
+            if identity["state"] != "finished" or identity["exit"] != 0:
+                return "native sandbox unavailable: compiler target query failed"
+            target = identity["stdout"].strip()
+        try:
+            options = compiler_options(machine, target)
+        except ValueError as error:
+            return str(error)
+        result = job(compiler, [*options, "-E", "probe.c", "-o", "probe.i"], 15,
+                     inputs={"probe.c": src}, outputs={"probe.i": root / "probe.i"})
+        if result["state"] != "finished" or result["exit"] != 0:
+            return "native sandbox unavailable: " + (result["stderr"].strip() or result["state"])
         result = job(compiler, ["-fsanitize=address,undefined", "probe.c", "-o", "probe"], 15,
                      inputs={"probe.c": src}, outputs={"probe": root / "probe"})
         if result["exit"] == 0 and (root / "probe").exists():
@@ -235,7 +365,7 @@ def _probe(compiler: str, backend: str, path: str) -> str:
         return ""
 
 
-def unavailable(compiler: str = "gcc") -> str:
+def unavailable(compiler: str = "gcc", machine: str = "LP64") -> str:
     """An empty reason means the selected compiler, backend and kernel can run a native job."""
     if sys.platform != "linux":
         return "native execution requires Linux job confinement"
@@ -246,7 +376,7 @@ def unavailable(compiler: str = "gcc") -> str:
     try:
         if not py_sandbox.available():
             return py_sandbox.why_unavailable()
-        return _probe(compiler, py_sandbox.backend(), os.environ.get("PATH", ""))
+        return _probe(compiler, py_sandbox.backend(), os.environ.get("PATH", ""), machine)
     except (OSError, RuntimeError, ValueError) as error:
         return str(error)
 

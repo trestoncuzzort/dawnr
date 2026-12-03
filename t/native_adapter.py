@@ -9,6 +9,40 @@ import native_scaffold as scaffold
 import re
 
 
+def include_name(directive: str) -> str | None:
+    """Read a literal header-name after comments have acted as preprocessing whitespace."""
+    plain, index, quote, angle = [], 0, "", False
+    while index < len(directive):
+        pair = directive[index:index + 2]
+        if not quote and not angle and pair == "/*":
+            close = directive.find("*/", index + 2)
+            if close < 0:
+                return None
+            plain.append(" ")
+            index = close + 2
+            continue
+        if not quote and not angle and pair == "//":
+            plain.append(" ")
+            break
+        char = directive[index]
+        plain.append(char)
+        if quote:
+            if char == "\\" and index + 1 < len(directive):
+                index += 1
+                plain.append(directive[index])
+            elif char == quote:
+                quote = ""
+        elif angle:
+            angle = char != ">"
+        elif char == '"':
+            quote = char
+        elif char == "<":
+            angle = True
+        index += 1
+    match = re.fullmatch(r'\s*#\s*include\s*(?:<([^>\n]+)>|"([^"\n]+)")\s*', "".join(plain))
+    return (match.group(1) or match.group(2)) if match else None
+
+
 def project(action: str, request: dict):
     if action == "draft":
         unit = request.pop("unit")
@@ -29,8 +63,9 @@ def project(action: str, request: dict):
                     raise ValueError("alternative project directives are unsupported")
                 for start, end, word in native_case.directives(plain):
                     if word in ("include", "include_next", "import", "embed"):
-                        match = re.fullmatch(r'\s*#\s*include\s*[<"]([\w./+-]+)[>"]\s*', text[start:end])
-                        if not match or Path(match[1]).is_absolute() or ".." in Path(match[1]).parts:
+                        name = include_name(text[start:end])
+                        if (name is None or not re.fullmatch(r"[\w./+-]+", name)
+                                or Path(name).is_absolute() or ".." in Path(name).parts):
                             raise ValueError(f"unsupported project directive: {text[start:end].strip()}")
     request["source"] = Path(request["source"])
     expanded = scaffold.expand_staged(**request)

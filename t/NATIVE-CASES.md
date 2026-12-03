@@ -36,8 +36,9 @@ The pin and line ranges identify the submitted source. Before assembling a unit,
 preprocesses those definitions once, in a confined job, with ordinary GCC in GNU C11 mode at
 `-O0` for the case's machine and with no checker, sanitizer or optimisation macro. Clock,
 input-file and compiler-version builtins have fixed values. Candidate text may use conditional
-directives and local `#define` and `#undef`; file directives, file-query builtins and alternative
-directive punctuation are refused by name. The job sees only the pinned source under its fixed
+directives and local `#define` and `#undef`, but it may not define or undefine a name owned by the
+prelude or fixed compiler environment. File directives, pragmas, file-query builtins and
+alternative directive punctuation are refused by name. The job sees only the pinned source under its fixed
 staged name and the installed system headers and toolchain. The checking stages, bounds search,
 certificate, native replay and sampler all consume the resulting fragment. The receipt records
 its `candidate_sha256` alongside the raw definition hashes.
@@ -112,16 +113,28 @@ backends, with the trusted supervisors accounted for separately. One CPU and the
 wall deadline bound CPU consumed across all tasks, instead of applying a CPU allowance separately
 to each child. All writable files, including captured output, share one tmpfs: 64 MiB for
 preprocessing, compilation and execution, and a finite tmpfs as large as the requested memory
-ceiling for model and certificate jobs. A binary's stdout, stderr and each published file are also
-limited to 1 MiB.
+ceiling for model and certificate jobs. Standard output and standard error each have a 48 MiB
+diagnostic cap, structured adapter results have an 8 MiB cap, and proof artifacts retain their
+separate job-disk cap. Crossing any cap is an explicit `output_limit` or `artifact_limit`
+non-result. Successful CBMC JSON logs are parsed and compacted as each stage finishes, so the gate
+does not retain the raw logs of all three stages in memory.
 
 The launcher verifies the cgroup memory, zero-swap and task settings, its one-CPU affinity and the
 tmpfs size before starting the payload. Native readiness is one build-and-run probe covering the
-selected compiler and sanitizers, sandbox backend, user service manager and kernel ceilings. A
+selected compiler and sanitizers, target-specific preprocessing option, sandbox backend, user
+service manager and kernel ceilings. x86 preprocessing uses `-m32` or `-m64`, AArch64 uses its
+`-mabi` forms, and another target/model pair is either selected explicitly or refused. A
 platform or runner that cannot pass it refuses native work with its reason; tests that need native
 execution use the same answer to skip. A process killed at a resource limit cannot confirm a
 witness. Landlock restricts the process inspection LeakSanitizer needs. A fatal leak-checker
 diagnostic gives an unconfirmed `sandbox_error`; bubblewrap supports native leak replay.
+
+Each job hashes the executable inside the service before it runs. Receipts therefore identify the
+preprocessor, compiler, CBMC, solver, proof checker and generated replay/sample executable from the
+same resolver and filesystem view that executed it. Suite resource summaries report
+`peak_service_cgroup_memory_mb`, `service_cgroup_cpu_seconds`, `payload_wall_seconds` and
+`gate_wall_seconds`; the names distinguish kernel measurements around the workload from grader
+launch and publication time.
 
 ## Drafting a case
 
@@ -135,6 +148,13 @@ pointer to a scalar is one element. Pointers side by side share the length after
 A pointer named as the end of the one before it makes one array (`s, se`). Every such guess is written into the case's `input_domain`, because **any of them can be wrong**. A
 function taking a struct, a function pointer or a pointer to a pointer is refused by name, as yet. The text is the file preprocessed, with project headers expanded
 and system headers kept as includes, so a case needs no project header, but the tree does need its generated headers: pass a configured build's directories with `-I`. It holds the functions the target reaches in that file, and links the C library models it needs.
+
+Staging preserves source-directory and `-I` order and keeps quote and angle lookup distinct. A
+symlinked regular file is copied at its include name only when its resolved target stays inside an
+explicit staged root. Broken, escaping, non-regular and directory links are refused by name, so a
+skipped project header cannot silently expose a same-named system header. Literal include names
+accept preprocessing whitespace and comments around the header-name token; macro-computed,
+absolute and parent-traversing includes remain refused.
 
 A draft only checks safety: it knows nothing of what the function is for, so its one assertion is that it ran. Add real assertions to make a case of it.
 
@@ -165,7 +185,7 @@ case with real assertions, and the suite. In [the measurement](PREDICT-2026-11-0
 | `incomplete` | a bound is too short for a loop or for recursion, or a callee has no body so nothing past the call is modelled. This is a limit of the model, not a defect |
 | `uncertified` | asked for a certificate, and it could not be had or did not check. See below. `refuted` in the receipt means the tools disagree, and is a finding |
 | `out_of_memory` | the model passed `--memory-limit-mb` (default 4096, enforced on Linux). Reduce the input domain or the bounds |
-| `timeout`, `tool_error`, `absent`, `unsupported`, `input_error` | no result, with the reason beside it |
+| `timeout`, `output_limit`, `artifact_limit`, `resource_limit`, `tool_error`, `absent`, `unsupported`, `input_error` | no result, with the reason beside it |
 
 ## Checking a `complete` verdict without trusting the solver
 

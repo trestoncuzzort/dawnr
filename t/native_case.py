@@ -480,7 +480,22 @@ def exported_macros(source: str, trusted: str, marker: str) -> dict:
     return exports
 
 
-def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harness: str) -> tuple[str, str]:
+def local_compiler_identity(compiler: str, root: Path, timeout: float = 30) -> dict:
+    """Identity of the compiler resolved inside the adapter job that runs it."""
+    executable = shutil.which(compiler)
+    if executable is None:
+        raise ValueError(f"native compiler {compiler} unavailable")
+    identity = {"name": Path(compiler).name, "binary_sha256": native.digest(Path(executable).read_bytes())}
+    for flag, key in (("--version", "version"), ("-dumpmachine", "target")):
+        result = subprocess.run([executable, flag], cwd=root, capture_output=True, text=True, timeout=timeout)
+        if result.returncode:
+            raise ValueError(f"compiler {key} query failed")
+        identity[key] = result.stdout.strip()
+    return identity
+
+
+def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harness: str,
+                       compiler_identity: dict | None = None) -> tuple[str, str]:
     """Resolve the extracted C in one ordinary GCC configuration before building either unit."""
     # Translate line splices before inspecting directives, as the C preprocessor does.
     plain = skeleton(re.sub(r"\\[^\S\n]*\n", "", text))
@@ -488,18 +503,33 @@ def frozen_definitions(text: str, prelude: str, machine: str, root: Path, harnes
         raise ValueError("alternative preprocessing punctuation is unsupported in candidate text")
     if re.search(r"\b__(?:has_include|has_include_next|has_embed)\s*\(", plain):
         raise ValueError("candidate file queries are unsupported")
-    for _, _, word in directives(plain):
-        if word not in (*CONDITIONALS, "define", "undef"):
-            raise ValueError(f"candidate directive #{word} is unsupported")
+    if re.search(r"\b_Pragma\s*\(", plain):
+        raise ValueError("candidate pragma operator _Pragma is unsupported")
+    compiler_identity = compiler_identity or local_compiler_identity("gcc", root)
     flags = ["gcc", "-E", "-P", "-std=gnu11", "-O0", "-U__CPROVER__", "-U__SANITIZE_ADDRESS__",
              "-U__SANITIZE_THREAD__", "-U__SANITIZE_UNDEFINED__", "-U__OPTIMIZE__", "-U__OPTIMIZE_SIZE__",
              "-Wno-builtin-macro-redefined", '-D__TIMESTAMP__="Thu Jan  1 00:00:00 1970"',
              '-D__DATE__="Jan  1 1970"', '-D__TIME__="00:00:00"', '-D__FILE__="<candidate>"',
              '-D__BASE_FILE__="<candidate>"', '-D__FILE_NAME__="<candidate>"', '-D__VERSION__="dawnr-fixed-gnu11"',
-             "-m32" if machine == "ILP32" else "-m64", "-x", "c", "-"]
+             *native_run.compiler_options(machine, compiler_identity["target"]), "-x", "c", "-"]
     # Fixed clock, file and compiler strings give separate jobs the same built-in values.
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
+    macros = subprocess.run([flags[0], flags[1], "-dM", *flags[2:]], input=prelude, capture_output=True,
+                            text=True, cwd=root, env=env)
+    if macros.returncode:
+        raise ValueError("prelude macro inventory failed: " + macros.stderr[:600])
+    prelude_names = set(re.findall(r"(?m)^#define\s+([A-Za-z_]\w*)", macros.stdout))
+    prelude_names.update({"__CPROVER__", "__SANITIZE_ADDRESS__", "__SANITIZE_THREAD__", "__SANITIZE_UNDEFINED__",
+                          "__OPTIMIZE__", "__OPTIMIZE_SIZE__"})
+    found_directives = directives(plain)
+    for start, end, word in found_directives:
+        if word not in (*CONDITIONALS, "define", "undef"):
+            raise ValueError(f"candidate directive #{word} is unsupported")
+        if word in ("define", "undef"):
+            changed = re.match(r"\s*#\s*(?:define|undef)\s+([A-Za-z_]\w*)", plain[start:end])
+            if changed and changed[1] in prelude_names:
+                raise ValueError(f"candidate macro {changed[1]} changes a trusted preprocessing binding")
     marker = "dawnr_" + native.digest(prelude + text + harness)
     # Trusted function-like bindings can name a different stand-in in each unit. Keep the call in
     # the fragment so the trusted prelude supplies it, including when libc also defines it as a macro.
@@ -581,7 +611,8 @@ def build_unit(case: dict, variant: str, root: Path, checked: Path | None = None
     inputs = {"case/source": root / name, "case/case.json": root / "case.json"}
     if checked is not None:
         inputs.update({f"checked/{key}": checked / key for key in ("receipt.json", "candidate.json")})
-    return tuple(native_run.adapter("prepare", {"case": case, "variant": variant, "checked": checked is not None}, inputs))
+    return tuple(native_run.adapter("prepare", {"case": case, "variant": variant, "checked": checked is not None},
+                                    inputs, machine=case["machine"]))
 
 
 def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) -> tuple[str, dict, dict]:
@@ -598,8 +629,9 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
     allocator = "void *malloc(__SIZE_TYPE__);\n" if generated else ""
     if re.search(r"(?m)^[ \t]*#[ \t]*(?:line\b|[0-9])", prelude + "".join(texts) + case["harness"]):
         raise ValueError("line directives are not supported in a checked unit")
+    preprocessor = local_compiler_identity("gcc", root)
     if checked is None:
-        frozen, harness = frozen_definitions("".join(texts), prelude, case["machine"], root, case["harness"])
+        frozen, harness = frozen_definitions("".join(texts), prelude, case["machine"], root, case["harness"], preprocessor)
     else:
         receipt = json.loads((checked / "receipt.json").read_bytes())
         material = (checked / "candidate.json").read_bytes()
@@ -607,7 +639,8 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
                 or receipt["scope"]["variant"] != variant or receipt.get("candidate_file_sha256") != native.digest(material)):
             raise ValueError("the saved candidate does not match this case, variant and receipt")
         frozen, harness = json.loads(material)
-    parts = {"prelude": prelude, "definitions": frozen, "harness": harness, "setup": generated}
+    parts = {"prelude": prelude, "definitions": frozen, "harness": harness, "setup": generated,
+             "preprocessor": preprocessor}
     unit = (prelude + parts["definitions"] + allocator + declared + "void harness(void) {\n"
             + f"    __CPROVER_assert({MACHINES[case['machine']][1]}, \"native.machine\");\n" + drawn + contradiction + generated + harness + END + "}\n")
     scope = {"case": case["id"], "variant": variant, "source": source, "unit_sha256": native.digest(unit),
@@ -706,11 +739,12 @@ int main(int argc, char **argv) {
 def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str, timeout: float) -> dict:
     unit = parts["replay"]
     (out / "replay.c").write_text(unit)
+    identity = native.compiler_identity(compiler, out, timeout)
     flags = ["-std=gnu11", "-O0", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all", "replay.c", "-o", "replay"]
     build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
-    report = {"source_sha256": native.digest(unit), "compiler": native.compiler_identity(compiler, out, timeout),
+    report = {"source_sha256": native.digest(unit), "compiler": identity,
               "compile": native.process_record(build, flags), "witnesses": []}
     if build["state"] != "finished" or build["exit"] != 0:
         return report
@@ -749,12 +783,11 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
 
 def tool_identity(cbmc: str, out: Path, timeout: float) -> tuple[str | None, dict, str | None, str | None]:
     """The checker's path and identity, or the verdict and reason that stop the run."""
-    executable = shutil.which(cbmc)
-    if executable is None:
+    if native_run.resolve_program(cbmc) is None:
         return None, {}, "absent", "CBMC executable unavailable"
-    executable = str(Path(executable).resolve())
-    version = native.run_process([executable, "--version"], out, timeout)
-    tool = {"name": "CBMC", "binary_sha256": native.digest(Path(executable).read_bytes()), "version": version["stdout"].strip()}
+    tool, version = native.confined_identity(cbmc, out, timeout)
+    tool["name"] = "CBMC"
+    executable = cbmc
     if version["state"] != "finished":
         return executable, tool, version["state"], "tool version query did not finish"
     if version["exit"] != 0 or version["stdout"].strip() != "6.11.0 (cbmc-6.11.0)":
@@ -802,13 +835,15 @@ def certify(executable: str, args: list[str], out: Path, cadical: str, checker: 
     and it does not touch the coverage stage. Tools: github.com/arminbiere/cadical, github.com/marijnheule/drat-trim.
     """
     report = {"status": "absent", "formula": "formula.cnf", "proof": "proof.lrat"}
-    solver, proof_checker = shutil.which(cadical), shutil.which(checker)
-    if solver is None or proof_checker is None:
+    if native_run.resolve_program(cadical) is None or native_run.resolve_program(checker) is None:
         return {**report, "reason": "the proof-producing solver or the proof checker is unavailable"}
-    solver, proof_checker = str(Path(solver).resolve()), str(Path(proof_checker).resolve())
-    version = native.run_process([solver, "--version"], out, timeout)
-    report["tools"] = {"solver": {"name": "CaDiCaL", "version": version["stdout"].strip(), "binary_sha256": native.digest(Path(solver).read_bytes())},
-                       "checker": {"name": "lrat-check", "binary_sha256": native.digest(Path(proof_checker).read_bytes())}}
+    solver, proof_checker = cadical, checker
+    solver_identity, version = native.confined_identity(solver, out, timeout)
+    solver_identity["name"] = "CaDiCaL"
+    checker_identity, _ = native.confined_identity(proof_checker, out, timeout)
+    checker_identity["name"] = "lrat-check"
+    checker_identity.setdefault("version", "unavailable")
+    report["tools"] = {"solver": solver_identity, "checker": checker_identity}
     formula, proof = out / "formula.cnf", out / "proof.lrat"
     export_args = [*args, "--dimacs", "--outfile", formula.name]
     export = native_run.tool([executable, *export_args], out, timeout, memory_limit_mb, output_names=(formula.name,))
@@ -857,7 +892,7 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
         raise ValueError("positive unwind and memory limit, and timeout <= 3600, required")
     if solver not in SOLVERS:
         raise ValueError(f"solver must be one of {', '.join(SOLVERS)}")
-    reason = native_run.unavailable(compiler)
+    reason = native_run.unavailable(compiler, case["machine"])
     if reason:
         raise ValueError(reason)
     unit, scope, parts = build_unit(case, variant, root)
@@ -868,7 +903,7 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
                "adapter_sha256": native.digest(Path(__file__).read_bytes()),
                "gate_sha256": native.digest(Path(native.__file__).read_bytes()),
                "case_sha256": native.digest((root / "case.json").read_bytes()),
-               "preprocessor": native.compiler_identity("gcc", out, timeout)}
+               "preprocessor": parts["preprocessor"]}
     material = json.dumps([parts["definitions"], parts["harness"]]).encode()
     (out / "candidate.json").write_bytes(material)
     receipt["candidate_file_sha256"] = native.digest(material)
@@ -898,6 +933,7 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
             for stream in ("stdout", "stderr"):
                 (out / (name + "." + stream)).write_text(runs[name][stream])
             receipt["stages"][name] = native.process_record(runs[name], args)
+            native.compact_document(runs[name], {"inventory": "properties", "coverage": "goals", "checking": "result"}[name])
         receipt.update(native.interpret(runs["inventory"], runs["coverage"], runs["checking"], scope))
         if receipt["verdict"] == "counterexample":
             receipt["native_replay"] = replay(case, parts, witnesses(receipt, scalars(case)), out, compiler, timeout)
@@ -916,15 +952,6 @@ def confirmed(receipt: dict) -> int:
                for witness in receipt.get("native_replay", {}).get("witnesses", []))
 
 
-def peak_rss_mb() -> int | None:
-    """The largest child of this process so far, in MB; there is no such figure off POSIX."""
-    try:
-        import resource
-    except ImportError:
-        return None
-    return resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
-
-
 def suite(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120, compiler: str = "gcc", memory_limit_mb: int = DEFAULT_MEMORY_MB,
           solver: str = DEFAULT_SOLVER, certify_with: tuple[str, str] | None = None) -> dict:
     """The controls every case must pass: the original fails with a replayed witness, the
@@ -941,20 +968,30 @@ def suite(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120, compi
     rows = []
     for variant, unwind, expected in planned:
         receipt = check(root, variant, out / (variant if unwind is None else f"{variant}-unwind-{unwind}"), cbmc, unwind, timeout, compiler, memory_limit_mb, solver, certify_with)
+        stage_resources = [stage["resources"] for stage in receipt["stages"].values() if stage.get("resources")]
+        resources = {"gate_wall_seconds": round(sum(stage["seconds"] for stage in receipt["stages"].values()), 2),
+                     "payload_wall_seconds": round(sum(item["payload_wall_seconds"] for item in stage_resources), 2),
+                     "service_cgroup_cpu_seconds": round(sum(item["service_cgroup_cpu_seconds"] for item in stage_resources), 2),
+                     "peak_service_cgroup_memory_mb": round(max((item["peak_service_cgroup_memory_bytes"] for item in stage_resources), default=0) / (1 << 20), 2)}
         row = {"variant": variant, "unwind": receipt["unwind"], "expected": expected, "verdict": receipt["verdict"],
                "reason": receipt["reason"], "unit_sha256": receipt["scope"]["unit_sha256"],
                "properties": len(own_properties(receipt.get("properties", []))), "confirmed_witnesses": confirmed(receipt),
-               "seconds": round(sum(stage["seconds"] for stage in receipt["stages"].values()), 2)}
+               "resources": resources}
         if "certificate" in receipt:
             certificate = receipt["certificate"]
-            row["certificate"] = {key: certificate.get(key) for key in ("status", "seconds", "formula_bytes", "proof_bytes", "variables", "clauses", "formula_sha256", "proof_sha256")}
-            row["certificate"]["solve_seconds"] = certificate.get("solve", {}).get("seconds")
-            row["certificate"]["check_seconds"] = certificate.get("check", {}).get("seconds")
-            row["certificate"]["checking_stage_seconds"] = receipt["stages"].get("checking", {}).get("seconds")
+            row["certificate"] = {key: certificate.get(key) for key in ("status", "formula_bytes", "proof_bytes", "variables", "clauses", "formula_sha256", "proof_sha256")}
+            row["certificate"]["gate_wall_seconds"] = certificate.get("seconds")
+            row["certificate"]["solve_gate_wall_seconds"] = certificate.get("solve", {}).get("seconds")
+            row["certificate"]["check_gate_wall_seconds"] = certificate.get("check", {}).get("seconds")
+            row["certificate"]["checking_stage_gate_wall_seconds"] = receipt["stages"].get("checking", {}).get("seconds")
         row["ok"] = row["verdict"] in expected.split(" or ") and (variant != "original" or row["confirmed_witnesses"] > 0)
         rows.append(row)
     summary = {"format": FORMAT + "-suite", "case": case["id"], "rows": rows, "ok": all(row["ok"] for row in rows),
-               "memory_limit_mb": memory_limit_mb, "solver": solver, "peak_rss_mb": peak_rss_mb()}
+               "memory_limit_mb": memory_limit_mb, "solver": solver,
+               "resources": {"gate_wall_seconds": round(sum(row["resources"]["gate_wall_seconds"] for row in rows), 2),
+                             "payload_wall_seconds": round(sum(row["resources"]["payload_wall_seconds"] for row in rows), 2),
+                             "service_cgroup_cpu_seconds": round(sum(row["resources"]["service_cgroup_cpu_seconds"] for row in rows), 2),
+                             "peak_service_cgroup_memory_mb": max((row["resources"]["peak_service_cgroup_memory_mb"] for row in rows), default=0)}}
     (out / "suite.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     return summary
 

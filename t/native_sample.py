@@ -203,19 +203,21 @@ def sample_unit(case: dict, parts: dict) -> str:
 
 def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600,
            checked: Path | None = None) -> dict:
-    reason = native_run.unavailable(compiler)
+    case = cases.load(root)
+    reason = native_run.unavailable(compiler, case["machine"])
     if reason:
         raise ValueError(reason)
-    case = cases.load(root)
     _, scope, parts = cases.build_unit(case, variant, root, checked)
     out.mkdir(parents=True, exist_ok=False)
     unit = parts["sample"]
     (out / "sample.c").write_text(unit)
     # -O0, as in the replay: at -O1 the compiler removes a call whose result is unused, and the undefined behaviour with it.
-    flags = ["-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all", "sample.c", "-o", "sample"]
+    identity = native.compiler_identity(compiler, out, timeout)
+    flags = ["-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address",
+             "-fno-sanitize-recover=all", "sample.c", "-o", "sample"]
     report = {"format": FORMAT, "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "source_sha256": native.digest(unit),
               "candidate_sha256": scope["candidate_sha256"], "count": count, "seed": seed,
-              "compiler": native.compiler_identity(compiler, out, timeout)}
+              "compiler": identity}
     build = native_run.tool([compiler, *flags], out, timeout, output_names=("sample",))
     (out / "compile.stderr").write_text(build["stderr"])
     if build["state"] != "finished" or build["exit"] != 0:

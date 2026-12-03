@@ -542,7 +542,11 @@ MARKER = re.compile(r'^# (\d+) "([^"]*)"((?: \d+)*)\s*$')
 
 def search_directories(compiler: str, machine: str, timeout: float) -> list[str]:
     """Where the compiler looks for <...> headers, longest first, so that a path can be written back as an include."""
-    done = subprocess.run([compiler, "-E", "-v", "-x", "c", *(["-m32"] if machine == "ILP32" else []), "-"], input="", capture_output=True, text=True, timeout=timeout, errors="replace")
+    target = subprocess.run([compiler, "-dumpmachine"], capture_output=True, text=True, timeout=timeout, errors="replace")
+    if target.returncode != 0:
+        raise ValueError(f"the compiler target query failed: {target.stderr[:800]}")
+    options = cases.native_run.compiler_options(machine, target.stdout.strip())
+    done = subprocess.run([compiler, "-E", "-v", "-x", "c", *options, "-"], input="", capture_output=True, text=True, timeout=timeout, errors="replace")
     listed = re.search(r"#include <\.\.\.> search starts here:\n(.*?)End of search list", done.stderr, re.S)
     return sorted((line.strip() for line in listed.group(1).splitlines()) if listed else [], key=len, reverse=True)
 
@@ -583,7 +587,11 @@ def strip_system_headers(text: str, directories: list[str]) -> str:
 
 
 def expand_staged(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
-    flags = ["-E", "-dD", "-std=gnu11", *(["-m32"] if machine == "ILP32" else []), *[f"-I{path}" for path in includes], *[f"-D{item}" for item in defines], str(source)]
+    target = subprocess.run([compiler, "-dumpmachine"], capture_output=True, text=True, timeout=timeout, errors="replace")
+    if target.returncode != 0:
+        raise ValueError(f"the compiler target query failed: {target.stderr[:800]}")
+    flags = ["-E", "-dD", "-std=gnu11", *cases.native_run.compiler_options(machine, target.stdout.strip()),
+             *[f"-I{path}" for path in includes], *[f"-D{item}" for item in defines], str(source)]
     done = subprocess.run([compiler, *flags], capture_output=True, text=True, timeout=timeout, errors="replace")
     if done.returncode != 0:
         raise ValueError(f"the preprocessor failed: {done.stderr[:800]}")
@@ -594,22 +602,39 @@ def scaffold_job(action: str, source: Path, includes: list[str], defines: list[s
     """Stage the chosen project source and regular headers under fixed, private names."""
     if Path(compiler).name != compiler and not str(Path(compiler).resolve()).startswith("/usr/bin/"):
         raise ValueError("drafting requires an installed system compiler")
-    reason = cases.native_run.unavailable(compiler)
+    reason = cases.native_run.unavailable(compiler, machine)
     if reason:
         raise ValueError(reason)
     inputs = {"project/" + source.name: source}
     roots = [source.parent, *map(Path, includes)]
+    try:
+        resolved_roots = [root.resolve(strict=True) for root in roots]
+    except OSError as error:
+        raise ValueError(f"a staged project root is unavailable: {error}") from error
+    if any(not root.is_dir() for root in resolved_roots):
+        raise ValueError("every staged project root must be a directory")
     search = []
     for index, root in enumerate(roots):
         prefix = "project" if not index else f"include-{index}"
         if index:
             search.append(prefix)
         for file in root.rglob("*"):
-            if file.suffix in (".h", ".hh", ".hpp", ".inc") and file.is_file() and not file.is_symlink():
-                inputs[prefix + "/" + file.relative_to(root).as_posix()] = file
+            relative = file.relative_to(root)
+            if file.is_symlink():
+                try:
+                    resolved = file.resolve(strict=True)
+                except OSError as error:
+                    raise ValueError(f"staged link {relative} is unavailable: {error}") from error
+                if resolved.is_dir():
+                    raise ValueError(f"staged link {relative} names a directory")
+                if not resolved.is_file() or not any(resolved.is_relative_to(allowed) for allowed in resolved_roots):
+                    raise ValueError(f"staged link {relative} resolves outside the staged roots")
+                inputs[prefix + "/" + relative.as_posix()] = resolved
+            elif file.is_file():
+                inputs[prefix + "/" + relative.as_posix()] = file
     request = {"source": "project/" + source.name, "includes": search, "defines": defines,
                "compiler": Path(compiler).name, "machine": machine, "timeout": timeout}
-    return cases.native_run.adapter(action, request, inputs, timeout)
+    return cases.native_run.adapter(action, request, inputs, timeout, machine)
 
 
 def expand(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:

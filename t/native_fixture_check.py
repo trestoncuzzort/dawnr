@@ -61,7 +61,7 @@ def model_size(root: Path, out: Path, cbmc: str, unwind: int, bounds: dict, time
             *cases.CHECKS, *case.get("checks", []), "--unwinding-assertions"]
     run = cases.native_run.tool([cbmc, *args], out, timeout, memory_limit_mb)
     sizes = re.findall(r"(\d+) variables, (\d+) clauses", run["stdout"])
-    return {"state": run["state"], "exit": run["exit"], "seconds": run["seconds"], "arguments": args,
+    return {"state": run["state"], "exit": run["exit"], "gate_wall_seconds": run["seconds"], "resources": run.get("resources"), "arguments": args,
             "variables": max((int(pair[0]) for pair in sizes), default=None), "clauses": max((int(pair[1]) for pair in sizes), default=None)}
 
 
@@ -70,7 +70,7 @@ def tune(root: Path, out: Path, args) -> dict:
     published = cases.load(root)
     found = cases.find_bounds(root, out / "bounds", args.cbmc, args.timeout, args.memory_limit_mb, solver=args.solver)
     entry = {"case": root.name, "published_unwind": published.get("unwind", 4), "published_loops": published["loops"], "found": found["found"],
-             "reason": found.get("reason"), "attempts": len(found["attempts"]), "search_seconds": round(sum(item["seconds"] for item in found["attempts"]), 2),
+             "reason": found.get("reason"), "attempts": len(found["attempts"]), "search_gate_wall_seconds": round(sum(item["seconds"] for item in found["attempts"]), 2),
              "unwindset": found.get("unwindset"), "other_failures": found.get("other_failures")}
     if not found["found"]:
         return entry
@@ -85,7 +85,7 @@ def tune(root: Path, out: Path, args) -> dict:
     (copy / "case.json").write_text(json.dumps(case, indent=2) + "\n")
     summary = cases.suite(copy, out / "suite", args.cbmc, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
     entry["suite_ok"] = summary["ok"]
-    entry["rows"] = [{key: row.get(key) for key in ("variant", "unwind", "verdict", "properties", "confirmed_witnesses", "seconds")} for row in summary["rows"]]
+    entry["rows"] = [{key: row.get(key) for key in ("variant", "unwind", "verdict", "properties", "confirmed_witnesses", "resources")} for row in summary["rows"]]
     return entry
 
 
@@ -106,7 +106,7 @@ def original_formula(root: Path, out: Path, args) -> dict:
     for name in ("formula.cnf", "proof.lrat"):  # up to gigabytes, and nothing to read once the status is known
         (out / name).unlink(missing_ok=True)
     return {key: report.get(key) for key in ("status", "variables", "clauses")} | {
-        "arguments": report.get("export", {}).get("arguments", []), "solve_seconds": report.get("solve", {}).get("seconds")}
+        "arguments": report.get("export", {}).get("arguments", []), "solve_gate_wall_seconds": report.get("solve", {}).get("seconds")}
 
 
 def main(argv=None) -> int:
@@ -148,9 +148,9 @@ def main(argv=None) -> int:
             summary = cases.suite(root, args.out / root.name, args.cbmc, args.timeout, args.compiler, args.memory_limit_mb, args.solver, certify_with)
         except (OSError, ValueError, KeyError, TypeError) as error:
             summary = {"rows": [], "ok": False, "error": str(error)}
-        entry = {"case": root.name, "seconds": round(time.monotonic() - start, 1), "ok": summary.get("ok"), "error": summary.get("error"),
-                 "rows": [{key: row.get(key) for key in (*FIELDS, "seconds", "certificate") if key in row} for row in summary["rows"]],
-                 "peak_rss_mb": summary.get("peak_rss_mb"), "published": published[-1].name if published else None}
+        entry = {"case": root.name, "fixture_gate_wall_seconds": round(time.monotonic() - start, 1), "ok": summary.get("ok"), "error": summary.get("error"),
+                 "rows": [{key: row.get(key) for key in (*FIELDS, "resources", "certificate") if key in row} for row in summary["rows"]],
+                 "resources": summary.get("resources"), "published": published[-1].name if published else None}
         baseline = json.loads(published[-1].read_text()) if published else None
         entry["moved"] = compare(baseline, summary, args.solver == baseline.get("solver", "minisat2")) if baseline else []
         if certify_with:
@@ -162,7 +162,7 @@ def main(argv=None) -> int:
                                     timeout=args.timeout, checked=checked if (checked / "receipt.json").is_file() else None)
             entry["sample"] = {key: result.get(key) for key in ("status", "draws", "reached_the_end", "rejected", "failed_assertions", "failed_properties", "seconds", "report")}
         report.append(entry)
-        print(json.dumps({key: entry[key] for key in ("case", "seconds", "ok", "published", "moved", "error", "peak_rss_mb", "certificates", "original_formula", "sample") if key in entry}), flush=True)
+        print(json.dumps({key: entry[key] for key in ("case", "fixture_gate_wall_seconds", "ok", "published", "moved", "error", "resources", "certificates", "original_formula", "sample") if key in entry}), flush=True)
     compared = sum(len(entry["rows"]) for entry in report if entry["published"])
     moved = sum(len(entry["moved"]) for entry in report)
     failed = sum(not entry["ok"] for entry in report)
