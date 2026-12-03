@@ -33,6 +33,15 @@ def capped_group(group: Path, memory: int, tasks: int = TASKS) -> bool:
         return False
 
 
+def oom_killed(group: Path) -> bool:
+    """Whether the fresh service cgroup's memory ceiling invoked the OOM killer."""
+    try:
+        events = dict(line.split() for line in (group / "memory.events").read_text().splitlines())
+        return int(events.get("oom_kill", "0")) > 0 or int(events.get("oom_group_kill", "0")) > 0
+    except (OSError, ValueError):
+        return False
+
+
 def regular_copy(source: Path, destination: Path, maximum: int) -> None:
     """Transfer one regular file without following the final component or opening a device."""
     fd = os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
@@ -102,6 +111,8 @@ def worker(stage: Path) -> None:
                     break
                 time.sleep(0.005)
             status = proc.wait()
+            if oom_killed(group):
+                (stage / "memory-exhausted").write_text("1")
             (payload / "cgroup.kill").write_text("1")
     for stream in ("stdout", "stderr"):
         regular_copy(volume / stream, stage / stream, spec["disk"])
@@ -152,14 +163,16 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
             if not (stage / "exit").is_file():
                 detail = result.stderr.decode(errors="replace")[-700:]
                 record = failed(detail or "the native job could not finish within its ceilings")
+                record["memory_exhausted"] = (stage / "memory-exhausted").is_file()
                 elapsed = time.monotonic() - start
                 if elapsed >= timeout:
                     record["state"] = "timeout"
-                elif result.returncode in (-signal.SIGKILL, 128 + signal.SIGKILL):
+                elif record["memory_exhausted"] or result.returncode in (-signal.SIGKILL, 128 + signal.SIGKILL):
                     record["state"] = "resource_limit"
                 return record
             status = int((stage / "exit").read_text())
             record = {k: (stage / k).read_text(errors="replace") for k in ("stdout", "stderr")}
+            memory_exhausted = (stage / "memory-exhausted").is_file()
             state = "sandbox_error" if status and record["stderr"].startswith(("bwrap:", "landlock_exec:")) else "finished"
             if status in (-signal.SIGXFSZ, -signal.SIGKILL, 128 + signal.SIGXFSZ, 128 + signal.SIGKILL):
                 state = "resource_limit"
@@ -170,7 +183,8 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                         os.replace(generated, target)
                     else:
                         shutil.copyfile(generated, target)
-            return dict(record, state=state, exit=status, seconds=round(time.monotonic() - start, 4))
+            return dict(record, state=state, exit=status, memory_exhausted=memory_exhausted,
+                        seconds=round(time.monotonic() - start, 4))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         return failed(str(error))
 

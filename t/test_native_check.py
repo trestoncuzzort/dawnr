@@ -330,6 +330,9 @@ def test_running_out_of_memory_is_a_named_nonresult():
     inventory, coverage, checking, scope = sample()
     coverage.update(exit=6, stdout=json.dumps([{"messageType": "ERROR", "messageText": "Out of memory"}]))
     assert native.interpret(inventory, coverage, checking, scope)["verdict"] == "out_of_memory"
+    inventory, coverage, checking, scope = sample()
+    coverage.update(state="resource_limit", exit=137, stdout="", memory_exhausted=True)
+    assert native.interpret(inventory, coverage, checking, scope)["verdict"] == "out_of_memory"
     # The same words in a successful run are only words.
     inventory, coverage, checking, scope = sample()
     edit(checking, lambda d: d.insert(0, {"messageType": "STATUS-MESSAGE", "messageText": "Out of memory"}))

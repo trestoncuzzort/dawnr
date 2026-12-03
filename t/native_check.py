@@ -196,9 +196,10 @@ def memory_access(stderr: str) -> str | None:
 
 
 def out_of_memory(run: dict) -> bool:
-    """CBMC catches the failed allocation, reports it and exits 6. During propositional reduction it says so in other words."""
+    """The cgroup kills the stage, or CBMC catches the failed allocation and exits 6."""
     stdout = run.get("stdout", "")
-    return run.get("exit") == 6 and ('"Out of memory"' in stdout or "Solver ran out of memory" in stdout)
+    return bool(run.get("memory_exhausted")) or (run.get("exit") == 6 and
+           ('"Out of memory"' in stdout or "Solver ran out of memory" in stdout))
 
 
 def library_goal(goal: dict) -> bool:
@@ -210,10 +211,10 @@ def library_goal(goal: dict) -> bool:
 
 def interpret(inventory: dict, coverage: dict, checking: dict, scope: dict) -> dict:
     for run in (inventory, coverage, checking):
-        if run["state"] != "finished":
-            return {"verdict": run["state"], "reason": "a required CBMC stage did not finish"}
         if out_of_memory(run):
             return {"verdict": "out_of_memory", "reason": "a required CBMC stage ran out of its memory limit"}
+        if run["state"] != "finished":
+            return {"verdict": run["state"], "reason": "a required CBMC stage did not finish"}
     try:
         listed, covered, checked = document(inventory), document(coverage), document(checking)
         props, every_goal, results = rows(listed, "properties"), rows(covered, "goals"), rows(checked, "result")
@@ -315,8 +316,9 @@ def witnesses(result: dict) -> list[dict]:
 
 
 def process_record(run: dict, args: list[str]) -> dict:
-    return {key: run[key] for key in ("state", "exit", "seconds")} | {
-        "arguments": args, "stdout_sha256": digest(run["stdout"]), "stderr_sha256": digest(run["stderr"])}
+    return ({key: run[key] for key in ("state", "exit", "seconds")} |
+            ({"memory_exhausted": True} if run.get("memory_exhausted") else {}) | {
+             "arguments": args, "stdout_sha256": digest(run["stdout"]), "stderr_sha256": digest(run["stderr"])})
 
 
 def compiler_identity(compiler: str, out: Path, timeout: float) -> dict:

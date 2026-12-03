@@ -335,8 +335,9 @@ def _command(job: Path, program: str | None = None, args: tuple[str, ...] = (), 
     if native_job:
         if backend() == "landlock":
             return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), "--native-job", str(job), *payload(job)]
+        # Bubblewrap's reaper remains PID 1 so candidate default-action signals keep their ordinary meaning.
         cmd = ["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent", "--new-session",
-               "--as-pid-1", "--proc", "/proc", "--remount-ro", "/proc", "--dir", "/dev"]
+               "--proc", "/proc", "--remount-ro", "/proc", "--dir", "/dev"]
         for d in native_roots():
             cmd += ["--ro-bind", d, d]
         for name in ("null", "zero", "random", "urandom"):

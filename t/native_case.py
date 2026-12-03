@@ -1006,10 +1006,10 @@ def find_bounds(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120,
         summary["attempts"].append(record)
         if len(summary["attempts"]) > MAX_ATTEMPTS:
             record["stop"] = "too many attempts"
-        elif run["state"] != "finished":
-            record["stop"] = run["state"]
         elif native.out_of_memory(run):
             record["stop"] = "out_of_memory"
+        elif run["state"] != "finished":
+            record["stop"] = run["state"]
         elif run["exit"] not in (0, 10):
             record["stop"] = f"exit {run['exit']}"
         if "stop" in record:

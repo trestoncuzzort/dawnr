@@ -304,6 +304,13 @@ def test_readiness_checks_the_selected_backend(monkeypatch):
     assert ("no native backend" in reason) if sys.platform == "linux" else bool(reason)
 
 
+def test_native_bubblewrap_keeps_a_reaper_as_pid_one(tmp_path, monkeypatch):
+    import py_sandbox
+    monkeypatch.setattr(py_sandbox, "backend", lambda: "bwrap")
+    command = py_sandbox._command(tmp_path, "/usr/bin/true", (), native_job=True)
+    assert "--unshare-all" in command and "--as-pid-1" not in command
+
+
 @needs_compiler
 def test_native_job_has_one_cpu_for_its_wall_budget():
     import native_run
