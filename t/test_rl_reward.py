@@ -13,7 +13,28 @@ sys.path.insert(0, str(HERE))
 
 import loop_filter                                               # noqa: E402
 import rl_reward                                                 # noqa: E402
+import spec_check                                                # noqa: E402
 import spec_experiment as se                                     # noqa: E402
+
+# The case found in the published scoreboard on 2026-10-05 (t/test_larger_inputs.py), as an answer the reward sees:
+# the program and the specification both list the answers for the sizes the examples reach, and say nothing after.
+POWER_ENTRY = {"fn": "even_Power_Sum",
+               "rec": {"code": "def even_Power_Sum(n):\n    return sum((2 * i) ** 5 for i in range(1, n + 1))\n",
+                       "text": "The sum of the fifth powers of the first n even numbers."},
+               "points": [{"args": [("int", 2)], "expected": ("int", 1056)}]}
+TABLE = """```t
+t 1
+task mbpp_1__even_Power_Sum(n: int) returns (r: int)
+  requires n >= 0
+  ensures n == 0 ==> r == 0
+  ensures n == 1 ==> r == 32
+  ensures n == 2 ==> r == 1056
+  ensures n == 3 ==> r == 8832
+  ensures n == 4 ==> r == 41600
+{
+  if n == 0 { r := 0; } else { if n == 1 { r := 32; } else { if n == 2 { r := 1056; } else { if n == 3 { r := 8832; } else { r := 41600; } } } }
+}
+```"""
 
 ADD_ONE = """```t
 t 0
@@ -140,6 +161,35 @@ class Tiers(unittest.TestCase):
         self.assertTrue(s["spec"]["weak"])
         self.assertEqual(rl_reward.tier(s, "verified / refuted"), "proved-weak")
         self.assertFalse(self.sig(ADD_ONE)["spec"]["weak"])
+
+    def test_a_specification_that_stops_at_the_examples_never_reaches_proved(self):
+        # every ordinary draw is 0..4 (twice the example), where the table is complete, so the ordinary evidence
+        # admits it; the same check on inputs larger than the examples finds it says nothing there
+        s = self.sig(TABLE, POWER_ENTRY)
+        self.assertEqual((s["tests"], s["drawn"]["status"]), ("pass", "pass"))
+        self.assertEqual(rl_reward.tier(s, rl_reward.CLEAN), "proved-weak")
+        self.assertIsNone(spec_check.admission({k: v for k, v in s["spec"].items() if k != "larger"}))
+        self.assertEqual(s["spec"]["larger"]["status"], "agrees")
+        self.assertLess(s["spec"]["larger"]["completeness"], 0.2)
+
+    def test_a_full_specification_is_measured_on_larger_inputs_and_still_proved(self):
+        s = self.sig(ADD_ONE)
+        self.assertIn("larger", s["spec"])
+        self.assertEqual((s["spec"]["larger"]["status"], s["spec"]["larger"]["completeness"]), ("agrees", 1.0))
+        self.assertEqual(rl_reward.tier(s, rl_reward.CLEAN), "proved")
+
+    def test_a_specification_no_larger_input_could_judge_is_not_proved(self):
+        # the problem's solution answers nothing past its examples, so nothing larger can be compared: unmeasured
+        # is not admitted (spec_check.admission, require_larger) and the answer keeps the weak tier
+        entry = {"fn": "square", "rec": {"code": "def square(x):\n    if not 0 <= x <= 12:\n        raise ValueError()\n"
+                                                 "    return x * x\n", "text": "square"},
+                 "points": [{"args": [("int", 6)], "expected": ("int", 36)}]}
+        reply = ("```t\nt 1\ntask mbpp_1__square(x: int) returns (r: int)\n  requires 0 <= x and x <= 12\n"
+                 "  ensures r == x * x\n{\n  r := x * x;\n}\n```")
+        s = self.sig(reply, entry)
+        self.assertEqual(s["drawn"]["status"], "pass")
+        self.assertEqual(rl_reward.tier(s, rl_reward.CLEAN), "proved-weak")
+        self.assertEqual(s["spec"]["larger"]["status"], "no valid draws")
 
     def test_rewards_are_ordered(self):
         values = [rl_reward.TIERS[t] for t in ("none", "parses", "typed", "tests", "proved-weak", "proved")]
