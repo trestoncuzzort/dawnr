@@ -39,6 +39,7 @@ import argparse
 import json
 import random
 import sys
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -73,6 +74,9 @@ def score(tag: str, pool, draws: int, root: Path) -> dict:
              for v in json.loads((d / "tests.json").read_text()).values()}
     extracted = json.loads((d / "extract.json").read_text())
     rows = {"clean": [], "proven_but_wrong": []}
+    # Proven answers that could not be scored, by reason. They are in no population below, so without this count a
+    # rate over the rest reads as a rate over every proven answer.
+    not_scored = Counter()
     for name, row in cells.items():
         proven = len(cols) == 7 and all(
             str(row.get(k, "")).startswith("verified / refuted") for k in KERNELS)
@@ -82,9 +86,11 @@ def score(tag: str, pool, draws: int, root: Path) -> dict:
             task = harness.load(d / "tasks" / f"{name}.json")
             entry = pool.get(spec_check.problem_id(name, extracted))
             if entry is None:
+                not_scored["problem not in pool"] += 1
                 continue
             tight = spec_check.comparison(task, entry, draws, random.Random(1))
-        except Exception:                                       # noqa: BLE001
+        except Exception as error:                              # noqa: BLE001
+            not_scored[type(error).__name__] += 1
             continue
         held, failed, excluded = (tight[k] for k in ("points_held", "points_failed", "points_excluded"))
         covered = tight["points_total"] > 0 and held + failed == tight["points_total"]
@@ -99,7 +105,7 @@ def score(tag: str, pool, draws: int, root: Path) -> dict:
             "pre_correctness": False if excluded else (True if covered else None),
             "pre_completeness": tight.get("pre_completeness"),
             "exploited_by": tight["exploited_by"]})
-    out = {"tag": tag, "populations": {}}
+    out = {"tag": tag, "populations": {}, "not_scored": dict(sorted(not_scored.items()))}
     for population, items in rows.items():
         if not items:
             continue
@@ -142,6 +148,9 @@ def main():
             print(f"{r['tag']:28} {population:18} {q['answers']:4} "
                   f"{post_corr:>10} {post:>12} {q['post_completeness_unknown']:12} "
                   f"{pre_corr:>9} {pc:>9} {q['exploited']:10}")
+        if r.get("not_scored"):
+            reasons = ", ".join(f"{n} {why}" for why, n in r["not_scored"].items())
+            print(f"{r['tag']:28} not scored: {sum(r['not_scored'].values())} proven answer(s), in no row above ({reasons})")
     print("\npre-completeness: of the inputs the problem's own solution refuses to "
           "compute, the fraction\nthe specification's requires also refuses. n/a means "
           "the reference never refused a draw,\nso the problem showed no domain boundary "
