@@ -9,9 +9,10 @@ desired input-output behavior"). So before an answer goes to the provers it must
 question's specification unchanged.
 
 What is specification, and must equal the question's:
-  the task's name, its parameters and results, every `requires`, every given `ensures` (more may
-  be added: they only strengthen it), every given spec fun exactly (name, parameters, result,
-  decreases, body), and every datatype.
+  the task's name, its parameters and results, every `requires`, the `modifies` clause (SPEC.md,
+  "Heap (v1)": the arrays the task may write, whose final contents are part of a run's observable
+  result), every given `ensures` (more may be added: they only strengthen it), every given spec
+  fun exactly (name, parameters, result, decreases, body), and every datatype.
 What is proof, and is the answer's to write:
   the body with its loop invariants and decreases, the task's own `decreases`, the lemmas (SPEC.md,
   "Lemmas": a lemma's ensures is "the statement proved" and "a kernel that states it must prove
@@ -41,6 +42,9 @@ def kept(question: dict, answer: dict) -> str | None:
             return f"the {part} differ"
     if not _same(question.get("requires", []), answer.get("requires", [])):
         return "a requires was changed, added or removed"
+    # SPEC.md "Heap (v1)": the clause lists the arrays the task may write, in any order
+    if sorted(question.get("modifies") or []) != sorted(answer.get("modifies") or []):
+        return "the modifies clause was changed, added or removed"
     have = [json.dumps(e, sort_keys=True) for e in answer.get("ensures", [])]
     for e in question.get("ensures", []):
         if json.dumps(e, sort_keys=True) not in have:
