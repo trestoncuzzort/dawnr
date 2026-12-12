@@ -115,7 +115,23 @@ def _missing() -> str | None:
         return "no C linker (`cc`) was found (Debian/Ubuntu: sudo apt install build-essential)"
     if not Path(PRLIMIT).exists():
         return "`prlimit` (util-linux) was not found"
-    return None
+    return _starts()
+
+
+def _starts() -> str | None:
+    """None when bubblewrap starts with every option this sandbox adds to py_sandbox's (the sizes of the folders kept in
+    memory, the read-only /dev) and prlimit runs inside it; otherwise what stopped it. An older bubblewrap without
+    --size would otherwise fail each compile, and that would read as the person's file not compiling."""
+    try:
+        p = subprocess.run(_base() + ["--chdir", "/", PRLIMIT, "--core=0", "--", "true"], stdin=subprocess.DEVNULL,
+                           capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"bubblewrap did not start with the Rust sandbox's options ({error})"
+    if p.returncode == 0:
+        return None
+    said = next((line.strip() for line in p.stderr.decode("utf-8", "replace").splitlines() if line.strip()),
+                f"exit {p.returncode}")
+    return f"bubblewrap did not start with the Rust sandbox's options: {said}"
 
 
 def available() -> bool:
@@ -169,9 +185,12 @@ def _kill_group(p: subprocess.Popen) -> None:
 
 
 def _first_error(path: Path) -> str | None:
+    """The compiler's first `error` line; without one, the first line that is not part of a warning (what bwrap,
+    prlimit or the linker said when they stopped the compile), so the reason is never hidden; else None."""
     with open(path, "rb") as f:
-        head = f.read(1 << 20).decode("utf-8", "replace")
-    return next((line for line in head.splitlines() if line.startswith("error")), None)
+        lines = f.read(1 << 20).decode("utf-8", "replace").splitlines()
+    return (next((line for line in lines if line.startswith("error")), None)
+            or next((line for line in lines if line.strip() and not line[0].isspace() and not line.startswith("warning")), None))
 
 
 class Build:

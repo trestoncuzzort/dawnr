@@ -223,3 +223,27 @@ def test_a_reply_line_that_cannot_be_read_is_no_answer_and_never_shifts_the_next
             with pytest.raises(rs.CallError):
                 s.call([7])
             assert s.call([2]) == "2"
+
+
+def test_a_compile_that_stops_without_an_error_line_shows_the_first_line_it_wrote(tmp_path):
+    # a sandbox that cannot start writes `bwrap: ...` and no `error` line; the person sees that line
+    out = tmp_path / "compiler.txt"
+    out.write_text("\nbwrap: Unknown option --size\n", encoding="utf-8")
+    assert rs._first_error(out) == "bwrap: Unknown option --size"
+    out.write_text("warning: unused variable: `x`\n  |\nerror[E0432]: unresolved import `rand`\n", encoding="utf-8")
+    assert rs._first_error(out) == "error[E0432]: unresolved import `rand`"
+    out.write_text("warning: unused variable: `x`\n  --> /job/subject.rs:1:8\n", encoding="utf-8")
+    assert rs._first_error(out) is None
+
+
+@needs_rust
+def test_a_sandbox_that_cannot_start_with_the_rust_options_is_not_available(monkeypatch):
+    # py_sandbox's probe does not use the sizes of the folders kept in memory or the read-only /dev; this one does
+    real = rs._base
+    monkeypatch.setattr(rs, "_base", lambda tmp_mb=rs.SCRATCH_MB: real(tmp_mb) + ["--no-such-option"])
+    assert not rs.available() and "--no-such-option" in rs.why_unavailable()
+
+
+@needs_rust
+def test_a_file_saved_with_a_byte_order_mark_compiles_and_answers():
+    assert answer("\ufeff/// Twice the number.\npub fn double(n: i64) -> i64 {\n    2 * n\n}\n", [3]) == "6"
