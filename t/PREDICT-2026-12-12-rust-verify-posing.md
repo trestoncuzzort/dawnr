@@ -93,3 +93,47 @@ most of `dynamic_programming` (40 of 49) and `sorting` (44 of 60); none of `fina
 
 What it changes: the next reader work that pays most is the person's own types and maps, then floats. Posing a
 file together with the crate modules it uses would add at most 48 functions.
+
+## Twins shown by one open model, registered 2026-12-12 04:45Z before it is run (P4 to P6)
+
+**The run.** `t/verify_rs.py --reference` on each posed function above that has a doc comment: 161 functions
+(dynamic programming 35, bit manipulation 23, strings 22, ciphers 17, math 15, sorting 10, the rest 39). The writer
+is Qwen4-35B-A3B (`Qwen/Qwen4-35B-A3B-FP8` on Hugging Face, Apache-2.0), a model that has never seen t: the
+language's reference comes first in each question. It is served by vLLM (the `vllm/vllm-openai:qwen4` image) with
+thinking off (`--default-chat-template-kwargs '{"enable_thinking": false}'`, as the repo's other prompted runs ask
+for it), on one cloud machine with one RTX PRO 6000 card and 32 cores. The seven provers run on the same machine,
+four at a time for each function, eight functions at a time, and `T_MIN_KERNELS=7` stops the run if one is missing.
+A function gets 60 minutes at most. From the repository's root, with the collection and the census's JSON as above:
+
+```bash
+python3 -c 'import json, sys; sys.path.insert(0, "t"); import rust_read; from pathlib import Path; root = Path(sys.argv[1]); rows = json.load(open(sys.argv[2]))["rows"]; print("\n".join(r["file"] + " " + r["fn"] for r in rows if r["outcome"] == "posed" and rust_read.read_function((root / r["file"]).read_text(encoding="utf-8"), r["fn"])["doc"].strip()))' ~/corpora/thealgorithms/src ~/census.json > ~/qwen4/functions.txt
+mkdir -p ~/qwen4/out && T_MIN_KERNELS=7 xargs -P 8 -L 1 sh -c 'n=$(echo "$0" | tr / _)__$1; timeout 3600 python3 t/verify_rs.py --student 127.0.0.1:8000 --student-name qwen4 --reference --jobs 4 --file "$HOME/corpora/thealgorithms/src/$0" --fn "$1" --json "$HOME/qwen4/out/$n.json" > "$HOME/qwen4/out/$n.txt" 2>&1; echo "$0 $1 $?" >> "$HOME/qwen4/exits.txt"' < ~/qwen4/functions.txt
+```
+
+- **P4, twins shown.** `MATCH` for at least 3 and at most 20 of the 161 (point guess 8). The nearest earlier number
+  is `verify` on Python: dawnr's own trained model showed a proved twin for 9 of 111 MBPP functions with Dafny alone
+  (`t/PREDICT-2026-10-05-verify-python.md`). Here the model has never seen t (fewer), seven provers may prove what
+  one cannot (more), and the collection's functions are longer algorithms than MBPP's (fewer). Fewer than 3 or more
+  than 20 proves it wrong.
+- **P5, where it stops.** Of the functions without a `MATCH`, at most 30% have a refusal at the `prover` stage (a
+  candidate that passed every other check and was not proved). The rest stop earlier: a reply that is no t task, a
+  program that does not parse or is not well formed, a specification false at the function's own answers, a
+  program that does not answer as the function does. On Python, 14 of the 102 refusals were for want of a proved
+  body. More than 30% proves it wrong.
+- **P6, nothing breaks.** Each of the 161 ends in `MATCH` or `NO MATCH SHOWN` (exit 0 or 1): no traceback, no run
+  stopped at 60 minutes, no refusal before the model is asked. Any other end counts against it and is read by hand.
+
+What each outcome changes:
+
+- P4 holds: the pull request gives the count, and `docs/COMMANDS.md` says the Rust route was measured with this
+  model and what it showed.
+- P4 below 3: the docs say a prompted open model shows few Rust twins, and stage 2 starts from where they stopped
+  (P5), not from the reader.
+- P4 above 20: every shown twin is read by hand for a specification that says too little before the number is
+  claimed.
+- P5 fails: the provers are where Rust twins stop, and stage 2 plans the proof side (loop invariants, limits)
+  before more reader work.
+- P6 fails: each break is fixed, and its function run again, before the pull request.
+
+Not measured here: whether a shown twin is what the doc comment means. The check compares with the code, not with
+the words.
