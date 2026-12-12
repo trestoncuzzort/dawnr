@@ -166,6 +166,14 @@ The proxy stops calling at 150 USD on its ledger. The estimate is 30 to 60 USD: 
 about 4,000 tokens in (the reference is about 2,600) and at most 1,024 out, at Command A's 2.50 and 10 USD per
 million tokens in and out. The ledger's total is reported with the result.
 
+**Corrected 2026-12-12 09:07Z, before the run proper.** The run was started at 09:03Z and stopped at 09:05Z, after 3
+of the 161 functions (all three `NO MATCH SHOWN`), because the estimate above was wrong. A call billed 20,736
+tokens in on average over its first 39 calls, not about 4,000: the question carries much more than the reference.
+At 524 tokens out on average a call costs about 0.057 USD, and the run could reach the 150 USD ceiling, which
+would turn its last calls into empty replies. So the ceiling is 250 USD and the estimate 100 to 160 USD. The run
+starts again from the first function, and nothing is kept from the stopped one: its files are set aside on the
+machine, and its 2.88 USD stays on the ledger. Nothing else changes.
+
 - **P7, twins shown.** `MATCH` for at least 3 and at most 25 of the 161 (point guess 10). Command A is larger than
   Qwen4-35B-A3B (111 billion parameters, all of them used for each token, against about 3 billion) but older
   (March 2025), and it has written t for dawnr before, as the teacher of the October runs
