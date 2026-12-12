@@ -43,7 +43,7 @@ class Tok:
 _IDENT = re.compile(r"[^\W\d]\w*")
 _NUM = re.compile(r"(?:0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+|[0-9][0-9_]*(?:\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9_]+)?)\w*")
 _RAW = re.compile(r'(?:br|cr|r)(#*)"')
-_PUNCT = ("...", "..=", "::", "->", "=>", "..")
+_PUNCT = ("...", "..=", "::", "->", "=>", "==", "!=", "<=", ">=", "..")
 _OPEN, _CLOSE = "([{", ")]}"
 
 
@@ -722,3 +722,363 @@ def read_function(source: str, fn: str | None = None) -> dict:
             "code": source, "language": "Rust",
             "rust": {"params": params, "returns": returns, "generics": generics, "answer": answer,
                      "adapters": adapters}}
+
+
+# ---------------------------------------------------------------- examples and integers
+
+_CMP = {"<", ">", "<=", ">=", "==", "!="}
+_ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", "0": "\0", "'": "'", '"': '"'}
+
+
+class _NotPlain(Exception):
+    """A Rust expression that is not a plain value."""
+
+
+def _integer(text: str) -> int:
+    """The value of an integer literal (underscores, a base prefix and an integer suffix allowed); _NotPlain for a
+    float, which has a point, an exponent or a float suffix."""
+    t = text.replace("_", "")
+    for prefix, digits, base in (("0x", "0123456789abcdefABCDEF", 16), ("0o", "01234567", 8), ("0b", "01", 2)):
+        if t[:2] == prefix:
+            j = 2
+            while j < len(t) and t[j] in digits:
+                j += 1
+            if j == 2 or t[j:] not in ("",) + INTS:
+                raise _NotPlain
+            return int(t[2:j], base)
+    j = 0
+    while j < len(t) and t[j].isdigit():
+        j += 1
+    if j == 0 or t[j:] not in ("",) + INTS:
+        raise _NotPlain
+    return int(t[:j])
+
+
+def _string(text: str) -> str:
+    """The text a Rust string literal stands for; _NotPlain for byte and C strings and unknown escapes."""
+    if text[0] in "bc":
+        raise _NotPlain
+    if text[0] == "r":
+        m = _RAW.match(text)
+        return text[m.end():len(text) - 1 - len(m.group(1))]
+    body, out, i = text[1:-1], [], 0
+    while i < len(body):
+        c = body[i]
+        if c != "\\":
+            out.append(c)
+            i += 1
+            continue
+        e = body[i + 1] if i + 1 < len(body) else ""
+        if e in _ESCAPES:
+            out.append(_ESCAPES[e])
+            i += 2
+        elif e == "x":
+            v = int(body[i + 2:i + 4], 16)
+            if v > 0x7F:
+                raise _NotPlain
+            out.append(chr(v))
+            i += 4
+        elif e == "u":
+            j = body.index("}", i)
+            out.append(chr(int(body[i + 3:j].replace("_", ""), 16)))
+            i = j + 1
+        elif e == "\n":
+            i += 2
+            while i < len(body) and body[i] in " \t\n\r":
+                i += 1
+        else:
+            raise _NotPlain
+    return "".join(out)
+
+
+class _Values:
+    """Plain Rust values in tokens, read as the Python values they cross as: integers, bool, text, lists, tuples,
+    and `Some(x)` / `Ok(x)` as x, `None` as None. `&` and `&mut` before a value are dropped."""
+
+    def __init__(self, toks: list[Tok]):
+        self.toks, self.pos = toks, 0
+
+    def peek(self, k: int = 0) -> str:
+        return self.toks[self.pos + k].text if self.pos + k < len(self.toks) else ""
+
+    def kind(self, k: int = 0) -> str:
+        return self.toks[self.pos + k].kind if self.pos + k < len(self.toks) else ""
+
+    def take(self) -> str:
+        t = self.peek()
+        self.pos += 1
+        return t
+
+    def expect(self, text: str) -> None:
+        if self.take() != text:
+            raise _NotPlain
+
+    def value(self) -> object:
+        t, kind = self.peek(), self.kind()
+        if t == "&":
+            self.take()
+            if self.peek() == "mut":
+                self.take()
+            return self.value()
+        if t == "-" and self.kind(1) == "num":
+            self.take()
+            return -_integer(self.take())
+        if kind == "num":
+            return _integer(self.take())
+        if kind == "str":
+            s = _string(self.take())
+            if self.peek() == "." and self.peek(1) in ("to_string", "to_owned") and self.peek(2) == "(" and self.peek(3) == ")":
+                self.pos += 4
+            return s
+        if t in ("true", "false"):
+            return self.take() == "true"
+        if t == "None":
+            self.take()
+            return None
+        if t in ("Some", "Ok"):
+            self.take()
+            self.expect("(")
+            v = self.value()
+            self.expect(")")
+            return v
+        if t == "String" and self.peek(1) == "::":
+            self.pos += 2
+            how = self.take()
+            self.expect("(")
+            s = "" if how == "new" else _string(self.take()) if how == "from" and self.kind() == "str" else None
+            if s is None:
+                raise _NotPlain
+            self.expect(")")
+            return s
+        if t == "Vec" and self.peek(1) == "::" and self.peek(2) == "new":
+            self.pos += 3
+            self.expect("(")
+            self.expect(")")
+            return []
+        if t == "vec" and self.peek(1) == "!" and self.peek(2) in ("[", "("):
+            self.pos += 2
+            return self.items({"[": "]", "(": ")"}[self.take()])
+        if t == "[":
+            self.take()
+            return self.items("]")
+        if t == "(":
+            self.take()
+            first = self.value()
+            if self.peek() == ")":
+                self.take()
+                return first
+            out = [first]
+            while self.peek() == ",":
+                self.take()
+                if self.peek() == ")":
+                    break
+                out.append(self.value())
+            self.expect(")")
+            return tuple(out)
+        raise _NotPlain
+
+    def items(self, close: str) -> list:
+        out = []
+        while self.peek() != close:
+            out.append(self.value())
+            if self.peek() == ",":
+                self.take()
+            elif self.peek() != close:
+                raise _NotPlain
+        self.take()
+        return out
+
+    def call(self, fn: str) -> list | None:
+        """The arguments of a call of `fn` (written `fn(..)`, `super::fn(..)`, `self::fn(..)`, `crate::fn(..)`),
+        or None when what follows is not such a call."""
+        start = self.pos
+        while self.peek() in ("super", "self", "crate") and self.peek(1) == "::":
+            self.pos += 2
+        if self.peek() != fn:
+            self.pos = start
+            return None
+        self.take()
+        if self.peek() == "::" and self.peek(1) == "<":
+            self.take()
+            depth = 0
+            while self.pos < len(self.toks):
+                depth += {"<": 1, ">": -1}.get(self.take(), 0)
+                if depth == 0:
+                    break
+        if self.peek() != "(":
+            self.pos = start
+            return None
+        self.take()
+        return self.items(")")
+
+
+def _assertion(toks: list[Tok], fn: str) -> str | None:
+    """The gate's line for one Rust assertion macro in `toks`, or None when it is not a direct one."""
+    v = _Values(toks)
+    head = v.peek()
+    if head not in ("assert_eq", "assert") or v.peek(1) != "!" or v.peek(2) not in ("(", "["):
+        return None
+    close = ")" if v.peek(2) == "(" else "]"
+    v.pos = 3
+    try:
+        if head == "assert_eq":
+            args = v.call(fn)
+            if args is not None:
+                v.expect(",")
+                value = v.value()
+            else:
+                value = v.value()
+                v.expect(",")
+                args = v.call(fn)
+        else:
+            negate = v.peek() == "!"
+            if negate:
+                v.take()
+            args = v.call(fn)
+            if args is not None and v.peek() == "==" and not negate:
+                v.take()
+                value = v.value()
+            elif args is not None:
+                value = not negate
+            elif not negate:
+                value = v.value()
+                v.expect("==")
+                args = v.call(fn)
+        if args is None or v.peek() not in (",", close):
+            return None
+    except (_NotPlain, ValueError, IndexError):
+        return None
+    return f"assert {fn}({', '.join(repr(a) for a in args)}) == {value!r}"
+
+
+def as_assert(line: str, fn: str) -> str | None:
+    """A direct Rust assertion on `fn` (`assert_eq!(fn(..), value)`, either way round, or `assert!(fn(..))`,
+    `assert!(!fn(..))`, `assert!(fn(..) == value)`) as the gate's line `assert fn(..) == value`, or None. A message
+    after the compared values is dropped."""
+    return _assertion(tokenize(_norm(line)), fn)
+
+
+def _group_start(toks: list[Tok], j: int) -> int:
+    """Index of the bracket that opens the group closing at toks[j]."""
+    depth = 0
+    for m in range(j, -1, -1):
+        t = toks[m]
+        if t.kind == "punct" and t.text in _CLOSE:
+            depth += 1
+        elif t.kind == "punct" and t.text in _OPEN:
+            depth -= 1
+            if depth == 0:
+                return m
+    return -1
+
+
+def _attrs_before(toks: list[Tok], k: int) -> list[str]:
+    """The attributes written before the item whose `fn` is toks[k]."""
+    attrs, m = [], k - 1
+    while m >= 0:
+        t = toks[m]
+        if t.kind in ("doc", "str") or (t.kind == "id" and (t.text in _QUALS or t.text == "pub")):
+            m -= 1
+        elif t.text == ")" and t.kind == "punct":
+            o = _group_start(toks, m)
+            if o < 1 or toks[o - 1].text != "pub":
+                break
+            m = o - 1
+        elif t.text == "]" and t.kind == "punct":
+            o = _group_start(toks, m)
+            if o < 1 or toks[o - 1].text != "#":
+                break
+            attrs.append(_attribute(toks[o + 1:m]))
+            m = o - 2
+        else:
+            break
+    return attrs
+
+
+def file_examples(source: str, fn: str, limit: int = 12) -> list[str]:
+    """The direct assertions on `fn` inside the file's `#[test]` functions, in file order, each once. A test marked
+    `#[should_panic]` or `#[ignore]` is passed over whole."""
+    toks = tokenize(_norm(source))
+    out: list[str] = []
+    for k, t in enumerate(toks):
+        if t.text != "fn" or t.kind != "id" or k + 1 >= len(toks) or toks[k + 1].kind != "id":
+            continue
+        attrs = _attrs_before(toks, k)
+        if "test" not in attrs or any(a.startswith(("should_panic", "ignore")) for a in attrs):
+            continue
+        end = _fn_end(toks, k)
+        m = k + 2
+        while m < end:
+            if toks[m].text in ("assert_eq", "assert") and m + 2 < end and toks[m + 1].text == "!" and toks[m + 2].text in "([":
+                stop = _group_end(toks, m + 2)
+                line = _assertion(toks[m:stop], fn)
+                if line and line not in out:
+                    out.append(line)
+                    if len(out) >= limit:
+                        return out
+                m = stop
+            else:
+                m += 1
+    return out
+
+
+def _param_names(toks: list[Tok], f: _Fn) -> list[str | None]:
+    """The function's parameter names by position (None for a pattern that is not a plain name)."""
+    m = f.at + 2
+    if m < f.end and toks[m].text == "<":
+        depth = 0
+        while m < f.end:
+            depth += {"<": 1, ">": -1}.get(toks[m].text, 0) if toks[m].kind == "punct" else 0
+            m += 1
+            if depth == 0:
+                break
+    if m >= f.end or toks[m].text != "(":
+        return []
+    names = []
+    for part in _split(toks[m + 1:_group_end(toks, m) - 1]):
+        colon = next((j for j, t in enumerate(part) if t.kind == "punct" and t.text == ":"), len(part))
+        plain = [t.text for t in part[:colon] if t.text != "mut"]
+        names.append(plain[0] if len(plain) == 1 and colon and part[colon - 1].kind == "id" else None)
+    return names
+
+
+def integer_seeds(source: str, fn: str) -> tuple[dict, dict, str | None]:
+    """Integers written in the file, in the shape python_seeds._python_seeds gives: ({value: None},
+    {parameter index: {value: None}}, why the function was not found). Within the function, the integers beside a
+    comparison come first, then its other integers, then the rest of the file. An integer compared directly with a
+    parameter is preferred for that parameter."""
+    src = _norm(source)
+    toks, funcs, _ = _scan(src)
+    f = next((g for g in funcs if g.name == fn), None)
+    if f is None:
+        return {}, {}, f"the file has no free function `{fn}`"
+    names = _param_names(toks, f)
+    groups: tuple[dict, dict, dict] = ({}, {}, {})
+    preferred: dict[int, dict] = {}
+    for m, t in enumerate(toks):
+        if t.kind != "num" or (m > 0 and toks[m - 1].text == "."):
+            continue
+        try:
+            value = _integer(t.text)
+        except _NotPlain:
+            continue
+        left = m - 1
+        if m > 0 and toks[m - 1].text == "-" and (m < 2 or (toks[m - 2].kind == "punct" and toks[m - 2].text not in ")]")):
+            value, left = -value, m - 2
+        before = toks[left] if left >= 0 else None
+        after = toks[m + 1] if m + 1 < len(toks) else None
+        inside = f.first <= m < f.end
+        compared = (before is not None and before.text in _CMP) or (after is not None and after.text in _CMP)
+        if inside and compared:
+            groups[0][value] = None
+            other = (toks[left - 1] if before is not None and before.text in _CMP and left >= 1
+                     else toks[m + 2] if after is not None and after.text in _CMP and m + 2 < len(toks) else None)
+            if other is not None and other.kind == "id" and other.text in names:
+                preferred.setdefault(names.index(other.text), {})[value] = None
+        else:
+            groups[1 if inside else 2][value] = None
+    values: dict = {}
+    for group in groups:
+        for value in group:
+            values.setdefault(value, None)
+    return values, preferred, None

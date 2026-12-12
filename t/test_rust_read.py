@@ -101,6 +101,46 @@ def test_a_result_is_posed_as_its_value_and_says_errors_are_not_covered():
     assert f["rust"]["adapters"] == ["inputs where it returns an error are not covered"]
 
 
+@pytest.mark.parametrize("line, want", [
+    ("assert_eq!(gcd(12, 18), 6);", "assert gcd(12, 18) == 6"),
+    ("assert_eq!(6, gcd(12, 18));", "assert gcd(12, 18) == 6"),
+    ('assert_eq!(gcd(12, 18), 6, "small case");', "assert gcd(12, 18) == 6"),
+    ("assert_eq!(super::gcd(0x10, 1_000u64), 8);", "assert gcd(16, 1000) == 8"),
+    ("assert_eq!(total(&[1, 2, 3], 4_usize), 10u64);", "assert total([1, 2, 3], 4) == 10"),
+    ("assert_eq!(rev(vec![1, -2]), vec![-2, 1]);", "assert rev([1, -2]) == [-2, 1]"),
+    ('assert_eq!(shout("ab"), "AB".to_string());', "assert shout('ab') == 'AB'"),
+    ("assert_eq!(find(&[3, 4], 4), Some(1));", "assert find([3, 4], 4) == 1"),
+    ("assert_eq!(find(&[3, 4], 9), None);", "assert find([3, 4], 9) == None"),
+    ('assert_eq!(parse("7"), Ok(7));', "assert parse('7') == 7"),
+    ("assert_eq!(pair(2), (2, true));", "assert pair(2) == (2, True)"),
+    ("assert!(is_even(4));", "assert is_even(4) == True"),
+    ("assert!(!is_even(3));", "assert is_even(3) == False")])
+def test_a_direct_rust_assertion_becomes_the_gates_line(line, want):
+    assert rr.as_assert(line, want.split()[1].split("(")[0]) == want
+
+
+@pytest.mark.parametrize("line", [
+    "assert_eq!(gcd(a, 18), 6);", "assert_eq!(gcd(12, 18), other(3));", 'assert_eq!(gcd(1, 2), Err("no"));',
+    "assert_eq!(gcd(1.5, 2), 3);", "assert_eq!(v, vec![1, 2]);", "assert_ne!(gcd(1, 2), 3);", "let x = gcd(1, 2);",
+    "assert_eq!(gcd('a', 2), 3);"])
+def test_anything_else_is_passed_over(line):
+    assert rr.as_assert(line, "gcd") is None
+
+
+def test_the_files_own_direct_tests_are_the_examples():
+    source = GCD + ("#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn small() {\n        assert_eq!(gcd(12, 18), 6);\n"
+                    "        let x = 5;\n        assert_eq!(gcd(x, 10), 5);\n        assert_eq!(gcd(7, 0), 7);\n        assert_eq!(gcd(12, 18), 6);\n    }\n"
+                    "    #[test]\n    #[should_panic]\n    fn bad() { assert_eq!(gcd(1, 1), 99); }\n}\n")
+    assert rr.file_examples(source, "gcd") == ["assert gcd(12, 18) == 6", "assert gcd(7, 0) == 7"]
+
+
+def test_integers_of_the_function_come_first_and_a_bound_on_a_parameter_is_preferred():
+    source = "const LIMIT: u32 = 77;\npub fn clamp(n: u32) -> u32 { if n > 1_000 { 1000 } else if n == 0x10 { 3u32 } else { n } }\n"
+    values, preferred, reason = rr.integer_seeds(source, "clamp")
+    assert list(values) == [1000, 16, 3, 77] and preferred == {0: {1000: None, 16: None}} and reason is None
+    assert rr.integer_seeds(source, "absent")[2] == "the file has no free function `absent`"
+
+
 def test_a_changed_argument_comes_back_as_the_answer_and_says_so():
     f = rr.read_function("pub fn bump(v: &mut Vec<i64>) { for x in v.iter_mut() { *x += 1; } }\n")
     assert f["rust"]["params"][0]["by"] == "mut" and f["kinds"] == ["list[int]"]
