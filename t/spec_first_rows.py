@@ -67,20 +67,34 @@ def python_question(entry: dict) -> list[dict]:
 SPEC_PRIMER = ""   # t/spec_first.py --spec-primer: a grammar card and worked examples for a teacher that has never seen t
 
 
-def spec_question(entry: dict, code: str) -> list[dict]:
+LANGUAGES = {"rust": "Rust"}      # the fence word and the word in the question, for code that is not Python
+
+
+def _code_block(code: str, language: str) -> str:
+    return f"```{language}\n" + code.strip("\n") + "\n```"
+
+
+def spec_question(entry: dict, code: str, language: str = "python") -> list[dict]:
     arity, kinds, ret = se.signature_words(entry, surface=True)
     system = SPEC_SYSTEM + ("\n\n" + SPEC_PRIMER if SPEC_PRIMER else "")
+    if language == "python":
+        shown = "\n\nA Python solution:\n" + python_block(code)
+    else:
+        shown = f"\n\nA {LANGUAGES[language]} function:\n" + _code_block(code, language)
     return [{"role": "system", "content": system},
-            {"role": "user", "content": _statement(entry) + "\n\nA Python solution:\n" + python_block(code) +
+            {"role": "user", "content": _statement(entry) + shown +
              f"\n\nWrite the specification of the t task named `{entry['fn']}` with {arity} parameter(s) of "
              f"type(s) {kinds}, in the order the tests pass them, returning {ret}: the ensures must specify "
              "the result, and the body stays empty."}]
 
 
-def proof_question(spec: dict, code: str) -> list[dict]:
+def proof_question(spec: dict, code: str, language: str = "python") -> list[dict]:
+    if language == "python":
+        shown = "\n\nA Python solution to the same problem:\n" + python_block(code)
+    else:
+        shown = f"\n\nA {LANGUAGES[language]} function for the same problem:\n" + _code_block(code, language)
     return [{"role": "system", "content": se.STUDENT_SYSTEM},
-            {"role": "user", "content": student_rows.ASK + loop_dataset.fence(surface.print_task(spec).strip()) +
-             "\n\nA Python solution to the same problem:\n" + python_block(code)}]
+            {"role": "user", "content": student_rows.ASK + loop_dataset.fence(surface.print_task(spec).strip()) + shown}]
 
 
 def specification_of(task: dict) -> dict:

@@ -1,0 +1,108 @@
+"""The seam that lets the checks behind dawnr verify hold a specification against a function in another language:
+spec_gate.judge, verify_probes.check and verify_probes.measure take a `subject` (t/rust_subject.py is the real one)
+and keep their Python path as it is. The person's own function is the oracle, as VERT checks a model-written Rust
+program against an oracle program by property-based testing (arXiv:2404.18852), and an answer is kept only when the
+independent artifacts agree, as in Clover (arXiv:2310.17807). Setting aside an input where the function gives no
+answer is this check's own rule. These tests use a fake subject over a Python function."""
+import contextlib
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import answer                                                   # noqa: E402
+import spec_check                                               # noqa: E402
+import spec_first_rows                                          # noqa: E402
+import spec_gate                                                # noqa: E402
+import surface                                                  # noqa: E402
+import to_python                                                # noqa: E402
+import verify_probes                                            # noqa: E402
+
+TASK = surface.parse("t 1\ntask double(n: int) returns (r: int)\n  ensures r == 2 * n\n{\n  r := 2 * n;\n}\n")
+TESTS = ["assert double(3) == 6", "assert double(0) == 0"]
+ENTRY = answer.entry_of("Twice the number.", TESTS, typed=True)
+
+
+class Fake:
+    """A subject over a Python function `f` that gives no answer where `none_when` holds."""
+    language, fence, LoadError, NoAnswer, adapters = "Rust", "rust", RuntimeError, (LookupError,), []
+
+    def __init__(self, f, none_when=None):
+        self.f, self.none_when = f, none_when or (lambda *args: False)
+
+    def run_examples(self, asserts):
+        return {"status": "ran", "verdicts": ["pass"] * len(asserts), "all_pass": True}
+
+    def session(self, entry):
+        def oracle(*args):
+            if self.none_when(*args):
+                raise LookupError("no answer here")
+            return self.f(*args)
+        return contextlib.nullcontext(), oracle
+
+    def run_rows(self, rows):
+        verdicts = []
+        for row in rows:
+            args = verify_probes.unpack(row["args"])
+            if self.none_when(*args):
+                verdicts.append("none")
+            else:
+                verdicts.append("pass" if to_python._t_same(self.f(*args), verify_probes.unpack(row["answer"])) else "fail")
+        return verdicts
+
+    def seeds(self, src, fn):
+        return {}, {}, None
+
+
+def test_a_specification_is_held_against_a_subject_instead_of_python():
+    held = spec_gate.judge(TASK, ENTRY, "fn double", subject=Fake(lambda n: 2 * n))
+    assert held["passes"] and held["agreement"]["draws"] >= spec_check.MIN_DRAWS
+    assert not spec_gate.judge(TASK, ENTRY, "fn double", subject=Fake(lambda n: 2 * n + (n == 3)))["passes"]
+
+
+def test_a_subject_that_does_not_load_is_said_in_its_own_language():
+    class Broken(Fake):
+        LoadError = KeyError
+
+        def session(self, entry):
+            raise KeyError("E0432")
+    assert spec_gate.judge(TASK, ENTRY, "fn double", subject=Broken(None))["why"].startswith("the Rust does not load")
+
+
+def test_inputs_with_no_answer_are_set_aside_and_counted():
+    same = verify_probes.check(TASK, "fn double", "double", TESTS, subject=Fake(lambda n: 2 * n, none_when=lambda n: n == 7))
+    assert same["agrees"] and same["set aside"] == 1 and same["inputs"] == len(same["probes"]) >= verify_probes.MIN_COMPARED
+    assert not any(verify_probes.unpack(row["args"]) == [7] for row in same["probes"])
+
+
+def test_a_different_answer_is_named_and_nothing_agrees():
+    same = verify_probes.check(TASK, "fn double", "double", TESTS, subject=Fake(lambda n: 0 if n == 7 else 2 * n))
+    assert not same["agrees"] and not same.get("abstained") and "double(*[7])" in same["first"]
+
+
+def test_too_few_answers_after_setting_some_aside_is_an_abstention():
+    same = verify_probes.check(TASK, "fn double", "double", TESTS, subject=Fake(lambda n: 2 * n, none_when=lambda n: n not in (0, 3)))
+    assert not same["agrees"] and same["abstained"] and "too few to compare" in same["why"]
+
+
+def test_an_example_that_gets_no_answer_is_an_abstention_that_says_so():
+    class Flaky(Fake):                                          # answers everything except the example rows
+        def run_rows(self, rows):
+            return ["none" if "example" in row else "pass" for row in rows]
+    same = verify_probes.check(TASK, "fn double", "double", TESTS, subject=Flaky(lambda n: 2 * n))
+    assert not same["agrees"] and same["abstained"] and "gave no answer at its own example `double(3) == 6`" in same["why"]
+
+
+def test_the_integers_to_try_come_from_the_subject():
+    class Seeded(Fake):
+        def seeds(self, src, fn):
+            return {123456: None}, {0: {123456: None}}, None
+    same = verify_probes.check(TASK, "fn double", "double", TESTS, subject=Seeded(lambda n: 7 if n == 123456 else 2 * n))
+    assert not same["agrees"] and "double(*[123456])" in same["first"] and same["seeding"]["mined literals"] == 1
+
+
+def test_the_questions_show_rust_in_a_rust_fence_and_python_as_before():
+    assert "A Rust function:\n```rust\nfn double" in spec_first_rows.spec_question(ENTRY, "fn double", language="rust")[1]["content"]
+    assert "A Rust function for the same problem:\n```rust\n" in spec_first_rows.proof_question(TASK, "fn double", language="rust")[1]["content"]
+    assert "A Python solution:\n```python\ndef double" in spec_first_rows.spec_question(ENTRY, "def double")[1]["content"]
+    assert "A Python solution to the same problem:\n```python\ndef double" in spec_first_rows.proof_question(TASK, "def double")[1]["content"]

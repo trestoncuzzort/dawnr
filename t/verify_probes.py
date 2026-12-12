@@ -10,9 +10,14 @@ import answer
 import interp
 import py_sandbox
 import python_seeds
+import spec_check
 import spec_experiment
 import to_python
 import typed_values
+
+# A function in another language that gives no answer at some inputs is compared on the rest only when at least
+# this many inputs answered: the same floor the specification check sets for its draws.
+MIN_COMPARED = spec_check.MIN_DRAWS
 
 
 def pack(value):
@@ -266,18 +271,19 @@ class Comparison:
         return rows, refusals
 
 
-def check(task, src, fn, tests=None, n=200, per_test=3, outside=0, *, seed=True):
+def check(task, src, fn, tests=None, n=200, per_test=3, outside=0, *, seed=True, subject=None):
+    """`subject` (t/rust_subject.py) runs the comparison in another language in place of the Python sandbox."""
     tests = [t.strip() for t in tests or [] if t.strip()]
     try:
         comp = Comparison(task, fn, tests)
-        return _compare(comp, src, tests, n, per_test, outside, seed)
+        return _compare(comp, src, tests, n, per_test, outside, seed, subject)
     except to_python.Uncarried as why:
         return {"agrees": False, "abstained": True, "inputs": 0, "why": f"the comparison with your function cannot carry {why}"}
     except (ValueError, RecursionError) as why:
         return {"agrees": False, "abstained": True, "inputs": 0, "why": str(why)}
 
 
-def _compare(comp, src, tests, n, per_test, outside, seed):
+def _compare(comp, src, tests, n, per_test, outside, seed, subject=None):
     ordinary, refusals = comp.ordinary(tests, n, outside)
     examples = [{**row, "example": i, "t args": comp.example_input(i)} for i, (row, _) in enumerate(comp.examples)]
 
@@ -301,7 +307,8 @@ def _compare(comp, src, tests, n, per_test, outside, seed):
         args = unpack(row["args"])
         return key(row, args), row, len(assertion), args
 
-    extra, seeding = (python_seeds.additions(comp.task, src, comp.fn, comp.names, existing, tried_integers, n, make_probe)
+    extra, seeding = (python_seeds.additions(comp.task, src, comp.fn, comp.names, existing, tried_integers, n, make_probe,
+                                             seeds=None if subject is None else subject.seeds)
                       if seed else ([], {}))
     report = {"agrees": False, "inputs": 0, "refused": 0}
     if seed:
@@ -319,6 +326,8 @@ def _compare(comp, src, tests, n, per_test, outside, seed):
     rows = ordinary + examples + extra + refusals
     # The sandbox and the certificate consume the same ordered comparisons.
     lines = [comp.assertion(row) for row in rows]
+    if subject is not None:
+        return _compare_subject(comp, subject, rows, lines, examples, report)
     result = py_sandbox.run_tests(src + to_python._REFUSES, [strict for strict, _ in lines], per_test=per_test)
     if result.get("status") == "ran":
         report.update(inputs=len(rows) - len(refusals), refused=len(refusals))
@@ -336,6 +345,35 @@ def _compare(comp, src, tests, n, per_test, outside, seed):
     else:
         _unrun(seeding, "sandbox " + result.get("status", "unavailable"))
     return {**report, "why": json.dumps(result)[:300]}
+
+
+def _compare_subject(comp, subject, rows, lines, examples, report):
+    """The comparison run by a function in another language. An input where it gives no answer (a panic, a time
+    out, an argument its type cannot hold) is set aside and counted; the rest must answer as the t program does.
+    No answer at one of its own examples, or too few answers left, is an abstention."""
+    if any("heap" in row or row.get("refuses") for row in rows):
+        return {**report, "abstained": True,
+                "why": f"a t program that changes its arguments is not compared with a {subject.language} function yet"}
+    verdicts = subject.run_rows(rows)
+    answered = [row for row, verdict in zip(rows, verdicts) if verdict == "pass"]
+    aside = sum(verdict == "none" and "example" not in row for row, verdict in zip(rows, verdicts))
+    report.update(inputs=len(answered), refused=0, **{"set aside": aside})
+    for (_, shown), row, verdict in zip(lines, rows, verdicts):
+        if verdict == "fail":
+            return {**report, "first": shown, "why": "it does not answer as your function does"}
+        if verdict == "none" and "example" in row:
+            return {**report, "abstained": True,
+                    "why": f"your function gave no answer at its own example `{shown[7:]}` this time"}
+    if aside and len(answered) < MIN_COMPARED:
+        return {**report, "abstained": True,
+                "why": f"your function gave no answer on {aside} of the {len(rows)} inputs tried, and {len(answered)} "
+                       "answered inputs are too few to compare"}
+    try:
+        for i, row in enumerate(examples):
+            comp.check_example(i, comp.environment(row))
+    except ValueError as why:
+        return {**report, "abstained": isinstance(why, python_seeds.Unrecordable), "why": str(why)}
+    return {**report, "agrees": True, "probes": answered}
 
 
 def _unrun(seeding, reason):
@@ -471,10 +509,10 @@ class SpecificationCalls:
             self.pending = []
 
 
-def measure(task, entry, code, recorded=None):
+def measure(task, entry, code, recorded=None, subject=None):
     import spec_gate
     evidence = SpecificationCalls(recorded)
-    result = spec_gate.judge(task, entry, code, evidence=evidence)
+    result = spec_gate.judge(task, entry, code, evidence=evidence, subject=subject)
     evidence.finish()
     if evidence.unrecordable:
         return {**result, "passes": False, "why": evidence.unrecordable}
