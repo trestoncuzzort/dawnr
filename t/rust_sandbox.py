@@ -69,9 +69,12 @@ class LoadError(Exception):
 
 
 def _ask(cmd: list[str]) -> str | None:
-    """What a trusted program prints on no input, or None."""
+    """What a trusted program prints on no input, or None. It runs in the root folder: rustup's rustc follows a
+    rust-toolchain.toml found by walking up from the folder it runs in, and that file's `path` can name any folder
+    as the toolchain (rustup's user guide, "Overrides"), so the caller's folder must not choose what runs here."""
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL)
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL,
+                           cwd="/")
     except (OSError, subprocess.TimeoutExpired):
         return None
     return p.stdout.strip() if p.returncode == 0 else None

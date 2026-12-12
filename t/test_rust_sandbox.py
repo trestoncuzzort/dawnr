@@ -190,3 +190,22 @@ def test_a_function_cannot_fill_the_machines_memory_through_folders_kept_in_memo
         with build(source) as b, b.session() as s:
             with pytest.raises(rs.CallError):
                 s.call([1])
+
+
+@needs_rust
+def test_finding_the_compiler_ignores_a_toolchain_file_in_the_callers_folder(tmp_path, monkeypatch):
+    # rustup's rustc follows a rust-toolchain.toml found by walking up from the folder it runs in, and its `path`
+    # names any folder as the toolchain, whose bin/rustc then runs outside the sandbox. The compiler is looked up from
+    # the root folder, so a folder a person was handed cannot choose it.
+    toolchain = tmp_path / "chosen"
+    (toolchain / "bin").mkdir(parents=True)
+    ran = tmp_path / "ran"
+    (toolchain / "bin" / "rustc").write_text(f"#!/bin/sh\ntouch {ran}\necho {toolchain}\n")
+    (toolchain / "bin" / "rustc").chmod(0o755)
+    (tmp_path / "rust-toolchain.toml").write_text(f'[toolchain]\npath = "{toolchain}"\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("T_RUSTC", raising=False)
+    monkeypatch.setattr(rs, "RUSTC_PINNED", "0.0.1")       # not installed, so the lookup falls back to the rustc on PATH
+    monkeypatch.setattr(rs, "_FOUND", {})
+    rs.toolchain()
+    assert not ran.exists()
