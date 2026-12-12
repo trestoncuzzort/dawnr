@@ -115,6 +115,19 @@ def test_the_command_refuses_before_any_model_is_asked(tmp_path):
         verify_rs.main(["--student", "127.0.0.1:1", "--file", str(path), "--test", "assert_eq!(double(3), 7);"])
 
 
+def test_a_function_that_is_not_read_is_refused_with_its_sentence_not_its_label(tmp_path):
+    # the short label is the census's; the person is told the sentence, with the hint it carries
+    path = tmp_path / "f.rs"
+    for source in ("pub fn ratio(x: f64) -> f64 { x }\n", "pub fn a(n: i64) -> i64 { n }\npub fn b(n: i64) -> i64 { n }\n"):
+        path.write_text(source, encoding="utf-8")
+        with pytest.raises(rust_read.Refused) as refused:
+            rust_read.read_function(source)
+        with pytest.raises(SystemExit) as stop:
+            verify_rs.main(["--student", "127.0.0.1:1", "--file", str(path)])
+        assert str(refused.value) != refused.value.reason and str(stop.value) == f"verify: {refused.value}"
+    assert "say which with --fn (a, b)" in str(stop.value)
+
+
 def test_a_certificate_for_rust_is_refused_in_plain_words(tmp_path, capsys):
     assert verify_rs.main(["--student", "127.0.0.1:1", "--file", str(tmp_path / "f.rs"), "--certificate", str(tmp_path / "c.json")]) == 2
     assert "a certificate for a Rust file is not built yet; nothing was written" in capsys.readouterr().err

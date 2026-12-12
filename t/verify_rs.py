@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         function = rust_read.read_function(source, a.fn)
     except rust_read.Refused as refused:
-        raise SystemExit(f"verify: {refused.reason}")
+        raise SystemExit(f"verify: {refused}")
     with _subject(function, a.edition) as subject:
         try:
             tests, from_file, unused = _examples(a, source, function, subject)
