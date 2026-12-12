@@ -137,3 +137,51 @@ What each outcome changes:
 
 Not measured here: whether a shown twin is what the doc comment means. The check compares with the code, not with
 the words.
+
+## A second writer, Command A through Cohere's API, registered 2026-12-12 09:00Z before it is run (P7 to P9)
+
+**Why a second writer.** No machine with the card the run above needs was free in AWS from 04:25Z on 2026-12-12;
+the tries go on until 19:12Z. A model behind an API needs no card, and the Cohere Labs Catalyst Grant pays for its
+calls. The run above stays registered as it is and runs when its machine is made; nothing here changes it.
+
+**The run.** The same 161 functions and the same command as above, with two differences only.
+
+- The writer is Command A (`command-a-03-2025`) through Cohere's v2 Chat API. Like Qwen4-35B-A3B it has never seen
+  t, so the language's reference comes first in each question. `t/recipes/cohere_proxy.py` answers in the
+  chat-completions shape `verify_rs.py` asks in: it passes the temperature, top-p, seed and token limit through,
+  sets no thinking budget (Command A does not think), and prices each call from Cohere's billed units in the grant's ledger. A call that fails
+  after every retry is an empty reply, one candidate lost. The key is in the proxy's environment only, so no
+  process that compiles or runs the collection's code holds it.
+- The machine has 16 cores, 64 GiB of memory and no card (Ubuntu 24.04). Four functions run at a time, half the
+  eight above for half the cores; each still runs four provers at a time and gets 60 minutes.
+
+```bash
+mkdir -p ~/cohere/out ~/.config/cohere
+python3 -c 'import json, sys; sys.path.insert(0, "t"); import rust_read; from pathlib import Path; root = Path(sys.argv[1]); rows = json.load(open(sys.argv[2]))["rows"]; print("\n".join(r["file"] + " " + r["fn"] for r in rows if r["outcome"] == "posed" and rust_read.read_function((root / r["file"]).read_text(encoding="utf-8"), r["fn"])["doc"].strip()))' ~/corpora/thealgorithms/src ~/census.json > ~/cohere/functions.txt
+python3 t/recipes/cohere_proxy.py --port 8863 --model command-a-03-2025 --concurrency 8 --ceiling 150 --tag rust-verify --log ~/cohere/proxy.jsonl &
+T_MIN_KERNELS=7 xargs -P 4 -L 1 sh -c 'n=$(echo "$0" | tr / _)__$1; timeout 3600 python3 t/verify_rs.py --student 127.0.0.1:8863 --student-name command-a-03-2025 --reference --jobs 4 --file "$HOME/corpora/thealgorithms/src/$0" --fn "$1" --json "$HOME/cohere/out/$n.json" > "$HOME/cohere/out/$n.txt" 2>&1; echo "$0 $1 $?" >> "$HOME/cohere/exits.txt"' < ~/cohere/functions.txt
+```
+
+The proxy stops calling at 150 USD on its ledger. The estimate is 30 to 60 USD: at most 17 calls a function, each
+about 4,000 tokens in (the reference is about 2,600) and at most 1,024 out, at Command A's 2.50 and 10 USD per
+million tokens in and out. The ledger's total is reported with the result.
+
+- **P7, twins shown.** `MATCH` for at least 3 and at most 25 of the 161 (point guess 10). Command A is larger than
+  Qwen4-35B-A3B (111 billion parameters, all of them used for each token, against about 3 billion) but older
+  (March 2025), and it has written t for dawnr before, as the teacher of the October runs
+  (`t/PREDICT-2026-10-24-cohere-wider-pilot.md`). A larger writer gives well-formed t more often, so the guess is
+  above P4's 8; the provers, not the writer, bound the count (P8). Fewer than 3 or more than 25 proves it wrong.
+- **P8, where it stops.** Of the functions without a `MATCH`, at most 40% have a refusal at the `prover` stage.
+  This is above P5's 30% because a stronger writer gets more candidates through the earlier checks. More than 40%
+  proves it wrong.
+- **P9, nothing breaks.** Each of the 161 ends in `MATCH` or `NO MATCH SHOWN` (exit 0 or 1), as in P6, and at most
+  1% of the proxy's calls fail (`"ok": false` in its log, a call refused at the ceiling included). Any other end
+  counts against it and is read by hand.
+
+What each outcome changes:
+
+- When both runs are done, they are read function by function: which twins each writer shows and where each
+  stops. That says whether stage 2 should work on the writer or on the reader and the provers.
+- P7 below 3 or above 25, P8 failing, P9 failing: as P4, P5 and P6 say for the run above.
+- Whether this run's shown twins become training rows for dawnr's own model, as the grant allows, is decided
+  separately.
