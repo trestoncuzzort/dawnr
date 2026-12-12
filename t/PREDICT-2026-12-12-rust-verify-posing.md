@@ -94,7 +94,7 @@ most of `dynamic_programming` (40 of 49) and `sorting` (44 of 60); none of `fina
 What it changes: the next reader work that pays most is the person's own types and maps, then floats. Posing a
 file together with the crate modules it uses would add at most 48 functions.
 
-## Twins shown by one open model, registered 2026-12-12 04:45Z before it is run (P4 to P6)
+## Twins shown by one open model, registered 2026-12-12 04:33Z before it is run (P4 to P6)
 
 **The run.** `t/verify_rs.py --reference` on each posed function above that has a doc comment: 161 functions
 (dynamic programming 35, bit manipulation 23, strings 22, ciphers 17, math 15, sorting 10, the rest 39). The writer
