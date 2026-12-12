@@ -1,0 +1,110 @@
+"""t/rust_read.py: a Rust file read without a compiler, far enough to pose one free function: its signature, its
+doc comment, its text and the file's functions it calls. What the scanner must not mistake for a function follows
+the Rust Reference's lexical rules (doc.rust-lang.org/reference/tokens.html: nested block comments, raw strings with
+any number of #, character literals against lifetimes) and its function items
+(doc.rust-lang.org/reference/items/functions.html). A misread cannot give a false result: the compiler checks the
+caller written from it against the real signature."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import rust_read as rr                                          # noqa: E402
+
+GCD = "/// The greatest common divisor.\npub fn gcd(mut a: u64, mut b: u64) -> u64 {\n    while b != 0 { let t = b; b = a % b; a = t; }\n    a\n}\n"
+
+
+def test_a_plain_function_is_read_with_its_types_its_doc_comment_and_its_text():
+    f = rr.read_function(GCD)
+    assert (f["fn"], f["params"], f["kinds"], f["written"]) == ("gcd", ["a", "b"], ["int", "int"], ["u64", "u64"])
+    assert f["doc"] == "The greatest common divisor." and f["language"] == "Rust" and f["code"] == GCD
+    assert f["definition"].startswith("pub fn gcd(") and f["definition"].rstrip().endswith("}")
+    assert f["rust"]["returns"] == {"k": "int", "name": "u64"} and f["rust"]["adapters"] == []
+    assert [p["by"] for p in f["rust"]["params"]] == ["value", "value"]
+
+
+@pytest.mark.parametrize("written, kind", [
+    ("i32", "int"), ("usize", "int"), ("bool", "bool"), ("String", "str"), ("&str", "str"), ("Vec<i64>", "list[int]"),
+    ("&[u8]", "list[int]"), ("&Vec<Vec<i32>>", "list[list[int]]"), ("(i64, bool)", "tuple[int, bool]"),
+    ("&[String]", "list[str]"), ("Vec<(i64, i64)>", "list[tuple[int, int]]"), ("std::vec::Vec<i64>", "list[int]"),
+    ("&i64", "int"), ("&(i64, String)", "tuple[int, str]")])
+def test_each_carried_type_has_its_kind(written, kind):
+    assert rr.read_function(f"fn f(x: {written}) -> i64 {{ 0 }}")["kinds"] == [kind]
+
+
+@pytest.mark.parametrize("source, fn, word, reason", [
+    ("struct S;\n", None, "the file has no free function", "no free function"),
+    ("fn a(x: i64) -> i64 { x }\nfn b(x: i64) -> i64 { x }\n", None, "more than one function; say which with --fn (a, b)", "more than one function"),
+    ("fn a(x: i64) -> i64 { x }\n", "b", "no free function `b`", "no free function"),
+    ("struct S;\nimpl S { fn m(&self, x: i64) -> i64 { x } }\n", "m", "`m` is a method; only free functions are read", "method"),
+    ("fn a() -> i64 { 1 }\n", None, "`a` takes no parameter", "no parameter"),
+    ("fn a(x: f64) -> i64 { 0 }\n", None, "`x: f64` is a float; floats are not read yet", "float"),
+    ("fn a(x: i64) -> f32 { 0.0 }\n", None, "returns `f32`, a float; floats are not read yet", "float"),
+    ("fn a(m: std::collections::HashMap<i64, i64>) -> i64 { 0 }\n", None, "is not a type this reads (integers, bool", "type not read"),
+    ("fn a(x: &[&str]) -> i64 { 0 }\n", None, "`x: &[&str]` holds a reference inside a collection; that is not carried yet", "reference inside a collection"),
+    ("fn a(x: Option<i64>) -> i64 { 0 }\n", None, "`x: Option<i64>` is an optional argument; those are not posed yet", "optional argument"),
+    ("fn a(x: [i64; 3]) -> i64 { 0 }\n", None, "`x: [i64; 3]` is a fixed-size array; arrays are not posed yet", "fixed-size array"),
+    ("fn a(x: i64) -> Option<Option<i64>> { None }\n", None, "an Option inside an Option cannot cross", "option inside option"),
+    ("fn a(x: Result<i64, String>) -> i64 { 0 }\n", None, "is not a type this reads", "type not read"),
+    ("fn a(f: impl Fn(i64) -> i64) -> i64 { f(1) }\n", None, "is not a type this reads", "type not read"),
+    ("fn a(c: char) -> i64 { 0 }\n", None, "is not a type this reads", "type not read"),
+    ("fn a<const N: usize>(x: [i64; N]) -> i64 { 0 }\n", None, "`a` has a const generic", "const generic"),
+    ("unsafe fn a(x: i64) -> i64 { x }\n", None, "`a` is unsafe; only a plain function is read", "not a plain function"),
+    ("async fn a(x: i64) -> i64 { x }\n", None, "`a` is async; only a plain function is read", "not a plain function"),
+    ("fn a(x: i64) { }\n", None, "`a` returns nothing and changes none of its arguments", "returns nothing")])
+def test_what_is_not_read_is_refused_by_name(source, fn, word, reason):
+    with pytest.raises(rr.Refused, match=re.escape(word)) as refused:
+        rr.read_function(source, fn)
+    assert refused.value.reason == reason
+
+
+def test_one_public_function_beside_private_helpers_needs_no_fn():
+    assert rr.read_function("fn h(x: i64) -> i64 { x }\npub fn f(n: i64) -> i64 { h(n) }\n")["fn"] == "f"
+
+
+def test_the_function_no_other_calls_is_the_entry_and_shown_holds_only_what_it_calls():
+    f = rr.read_function("fn h(x: i64) -> i64 { x }\nfn spare(x: i64) -> i64 { x }\nfn f(n: i64) -> i64 { h(n) }\n", "f")
+    assert f["shown"].startswith("fn f(") and "fn h(" in f["shown"] and "spare" not in f["shown"]
+    assert rr.read_function("fn h(x: i64) -> i64 { x }\nfn f(n: i64) -> i64 { h(n) }\n")["fn"] == "f"
+
+
+def test_main_and_test_functions_are_never_the_entry():
+    source = GCD + "fn main() { println!(\"{}\", gcd(4, 6)); }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn small() { assert_eq!(gcd(4, 6), 2); }\n}\n"
+    assert [f["name"] for f in rr.functions(source)] == ["gcd", "main"] and rr.read_function(source)["fn"] == "gcd"
+
+
+def test_fn_inside_comments_strings_raw_strings_and_macros_is_not_a_function():
+    source = ('// fn ghost(x: i64) -> i64 { x }\n/* fn ghost2() {} /* nested */ still a comment */\n'
+              'const S: &str = "fn ghost3(x: i64) -> i64 { x }";\nconst R: &str = r#"fn ghost4() { " }"#;\n'
+              'macro_rules! m { () => { fn ghost5(x: i64) -> i64 { x } } }\n'
+              "fn real<'a>(c: &'a str) -> usize { let _q = '{'; let _b = b'}'; let _s = \"}\"; c.len() }\n")
+    assert [f["name"] for f in rr.functions(source)] == ["real"]
+
+
+def test_windows_line_endings_and_a_byte_order_mark_read_the_same():
+    assert rr.read_function("﻿" + GCD.replace("\n", "\r\n"))["kinds"] == ["int", "int"]
+
+
+def test_a_generic_function_is_posed_with_i64_and_says_so():
+    f = rr.read_function("pub fn largest<T: Ord + Copy>(xs: &[T]) -> Option<T> { xs.iter().copied().max() }\n")
+    assert f["kinds"] == ["list[int]"] and f["rust"]["generics"] == ["T"]
+    assert f["rust"]["answer"] == {"k": "option", "of": {"k": "int", "name": "i64"}}
+    assert f["rust"]["adapters"] == ["posed with `i64` for `T`"]
+
+
+def test_a_result_is_posed_as_its_value_and_says_errors_are_not_covered():
+    f = rr.read_function("pub fn half(n: i64) -> Result<i64, String> { if n % 2 == 0 { Ok(n / 2) } else { Err(\"odd\".into()) } }\n")
+    assert f["rust"]["returns"]["k"] == "result" and f["rust"]["answer"] == {"k": "int", "name": "i64"}
+    assert f["rust"]["adapters"] == ["inputs where it returns an error are not covered"]
+
+
+def test_a_changed_argument_comes_back_as_the_answer_and_says_so():
+    f = rr.read_function("pub fn bump(v: &mut Vec<i64>) { for x in v.iter_mut() { *x += 1; } }\n")
+    assert f["rust"]["params"][0]["by"] == "mut" and f["kinds"] == ["list[int]"]
+    assert f["rust"]["answer"] == {"k": "seq", "of": {"k": "int", "name": "i64"}}
+    assert f["rust"]["adapters"] == ["the changed argument `v` is returned as the answer"]
+    g = rr.read_function("pub fn pop_last(v: &mut Vec<i64>) -> Option<i64> { v.pop() }\n")
+    assert g["rust"]["answer"]["k"] == "tuple" and g["rust"]["adapters"] == ["the answer is the returned value with the changed argument `v`"]
