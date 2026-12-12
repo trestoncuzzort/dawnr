@@ -178,3 +178,15 @@ def test_an_interrupted_call_never_hands_its_reply_to_the_next_call():
             with spec_check.deadline(0.5):
                 s.call([7])
         assert s.call([2]) == "2"
+
+
+@needs_rust
+def test_a_function_cannot_fill_the_machines_memory_through_folders_kept_in_memory():
+    # /tmp, /home and /dev/shm live in memory, and the file size limit holds per file: each folder has a size, and
+    # /dev itself is read-only, so 64 files of 1 MiB there make the call fail
+    for folder in ("/tmp", "/home", "/dev/shm", "/dev"):
+        source = ('pub fn f(n: i64) -> i64 {\n    for i in 0..64 {\n        std::fs::write(format!("' + folder +
+                  '/f{i}"), vec![1u8; 1 << 20]).unwrap();\n    }\n    n\n}\n')
+        with build(source) as b, b.session() as s:
+            with pytest.raises(rs.CallError):
+                s.call([1])

@@ -50,6 +50,7 @@ FLAGS = ["-C", "opt-level=0", "-C", "overflow-checks=on", "-C", "debug-assertion
          "--cap-lints", "allow"]
 PRLIMIT = "/usr/bin/prlimit"
 REPLY_LIMIT = 8 << 20
+SCRATCH_MB, COMPILE_TMP_MB = 16, 1024                          # each folder kept in memory; the compiler's /tmp
 _SYSTEM = ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives")
 _FOUND: dict = {}
 _GONE, _LONG = object(), object()
@@ -122,9 +123,14 @@ def why_unavailable() -> str:
     return _missing() or ""
 
 
-def _base() -> list[str]:
+def _base(tmp_mb: int = SCRATCH_MB) -> list[str]:
+    """bwrap's common part. The folders kept in memory each get a size (bwrap --size): the file size limit holds per
+    file, so without one many small files could fill the machine's memory before the time limit. /dev is made
+    read-only once its /dev/shm is mounted; device nodes such as /dev/null still take writes."""
+    small, tmp = str(SCRATCH_MB << 20), str(tmp_mb << 20)
     cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
-           "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home"]
+           "--proc", "/proc", "--dev", "/dev", "--size", small, "--tmpfs", "/dev/shm", "--remount-ro", "/dev",
+           "--size", tmp, "--tmpfs", "/tmp", "--size", small, "--tmpfs", "/home"]
     for d in _SYSTEM:
         if Path(d).exists():
             cmd += ["--ro-bind", d, d]
@@ -133,7 +139,7 @@ def _base() -> list[str]:
 
 def compile_command(job: Path, build: Path, tc: dict, edition: str) -> list[str]:
     sysroot = tc["sysroot"]
-    return _base() + [
+    return _base(COMPILE_TMP_MB) + [
         "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "HOME", "/tmp", "--setenv", "TMPDIR", "/tmp",
         "--ro-bind", sysroot, sysroot, "--ro-bind", str(job), "/job", "--bind", str(build), "/build", "--chdir", "/build",
         PRLIMIT, f"--as={COMPILE_MEMORY_MB << 20}", "--fsize=1073741824", "--core=0", "--",
