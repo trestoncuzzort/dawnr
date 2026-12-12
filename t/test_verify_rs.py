@@ -173,3 +173,16 @@ def test_the_command_says_when_it_added_an_example_on_text_that_is_not_plain_asc
     out = capsys.readouterr().out
     assert "One more example was taken from your function, on text that is not plain ASCII:" in out
     assert "  assert size('naïve') == 6" in out
+
+
+@needs_rust
+def test_the_command_says_the_function_was_tested_as_a_debug_build(tmp_path, monkeypatch, capsys):
+    # overflow checks and debug assertions are both on, so code under cfg(debug_assertions) is the code compared
+    path = tmp_path / "double.rs"
+    path.write_text(DOUBLE, encoding="utf-8")
+    monkeypatch.setattr(verify_rs.python_beside, "api_decode", lambda *a, **k: student())
+    monkeypatch.setattr(verify_rs.verify_py, "verify", lambda entry, *a, **k: {
+        "fn": "double", "tests": entry["rec"]["test_list"], "refused": [], "stages": [], "shown": None, "why": "nothing shown"})
+    verify_rs.main(["--student", "127.0.0.1:1", "--file", str(path), "--test", "assert_eq!(double(3), 6);",
+                    "--test", "assert_eq!(double(0), 0);"])
+    assert "Compiled alone with rustc 1.97.1 as a debug build: overflow checks and debug assertions on." in capsys.readouterr().out

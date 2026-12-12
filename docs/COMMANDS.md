@@ -169,9 +169,10 @@ dawnr verify largest.rs
 dawnr compiles the file alone with `rustc` inside the sandbox (no Cargo and no
 other crates) and runs your function there. It reads one free function whose
 parameters are integers, `bool`, text, `Vec`s and slices of them, and tuples;
-it may also return an `Option` or a `Result`. Overflow checks are on, so an
-input your function panics on is an input it gives no answer for: those inputs
-are set aside and counted in the output. A generic function is posed with
+it may also return an `Option` or a `Result`. It is compiled as a debug build:
+overflow checks and debug assertions are on, so an input your function panics
+on is an input it gives no answer for: those inputs are set aside and counted
+in the output. A generic function is posed with
 `i64`, a `Result` is compared only where it is `Ok`, and a `&mut` argument
 comes back as part of the answer; the output says so each time. Examples come
 from `--test` (the `assert f(...) == ...` form, or a direct

@@ -12,7 +12,8 @@ What a shown result means. The t program is proved by the provers, and wherever 
 on the inputs compared, it gave the same answer the t program gives. Where it gave no answer (a panic, an overflow,
 an error result, a value its parameter type cannot hold, the time limit), the input was set aside and counted; when
 too few inputs are left, nothing is shown. An overflow is a panic, never a wrapped number: the file is compiled
-with overflow checks on (t/rust_sandbox.py).
+as a debug build, with overflow checks and debug assertions on (t/rust_sandbox.py), so code under
+`cfg(debug_assertions)` is the code compared, and the output says so.
 
 What is read (t/rust_read.py): one free function with plain parameters of integer types, bool, String and &str,
 Vec and slices of them, and tuples; a generic parameter is posed with `i64`; an `Option` is read as its value or
@@ -139,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(["One more example was taken from your function, on text that is not plain ASCII:"]
                         + ["  " + line for line in added]) + "\n")
     print(verify_py.render(r, drawn))
-    print(f"\nCompiled alone with rustc {subject.rustc}, overflow checks on.")
+    print(f"\nCompiled alone with rustc {subject.rustc} as a debug build: overflow checks and debug assertions on.")
     if a.json:
         a.json.write_text(json.dumps(r, indent=1, default=str) + "\n", encoding="utf-8")
     shown = r["shown"] or {}
