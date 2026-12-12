@@ -236,7 +236,11 @@ class Session:
         self._buf = b""
         self._p = subprocess.Popen(run_command(self._b._build, self._marker, self.memory_mb), stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
-        first = self._read(self.per_call + 5)
+        try:
+            first = self._read(self.per_call + 5)
+        except BaseException:
+            self._kill()                                            # cut short: its ready line must not be taken for a reply
+            raise
         if not isinstance(first, dict) or not first.get("ready"):
             self._kill()
             raise LoadError("the compiled program did not start in the sandbox")
@@ -290,10 +294,15 @@ class Session:
         try:
             self._p.stdin.write((line + "\n").encode("utf-8"))
             self._p.stdin.flush()
+            reply = self._read(self.per_call)
         except OSError:
             self._kill()
             raise CallError("the process stopped") from None
-        reply = self._read(self.per_call)
+        except BaseException:
+            # Cut short by the caller (spec_check calls an oracle under its own deadline): the process may still
+            # answer this input, and that answer must never be read as the next one's.
+            self._kill()
+            raise
         if reply is None:
             self._kill()                                            # it may still be running; never reuse it
             raise CallTimeout()

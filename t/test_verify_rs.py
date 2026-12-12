@@ -1,0 +1,125 @@
+"""dawnr verify FILE.rs (t/verify_rs.py): a Rust function the person already has, given a proved t twin. The
+function, compiled alone and run in the sandbox (t/rust_subject.py), decides what a specification and a body are
+worth, as the oracle does in VERT (arXiv:2404.18852); the provers decide the rest. Where the Rust gives no answer (a
+panic, an overflow, an error result, an argument its type cannot hold, the time limit) the input is set aside. The
+tests that compile Rust are skipped where no sandbox for Rust runs."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import rust_read                                                # noqa: E402
+import rust_sandbox                                             # noqa: E402
+import rust_subject                                             # noqa: E402
+import spec_check                                               # noqa: E402
+import verify_probes                                            # noqa: E402
+import verify_py                                                # noqa: E402
+import verify_rs                                                # noqa: E402
+
+needs_rust = pytest.mark.skipif(not rust_sandbox.available(), reason="no sandbox for Rust here")
+
+ALL = {k: "verified / refuted" for k in spec_check.KERNELS}
+
+
+def t(ensures, body=""):                                        # as in t/test_verify_py.py
+    return f"```t\nt 1\ntask double(n: int) returns (r: int)\n  ensures {ensures}\n{{\n{body}}}\n```"
+
+
+BODY = t("r == 2 * n", "  r := 2 * n;\n")
+
+
+def student(*replies):
+    queue = list(replies)
+    asked = []
+
+    def decode(conversations, temperature, salt, first, max_new):
+        asked.append(conversations[0])
+        return [(queue.pop(0) if queue else "no answer", True, 0)]
+    decode.asked = asked
+    return decode
+
+
+def prover(cells_for):
+    return lambda tasks, jobs: {task["name"]: cells_for(task) for task in tasks}
+
+
+DOUBLE = "/// Twice the number.\npub fn double(n: i64) -> i64 {\n    2 * n\n}\n"
+ODD_ONE_OUT = t("r == 2 * n", "  if n == 7 {\n    r := 0;\n  } else {\n    r := 2 * n;\n  }\n")
+COUNTS_CHARACTERS = "```t\nt 1\ntask size(s: seq) returns (r: int)\n  ensures r == len(s)\n{\n  r := len(s);\n}\n```"
+
+
+@needs_rust
+def test_a_proved_program_that_answers_as_the_rust_function_does_is_shown():
+    f = rust_read.read_function(DOUBLE)
+    with rust_subject.RustSubject(f) as subject:
+        entry, drawn = verify_py.entry_for(f, [], subject=subject)
+        assert drawn and entry["rec"]["test_list"][0] == "assert double(2) == 4" and entry["rec"]["text"] == "Twice the number."
+        r = verify_py.verify(entry, f, student(BODY), whole=1, prover=prover(lambda task: ALL), subject=subject)
+    assert r["route"] == "answers" and r["shown"]["proved by"] == 7 and r["shown"]["set aside"] == 0 and r["shown"]["same as yours on"] >= 10
+    assert "Rust `double` matched it on" in verify_py.render(r, drawn).splitlines()[len(r["tests"]) + 2]
+
+
+@needs_rust
+def test_a_wrong_twin_is_refused_with_the_input_named():
+    f = rust_read.read_function(DOUBLE)
+    model = student(t("r == 2 * n"), ODD_ONE_OUT, BODY)
+    with rust_subject.RustSubject(f) as subject:
+        entry, _ = verify_py.entry_for(f, ["assert double(3) == 6", "assert double(0) == 0"], subject=subject)
+        r = verify_py.by_specification(entry, f, model, specs=1, answers=2, prover=prover(lambda task: ALL), subject=subject)
+    assert r["shown"] and any("it does not answer as your function does (`double(*[7]) == 0`" in x for x in r["refused"])
+    # the model was shown the Rust function each time, in a rust fence
+    assert len(model.asked) == 3 and all("```rust\npub fn double(n: i64) -> i64" in conversation[-1]["content"] for conversation in model.asked)
+
+
+@needs_rust
+def test_a_special_case_at_a_rare_number_in_the_rust_is_found_from_its_source():
+    f = rust_read.read_function("pub fn double(n: i64) -> i64 { if n == 123456 { 7 } else { 2 * n } }\n")
+    with rust_subject.RustSubject(f) as subject:
+        entry, _ = verify_py.entry_for(f, ["assert double(3) == 6", "assert double(0) == 0"], subject=subject)
+        r = verify_py.by_answers(entry, f, student(BODY), answers=1, prover=prover(lambda task: ALL), subject=subject)
+    assert r["shown"] is None and any("123456" in x for x in r["refused"])
+
+
+@needs_rust
+def test_an_overflow_is_set_aside_and_never_compared_as_a_number():
+    f = rust_read.read_function("/// Twice the number.\npub fn double(n: i8) -> i8 { 2 * n }\n")
+    pack = verify_probes.pack
+    with rust_subject.RustSubject(f) as subject:
+        rows = [{"args": pack([100]), "answer": pack(200)}, {"args": pack([100]), "answer": pack(-56)},
+                {"args": pack([1000]), "answer": pack(2000)}, {"args": pack([3]), "answer": pack(6)}]
+        assert subject.run_rows(rows) == ["none", "none", "none", "pass"]
+
+
+@needs_rust
+def test_bytes_are_not_characters():
+    f = rust_read.read_function("/// How long the text is.\npub fn size(s: &str) -> usize { s.len() }\n")
+    with rust_subject.RustSubject(f) as subject:
+        tests = verify_py.drawn_tests(f, subject=subject)
+        assert tests[:3] == ["assert size('ab') == 2", "assert size('') == 0", "assert size('naïve') == 6"]
+        entry, _ = verify_py.entry_for(f, tests, subject=subject)
+        r = verify_py.by_answers(entry, f, student(COUNTS_CHARACTERS), answers=1, prover=prover(lambda task: ALL), subject=subject)
+    assert r["shown"] is None and any("fails a test (`assert size('naïve') == 6`: it returns 5)" in x for x in r["refused"])
+
+
+@needs_rust
+def test_the_command_refuses_before_any_model_is_asked(tmp_path):
+    path = tmp_path / "f.rs"
+    path.write_text("use rand::Rng;\npub fn f(n: i64) -> i64 { n }\n")
+    with pytest.raises(SystemExit, match="verify: the file does not compile alone"):
+        verify_rs.main(["--student", "127.0.0.1:1", "--file", str(path)])
+    path.write_text(DOUBLE)
+    with pytest.raises(SystemExit, match="your function fails your own example"):
+        verify_rs.main(["--student", "127.0.0.1:1", "--file", str(path), "--test", "assert_eq!(double(3), 7);"])
+
+
+def test_a_certificate_for_rust_is_refused_in_plain_words(tmp_path, capsys):
+    assert verify_rs.main(["--student", "127.0.0.1:1", "--file", str(tmp_path / "f.rs"), "--certificate", str(tmp_path / "c.json")]) == 2
+    assert "a certificate for a Rust file is not built yet; nothing was written" in capsys.readouterr().err
+
+
+def test_a_rust_example_that_is_not_direct_is_refused_with_the_form_to_write():
+    with pytest.raises(verify_py.Refused, match=r"write it as `assert double\(\.\.\.\) == \.\.\.`"):
+        verify_rs.given(["assert_eq!(double(x), 6);"], "double")
+    assert verify_rs.given(["assert_eq!(double(3), 6);", "assert double(0) == 0"], "double") == ["assert double(3) == 6", "assert double(0) == 0"]

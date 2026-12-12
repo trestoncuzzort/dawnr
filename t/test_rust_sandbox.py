@@ -165,3 +165,16 @@ def test_a_compile_that_never_ends_is_stopped(monkeypatch):
     source = "const fn spin() -> u64 { let mut i = 0u64; while i < u64::MAX { i += 1; } i }\nconst X: u64 = spin();\npub fn f(n: i64) -> i64 { n + X as i64 }\n"
     with pytest.raises(rs.LoadError):
         build(source, "f")
+
+
+@needs_rust
+def test_an_interrupted_call_never_hands_its_reply_to_the_next_call():
+    # spec_check calls an oracle under its own deadline (a real-time alarm on Linux); a call cut short there must not
+    # leave its reply to be read as the next input's answer
+    import spec_check
+    source = "pub fn f(n: i64) -> i64 { if n == 7 { std::thread::sleep(std::time::Duration::from_millis(1500)); } n }\n"
+    with build(source) as b, b.session() as s:
+        with pytest.raises(spec_check.Timeout):
+            with spec_check.deadline(0.5):
+                s.call([7])
+        assert s.call([2]) == "2"

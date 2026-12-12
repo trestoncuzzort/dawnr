@@ -17,10 +17,34 @@ import spec_gate                                                # noqa: E402
 import surface                                                  # noqa: E402
 import to_python                                                # noqa: E402
 import verify_probes                                            # noqa: E402
+import verify_py                                                # noqa: E402
 
 TASK = surface.parse("t 1\ntask double(n: int) returns (r: int)\n  ensures r == 2 * n\n{\n  r := 2 * n;\n}\n")
 TESTS = ["assert double(3) == 6", "assert double(0) == 0"]
 ENTRY = answer.entry_of("Twice the number.", TESTS, typed=True)
+ALL = {k: "verified / refuted" for k in spec_check.KERNELS}
+
+
+def t(ensures, body=""):                                        # as in t/test_verify_py.py
+    return f"```t\nt 1\ntask double(n: int) returns (r: int)\n  ensures {ensures}\n{{\n{body}}}\n```"
+
+
+BODY = t("r == 2 * n", "  r := 2 * n;\n")
+
+
+def student(*replies):
+    queue = list(replies)
+    asked = []
+
+    def decode(conversations, temperature, salt, first, max_new):
+        asked.append(conversations[0])
+        return [(queue.pop(0) if queue else "no answer", True, 0)]
+    decode.asked = asked
+    return decode
+
+
+def prover(cells_for):
+    return lambda tasks, jobs: {task["name"]: cells_for(task) for task in tasks}
 
 
 class Fake:
@@ -29,6 +53,14 @@ class Fake:
 
     def __init__(self, f, none_when=None):
         self.f, self.none_when = f, none_when or (lambda *args: False)
+
+    def answer(self, args):
+        if self.none_when(*args):
+            raise LookupError("no answer here")
+        return self.f(*args)
+
+    def more_inputs(self, function, inputs):
+        return inputs
 
     def run_examples(self, asserts):
         return {"status": "ran", "verdicts": ["pass"] * len(asserts), "all_pass": True}
@@ -106,3 +138,36 @@ def test_the_questions_show_rust_in_a_rust_fence_and_python_as_before():
     assert "A Rust function for the same problem:\n```rust\n" in spec_first_rows.proof_question(TASK, "fn double", language="rust")[1]["content"]
     assert "A Python solution:\n```python\ndef double" in spec_first_rows.spec_question(ENTRY, "def double")[1]["content"]
     assert "A Python solution to the same problem:\n```python\ndef double" in spec_first_rows.proof_question(TASK, "def double")[1]["content"]
+
+
+def test_a_python_result_prints_as_before():                    # passes before this task and after it
+    shown = {"program": "t 1\ntask double(n: int) returns (r: int)\n  ensures r == 2 * n\n{\n  r := 2 * n;\n}",
+             "proved by": 7, "provers": ["dafny", "lean"], "undecided": [], "same as yours on": 12, "seeding": {},
+             "behind the specification": {"tests passed": 2, "agrees with the Python on": 100, "mutated outputs rejected": 1.0, "cross outputs rejected": None}}
+    text = verify_py.render({"fn": "double", "tests": [], "refused": [], "stages": [], "shown": shown})
+    assert text.splitlines()[0] == "MATCH: t program proved by 7 of 7 provers. Python `double` matched it on 12 compared inputs."
+    assert text.splitlines()[-1].endswith("The Python function can differ on other inputs.")
+    assert "set aside" not in text and "adapter" not in text and "Rust" not in text
+
+
+def test_examples_are_drawn_through_a_subject_and_an_input_with_no_answer_is_passed_over():
+    function = {"fn": "double", "kinds": ["int"], "params": ["n"], "written": ["i64"], "doc": "", "code": "fn double"}
+    tests = verify_py.drawn_tests(function, subject=Fake(lambda n: 2 * n, none_when=lambda n: n == 0))
+    assert tests[0] == "assert double(2) == 4" and len(tests) == verify_py.EXAMPLES and not any("double(0)" in line for line in tests)
+    entry, drawn = verify_py.entry_for(function, [], subject=Fake(lambda n: 2 * n))
+    assert drawn and entry["rec"]["text"] == "Write `double`, the function the Rust solution below computes."
+
+
+def test_the_whole_route_runs_on_a_subject_and_the_result_says_what_it_was():
+    function = {"fn": "double", "kinds": ["int"], "params": ["n"], "written": ["i64"], "doc": "Twice the number.", "code": "fn double", "shown": "fn double"}
+    subject = Fake(lambda n: 2 * n, none_when=lambda n: n == 7)
+    subject.adapters = ["posed with `i64` for `T`"]
+    r = verify_py.by_answers(ENTRY, function, student(BODY), answers=1, prover=prover(lambda task: ALL), subject=subject)
+    shown = r["shown"]
+    assert r["language"] == "Rust" and r["adapters"] == ["posed with `i64` for `T`"]
+    assert shown["language"] == "Rust" and shown["set aside"] == 1 and "agrees with the Rust on" in shown["behind the specification"]
+    text = verify_py.render(r)
+    assert text.splitlines()[0] == f"MATCH: t program proved by 7 of 7 provers. Rust `double` matched it on {shown['same as yours on']} compared inputs."
+    assert ("Your function gave no answer on 1 more inputs (a panic, an overflow, an error result, a value its parameter type "
+            "cannot hold, or the time limit); those were set aside.") in text
+    assert "Posed with an adapter: posed with `i64` for `T`." in text and text.splitlines()[-1].endswith("The Rust function can differ on other inputs.")

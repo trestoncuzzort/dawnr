@@ -323,12 +323,25 @@ def drawn_inputs(kinds: list[str], want: int = EXAMPLES, seed: int = 0) -> list[
     return _distinct(tried)
 
 
-def drawn_tests(function: dict, want: int = EXAMPLES, seed: int = 0) -> list[str]:
+def drawn_tests(function: dict, want: int = EXAMPLES, seed: int = 0, subject=None) -> list[str]:
     """`assert f(arguments) == value` lines taken from the function itself in the sandbox, on small inputs of its
-    annotated types; an input it raises on is passed over. Refused when a parameter has no annotation this reads."""
+    annotated types; an input it raises on is passed over. Refused when a parameter has no annotation this reads.
+    With a `subject` (t/rust_subject.py) the function in that language answers, and an input it gives no answer
+    at is passed over."""
     if unread(function):
         raise Refused(f"no --test was given and {unread(function)}; annotate each parameter ({READ}) or give an "
                       f"example with --test \"assert {function['fn']}(...) == ...\"")
+    if subject is not None:
+        out = []
+        for args in subject.more_inputs(function, drawn_inputs(function["kinds"], want, seed)):
+            try:
+                value = subject.answer(list(args))
+            except subject.NoAnswer:
+                continue
+            out.append(f"assert {function['fn']}({', '.join(repr(a) for a in args)}) == {value!r}")
+            if len(out) >= want:
+                break
+        return out
     out = []
     literal = _literal_kinds(function["kinds"])
     with py_sandbox.Session(function["code"] + _wrapper(function["fn"], function["kinds"]), "_t_repr_call") as session:
@@ -345,22 +358,27 @@ def drawn_tests(function: dict, want: int = EXAMPLES, seed: int = 0) -> list[str
     return out
 
 
-def entry_for(function: dict, tests: list[str]) -> tuple[dict, bool]:
+def entry_for(function: dict, tests: list[str], subject=None) -> tuple[dict, bool]:
     """(the entry the gate reads, whether the examples were taken from the function). Refused when the function
-    fails an example the person gave, or its examples are not values `t` holds."""
+    fails an example the person gave, or its examples are not values `t` holds. With a `subject`, the function in
+    that language runs the examples."""
     drawn = not tests
     if drawn:
-        tests = drawn_tests(function)
+        tests = drawn_tests(function, subject=subject)
         if len(tests) < 2:
             raise Refused(f"`{function['fn']}` answered fewer than two of the small inputs tried; give examples with --test")
     else:
-        r = py_sandbox.run_tests(function["code"], [t.strip() for t in tests])
-        if r.get("status") != "ran":
-            raise Refused(f"the file could not be run in the sandbox ({r.get('why') or r.get('status')})")
+        if subject is None:
+            r = py_sandbox.run_tests(function["code"], [t.strip() for t in tests])
+            if r.get("status") != "ran":
+                raise Refused(f"the file could not be run in the sandbox ({r.get('why') or r.get('status')})")
+        else:
+            r = subject.run_examples([t.strip() for t in tests])
         failed = [t for t, v in zip(tests, r["verdicts"]) if v != "pass"]
         if failed:
             raise Refused(f"your function fails your own example `{failed[0].strip()}`; nothing was asked of the model")
-    text = function["doc"].strip() or f"Write `{function['fn']}`, the function the Python solution below computes."
+    language = "Python" if subject is None else subject.language
+    text = function["doc"].strip() or f"Write `{function['fn']}`, the function the {language} solution below computes."
     try:
         entry = gate.entry_of(text, tests, typed=True)
     except ValueError as error:
@@ -391,14 +409,14 @@ def _not_compared(task: dict, entry: dict) -> str | None:
     return None
 
 
-def _compared(task: dict, code: str, fn: str, tests: list[str], entry: dict) -> dict:
+def _compared(task: dict, code: str, fn: str, tests: list[str], entry: dict, subject=None) -> dict:
     """Compare the recorded calls with the person's function and name any type the boundary cannot carry."""
     cannot = _not_compared(task, entry)
     if cannot:
         return {"agrees": False, "abstained": True,
                 "why": f"the comparison with your function cannot carry {cannot} (t/to_python.py writes no Python "
                        "value of it as the tests do); the program was not compared with your function"}
-    return verify_probes.check(task, code, fn, tests, outside=0)
+    return verify_probes.check(task, code, fn, tests, outside=0, subject=subject)
 
 
 # The stages a function can stop at, in the order it goes through them. A refusal line names its attempt (`answer 2`,
@@ -456,22 +474,27 @@ def _false_at(spec: dict, entry: dict) -> str | None:
     return None
 
 
-def _match_verdict(fn: str, proved: int, inputs: int) -> str:
-    return f"t program proved by {proved} of 7 provers. Python `{fn}` matched it on {inputs} compared inputs."
+def _match_verdict(fn: str, proved: int, inputs: int, language: str = "Python") -> str:
+    return f"t program proved by {proved} of 7 provers. {language} `{fn}` matched it on {inputs} compared inputs."
 
 
-def _shown(text: str, task: dict, row: dict, proved: int, stage: dict, same: dict, entry: dict) -> dict:
+def _shown(text: str, task: dict, row: dict, proved: int, stage: dict, same: dict, entry: dict, subject=None) -> dict:
     a = stage.get("agreement", {})
-    return {"program": text, "proved by": proved, "verdict": _match_verdict(entry["fn"], proved, same["inputs"]),
-            "provers": sorted(k for k, cell in row.items() if cell == score_levels.VERIFIED),
-            "undecided": sorted(k for k, cell in row.items() if cell != score_levels.VERIFIED), "cells": dict(row),
-            "specification": [l.strip() for l in text.splitlines() if l.strip().startswith(("requires ", "ensures "))],
-            "behind the specification": {"tests passed": len(entry["points"]), "agrees with the Python on": a.get("draws"),
-                                         "drawn inputs outside its requires": a.get("outside_requires", 0),
-                                         "mutated outputs rejected": a.get("completeness"),
-                                         "cross outputs rejected": a.get("cross_completeness")},
-            "specification calls": stage.get("specification calls", []),
-            "same as yours on": same["inputs"], "probes": same["probes"], "seeding": same.get("seeding", {}), "python": gate.python_of(task, entry, compare=verify_probes.ordinary)}
+    language = "Python" if subject is None else subject.language
+    shown = {"program": text, "proved by": proved, "verdict": _match_verdict(entry["fn"], proved, same["inputs"], language),
+             "provers": sorted(k for k, cell in row.items() if cell == score_levels.VERIFIED),
+             "undecided": sorted(k for k, cell in row.items() if cell != score_levels.VERIFIED), "cells": dict(row),
+             "specification": [l.strip() for l in text.splitlines() if l.strip().startswith(("requires ", "ensures "))],
+             "behind the specification": {"tests passed": len(entry["points"]), f"agrees with the {language} on": a.get("draws"),
+                                          "drawn inputs outside its requires": a.get("outside_requires", 0),
+                                          "mutated outputs rejected": a.get("completeness"),
+                                          "cross outputs rejected": a.get("cross_completeness")},
+             "specification calls": stage.get("specification calls", []),
+             "same as yours on": same["inputs"], "probes": same["probes"], "seeding": same.get("seeding", {}), "python": gate.python_of(task, entry, compare=verify_probes.ordinary)}
+    if subject is not None:
+        # "python" stays the tested Python translation of the proved t program; these say what it was compared with
+        shown.update({"language": subject.language, "adapters": list(subject.adapters), "set aside": same.get("set aside", 0)})
+    return shown
 
 
 def _reached(error: Exception, out: dict, before: dict | None = None) -> None:
@@ -484,19 +507,28 @@ def _reached(error: Exception, out: dict, before: dict | None = None) -> None:
                      "stages": list(first.get("stages", [])) + list(out["stages"])}
 
 
-def by_answers(entry: dict, function: dict, student, answers: int = 5, max_new: int = 1024, prover=gate.prove, jobs: int = 2) -> dict:
+def _language(out: dict, subject) -> dict:
+    """A result for a function in another language says which, and the adapters it was posed with."""
+    if subject is not None:
+        out.update(language=subject.language, adapters=list(subject.adapters))
+    return out
+
+
+def by_answers(entry: dict, function: dict, student, answers: int = 5, max_new: int = 1024, prover=gate.prove, jobs: int = 2,
+               subject=None) -> dict:
     """Run the whole-answers route (`_by_answers`). An error it raises carries the refusals and stages reached so far
-    (`_reached`)."""
-    out = {"fn": entry["fn"], "tests": entry["rec"]["test_list"], "refused": [], "stages": [], "candidates": [], "shown": None,
-           "answers asked": 0}
+    (`_reached`). With a `subject` (t/rust_subject.py) the function in that language stands where the Python does."""
+    out = _language({"fn": entry["fn"], "tests": entry["rec"]["test_list"], "refused": [], "stages": [], "candidates": [],
+                     "shown": None, "answers asked": 0}, subject)
     try:
-        return _by_answers(out, entry, function, student, answers, max_new, prover, jobs)
+        return _by_answers(out, entry, function, student, answers, max_new, prover, jobs, subject)
     except Exception as error:
         _reached(error, out)
         raise
 
 
-def _by_answers(out: dict, entry: dict, function: dict, student, answers: int, max_new: int, prover, jobs: int) -> dict:
+def _by_answers(out: dict, entry: dict, function: dict, student, answers: int, max_new: int, prover, jobs: int,
+                subject=None) -> dict:
     """`dawnr ask`'s route with the person's function standing where the independently written Python stands: the
     model is asked for whole answers (a program with its specification) from the docstring and the examples,
     without being shown the function; an answer's specification must hold at the function's answers and pin them
@@ -515,7 +547,7 @@ def _by_answers(out: dict, entry: dict, function: dict, student, answers: int, m
         _refuse(out, "answers", source, _gate_stage(reason), reason)
     for c in kept:
         label = f"answer {c['n']}"
-        v = verify_probes.measure(c["task"], entry, code)
+        v = verify_probes.measure(c["task"], entry, code, subject=subject)
         out["candidates"].append({"source": label, "function": _held(v)})
         if not v["passes"]:
             a = v.get("agreement") or {}
@@ -526,7 +558,7 @@ def _by_answers(out: dict, entry: dict, function: dict, student, answers: int, m
             else:
                 _refuse(out, "answers", label, "specification check", f"{_ensures(c['task'])}: {v['why']}", **_held(v))
             continue
-        same = _compared(c["task"], code, fn, tests, entry)
+        same = _compared(c["task"], code, fn, tests, entry, subject)
         if not same.get("agrees"):
             where = f" (`{same['first'][7:]}` is the program's answer, not yours)" if same.get("first") else ""
             _refuse(out, "answers", label, "same as the function",
@@ -541,21 +573,21 @@ def _by_answers(out: dict, entry: dict, function: dict, student, answers: int, m
             _refuse(out, "answers", label, "prover", f"refuted by {', '.join(refuting)}" if refuting else "no prover proved it",
                     cells=dict(row or {}))
             continue
-        out["shown"] = _shown(c["text"], c["task"], row, proved, v, same, entry)
+        out["shown"] = _shown(c["text"], c["task"], row, proved, v, same, entry, subject)
         return out
     return dict(out, why="no whole answer the model wrote held at your function's answers, answered as it does and was proved")
 
 
 def verify(entry: dict, function: dict, student, specs: int = 3, answers: int = 3, max_new: int = 1024,
-           prover=gate.prove, jobs: int = 2, whole: int = 5) -> dict:
+           prover=gate.prove, jobs: int = 2, whole: int = 5, subject=None) -> dict:
     """The whole of `verify` for one function: `by_answers` first, and `by_specification` when that shows nothing.
     `student` is a `decode` (python_beside.api_decode's shape). {"shown": {...} | None, "refused": [...], "why"?,
-    "route": which of the two showed the twin}."""
-    first = by_answers(entry, function, student, whole, max_new, prover, jobs) if whole else None
+    "route": which of the two showed the twin}. With a `subject`, the function is in that language."""
+    first = by_answers(entry, function, student, whole, max_new, prover, jobs, subject) if whole else None
     if first and first["shown"]:
         return dict(first, route="answers")
     try:
-        second = by_specification(entry, function, student, specs, answers, max_new, prover, jobs)
+        second = by_specification(entry, function, student, specs, answers, max_new, prover, jobs, subject)
     except Exception as error:
         if first:                                               # the first route's refusals come first
             error.reached = {"refused": first["refused"] + error.reached["refused"],
@@ -570,27 +602,29 @@ def verify(entry: dict, function: dict, student, specs: int = 3, answers: int = 
 
 
 def by_specification(entry: dict, function: dict, student, specs: int = 3, answers: int = 3, max_new: int = 1024,
-                     prover=gate.prove, jobs: int = 2) -> dict:
+                     prover=gate.prove, jobs: int = 2, subject=None) -> dict:
     """Run the specification-first route (`_by_specification`). An error it raises carries the refusals and stages
-    reached so far (`_reached`)."""
-    out = {"fn": entry["fn"], "tests": entry["rec"]["test_list"], "refused": [], "stages": [], "specifications": [], "shown": None,
-           "specifications asked": specs, "bodies asked": 0}
+    reached so far (`_reached`). With a `subject` the model is shown the function in that language."""
+    out = _language({"fn": entry["fn"], "tests": entry["rec"]["test_list"], "refused": [], "stages": [], "specifications": [],
+                     "shown": None, "specifications asked": specs, "bodies asked": 0}, subject)
     try:
-        return _by_specification(out, entry, function, student, specs, answers, max_new, prover, jobs)
+        return _by_specification(out, entry, function, student, specs, answers, max_new, prover, jobs, subject)
     except Exception as error:
         _reached(error, out)
         raise
 
 
-def _by_specification(out: dict, entry: dict, function: dict, student, specs: int, answers: int, max_new: int, prover, jobs: int) -> dict:
+def _by_specification(out: dict, entry: dict, function: dict, student, specs: int, answers: int, max_new: int, prover, jobs: int,
+                      subject=None) -> dict:
     """SAFE's two stages with the function shown (arXiv:2410.15756): specifications written from the function and
     its docstring, each held against the function, then bodies for a supported one, each proved.
     {"shown": {...} | None, "refused": [...], "why"?}."""
     fn, code, shown_code = entry["fn"], function["code"], function["shown"]
     tests = entry["rec"]["test_list"]
+    language = "python" if subject is None else subject.fence
     written = []
     for attempt in range(specs):
-        reply = student([spec_first_rows.spec_question(entry, shown_code)], 0.0 if attempt == 0 else TEMPERATURE,
+        reply = student([spec_first_rows.spec_question(entry, shown_code, language=language)], 0.0 if attempt == 0 else TEMPERATURE,
                         100 + attempt, "q", max_new)[0][0]
         block = se.find_block(reply or "")
         if block is None:
@@ -625,7 +659,7 @@ def _by_specification(out: dict, entry: dict, function: dict, student, specs: in
                         scores=r["scores"])
     supported = []
     for k in kept:                                              # the function itself decides what a specification is worth
-        v = verify_probes.measure(k["task"], entry, code)
+        v = verify_probes.measure(k["task"], entry, code, subject=subject)
         for judged in out["specifications"]:
             if judged["source"] == k["source"] and judged["verdict"] == "kept":
                 judged["function"] = _held(v)
@@ -650,8 +684,8 @@ def _by_specification(out: dict, entry: dict, function: dict, student, specs: in
     seen: set[str] = set()
     for s in supported:
         for attempt in range(answers):
-            reply = student([spec_first_rows.proof_question(s["spec"], shown_code)], 0.0 if attempt == 0 else TEMPERATURE,
-                            attempt, "q", max_new)[0][0]
+            reply = student([spec_first_rows.proof_question(s["spec"], shown_code, language=language)],
+                            0.0 if attempt == 0 else TEMPERATURE, attempt, "q", max_new)[0][0]
             out["bodies asked"] += 1
             label = f"{s['label']}, body {attempt + 1}"
             text, why = spec_first.accept(reply or "", s["spec"], entry)
@@ -662,7 +696,7 @@ def _by_specification(out: dict, entry: dict, function: dict, student, specs: in
                 continue
             seen.add(text)
             task = surface.parse(text)
-            same = _compared(task, code, fn, tests, entry)
+            same = _compared(task, code, fn, tests, entry, subject)
             if not same.get("agrees"):
                 where = f" (`{same['first'][7:]}` is the t program's answer, not yours)" if same.get("first") else ""
                 _refuse(out, "specification", label, "same as the function",
@@ -677,7 +711,7 @@ def _by_specification(out: dict, entry: dict, function: dict, student, specs: in
                 _refuse(out, "specification", label, "prover", f"refuted by {', '.join(refuting)}" if refuting else "no prover proved it",
                         cells=dict(row or {}))
                 continue
-            out["shown"] = _shown(text, task, row, proved, s["stage"], same, entry)
+            out["shown"] = _shown(text, task, row, proved, s["stage"], same, entry, subject)
             return out
     return dict(out, why="no body the model wrote answered as your function does and was proved")
 
@@ -687,32 +721,37 @@ def render(r: dict, drawn: bool = False) -> str:
     if drawn:
         lines += ["No example was given, so these were taken from your function itself:"] + ["  " + t for t in r["tests"]] + [""]
     s = r["shown"]
+    language = r.get("language", "Python")
     if s is None:
         lines.append("NO MATCH SHOWN: " + r["why"] + ".")
     else:
         b = s["behind the specification"]
         mutants = spec_gate.mutant_report(b.get("mutated outputs rejected"), b.get("cross outputs rejected"))
         outside = b.get("drawn inputs outside its requires") or 0
-        lines += ["MATCH: " + _match_verdict(r["fn"], s["proved by"], s["same as yours on"]),
+        lines += ["MATCH: " + _match_verdict(r["fn"], s["proved by"], s["same as yours on"], language),
                   f"Provers that proved the t program: {', '.join(s['provers'])}."
                   + (f" Undecided: {', '.join(s['undecided'])}." if s["undecided"] else ""),
                   f"The sandbox comparison includes {b['tests passed']} example(s).",
-                  f"Its specification holds at your function's answers on {b['agrees with the Python on']} drawn inputs and "
+                  f"Its specification holds at your function's answers on {b[f'agrees with the {language} on']} drawn inputs and "
                   f"{mutants}."
                   + (f" Its `requires` leaves out {outside} of the inputs drawn that your function answers." if outside else "")]
+        if s.get("set aside"):
+            lines.append(f"Your function gave no answer on {s['set aside']} more inputs (a panic, an overflow, an error result, "
+                         "a value its parameter type cannot hold, or the time limit); those were set aside.")
+        lines += [f"Posed with an adapter: {sentence}." for sentence in s.get("adapters", [])]
         lines += [x for x in [proof_kind.said(s["program"], "verify")] if x]
         lines += ["", s["program"].rstrip(), "",
                   "Read the specification to decide whether it describes the function you intended. "
-                  "The Python function can differ on other inputs."]
+                  f"The {language} function can differ on other inputs."]
     for record in ([s] if s else []) + r.get("stages", []):
         seeding = record.get("seeding") or {}
         if seeding.get("mining error"):
-            lines.append(f"Python seed mining failed ({seeding['mining error']}).")
+            lines.append(f"{language} seed mining failed ({seeding['mining error']}).")
         if seeding.get("no preferred function"):
-            lines.append(f"Python seed placement: {seeding['no preferred function']}.")
+            lines.append(f"{language} seed placement: {seeding['no preferred function']}.")
         for key in ("skipped literals", "skipped boundaries", "skipped inputs"):
             for reason, count in seeding.get(key, {}).items():
-                lines.append(f"Python comparison {key}: {count} ({reason}).")
+                lines.append(f"{language} comparison {key}: {count} ({reason}).")
     if r["refused"]:
         lines += ["", "Not used:"] + ["  " + x for x in r["refused"]]
     return "\n".join(lines)
