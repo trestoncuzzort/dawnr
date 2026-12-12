@@ -9,8 +9,9 @@ input at a time; its answer comes back as Python literal text and is read as tha
 type cannot hold, the time limit) the input is not compared: the specification check reads it as an input the
 function refuses, and the comparison sets it aside and counts it (verify_probes._compare_subject).
 
-The examples drawn from the function include one text that is not ASCII, TEXT, because Rust's `len` counts bytes
-and t's counts characters: a function that measures text shows which one it means on the examples the model sees."""
+The examples include one text that is not ASCII, TEXT, wherever they come from (drawn from the function, the
+person's own, the file's tests), because Rust's `len` counts bytes and t's counts characters: a function that
+measures text shows which one it means on an example the model sees and every program must pass."""
 from __future__ import annotations
 
 import ast
@@ -23,6 +24,26 @@ import typed_values
 import verify_probes
 
 TEXT = "naïve"
+
+
+def _texted(value):
+    """The value with every text in it, at any depth, made TEXT."""
+    if isinstance(value, str):
+        return TEXT
+    if isinstance(value, (list, tuple)):
+        return type(value)(_texted(v) for v in value)
+    return value
+
+
+def _not_ascii(value) -> bool:
+    """Whether a text in the value, at any depth, holds a character outside ASCII."""
+    if isinstance(value, str):
+        return not value.isascii()
+    return isinstance(value, (list, tuple)) and any(_not_ascii(v) for v in value)
+
+
+def _takes_text(function: dict) -> bool:
+    return any("str" in kind for kind in function["kinds"])
 
 
 def _listed(value):
@@ -78,12 +99,34 @@ class RustSubject:
         return value
 
     def more_inputs(self, function: dict, inputs: list[tuple]) -> list[tuple]:
-        """The drawn inputs with one more, third, when a parameter takes text: the first input with TEXT there."""
-        kinds = function["kinds"]
-        if not inputs or "str" not in kinds:
+        """The drawn inputs with one more, third, when a parameter holds text at any depth: the first input that holds
+        a text, with TEXT in place of every text in it."""
+        if not _takes_text(function):
             return list(inputs)
-        extra = tuple(TEXT if kind == "str" else v for v, kind in zip(inputs[0], kinds))
-        return [*inputs[:2], extra, *[x for x in inputs[2:] if x != extra]]
+        for x in inputs:
+            extra = tuple(_texted(v) for v in x)
+            if extra != tuple(x):
+                return [*inputs[:2], extra, *[y for y in inputs[2:] if y != extra]]
+        return list(inputs)
+
+    def more_examples(self, function: dict, tests: list[str]) -> list[str]:
+        """The examples, with one more taken from the function when a parameter holds text and no example's arguments
+        hold a text outside ASCII: the first example that holds a text, with TEXT in place of every text in it, and the
+        function's answer there. Unchanged when the function gives no answer there."""
+        fn = function["fn"]
+        read = [r for r in (_example(t, fn) for t in tests) if r is not None]
+        if not _takes_text(function) or any(_not_ascii(args) for args, _ in read):
+            return list(tests)
+        for args, _ in read:
+            extra = [_texted(a) for a in args]
+            if extra == args:
+                continue
+            try:
+                value = self.answer(extra)
+            except self.NoAnswer:
+                return list(tests)
+            return [*tests, f"assert {fn}({', '.join(repr(a) for a in extra)}) == {value!r}"]
+        return list(tests)
 
     def run_examples(self, asserts: list[str]) -> dict:
         """py_sandbox.run_tests's shape for `assert f(ARGS) == VALUE` lines; a line of another form, or no answer,

@@ -134,6 +134,10 @@ def main(argv: list[str] | None = None) -> int:
         if unused:
             print(f"{unused} assertion(s) in the file's tests did not hold when the file was run alone and were not used.")
         print()
+    added = [] if drawn else [line for line in entry["rec"]["test_list"] if line not in [t.strip() for t in tests]]
+    if added:
+        print("\n".join(["One more example was taken from your function, on text that is not plain ASCII:"]
+                        + ["  " + line for line in added]) + "\n")
     print(verify_py.render(r, drawn))
     print(f"\nCompiled alone with rustc {subject.rustc}, overflow checks on.")
     if a.json:

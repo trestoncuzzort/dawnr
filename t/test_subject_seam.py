@@ -62,6 +62,9 @@ class Fake:
     def more_inputs(self, function, inputs):
         return inputs
 
+    def more_examples(self, function, tests):
+        return list(tests)
+
     def run_examples(self, asserts):
         return {"status": "ran", "verdicts": ["pass"] * len(asserts), "all_pass": True}
 

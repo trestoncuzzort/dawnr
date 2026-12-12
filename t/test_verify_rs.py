@@ -139,3 +139,37 @@ def test_the_census_counts_each_function_once_under_posed_or_its_first_refusal(t
     c = verify_rs_census.census(tmp_path, jobs=1, edition="2021")
     assert (c["files"], c["functions"], c["posed"]) == (3, 4, 1)
     assert c["refused"] == {"float": 1, "does not compile alone": 1, "answered fewer than two inputs": 1}
+
+
+@needs_rust
+def test_bytes_are_not_characters_when_the_examples_are_the_persons_own_too():
+    # examples given with --test, or taken from the file's tests, are often plain ASCII: one more, on text that is
+    # not, is taken from the function, so a twin that counts characters is refused for a function that counts bytes
+    f = rust_read.read_function("/// How long the text is.\npub fn size(s: &str) -> usize { s.len() }\n")
+    with rust_subject.RustSubject(f) as subject:
+        entry, drawn = verify_py.entry_for(f, ["assert size('ab') == 2", "assert size('') == 0"], subject=subject)
+        assert not drawn and entry["rec"]["test_list"][-1] == "assert size('naïve') == 6"
+        r = verify_py.by_answers(entry, f, student(COUNTS_CHARACTERS), answers=1, prover=prover(lambda task: ALL), subject=subject)
+    assert r["shown"] is None and any("assert size('naïve') == 6" in x for x in r["refused"])
+
+
+@needs_rust
+def test_text_inside_a_list_is_drawn_once_not_plain_ascii():
+    f = rust_read.read_function("/// Bytes in all the words.\npub fn total(xs: &[String]) -> usize { xs.iter().map(|s| s.len()).sum() }\n")
+    with rust_subject.RustSubject(f) as subject:
+        tests = verify_py.drawn_tests(f, subject=subject)
+    assert any("naïve" in line for line in tests)
+
+
+@needs_rust
+def test_the_command_says_when_it_added_an_example_on_text_that_is_not_plain_ascii(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "size.rs"
+    path.write_text("/// How long the text is.\npub fn size(s: &str) -> usize { s.len() }\n", encoding="utf-8")
+    monkeypatch.setattr(verify_rs.python_beside, "api_decode", lambda *a, **k: student())
+    monkeypatch.setattr(verify_rs.verify_py, "verify", lambda entry, *a, **k: {
+        "fn": "size", "tests": entry["rec"]["test_list"], "refused": [], "stages": [], "shown": None, "why": "nothing shown"})
+    assert verify_rs.main(["--student", "127.0.0.1:1", "--file", str(path),
+                           "--test", "assert_eq!(size(\"ab\"), 2);", "--test", "assert_eq!(size(\"\"), 0);"]) == 1
+    out = capsys.readouterr().out
+    assert "One more example was taken from your function, on text that is not plain ASCII:" in out
+    assert "  assert size('naïve') == 6" in out

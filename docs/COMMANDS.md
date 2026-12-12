@@ -177,7 +177,9 @@ comes back as part of the answer; the output says so each time. Examples come
 from `--test` (the `assert f(...) == ...` form, or a direct
 `assert_eq!(f(...), value)`), then from direct assertions in the file's own
 tests, then from the function itself. Rust counts the bytes of a text and t
-counts its characters, so one drawn example is not plain ASCII. Rust files need
+counts its characters, so one example is always on text that is not plain
+ASCII: when none of the examples is, one more is taken from your function, and
+the output says so. Rust files need
 Linux with bubblewrap for now, and `--certificate` is not available for them
 yet.
 

@@ -377,6 +377,8 @@ def entry_for(function: dict, tests: list[str], subject=None) -> tuple[dict, boo
         failed = [t for t, v in zip(tests, r["verdicts"]) if v != "pass"]
         if failed:
             raise Refused(f"your function fails your own example `{failed[0].strip()}`; nothing was asked of the model")
+    if subject is not None:
+        tests = subject.more_examples(function, tests)         # e.g. one on text that is not plain ASCII
     language = "Python" if subject is None else subject.language
     text = function["doc"].strip() or f"Write `{function['fn']}`, the function the {language} solution below computes."
     try:
