@@ -49,3 +49,47 @@ another module of the crate or another crate), and a function that answers fewer
 What each outcome changes: the census decides nothing by itself. It says where the next reader work pays most: a
 large `float` count argues for reading floats, a large compile count for posing a file together with the crate
 modules it uses.
+
+## Result, 2026-12-12 04:14Z
+
+Run on an 8-core Ubuntu 24.04 machine with rustc 1.97.1, from commit `a88e229a`. Another long check was running on
+the same machine, so the count used `--jobs 4` instead of 8. The count does not depend on the number of jobs; only a
+call close to its 3-second limit could come out differently under load.
+
+| first refusal | functions |
+|---|---:|
+| posed | 306 |
+| type not read | 163 |
+| float | 139 |
+| does not compile alone | 31 |
+| answered fewer than two inputs | 28 |
+| does not compile, alone or with i64 | 17 |
+| fixed-size array | 16 |
+| no parameter | 11 |
+| examples are not values t holds | 5 |
+| not a plain function | 5 |
+| reference inside a collection | 4 |
+| returns nothing | 3 |
+| optional argument | 2 |
+| other | 1 |
+| all | 731 |
+
+421 files, 731 free functions outside tests; every file was read. The one `other` is a second function named
+`generate_index` in `sorting/bogo_sort.rs`.
+
+- **P1: right.** 306 of 731 (41.9%) are posed; the bar was 30% to 50%, the point guess 38%.
+- **P2: wrong.** The largest refusal is `type not read` (163), not `float` (139). By the type written, `type not
+  read` is mostly the person's own types (`Graph` 16, `[Byte]` 11, `State` 9, `Word` 5, `[Point]` 4, `PCG32` 3),
+  maps (`HashMap` 15), characters (`[char]` 9, `char` 4), `BigUint` 5 and function pointers 4.
+- **P3: right.** 24 of the 228 files that hold a function whose signature is read (10.5%) do not compile alone; the
+  bar was 20%. They use another module of the crate (`super::miller_rabin`, `crate::math`, `crate::sorting`) or
+  another crate (`rand`, `num_bigint`, `num_traits`).
+
+Of the 306 posed, 233 take examples drawn from the function and 73 the file's own direct assertions; 115 are posed
+with an adapter (63 generic functions with `i64`, 47 with a changed `&mut` argument returned, 30 with an error
+result left out); 161 have a doc comment. By folder, every function of `bit_manipulation` is posed (23 of 23), and
+most of `dynamic_programming` (40 of 49) and `sorting` (44 of 60); none of `financial`, `geometry`,
+`machine_learning`, `navigation` or `signal_analysis`, which work in floats.
+
+What it changes: the next reader work that pays most is the person's own types and maps, then floats. Posing a
+file together with the crate modules it uses would add at most 48 functions.
