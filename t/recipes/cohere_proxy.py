@@ -16,6 +16,7 @@ statically valid contracts back to t for the same route. Raw provider replies an
 private cache even when conversion refuses them. JSON calls with missing billed units stop further API calls.
 
     python3 t/recipes/cohere_proxy.py --port 8863 --model command-a-reasoning-08-2025 --think 2048 --log out/r61/cohere-proxy.jsonl
+The key is COHERE_API_KEY when that is set, else the file ~/.config/cohere/api_key.
 Sources: docs.cohere.com/reference/chat (v2 request and response fields, thinking.token_budget, billed_units);
 t/recipes/bedrock_proxy.py (the reply fields the route checks, the failure policy).
 """
@@ -216,7 +217,10 @@ class Server(ThreadingHTTPServer):
         self.model, self.think, self.ceiling, self.tag = model, think, ceiling, tag
         self.representation = representation
         self.unaccounted_response = False
-        self.key = open(os.path.expanduser("~/.config/cohere/api_key")).read().strip()
+        # COHERE_API_KEY first (the name Cohere's own SDK also reads), so a machine can keep the key in this
+        # process's environment and out of every file; the key file only when the environment has none
+        self.key = (os.environ.get("COHERE_API_KEY", "").strip()
+                    or open(os.path.expanduser("~/.config/cohere/api_key")).read().strip())
         self.gate = threading.Semaphore(concurrency)
         self.lock = threading.Lock()
         self.log_path = log_path
