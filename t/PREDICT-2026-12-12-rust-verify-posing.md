@@ -86,8 +86,8 @@ call close to its 3-second limit could come out differently under load.
   another crate (`rand`, `num_bigint`, `num_traits`).
 
 Of the 306 posed, 233 take examples drawn from the function and 73 the file's own direct assertions; 115 are posed
-with an adapter (63 generic functions with `i64`, 47 with a changed `&mut` argument returned, 30 with an error
-result left out); 161 have a doc comment. By folder, every function of `bit_manipulation` is posed (23 of 23), and
+with an adapter (63 generic functions posed with `i64`, 58 with a changed `&mut` argument in the answer, 30 with
+an error result left out; a function can have more than one); 161 have a doc comment. By folder, every function of `bit_manipulation` is posed (23 of 23), and
 most of `dynamic_programming` (40 of 49) and `sorting` (44 of 60); none of `financial`, `geometry`,
 `machine_learning`, `navigation` or `signal_analysis`, which work in floats.
 
