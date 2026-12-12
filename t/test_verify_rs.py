@@ -17,6 +17,7 @@ import spec_check                                               # noqa: E402
 import verify_probes                                            # noqa: E402
 import verify_py                                                # noqa: E402
 import verify_rs                                                # noqa: E402
+import verify_rs_census                                         # noqa: E402
 
 needs_rust = pytest.mark.skipif(not rust_sandbox.available(), reason="no sandbox for Rust here")
 
@@ -128,3 +129,13 @@ def test_a_rust_example_that_is_not_direct_is_refused_with_the_form_to_write():
 def test_the_launcher_sends_a_rust_file_to_the_rust_command():
     text = (Path(__file__).resolve().parents[1] / "bin" / "dawnr").read_text(encoding="utf-8")
     assert "t/verify_rs.py" in text and "rust_sandbox_check" in text and text.count("FILE.py | FILE.rs") == 4
+
+
+@needs_rust
+def test_the_census_counts_each_function_once_under_posed_or_its_first_refusal(tmp_path):
+    (tmp_path / "a.rs").write_text(DOUBLE + "pub fn ratio(x: f64) -> f64 { x }\n")
+    (tmp_path / "b.rs").write_text("use rand::Rng;\npub fn f(n: i64) -> i64 { n }\n")
+    (tmp_path / "c.rs").write_text("pub fn never(n: i64) -> i64 { panic!(\"{n}\") }\n")
+    c = verify_rs_census.census(tmp_path, jobs=1, edition="2021")
+    assert (c["files"], c["functions"], c["posed"]) == (3, 4, 1)
+    assert c["refused"] == {"float": 1, "does not compile alone": 1, "answered fewer than two inputs": 1}
