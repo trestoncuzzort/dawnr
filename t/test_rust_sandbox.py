@@ -209,3 +209,17 @@ def test_finding_the_compiler_ignores_a_toolchain_file_in_the_callers_folder(tmp
     monkeypatch.setattr(rs, "_FOUND", {})
     rs.toolchain()
     assert not ran.exists()
+
+
+@needs_rust
+def test_a_reply_line_that_cannot_be_read_is_no_answer_and_never_shifts_the_next_answer():
+    # the marker is the program's first argument, so a function can print a line that starts like a reply: one that
+    # is not a JSON object, is not JSON, or nests too deep to read is no answer, never a crash of the caller, and the
+    # process is ended, so the real reply still on its way is never read as the next input's answer
+    for printed in ('"5"', '"[".repeat(100_000)', '"not json"'):
+        source = ("pub fn f(n: i64) -> i64 {\n    if n == 7 {\n        let m = std::env::args().nth(1).unwrap();\n"
+                  "        println!(\"\\n{}{}\", m, " + printed + ");\n    }\n    n\n}\n")
+        with build(source) as b, b.session() as s:
+            with pytest.raises(rs.CallError):
+                s.call([7])
+            assert s.call([2]) == "2"

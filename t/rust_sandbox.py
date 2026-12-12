@@ -53,7 +53,7 @@ REPLY_LIMIT = 8 << 20
 SCRATCH_MB, COMPILE_TMP_MB = 16, 1024                          # each folder kept in memory; the compiler's /tmp
 _SYSTEM = ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives")
 _FOUND: dict = {}
-_GONE, _LONG = object(), object()
+_GONE, _LONG, _BAD = object(), object(), object()
 
 
 class CallTimeout(Exception):
@@ -266,7 +266,9 @@ class Session:
 
     def _read(self, seconds: float):
         """The next protocol line as a dict; None when the time is up; _GONE when the process ended; _LONG for a
-        line past REPLY_LIMIT. Lines without the marker are what the function printed, and are skipped."""
+        line past REPLY_LIMIT; _BAD for a line with the marker that is not a JSON object (the function can print one:
+        the marker is the program's first argument). Lines without the marker are what the function printed, and are
+        skipped."""
         end, fd = time.monotonic() + seconds, self._p.stdout.fileno()
         while True:
             while b"\n" in self._buf:
@@ -274,9 +276,10 @@ class Session:
                 text = line.decode("utf-8", "replace")
                 if text.startswith(self._marker):
                     try:
-                        return json.loads(text[len(self._marker):])
-                    except ValueError:
-                        return {"none": "a reply that is not JSON"}
+                        reply = json.loads(text[len(self._marker):])
+                    except (ValueError, RecursionError):
+                        return _BAD
+                    return reply if isinstance(reply, dict) else _BAD
             if len(self._buf) > REPLY_LIMIT:
                 return _LONG
             left = end - time.monotonic()
@@ -321,9 +324,14 @@ class Session:
         if reply is _LONG:
             self._kill()
             raise CallError("a reply longer than 8 MiB")
-        if "value" in reply:
+        if reply is not _BAD and isinstance(reply.get("value"), str):
             return reply["value"]
-        raise CallError(str(reply.get("none", "no answer")))
+        if reply is not _BAD and isinstance(reply.get("none"), str):
+            raise CallError(reply["none"])
+        # Not a reply the caller wrote: the real one may still be on its way, and must never be read as the next
+        # input's answer.
+        self._kill()
+        raise CallError("a reply that cannot be read")
 
     def close(self) -> None:
         self._kill()
