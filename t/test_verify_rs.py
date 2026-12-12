@@ -123,3 +123,8 @@ def test_a_rust_example_that_is_not_direct_is_refused_with_the_form_to_write():
     with pytest.raises(verify_py.Refused, match=r"write it as `assert double\(\.\.\.\) == \.\.\.`"):
         verify_rs.given(["assert_eq!(double(x), 6);"], "double")
     assert verify_rs.given(["assert_eq!(double(3), 6);", "assert double(0) == 0"], "double") == ["assert double(3) == 6", "assert double(0) == 0"]
+
+
+def test_the_launcher_sends_a_rust_file_to_the_rust_command():
+    text = (Path(__file__).resolve().parents[1] / "bin" / "dawnr").read_text(encoding="utf-8")
+    assert "t/verify_rs.py" in text and "rust_sandbox_check" in text and text.count("FILE.py | FILE.rs") == 4

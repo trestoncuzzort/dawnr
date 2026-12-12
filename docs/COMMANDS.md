@@ -160,6 +160,27 @@ found a proved twin for 9, where `dawnr ask` showed an answer for 7 of the same
 questions ([the record](../t/PREDICT-2026-10-05-verify-python.md)). What it adds
 is the comparison with the function you already have.
 
+The same command takes a Rust file:
+
+```bash
+dawnr verify largest.rs
+```
+
+dawnr compiles the file alone with `rustc` inside the sandbox (no Cargo and no
+other crates) and runs your function there. It reads one free function whose
+parameters are integers, `bool`, text, `Vec`s and slices of them, and tuples;
+it may also return an `Option` or a `Result`. Overflow checks are on, so an
+input your function panics on is an input it gives no answer for: those inputs
+are set aside and counted in the output. A generic function is posed with
+`i64`, a `Result` is compared only where it is `Ok`, and a `&mut` argument
+comes back as part of the answer; the output says so each time. Examples come
+from `--test` (the `assert f(...) == ...` form, or a direct
+`assert_eq!(f(...), value)`), then from direct assertions in the file's own
+tests, then from the function itself. Rust counts the bytes of a text and t
+counts its characters, so one drawn example is not plain ASCII. Rust files need
+Linux with bubblewrap for now, and `--certificate` is not available for them
+yet.
+
 ## Documents: `cite` and `extract`
 
 And for documents rather than code, two commands answer only from your own
