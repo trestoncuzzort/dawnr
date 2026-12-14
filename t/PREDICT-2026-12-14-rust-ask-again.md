@@ -221,18 +221,22 @@ the calls in `t/verify_py.py` kept theirs. Each function's record lists the same
 
 What the model answered is not. The first whole answer is asked for at temperature 0 with one seed, so it is one
 request in both runs. Of the 161, 48 ended the same way in both. For 101 the two replies differ for certain: one run
-refused its reply at or before the examples, which the reply alone settles, and the other ended it another way. The
-other 12 ended differently only after the examples. P5 said the server "does not promise the same reply twice" and
-then set its bars as if most replies would repeat. At least 101 of 161 replies to one request at temperature 0 did
-not, and every later question of a function is built on its earlier replies.
+refused its reply at or before the examples, which the reply alone settles, and the other ended it at another stage
+or refused it there for another reason. The other 12 ended differently only after the examples. P5 said the server
+"does not promise the same reply twice" and then set its bars as if most replies would repeat. At least 101 of 161
+replies to one request at temperature 0 did not, and every later question of a function is built on its earlier
+replies.
 
 Whether the provers also judged one program differently in the two runs cannot be read from the records: a record
-keeps the program of a twin only, not of a candidate that was refused.
+keeps the program of a twin only, not of a candidate that was refused. Nor do the records show whether what else
+differs between the two runs moved an outcome past the examples: between them the sandbox was made harder, as
+registered above, `t/verify_py.py` gained the step, and the card machine was made anew. The longer limit moved
+none: no function reached its limit in either run (`exits.txt` in both folders).
 
-So a count of twins from one run of this server is one draw: two runs with nothing changed gave 14 and 10, with 8 in
-common. The first run's 14 is not this run's count without the step. The comparison that holds is the one inside
-this run, because the step comes last: the 10 and the 14 share every reply and every prover call up to the point
-where it starts. P1 to P4 are counted inside this run and do not lean on the first.
+So a count of twins from one run of this server is one draw: two runs that asked the same questions gave 14 and 10,
+with 8 in common. The first run's 14 is not this run's count without the step. The comparison that holds is the one
+inside this run, because the step comes last: the 10 and the 14 share every reply and every prover call up to the
+point where it starts. P1 to P4 are counted inside this run and do not lean on the first.
 
 ## The twins, read by hand
 
@@ -250,11 +254,19 @@ where it starts. P1 to P4 are counted inside this run and do not lean on the fir
   Nothing is left open. Four provers proved it; Frama-C and Rocq ran out of time and Lean did not prove it.
 - `linear_search`: its specification says too little. With no index returned the item is not in the array, and with
   one returned the item is somewhere in it; it does not say that the index returned is where. The specification
-  check counted that: it rejected 62.5% of changed answers, and every one for the other three. The program does
-  return the first index, and answered as the function on 374 inputs.
+  check counted that: it rejected 100 of the 160 answers it changed a little (62.5%) and 100 of the 105 it took from
+  other inputs (95.2%), and every one of both kinds for the other three twins of this table. The record marks the
+  specification weak (`weak` in the candidate's `agreement`); the command prints the two shares beside the twin, and
+  the mark did not keep it from being shown. The program does return the first index, and answered as the function
+  on 374 inputs.
 - `is_isomorphic`: the specification is the whole definition (equal lengths, and characters equal in one text
   exactly where they are equal in the other). The body is that same formula, so the proof shows little that the
   comparison with the Rust does not.
+
+Three of the four came of whole answers the well-formed check had refused, and one of a specification the parser
+had refused (each record's `asked again` lists the chain). The well-formed check had refused 147 of the 785 replies
+asked about. Two of the four were taken on the second try. This was seen after the run; no prediction was made on
+it, and four twins are few to read it from.
 
 Reading the other ten found one that is not its function. `infix_to_postfix`, shown by the answers route and so in
 both counts, is a program that returns its text unchanged, proved by three provers. That is what the function does
@@ -280,15 +292,47 @@ A twin by the step cost 311 questions (1,245 for 4). A twin by the routes cost 1
 
 - P3 holds: `--ask-again` stays in the command, off unless it is asked for. `docs/COMMANDS.md` gives the 4, the 311
   questions a twin and the routes' 142 and 101, and says that two of the 4 had a twin in the first run without it.
-- P1 holds: the mending is credited to the checks' words as far as the parser and the well-formed check go. Past
-  them this run does not separate it from asking afresh; an arm that only samples again, in the same run, would.
-- P2 holds, and the first try brought 70.4%, below the 90% at which one try would be the limit to recommend. The
-  limit of 2 that was measured stands, and no third try is measured.
+- P1 holds as registered: a first correction got past the parser and the well-formed check more often than another
+  first reply for the same function did. That is not yet credit to the checks' words. The other first replies only
+  stand in for asking afresh (the first limit above), so this run does not separate the words from one more try, at
+  the two checks or past them; an arm that only samples again, in the same run, would. For scale, the plain share
+  of first whole answers past both checks in the functions with no twin is 264 of 755 (35.0%), as high as the
+  corrections' 34.8%; the registered comparison is by function because refusals gather in the functions the model
+  writes worst.
+- P2 holds, so no third try is measured. The registered line on a first try that brings at least 90% stands under
+  "P2 fails", where it could never apply (a failure is a share below 60%). Read as a case of its own it does not
+  apply either: the first try brought 70.4%. The limit of 2 that was measured stands, and two of the 4 gained twins
+  were taken on the second try.
 - P4 holds: the parser is the first check a weak program meets, not the reason it is weak. Stage 2 works on what
   the model writes.
-- P5: no function broke, so nothing is fixed or run again. The two runs are one setup in everything but the model's
-  replies, which this server does not repeat. What changes is how the next measurement on it is registered: a count
-  of twins is compared inside one run, as P3 was, or each arm is run more than once, and no bar is set on how nearly
-  a second run repeats a first.
+- P5: no function broke, so nothing is fixed or run again. The cause found for the count is that this server does
+  not repeat its replies, while what was asked is the same. That is not a finding that nothing else differed: what
+  the changed code and the new card machine did past the examples the records do not show. What changes is how the
+  next measurement on this server is registered: a count of twins is compared inside one run, as P3 was, or each
+  arm is run more than once, and no bar is set on how nearly a second run repeats a first.
 - Outside the predictions: a `MATCH` held to no input that reaches the function's branches (`infix_to_postfix`).
   What a text parameter's inputs are drawn from is looked at before stage 2 counts twins again.
+
+## Read again, 2026-12-14 12:37Z
+
+A second reading counted every number above that the records can give, from the records and the tally's output, and
+found each as written. The run's times, the server's counters, the tries before the run and the prices are not in
+the records. Six sentences said more than the records hold, or less than they should. They were changed where they
+stand, before anything of this result was published. What they said before:
+
+- Of the 101 first whole answers: "the other ended it another way". In some of the 101 both runs refused the reply
+  at one stage, for different reasons. The count does not change.
+- "two runs with nothing changed gave 14 and 10". What was asked did not change; the code and the card machine did.
+- Of `linear_search`: "it rejected 62.5% of changed answers, and every one for the other three", which did not say
+  the other three of what and left out the second share and the record's mark.
+- P1 under "What it changes": "the mending is credited to the checks' words as far as the parser and the well-formed
+  check go". The first limit registered above does not allow that step.
+- P2 under "What it changes" applied the registered line on 90% without saying that it stands under "P2 fails".
+- P5 under "What it changes": "The two runs are one setup in everything but the model's replies".
+
+Added by the same reading: which check had refused the replies the four gained twins came of, and that no function
+reached its limit in either run.
+
+Changed with it: `dawnr help verify` said "each reply the parser refused", and the step also asks about a reply the
+well-formed check refused; the help names both. `docs/COMMANDS.md` now gives the second run's 10 beside the first
+run's 14 where the route's count is given, and names the `MATCH` that is not its function.
