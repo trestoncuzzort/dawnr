@@ -193,3 +193,61 @@ What each outcome changes:
 - P7 below 3 or above 25, P8 failing, P9 failing: as P4, P5 and P6 say for the run above.
 - Whether this run's shown twins become training rows for dawnr's own model, as the grant allows, is decided
   separately.
+
+## Result of the second writer, 2026-12-12 10:24Z
+
+Run from commit `b34e0de3` on the machine described above (16 cores, 64 GiB, no card), from 09:08Z to 10:24Z on
+2026-12-12: 76 minutes for the 161 functions.
+
+| furthest stage of a function with no `MATCH` | functions |
+|---|---:|
+| parse | 31 |
+| well formed | 12 |
+| examples | 64 |
+| specification check | 36 |
+| same as the function | 2 |
+| prover | 10 |
+| all | 155 |
+
+- **P7: right.** 6 of the 161 show a twin (`MATCH`); the bar was 3 to 25, the point guess 10.
+- **P8: right.** 10 of the 155 without a `MATCH` (6%) have a refusal at the `prover` stage; the bar was at most 40%.
+- **P9: right.** Every function ended in `MATCH` or `NO MATCH SHOWN` (exit 0 or 1), no output holds a traceback,
+  and none of the proxy's 1,382 calls failed.
+
+| `MATCH` | route | provers that proved it | same as the function on | inputs set aside |
+|---|---|---:|---:|---:|
+| `dynamic_programming/catalan_numbers.rs` `catalan_numbers` | answers | 4 | 43 | 7 |
+| `searching/binary_search.rs` `is_asc_arr` | specification | 6 | 293 | 0 |
+| `searching/ternary_search.rs` `is_asc_arr` | specification | 6 | 293 | 0 |
+| `string/reverse.rs` `reverse` | answers | 7 | 54 | 0 |
+| `string/z_algorithm.rs` `initialize_z_array_from_previous_match` | specification | 7 | 134 | 70 |
+| `string/z_algorithm.rs` `find_full_matches` | specification | 3 | 241 | 165 |
+
+`is_asc_arr` is the same function, byte for byte, in both searching files, so the six twins are five functions.
+`answers` means a whole answer the model wrote at once (specification and body) held; `specification` means the
+second route did: a specification first, then a body for it. An input is set aside when the function gives no
+answer on it (a panic, an overflow, an error result, a value its parameter type cannot hold, or the time limit).
+
+| refusals, by stage (every candidate) | refusals |
+|---|---:|
+| parse | 771 |
+| well formed | 152 |
+| examples | 280 |
+| specification check | 82 |
+| same as the function | 5 |
+| prover | 30 |
+| all | 1,320 |
+
+Most candidates stop at the parser: 771 of the 1,320 refusals. 110 of the 1,382 replies (8%) stopped at the
+1,024-token limit.
+
+Cost on the grant's ledger: this run's 1,382 calls came to 22.42 USD (6,923,107 billed tokens in, 511,009 out). The
+ledger's total is 25.78 USD over 1,436 calls: this run's, one test call (under 0.01 USD) and the stopped start's 53
+calls. Those came to 3.36 USD, not the 2.88 USD the correction gave: four of its functions were still running when
+it was stopped and made 14 more calls before they ended. What they wrote was set aside with the rest. The
+correction's estimate, 100 to 160 USD, was wrong the other way: the first 39 calls held some of the run's largest
+questions. Over all 1,382 calls a question was billed 5,010 tokens in on average (median 3,792, largest 154,748), and
+a function took 8.6 calls, not the 17 the estimate counted.
+
+What it changes: P7 to P9 hold, so nothing is fixed or run again. The function-by-function reading against the
+Qwen 4 run waits for that run, which has not started: no machine with its card has been made.
