@@ -199,7 +199,11 @@ the same question got another reply in the second run more often than not, so
 a count from one run is one draw. Read by hand, one of those 10 is not its
 function: `infix_to_postfix` was matched by a program that returns its text
 unchanged, on compared inputs that were all letters and digits
-([the record](../t/PREDICT-2026-12-14-rust-ask-again.md)). dawnr's own
+([the record](../t/PREDICT-2026-12-14-rust-ask-again.md)). The texts and
+characters of the file were added to the comparison because of it. Held
+again with them, that program is refused at the input `x+y`, and the other
+33 twins the three runs showed still agree
+([the record](../t/PREDICT-2026-12-14-rust-text-inputs.md)). dawnr's own
 model has not been measured on Rust files yet.
 
 With `--ask-again N`, a function for which nothing was shown gets one more

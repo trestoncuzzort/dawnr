@@ -336,3 +336,11 @@ reached its limit in either run.
 Changed with it: `dawnr help verify` said "each reply the parser refused", and the step also asks about a reply the
 well-formed check refused; the help names both. `docs/COMMANDS.md` now gives the second run's 10 beside the first
 run's 14 where the route's count is given, and names the `MATCH` that is not its function.
+
+## Followed up, 2026-12-14 23:30Z
+
+Nothing above is changed. The comparison now also tries the texts and characters written in a function's file
+(`78bb3f0e`, `43d3918c`). Held again with it, the twin of `infix_to_postfix` that the reading above found wrong is
+refused at `x+y`, and the other twins this run showed agree again
+(`t/PREDICT-2026-12-14-rust-text-inputs.md`, "Result"). The counts above stand as the run made them: they include
+that twin.

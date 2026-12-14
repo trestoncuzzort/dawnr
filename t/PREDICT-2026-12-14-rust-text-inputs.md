@@ -129,3 +129,65 @@ the registration and is not so of the code now. What is expected of the sandbox'
 the provers' machine the command runs as a user who is not root, where both calls already failed by the limit, so
 no function's answer should differ, and P1 to P4 stand as written. If a twin of the 27 comes out with another
 verdict or another count, this change is the first thing to rule out, by holding that twin again at `48a059b5`.
+
+## Result, 2026-12-14 23:30Z
+
+The registered command ran once on the provers' machine, from 23:30:25Z to 23:30:36Z, with the code at `0d24773e`
+and nothing changed in the tree, as a user who is not root (`rustc` 1.97.1, bubblewrap 0.9.0). Its exit code was 1.
+What it wrote and printed is kept in `release/evidence/verify-rs-recompare-2026-12-14/`, and the numbers below are
+counted from there by:
+
+```bash
+python3 t/verify_rs_recompare.py --read release/evidence/verify-rs-recompare-2026-12-14/now.jsonl
+```
+
+`--read` runs nothing and was added to the script after the run: it prints the kept lines again and sums them by
+kind. `t/test_verify_rs_recompare.py` holds the numbers of this section to the kept files, and the kept rows to the
+34 twins of the three runs and their records.
+
+```
+Twins held again: 34. Agree: 33. Refused: 1. Abstained: 0. Not compared: 0.
+With text inputs: 7. Agree: 6, on more compared inputs than the record: 6. Refused: 1. Abstained: 0.
+Without: 27. Agree: 27, on the record's compared inputs and inputs set aside: 27. Refused: 0. Abstained: 0. Not compared: 0.
+```
+
+The seven twins of the four functions that take a text, a function a line (the twins of one function came out the
+same):
+
+| function | twins | compared inputs, record | now | set aside, record | now | text inputs tried | added |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `infix_to_postfix` | 1 | 11 | 34, and refused | 221 | 240 | 96 | 96 |
+| `reverse` | 3 | 54 | 64 | 0 | 0 | 11 | 10 |
+| `caesar` | 2 | 314 | 375 | 0 | 0 | 69 | 61 |
+| `is_isomorphic` | 1 | 206 | 228 | 0 | 0 | 22 | 22 |
+
+The characters and texts read for each are those of the table under "What was known before".
+
+- **P1 held.** `infix_to_postfix` is refused, and the input named is `x+y`, where the program answers `x+y`. The
+  record has 11 inputs answered as the program answers and 221 set aside; with the 96 added there are 34 and 240.
+  Taking the inputs before the added ones to be the record's (the comparison's report of them is the same), 23 of
+  the 96 are answered as the program answers, 19 are set aside, and on the other 54 the two answer differently.
+- **P2 held**, and the three point guesses with it: 64, 375 and 228. None of the six was refused or ended in an
+  abstention, so none had to be read by hand again.
+- **P3 held.** Each of the 27 agrees again on the count of compared inputs and of inputs set aside that its record
+  gives. For all 34 the comparison's report of the inputs built from integers is also the one in the record.
+- **P4 held.** All 34 were compared, and the exit code was 1.
+
+Two more runs of the same command followed, as controls. Once more at `0d24773e`, and once at `48a059b5`, the
+commit before the sandbox's change that the note above names, the command wrote the same lines and the same rows,
+byte for byte. So the output did not vary from run to run, and the sandbox's change moved nothing in it, which is
+what the note expected.
+
+What this is worth, and what it is not:
+
+- **The twin that a reading by hand found wrong is the one refused, and no other of the 34 is.** The six right
+  twins of text functions are held to more inputs than before and still agree.
+- **P1 was not a blind test.** The change was built on this function after its twin was read, and the same case was
+  reproduced on a function written for the test. Its refusal here shows the change does on the real file what it
+  was built to do. It does not show how many wrong twins of text functions the comparison lets through in general:
+  the kept runs hold four such functions, and the limits listed under "What this run cannot tell" stand.
+- **The counts of the kept runs stand as their runs made them.** The second run of Qwen4-35B-A3B showed this twin
+  by the answers route, so it is in both of that run's counts (10 without asking again, 14 with). With the
+  comparison as it is now that reply would have been refused and the run would have gone on to the function's other
+  replies; what it would then have shown is not known. Each count would be lower by one at most.
+- **The Python route has the same gap and is not changed.**

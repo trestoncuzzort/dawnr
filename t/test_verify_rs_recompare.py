@@ -18,6 +18,7 @@ import verify_rs_recompare as again                             # noqa: E402
 
 needs_rust = pytest.mark.skipif(not rust_sandbox.available(), reason="no sandbox for Rust here")
 KEPT = Path(__file__).resolve().parents[1] / "release" / "evidence"
+HELD_AGAIN = KEPT / "verify-rs-recompare-2026-12-14"
 
 DOUBLE = "/// Twice the number.\npub fn double(n: i64) -> i64 {\n    2 * n\n}\n"
 TWICE = "t 1\ntask double(n: int) returns (r: int)\n  ensures r == 2 * n\n{\n  r := 2 * n;\n}\n"
@@ -134,3 +135,101 @@ def test_a_function_that_cannot_be_read_now_is_said_and_counted(tmp_path, capsys
     printed = capsys.readouterr().out.splitlines()
     assert printed[0].startswith("verify-rs-run-x gone.rs__double: NOT COMPARED: ")
     assert printed[-1] == "Twins held again: 1. Agree: 0. Refused: 0. Abstained: 0. Not compared: 1."
+
+
+def kept_row(name, then, now):
+    """A row as --json writes one."""
+    return {"run": "verify-rs-run-x", "name": name, "file": "f.rs", "fn": name.split("__")[1], "then": then, "now": now}
+
+
+def test_a_kept_output_is_read_back_as_it_was_printed_and_summed_by_kind(tmp_path, capsys):
+    text = {"text inputs": {"characters": 1, "texts": 2, "attempted": 5, "already drawn": 1, "added": 4,
+                            "skipped inputs": {}}}
+    rows = [kept_row("a.rs__more", {"inputs": 54, "set aside": 0},
+                     {"agrees": True, "inputs": 64, "set aside": 0, "seeding": {"added": 3, **text}}),
+            kept_row("a.rs__no_more", {"inputs": 54, "set aside": 0},
+                     {"agrees": True, "inputs": 54, "set aside": 0, "seeding": text}),
+            kept_row("a.rs__wrong", {"inputs": 11, "set aside": 221},
+                     {"agrees": False, "inputs": 34, "set aside": 240, "first": "assert wrong(*['x+y']) == 'x+y'",
+                      "why": "it does not answer as your function does", "seeding": text}),
+            kept_row("b.rs__same", {"inputs": 43, "set aside": 7},
+                     {"agrees": True, "inputs": 43, "set aside": 7, "seeding": {"added": 3}}),
+            kept_row("b.rs__moved", {"inputs": 43, "set aside": 7},
+                     {"agrees": True, "inputs": 43, "set aside": 8, "seeding": {}}),
+            kept_row("b.rs__undecided", {"inputs": 9, "set aside": 0},
+                     {"agrees": False, "abstained": True, "why": "no verdict", "inputs": 3, "set aside": 0, "seeding": {}}),
+            kept_row("b.rs__gone", {"inputs": 12, "set aside": 0}, {"error": "Refused: no function gone"})]
+    kept = tmp_path / "kept.jsonl"
+    kept.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    assert again.main(["--read", str(kept)]) == 2
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[:7] == [again.said(row, row["now"]) for row in rows]
+    assert printed[0] == ("verify-rs-run-x a.rs__more: agrees on 64 compared inputs (the record: 54), "
+                          "0 set aside (the record: 0)")
+    assert printed[7:] == [
+        "Twins held again: 7. Agree: 4. Refused: 1. Abstained: 1. Not compared: 1.",
+        "With text inputs: 3. Agree: 2, on more compared inputs than the record: 1. Refused: 1. Abstained: 0.",
+        "Without: 4. Agree: 2, on the record's compared inputs and inputs set aside: 1. Refused: 0. Abstained: 1. "
+        "Not compared: 1."]
+
+
+def test_reading_takes_a_kept_output_and_nothing_else_and_a_run_needs_its_collection(tmp_path, capsys):
+    kept = tmp_path / "kept.jsonl"
+    kept.write_text("", encoding="utf-8")
+    alone, needs = "--read takes a kept output and nothing else", "a run needs --src and at least one run folder"
+    for argv, said in [(["--read", str(kept), "--src", str(tmp_path)], alone),
+                       (["--read", str(kept), str(tmp_path)], alone),
+                       (["--read", str(kept), "--json", str(tmp_path / "o.jsonl")], alone),
+                       ([str(tmp_path)], needs), (["--src", str(tmp_path)], needs)]:
+        with pytest.raises(SystemExit) as stop:
+            again.main(argv)
+        assert stop.value.code == 2 and said in capsys.readouterr().err, argv
+    assert again.main(["--read", str(kept)]) == 0                  # nothing kept, nothing refused
+    assert capsys.readouterr().out.splitlines()[0] == ("Twins held again: 0. Agree: 0. Refused: 0. Abstained: 0. "
+                                                       "Not compared: 0.")
+
+
+def test_the_kept_output_of_the_twins_held_again_reads_back_as_the_run_printed_it(capsys):
+    # release/evidence/verify-rs-recompare-2026-12-14: now.jsonl is what the registered command wrote and now.txt
+    # what it printed; the two lines by kind were added to the script after that run
+    assert again.main(["--read", str(HELD_AGAIN / "now.jsonl")]) == 1
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[:35] == (HELD_AGAIN / "now.txt").read_text(encoding="utf-8").splitlines()
+    assert printed[34] == "Twins held again: 34. Agree: 33. Refused: 1. Abstained: 0. Not compared: 0."
+    assert printed[35:] == [
+        "With text inputs: 7. Agree: 6, on more compared inputs than the record: 6. Refused: 1. Abstained: 0.",
+        "Without: 27. Agree: 27, on the record's compared inputs and inputs set aside: 27. Refused: 0. Abstained: 0. "
+        "Not compared: 0."]
+
+
+def test_the_published_counts_of_the_twins_held_again():
+    # the numbers of t/PREDICT-2026-12-14-rust-text-inputs.md, "Result", held to the kept rows; and the rows held to
+    # the kept runs: they are the 34 shown twins, in order, each beside the counts of its record
+    rows = [json.loads(line) for line in (HELD_AGAIN / "now.jsonl").read_text(encoding="utf-8").splitlines()]
+    twins = [twin for run in sorted(KEPT.glob("verify-rs-run-*")) for twin in again.twins(run)]
+    assert [(row["run"], row["name"], row["then"]) for row in rows] == [(t["run"], t["name"], t["then"]) for t in twins]
+    (wrong,) = [row for row in rows if not row["now"].get("agrees")]
+    assert (wrong["run"], wrong["fn"]) == ("verify-rs-run-2026-12-14-qwen4-ask-again", "infix_to_postfix")
+    assert wrong["now"]["first"] == "assert infix_to_postfix(*['x+y']) == 'x+y'" and not wrong["now"].get("abstained")
+    assert (wrong["then"], wrong["now"]["inputs"], wrong["now"]["set aside"]) == ({"inputs": 11, "set aside": 221}, 34, 240)
+    given = [row for row in rows if "text inputs" in row["now"]["seeding"]]
+    assert [row["fn"] for row in given].count("reverse") == 3 and [row["fn"] for row in given].count("caesar") == 2
+    # the function, then compared inputs on record and now, and inputs set aside now
+    assert sorted({(row["fn"], row["then"]["inputs"], row["now"]["inputs"], row["now"]["set aside"]) for row in given}) == [
+        ("caesar", 314, 375, 0), ("infix_to_postfix", 11, 34, 240), ("is_isomorphic", 206, 228, 0), ("reverse", 54, 64, 0)]
+    # the function, then the characters and the texts read from its file, the text inputs tried and those added
+    read = ("characters", "texts", "attempted", "added")
+    assert sorted({(row["fn"], *(row["now"]["seeding"]["text inputs"][k] for k in read)) for row in given}) == [
+        ("caesar", 3, 21, 69, 61), ("infix_to_postfix", 8, 25, 96, 96), ("is_isomorphic", 0, 11, 22, 22),
+        ("reverse", 0, 11, 11, 10)]
+    # of the 96 added for the refused twin, 23 more are answered alike and 19 more set aside: on 54 the two differ
+    alike, aside = wrong["now"]["inputs"] - wrong["then"]["inputs"], wrong["now"]["set aside"] - wrong["then"]["set aside"]
+    assert (alike, aside, 96 - alike - aside) == (23, 19, 54)
+    rest = [row for row in rows if row not in given]
+    assert len(rest) == 27 and all(row["now"]["agrees"] and row["now"]["inputs"] == row["then"]["inputs"]
+                                   and row["now"]["set aside"] == row["then"]["set aside"] for row in rest)
+    # for all 34 the report of the inputs built from integers is the one in the record
+    for row in rows:
+        record = json.loads((KEPT / row["run"] / "out" / f"{row['name']}.json").read_text(encoding="utf-8"))
+        integers = {k: v for k, v in row["now"]["seeding"].items() if k != "text inputs"}
+        assert integers == record["shown"]["seeding"], row["name"]
