@@ -424,3 +424,17 @@ What it says for stage 2, which this reading was to decide between the writer an
 - **The reader limits the pool, not these counts.** No function in either run was refused before the model was
   asked. The reader poses 306 of the collection's 731 functions, and both runs took the 161 of those that have a
   doc comment.
+
+## How the tables are counted, added 2026-12-14
+
+The tables under the two results and in the reading come from each run's folder: the functions asked, each one's
+exit code and the record `--json` wrote for it. `t/verify_rs_tally.py` counts them:
+
+```bash
+python3 t/verify_rs_tally.py ~/qwen4 --against ~/cohere
+python3 t/verify_rs_tally.py ~/cohere
+```
+
+It was added to the repository after both runs. The counting that made the tables above was the same, not yet
+tracked; the tracked script gives the same numbers on both runs' records. It does not count tokens or failed calls:
+those are the model server's own counters for the open model's run and the proxy's log for the second writer's.
