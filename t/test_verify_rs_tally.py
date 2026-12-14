@@ -321,3 +321,29 @@ def test_the_records_the_rust_command_writes_are_the_ones_counted(tmp_path, monk
     assert t["twins"][0]["same as the function on"] >= 10
     assert t["stopped at"] == {"examples": 1} and t["refusals"]["examples"] == 1 and t["refusals"]["reply"] >= 1
     assert t["asked"]["answers"] == 2 and t["asked"]["specifications"] >= 1
+
+
+EVIDENCE = Path(__file__).resolve().parent.parent / "release" / "evidence"
+QWEN4, COMMAND_A = EVIDENCE / "verify-rs-run-2026-12-14-qwen4", EVIDENCE / "verify-rs-run-2026-12-12-command-a"
+
+
+def test_the_two_measured_runs_count_from_their_records_in_the_repository_as_published():
+    # the tables of t/PREDICT-2026-12-12-rust-verify-posing.md under "Result of the open model's run", "Result of the
+    # second writer" and "The two runs read function by function", counted again from the records kept beside them
+    qwen4, command_a = verify_rs_tally.read(QWEN4), verify_rs_tally.read(COMMAND_A)
+    q, c = verify_rs_tally.tally(qwen4), verify_rs_tally.tally(command_a)
+    assert (q["functions"], q["ends"]) == (161, {"MATCH": 14, "NO MATCH SHOWN": 147})
+    assert q["stopped at"] == {"parse": 13, "well formed": 9, "examples": 55, "specification check": 40, "prover": 30}
+    assert q["refusals"] == {"reply": 1, "parse": 648, "well formed": 160, "examples": 303, "specification check": 121,
+                             "same as the function": 8, "prover": 80}
+    assert (q["at the prover"], q["asked"]) == (30, {"answers": 805, "specifications": 462, "bodies": 151, "all": 1418})
+    assert (c["functions"], c["ends"]) == (161, {"MATCH": 6, "NO MATCH SHOWN": 155})
+    assert c["stopped at"] == {"parse": 31, "well formed": 12, "examples": 64, "specification check": 36,
+                               "same as the function": 2, "prover": 10}
+    assert c["refusals"] == {"parse": 771, "well formed": 152, "examples": 280, "specification check": 82,
+                             "same as the function": 5, "prover": 30}
+    assert (c["at the prover"], c["asked"]) == (10, {"answers": 805, "specifications": 477, "bodies": 100, "all": 1382})
+    assert q["records not counted"] == c["records not counted"] == 0
+    both = verify_rs_tally.compare(qwen4, command_a)
+    assert (len(both["both"]), len(both["only here"]), len(both["only there"])) == (4, 10, 2)
+    assert (both["further here"], both["further there"], both["same"], both["neither past the examples"]) == (68, 29, 64, 61)

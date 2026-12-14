@@ -438,3 +438,15 @@ python3 t/verify_rs_tally.py ~/cohere
 It was added to the repository after both runs. The counting that made the tables above was the same, not yet
 tracked; the tracked script gives the same numbers on both runs' records. It does not count tokens or failed calls:
 those are the model server's own counters for the open model's run and the proxy's log for the second writer's.
+
+Added later on 2026-12-14: both runs' records are in the repository, as
+`release/evidence/verify-rs-run-2026-12-14-qwen4/` and `release/evidence/verify-rs-run-2026-12-12-command-a/`: the two
+lists and one record per function. What each run printed is not kept there; every function has a record, and the
+tables are counted from the records. From a clone:
+
+```bash
+python3 t/verify_rs_tally.py release/evidence/verify-rs-run-2026-12-14-qwen4 --against release/evidence/verify-rs-run-2026-12-12-command-a
+python3 t/verify_rs_tally.py release/evidence/verify-rs-run-2026-12-12-command-a
+```
+
+`t/test_verify_rs_tally.py` holds the counts of both results and of the reading to those files.

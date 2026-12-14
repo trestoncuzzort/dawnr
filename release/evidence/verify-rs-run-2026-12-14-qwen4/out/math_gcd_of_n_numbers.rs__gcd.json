@@ -1,0 +1,200 @@
+{
+ "fn": "gcd",
+ "tests": [
+  "assert gcd([1, 2, 3, 4, 5]) == 1",
+  "assert gcd([2, 4, 6, 8, 10]) == 2",
+  "assert gcd([3, 6, 9, 12, 15]) == 3",
+  "assert gcd([10]) == 10",
+  "assert gcd([21, 110]) == 1"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'divides' [Stmt])",
+  "answer 2: not well formed (call of unknown fun gcd_helper)",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse (expected '{', found 'divides' [Stmt])",
+  "answer 5: does not parse (expected ')', found ']' [Expr])",
+  "specification 1: it does not parse (expected '{', found 'divides' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'divides' [Stmt])",
+  "specification 2: `r >= 1; forall i in [0, len(nums)) . nums[i] % r == 0; forall d in [1, r + 1) . (forall i in [0, len(nums)) . nums[i] % d == 0) ==> d <= r`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun gcd_helper)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 1; forall i in [0, len(nums)) . nums[i] % r == 0; forall d in [1, r + 1) . (forall i in [0, len(nums)) . nums[i] % d == 0) ==> d <= r`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 65,
+    "outside_requires": 9,
+    "unjudged_draws": 0,
+    "mutants_rejected": 584,
+    "mutants_accepted": 28,
+    "completeness": 0.954,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       4
+      ]
+     ],
+     "reference_said": 4,
+     "also_accepts": 1
+    },
+    "cross_rejected": 62,
+    "cross_accepted": 43,
+    "cross_completeness": 0.59,
+    "cross_witness": {
+     "args": [
+      [
+       11
+      ]
+     ],
+     "reference_said": 11,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      [
+       8,
+       11,
+       12
+      ]
+     ]
+    },
+    "domain_probes": 26,
+    "domain_admitted": 0,
+    "reference_ran": 74,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9148936170212766,
+    "tests": 5,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 1\n  requires forall i in [0, len(nums)) . nums[i] >= 1\n  ensures r >= 1\n  ensures forall i in [0, len(nums)) . nums[i] % r == 0\n  ensures forall d in [1, r + 1) . (forall i in [0, len(nums)) . nums[i] % d == 0) ==> d <= r\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 65,
+     "outside_requires": 9,
+     "unjudged_draws": 0,
+     "mutants_rejected": 584,
+     "mutants_accepted": 28,
+     "completeness": 0.954,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        4
+       ]
+      ],
+      "reference_said": 4,
+      "also_accepts": 1
+     },
+     "cross_rejected": 62,
+     "cross_accepted": 43,
+     "cross_completeness": 0.59,
+     "cross_witness": {
+      "args": [
+       [
+        11
+       ]
+      ],
+      "reference_said": 11,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       [
+        8,
+        11,
+        12
+       ]
+      ]
+     },
+     "domain_probes": 26,
+     "domain_admitted": 0,
+     "reference_ran": 74,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

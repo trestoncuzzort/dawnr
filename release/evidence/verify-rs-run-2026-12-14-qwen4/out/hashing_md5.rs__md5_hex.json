@@ -1,0 +1,398 @@
+{
+ "fn": "md5_hex",
+ "tests": [
+  "assert md5_hex([1, 2, 3]) == '5289df737df57326fcdd22597afb1fac'",
+  "assert md5_hex([]) == 'd41d8cd98f00b204e9800998ecf8427e'",
+  "assert md5_hex([1]) == '55a54008ad1ba589aa210d2629c1df41'",
+  "assert md5_hex([3, 1, 2]) == 'a867f6e8ebd4e3a90c6084c9738b506b'",
+  "assert md5_hex([2, 2]) == 'bb0132754d128b1bbeb6897169b31159'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert md5_hex([1, 2, 3]) == '5289df737df57326fcdd22597afb1fac'`: it returns [])",
+  "answer 2: fails a test (`assert md5_hex([1, 2, 3]) == '5289df737df57326fcdd22597afb1fac'`: it returns [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50,)",
+  "answer 5: fails a test (`assert md5_hex([3, 1, 2]) == 'a867f6e8ebd4e3a90c6084c9738b506b'`: it returns [])",
+  "answer 3: `len(r) == 32; forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102`: weak specification",
+  "answer 4: `len(r) == 32; forall k in [0, 32) . r[k] >= 48 and r[k] <= 57 or r[k] >= 97 and r[k] <= 102; r == md5hex(data)` is false at your function's own answer `md5_hex([2, 4, 2]) == '1ba98843650a87f5ff3e1ca5943ce72a'`",
+  "specification 2: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 3: `len(r) == 32; forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102` says too little: it accepts 45% of the wrong results tried on your examples",
+  "specification 1: `len(r) == 32; forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102; r == [53, 50, 56, 57, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] or r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] or r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] or r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] or r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57]` is false at your function's own answer `md5_hex([2, 4, 2]) == '1ba98843650a87f5ff3e1ca5943ce72a'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert md5_hex([1, 2, 3]) == '5289df737df57326fcdd22597afb1fac'`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert md5_hex([1, 2, 3]) == '5289df737df57326fcdd22597afb1fac'`: it returns [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50,)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert md5_hex([3, 1, 2]) == 'a867f6e8ebd4e3a90c6084c9738b506b'`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`len(r) == 32; forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 78,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 325,
+    "mutants_accepted": 295,
+    "completeness": 0.524,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      []
+     ],
+     "reference_said": "d41d8cd98f00b204e9800998ecf8427e",
+     "also_accepts": [
+      101,
+      52,
+      49,
+      100,
+      56,
+      99,
+      100,
+      57,
+      56,
+      102,
+      48,
+      48,
+      98,
+      50,
+      48,
+      52,
+      101,
+      57,
+      56,
+      48,
+      48,
+      57,
+      57,
+      56,
+      101,
+      99,
+      102,
+      56,
+      52,
+      50,
+      55,
+      101
+     ]
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 196,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": "1ba98843650a87f5ff3e1ca5943ce72a",
+     "also_accepts": "d41d8cd98f00b204e9800998ecf8427e",
+     "which_is_the_answer_for": [
+      []
+     ]
+    },
+    "domain_probes": 22,
+    "domain_admitted": 22,
+    "reference_ran": 78,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       0,
+       2,
+       4,
+       -1,
+       3
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`len(r) == 32; forall k in [0, 32) . r[k] >= 48 and r[k] <= 57 or r[k] >= 97 and r[k] <= 102; r == md5hex(data)` is false at your function's own answer `md5_hex([2, 4, 2]) == '1ba98843650a87f5ff3e1ca5943ce72a'`",
+   "at": "md5_hex([2, 4, 2]) == '1ba98843650a87f5ff3e1ca5943ce72a'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": "1ba98843650a87f5ff3e1ca5943ce72a",
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == 32; forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102` says too little: it accepts 45% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5526315789473685,
+    "tests": 5,
+    "mutants": 38
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`len(r) == 32; forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102; r == [53, 50, 56, 57, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] or r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] or r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] or r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] or r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57]` is false at your function's own answer `md5_hex([2, 4, 2]) == '1ba98843650a87f5ff3e1ca5943ce72a'`",
+   "at": "md5_hex([2, 4, 2]) == '1ba98843650a87f5ff3e1ca5943ce72a'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": "1ba98843650a87f5ff3e1ca5943ce72a",
+    "agreed_before": 2
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 38
+   },
+   "spec": "t 1\ntask f(input: seq) returns (r: seq)\n  ensures len(r) == 32\n  ensures forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102\n  ensures r == [53, 50, 56, 57, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] or r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] or r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] or r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] or r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": "1ba98843650a87f5ff3e1ca5943ce72a",
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5526315789473685,
+    "tests": 5,
+    "mutants": 38
+   },
+   "spec": "t 1\ntask f(input: seq) returns (r: seq)\n  ensures len(r) == 32\n  ensures forall i in [0, 32) . r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 102\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 78,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 325,
+     "mutants_accepted": 295,
+     "completeness": 0.524,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       []
+      ],
+      "reference_said": "d41d8cd98f00b204e9800998ecf8427e",
+      "also_accepts": [
+       101,
+       52,
+       49,
+       100,
+       56,
+       99,
+       100,
+       57,
+       56,
+       102,
+       48,
+       48,
+       98,
+       50,
+       48,
+       52,
+       101,
+       57,
+       56,
+       48,
+       48,
+       57,
+       57,
+       56,
+       101,
+       99,
+       102,
+       56,
+       52,
+       50,
+       55,
+       101
+      ]
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 196,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       [
+        2,
+        4,
+        2
+       ]
+      ],
+      "reference_said": "1ba98843650a87f5ff3e1ca5943ce72a",
+      "also_accepts": "d41d8cd98f00b204e9800998ecf8427e",
+      "which_is_the_answer_for": [
+       []
+      ]
+     },
+     "domain_probes": 22,
+     "domain_admitted": 22,
+     "reference_ran": 78,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        0,
+        2,
+        4,
+        -1,
+        3
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": "1ba98843650a87f5ff3e1ca5943ce72a",
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

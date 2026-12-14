@@ -1,0 +1,121 @@
+{
+ "fn": "strand_sort",
+ "tests": [
+  "assert strand_sort([1, 2, 3]) == [1, 2, 3]",
+  "assert strand_sort([]) == []",
+  "assert strand_sort([1]) == [1]",
+  "assert strand_sort([3, 1, 2]) == [1, 2, 3]",
+  "assert strand_sort([2, 2]) == [2, 2]",
+  "assert strand_sort([-1, 5, 0, 4]) == [-1, 0, 4, 5]"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 2: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 1: `is_sorted(r); r == sorted(s)` is false at your function's own answer `strand_sort([1, 2, 3]) == [1, 2, 3]`",
+  "specification 3: `is_sorted(r); r == sorted(s)` is false at your function's own answer `strand_sort([1, 2, 3]) == [1, 2, 3]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`is_sorted(r); r == sorted(s)` is false at your function's own answer `strand_sort([1, 2, 3]) == [1, 2, 3]`",
+   "at": "strand_sort([1, 2, 3]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`is_sorted(r); r == sorted(s)` is false at your function's own answer `strand_sort([1, 2, 3]) == [1, 2, 3]`",
+   "at": "strand_sort([1, 2, 3]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures is_sorted(r)\n  ensures r == sorted(s)\nspec fun is_sorted(s: seq): bool\n  decreases len(s)\n= len(s) <= 1 or (forall i in [0, len(s) - 1) . s[i] <= s[i + 1])\nspec fun sorted(s: seq): seq\n  decreases len(s)\n= if len(s) <= 1 then s else sorted(merge_sorted(extract_strand(s), sorted(s[1..len(s)])))\nspec fun extract_strand(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else [s[0]] + extract_strand_helper(s[1..len(s)], s[0])\nspec fun extract_strand_helper(s: seq, last: int): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[0] >= last then [s[0]] + extract_strand_helper(s[1..len(s)], s[0]) else extract_strand_helper(s[1..len(s)], last)\nspec fun merge_sorted(a: seq, b: seq): seq\n  decreases len(a) + len(b)\n= if len(a) == 0 then b else if len(b) == 0 then a else if a[0] <= b[0] then [a[0]] + merge_sorted(a[1..len(a)], b) else [b[0]] + merge_sorted(a, b[1..len(b)])\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures is_sorted(r)\n  ensures r == sorted(s)\nspec fun is_sorted(s: seq): bool\n  decreases len(s)\n= len(s) <= 1 or (forall i in [0, len(s) - 1) . s[i] <= s[i + 1])\nspec fun sorted(s: seq): seq\n  decreases len(s)\n= if len(s) <= 1 then s else sorted(extract_min(s)) + [min(s)]\nspec fun extract_min(s: seq): seq\n  decreases len(s)\n= if len(s) == 1 then [] else if s[0] <= s[1] then [s[0]] + extract_min(s[1..len(s)]) else [s[1]] + extract_min(s[0..1] + s[2..len(s)])\nspec fun min(s: seq): int\n  decreases len(s)\n= if len(s) == 1 then s[0] else if s[0] <= s[1] then s[0] else s[1]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`",
+  "the changed argument `arr` is returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`strand_sort([1, 2, 3]) == [1, 2, 3]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,102 @@
+{
+ "fn": "permute_unique",
+ "tests": [
+  "assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]",
+  "assert permute_unique([]) == [[]]",
+  "assert permute_unique([1]) == [[1]]",
+  "assert permute_unique([3, 1, 2]) == [[1, 2, 3], [2, 1, 3], [2, 3, 1], [3, 2, 1], [1, 3, 2], [3, 1, 2]]",
+  "assert permute_unique([2, 2]) == [[2, 2]]",
+  "assert permute_unique([-1, 5, 0, 4]) == [[5, 0, 4, -1], [0, 5, 4, -1], [0, 4, 5, -1], [4, 0, 5, -1], [5, 4, 0, -1], [4, 5, 0, -1], [4, 0, -1, 5], [0, 4, -1, 5], [0, -1, 4, 5], [-1, 0, 4, 5], [4, -1, 0, 5], [-1, 4, 0, 5], [5, 4, -1, 0], [4, 5, -1, 0], [4, -1, 5, 0], [-1, 4, 5, 0], [5, -1, 4, 0], [-1, 5, 4, 0], [5, 0, -1, 4], [0, 5, -1, 4], [0, -1, 5, 4], [-1, 0, 5, 4], [5, -1, 0, 4], [-1, 5, 0, 4]]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[]])",
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: not well formed (assign to a, not a return or local)",
+  "answer 4: does not parse (expected 'task', found 'gate' [Task])",
+  "answer 5: fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[]])",
+  "specification 2: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1: `forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . forall i in [0, len(arr)) . exists j in [0, len(arr)) . r[p][i] == arr[j]; forall p in [0, len(r)) . forall i in [0, len(arr)) . forall j in [0, len(arr)) . i != j ==> r[p][i] != r[p][j]; forall p in [0, len(r)) . forall q in [0, p) . r[p] != r[q]; len(r) == 1 or len(r) == 0` is false at your function's own answer `permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (assign to a, not a return or local)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[]])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . forall i in [0, len(arr)) . exists j in [0, len(arr)) . r[p][i] == arr[j]; forall p in [0, len(r)) . forall i in [0, len(arr)) . forall j in [0, len(arr)) . i != j ==> r[p][i] != r[p][j]; forall p in [0, len(r)) . forall q in [0, p) . r[p] != r[q]; len(r) == 1 or len(r) == 0` is false at your function's own answer `permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]`",
+   "at": "permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.8571428571428571,
+    "tests": 6,
+    "mutants": 21
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.8571428571428571,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures forall p in [0, len(r)) . len(r[p]) == len(arr)\n  ensures forall p in [0, len(r)) . forall i in [0, len(arr)) . exists j in [0, len(arr)) . r[p][i] == arr[j]\n  ensures forall p in [0, len(r)) . forall i in [0, len(arr)) . forall j in [0, len(arr)) . i != j ==> r[p][i] != r[p][j]\n  ensures forall p in [0, len(r)) . forall q in [0, p) . r[p] != r[q]\n  ensures len(r) == 1 or len(r) == 0\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

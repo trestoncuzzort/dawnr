@@ -1,0 +1,520 @@
+{
+ "fn": "calculate_max_values",
+ "tests": [
+  "assert calculate_max_values([1, 2, 3], True) == [3, 3, 3]",
+  "assert calculate_max_values([], False) == []",
+  "assert calculate_max_values([1], True) == [1]",
+  "assert calculate_max_values([3, 1, 2], False) == [3, 3, 3]",
+  "assert calculate_max_values([2, 2], True) == [2, 2]",
+  "assert calculate_max_values([1, 2, 3], False) == [1, 2, 3]"
+ ],
+ "refused": [
+  "answer 3: does not parse (expected ')', found ']' [Expr])",
+  "answer 1: it does not answer as your function does (`calculate_max_values(*[[1, 0], True]) == [0, 1]` is the program's answer, not yours)",
+  "answer 2: it does not answer as your function does (`calculate_max_values(*[[1, 0], True]) == [0, 0]` is the program's answer, not yours)",
+  "answer 4: no prover proved it",
+  "answer 5: `len(r) == len(elevation_map); forall k in [0, len(r)) . r[k] == (if reverse then max_from(elevation_map, len(elevation_map) - 1, k) else max_from(elevation_map, 0, k))`: some supplied examples could not be checked",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: it does not parse (unexpected character '!' [Id])",
+  "specification 3, body 1: refuted by verus, fstar",
+  "specification 3, body 2: refuted by verus, fstar",
+  "specification 3, body 3: refuted by verus, spark, fstar"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`calculate_max_values(*[[1, 0], True]) == [0, 1]` is the program's answer, not yours)",
+   "inputs": 195,
+   "first": "assert calculate_max_values(*[[1, 0], True]) == [0, 1]",
+   "seeding": {
+    "attempted": 254,
+    "already drawn": 54,
+    "added": 200,
+    "mined literals": 10,
+    "probed literals": 10,
+    "skipped literals": {},
+    "skipped inputs": {}
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`calculate_max_values(*[[1, 0], True]) == [0, 0]` is the program's answer, not yours)",
+   "inputs": 195,
+   "first": "assert calculate_max_values(*[[1, 0], True]) == [0, 0]",
+   "seeding": {
+    "attempted": 254,
+    "already drawn": 54,
+    "added": 200,
+    "mined literals": 10,
+    "probed literals": 10,
+    "skipped literals": {},
+    "skipped inputs": {}
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`len(r) == len(elevation_map); forall k in [0, len(r)) . r[k] == (if reverse then max_from(elevation_map, len(elevation_map) - 1, k) else max_from(elevation_map, 0, k))`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 56,
+    "outside_requires": 0,
+    "unjudged_draws": 24,
+    "mutants_rejected": 199,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 140,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 20,
+    "domain_admitted": 20,
+    "reference_ran": 80,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       -1,
+       2,
+       5
+      ],
+      true
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "refuted by verus, fstar",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "refuted / refuted",
+    "spark": "timeout / timeout",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / timeout",
+    "rocq": "unproved / unproved",
+    "fstar": "refuted / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "prover",
+   "reason": "refuted by verus, fstar",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "refuted / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "refuted / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "prover",
+   "reason": "refuted by verus, spark, fstar",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "refuted / refuted",
+    "spark": "refuted / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "refuted / refuted"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 27
+   },
+   "spec": "t 1\ngate loops\ntask f(elevation_map: seq, reverse: bool) returns (r: seq)\n  ensures len(r) == len(elevation_map)\n  ensures len(elevation_map) == 0 ==> len(r) == 0\n  ensures forall i in [0, len(r)) . r[i] >= elevation_map[i]\n  ensures reverse ==> (forall i in [0, len(r)) . r[i] == max_r(elevation_map, i))\n  ensures not reverse ==> (forall i in [0, len(r)) . r[i] == max_l(elevation_map, i))\nspec fun max_r(s: seq, i: int): int\n  decreases len(s) - i\n= if i + 1 == len(s) then s[i] else if s[i] > max_r(s, i + 1) then s[i] else max_r(s, i + 1)\nspec fun max_l(s: seq, i: int): int\n  decreases i\n= if i == 0 then s[0] else if s[i] > max_l(s, i - 1) then s[i] else max_l(s, i - 1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 321,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ],
+       true
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 24,
+      "outside_requires": 0,
+      "unjudged_draws": 3,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 126,
+      "mutants_accepted": 0,
+      "cross_rejected": 66,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 24,
+     "outside_requires": 0,
+     "unjudged_draws": 3,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 126,
+     "mutants_accepted": 0,
+     "cross_rejected": 66,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 321,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ],
+       true
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 27,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 142,
+      "mutants_accepted": 0,
+      "cross_rejected": 75,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 27,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 142,
+     "mutants_accepted": 0,
+     "cross_rejected": 75,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 321,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ],
+       true
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 24,
+      "outside_requires": 0,
+      "unjudged_draws": 3,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 126,
+      "mutants_accepted": 0,
+      "cross_rejected": 66,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 24,
+     "outside_requires": 0,
+     "unjudged_draws": 3,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 126,
+     "mutants_accepted": 0,
+     "cross_rejected": 66,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 321,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ],
+       true
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 27,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 142,
+      "mutants_accepted": 0,
+      "cross_rejected": 75,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 27,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 142,
+     "mutants_accepted": 0,
+     "cross_rejected": 75,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 56,
+     "outside_requires": 0,
+     "unjudged_draws": 24,
+     "mutants_rejected": 199,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 140,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ],
+       true
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

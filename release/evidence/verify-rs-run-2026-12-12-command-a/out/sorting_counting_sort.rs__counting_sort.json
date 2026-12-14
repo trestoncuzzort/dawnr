@@ -1,0 +1,645 @@
+{
+ "fn": "counting_sort",
+ "tests": [
+  "assert counting_sort([], 0) == []",
+  "assert counting_sort([1], 1) == [1]",
+  "assert counting_sort([3, 1, 2], 5) == [1, 2, 3]",
+  "assert counting_sort([], 7) == []",
+  "assert counting_sort([1], 12) == [1]",
+  "assert counting_sort([3, 1, 2], 10) == [1, 2, 3]"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '?' [Id])",
+  "answer 2: does not parse (expected ']', found ')' [Expr])",
+  "answer 3: does not parse (unexpected character '?' [Id])",
+  "answer 4: does not parse (expected ']', found ')' [Expr])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1, body 1: not well formed",
+  "specification 1, body 2: does not parse",
+  "specification 1, body 3: does not parse",
+  "specification 2, body 1: does not parse",
+  "specification 2, body 2: does not parse",
+  "specification 2, body 3: does not parse",
+  "specification 3, body 1: does not parse",
+  "specification 3, body 2: not well formed",
+  "specification 3, body 3: does not parse"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '?' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '?' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 24
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq, maxval: int) returns (r: seq)\n  requires forall i in [0, len(arr)) . arr[i] >= 0 and arr[i] <= maxval\n  ensures len(r) == len(arr)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= maxval\n  ensures forall i in [0, len(r)) . exists j in [0, len(arr)) . r[i] == arr[j]\n  ensures forall i in [0, len(arr)) . exists j in [0, len(r)) . arr[i] == r[j]\n  ensures forall i in [0, len(r) - 1) . r[i] <= r[i + 1]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 47,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 143,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 92,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 53,
+     "domain_admitted": 0,
+     "reference_ran": 47,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 84,
+      "mutants_accepted": 0,
+      "cross_rejected": 35,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 84,
+     "mutants_accepted": 0,
+     "cross_rejected": 35,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9166666666666666,
+    "tests": 6,
+    "mutants": 24
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq, maxval: int) returns (r: seq)\n  requires maxval >= 0\n  ensures len(r) == len(arr)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= maxval\n  ensures forall i in [0, len(r)) . exists j in [0, len(arr)) . arr[j] == r[i]\n  ensures forall i in [0, len(r) - 1) . r[i] <= r[i + 1]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 47,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 140,
+     "mutants_accepted": 3,
+     "completeness": 0.979,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        5,
+        3,
+        3,
+        3,
+        2
+       ],
+       10
+      ],
+      "reference_said": [
+       2,
+       3,
+       3,
+       3,
+       5
+      ],
+      "also_accepts": [
+       3,
+       3,
+       3,
+       3,
+       5
+      ]
+     },
+     "cross_rejected": 91,
+     "cross_accepted": 1,
+     "cross_completeness": 0.989,
+     "cross_witness": {
+      "args": [
+       [
+        4,
+        0
+       ],
+       6
+      ],
+      "reference_said": [
+       0,
+       4
+      ],
+      "also_accepts": [
+       4,
+       4
+      ],
+      "which_is_the_answer_for": [
+       [
+        4,
+        4
+       ],
+       6
+      ]
+     },
+     "domain_probes": 53,
+     "domain_admitted": 53,
+     "reference_ran": 47,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        6,
+        1,
+        1
+       ],
+       2
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.94,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 79,
+      "mutants_accepted": 5,
+      "cross_rejected": 35,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         1,
+         4,
+         1,
+         4,
+         0,
+         2,
+         3
+        ],
+        4
+       ],
+       "reference_said": [
+        0,
+        1,
+        1,
+        2,
+        3,
+        4,
+        4
+       ],
+       "also_accepts": [
+        1,
+        1,
+        1,
+        2,
+        3,
+        4,
+        4
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.94,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 79,
+     "mutants_accepted": 5,
+     "cross_rejected": 35,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        1,
+        4,
+        1,
+        4,
+        0,
+        2,
+        3
+       ],
+       4
+      ],
+      "reference_said": [
+       0,
+       1,
+       1,
+       2,
+       3,
+       4,
+       4
+      ],
+      "also_accepts": [
+       1,
+       1,
+       1,
+       2,
+       3,
+       4,
+       4
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.7083333333333334,
+    "tests": 6,
+    "mutants": 24
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq, maxval: int) returns (r: seq)\n  requires forall i in [0, len(arr)) . arr[i] >= 0 and arr[i] <= maxval\n  ensures len(r) == len(arr)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= maxval\n  ensures forall i in [1, len(r)) . r[i - 1] <= r[i]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 47,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 106,
+     "mutants_accepted": 37,
+     "completeness": 0.741,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        1,
+        4,
+        5
+       ],
+       7
+      ],
+      "reference_said": [
+       1,
+       4,
+       5
+      ],
+      "also_accepts": [
+       2,
+       4,
+       5
+      ]
+     },
+     "cross_rejected": 90,
+     "cross_accepted": 2,
+     "cross_completeness": 0.978,
+     "cross_witness": {
+      "args": [
+       [
+        4,
+        4
+       ],
+       6
+      ],
+      "reference_said": [
+       4,
+       4
+      ],
+      "also_accepts": [
+       2,
+       4
+      ],
+      "which_is_the_answer_for": [
+       [
+        2,
+        4
+       ],
+       10
+      ]
+     },
+     "domain_probes": 53,
+     "domain_admitted": 0,
+     "reference_ran": 47,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.762,
+      "cross_completeness": 0.914,
+      "mutants_rejected": 64,
+      "mutants_accepted": 20,
+      "cross_rejected": 32,
+      "cross_accepted": 3,
+      "weak_witness": {
+       "args": [
+        [
+         1,
+         4,
+         1,
+         4,
+         0,
+         2,
+         3
+        ],
+        4
+       ],
+       "reference_said": [
+        0,
+        1,
+        1,
+        2,
+        3,
+        4,
+        4
+       ],
+       "also_accepts": [
+        1,
+        1,
+        1,
+        2,
+        3,
+        4,
+        4
+       ]
+      },
+      "cross_witness": {
+       "args": [
+        [
+         0,
+         0,
+         1,
+         2,
+         2,
+         2,
+         3
+        ],
+        21
+       ],
+       "reference_said": [
+        0,
+        0,
+        1,
+        2,
+        2,
+        2,
+        3
+       ],
+       "also_accepts": [
+        0,
+        1,
+        1,
+        2,
+        3,
+        4,
+        4
+       ],
+       "which_is_the_answer_for": [
+        [
+         1,
+         4,
+         1,
+         4,
+         0,
+         2,
+         3
+        ],
+        4
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.762,
+     "cross_completeness": 0.914,
+     "mutants_rejected": 64,
+     "mutants_accepted": 20,
+     "cross_rejected": 32,
+     "cross_accepted": 3,
+     "weak_witness": {
+      "args": [
+       [
+        1,
+        4,
+        1,
+        4,
+        0,
+        2,
+        3
+       ],
+       4
+      ],
+      "reference_said": [
+       0,
+       1,
+       1,
+       2,
+       3,
+       4,
+       4
+      ],
+      "also_accepts": [
+       1,
+       1,
+       1,
+       2,
+       3,
+       4,
+       4
+      ]
+     },
+     "cross_witness": {
+      "args": [
+       [
+        0,
+        0,
+        1,
+        2,
+        2,
+        2,
+        3
+       ],
+       21
+      ],
+      "reference_said": [
+       0,
+       0,
+       1,
+       2,
+       2,
+       2,
+       3
+      ],
+      "also_accepts": [
+       0,
+       1,
+       1,
+       2,
+       3,
+       4,
+       4
+      ],
+      "which_is_the_answer_for": [
+       [
+        1,
+        4,
+        1,
+        4,
+        0,
+        2,
+        3
+       ],
+       4
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 9,
+ "language": "Rust",
+ "adapters": [
+  "the changed argument `arr` is returned as the answer"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

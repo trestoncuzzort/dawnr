@@ -1,0 +1,99 @@
+{
+ "fn": "trapped_rainwater",
+ "tests": [
+  "assert trapped_rainwater([1, 2, 3]) == 0",
+  "assert trapped_rainwater([]) == 0",
+  "assert trapped_rainwater([1]) == 0",
+  "assert trapped_rainwater([3, 1, 2]) == 1",
+  "assert trapped_rainwater([2, 2]) == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found 'where' [Expr])",
+  "answer 2: does not parse (expected ')', found '{' [Expr])",
+  "answer 3: does not parse (expected '{', found 'left_max' [Stmt])",
+  "answer 4: does not parse (expected '{', found 'left_max' [Stmt])",
+  "answer 5: does not parse (expected '{', found 'left' [Stmt])",
+  "specification 2: it does not parse (expected '{', found 'left_max' [Stmt])",
+  "specification 3: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 1: `r >= 0; r == (forall i in [1, len(elevation_map)) . max(min(max_left(elevation_map, i), max_right(elevation_map, i)) - elevation_map[i], 0))` is false at your function's own answer `trapped_rainwater([]) == 0`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'where' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found '{' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'left_max' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'left_max' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'left' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'left_max' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= 0; r == (forall i in [1, len(elevation_map)) . max(min(max_left(elevation_map, i), max_right(elevation_map, i)) - elevation_map[i], 0))` is false at your function's own answer `trapped_rainwater([]) == 0`",
+   "at": "trapped_rainwater([]) == 0",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9318181818181818,
+    "tests": 5,
+    "mutants": 44
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9318181818181818,
+    "tests": 5,
+    "mutants": 44
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(elevation_map: seq) returns (r: int)\n  requires forall i in [0, len(elevation_map)) . elevation_map[i] >= 0\n  ensures r >= 0\n  ensures r == (forall i in [1, len(elevation_map)) . max(min(max_left(elevation_map, i), max_right(elevation_map, i)) - elevation_map[i], 0))\nspec fun max_left(elevation_map: seq, i: int): int\n  decreases i\n= if i <= 0 then 0 else max(elevation_map[i - 1], max_left(elevation_map, i - 1))\nspec fun max_right(elevation_map: seq, i: int): int\n  decreases len(elevation_map) - i\n= if i >= len(elevation_map) - 1 then 0 else max(elevation_map[i + 1], max_right(elevation_map, i + 1))\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`trapped_rainwater([]) == 0`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,83 @@
+{
+ "fn": "partition",
+ "tests": [
+  "assert partition(5) == 7",
+  "assert partition(7) == 15",
+  "assert partition(100) == 190569292",
+  "assert partition(1000) == 24061467864032622473692149727991",
+  "assert partition(1) == 1",
+  "assert partition(2) == 2",
+  "assert partition(3) == 3",
+  "assert partition(4) == 5"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'then', found 'end of input' [Expr])",
+  "answer 2: fails a test (`assert partition(100) == 190569292`: budget)",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse (expected 'else', found 'end of input' [Expr])",
+  "answer 5: fails a test (`assert partition(5) == 7`: it returns 15)",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse ('end of input' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'then', found 'end of input' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert partition(100) == 190569292`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'else', found 'end of input' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert partition(5) == 7`: it returns 15)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

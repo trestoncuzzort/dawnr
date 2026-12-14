@@ -1,0 +1,81 @@
+{
+ "fn": "fletcher",
+ "tests": [
+  "assert fletcher('hello world') == 6752",
+  "assert fletcher('onethousandfourhundredthirtyfour') == 28347",
+  "assert fletcher('The quick brown fox jumps over the lazy dog.') == 5655",
+  "assert fletcher('') == 0",
+  "assert fletcher('A') == 16705",
+  "assert fletcher('na\u00efve') == 60703"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'sum1' [Stmt])",
+  "answer 2: does not parse (expected '{', found 'sum1' [Stmt])",
+  "answer 3: does not parse (expected '{', found 'where' [Stmt])",
+  "answer 4: does not parse (expected '{', found 'sum1' [Stmt])",
+  "answer 5: does not parse (expected '{', found 'sum1' [Stmt])",
+  "specification 1: it does not parse (expected '{', found 'sum1' [Stmt])",
+  "specification 2: it does not parse (expected '{', found 'byte' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'byte' [Stmt])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'sum1' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'sum1' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'where' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'sum1' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'sum1' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'sum1' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'byte' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'byte' [Stmt])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}
