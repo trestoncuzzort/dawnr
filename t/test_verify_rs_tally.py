@@ -1,7 +1,8 @@
 """t/verify_rs_tally.py: the tables under a measured run of `t/verify_rs.py` come from the run's own folder, which
-holds the functions asked, each one's exit code and the record `--json` wrote for it. A function is counted at the
-furthest stage any of its candidates reached, and an end that is neither a twin nor a refusal is named, not
-dropped."""
+holds the functions asked, each one's exit code, what it printed and the record `--json` wrote for it. A function is
+counted at the furthest stage any of its candidates reached, an end that is neither a twin nor a refusal is named, not
+dropped, and a folder that does not add up stops the count. The test that runs the Rust command itself is skipped
+where no sandbox for Rust runs."""
 import json
 import sys
 from pathlib import Path
@@ -10,7 +11,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import rust_sandbox                                             # noqa: E402
+import spec_check                                               # noqa: E402
+import verify_py                                                # noqa: E402
+import verify_rs                                                # noqa: E402
 import verify_rs_tally                                          # noqa: E402
+
+needs_rust = pytest.mark.skipif(not rust_sandbox.available(), reason="no sandbox for Rust here")
 
 
 def refusal(stage, reason="", route="answers"):
@@ -30,16 +37,20 @@ TWIN = {"proved by": 6, "same as yours on": 47, "set aside": 2}
 
 
 def folder(tmp_path, name, rows):
-    """A run folder as the registered command leaves it. A row is (file, function, exit code, record); an exit code of
-    None leaves the function out of exits.txt and a record of None writes no record."""
+    """A run folder as the registered command leaves it. A row is (file, function, exit code, record) and, when the
+    command printed something that matters, that text as a fifth part; an exit code of None leaves the function out
+    of exits.txt and a record of None writes no record."""
     root = tmp_path / name
     (root / "out").mkdir(parents=True)
-    (root / "functions.txt").write_text("".join(f"{f} {fn}\n" for f, fn, _code, _r in rows), encoding="utf-8")
-    (root / "exits.txt").write_text("".join(f"{f} {fn} {code}\n" for f, fn, code, _r in rows if code is not None),
+    (root / "functions.txt").write_text("".join(f"{row[0]} {row[1]}\n" for row in rows), encoding="utf-8")
+    (root / "exits.txt").write_text("".join(f"{row[0]} {row[1]} {row[2]}\n" for row in rows if row[2] is not None),
                                     encoding="utf-8")
-    for f, fn, _code, r in rows:
+    for file, fn, _code, r, *said in rows:
+        stem = file.replace("/", "_") + "__" + fn
         if r is not None:
-            (root / "out" / (f.replace("/", "_") + "__" + fn + ".json")).write_text(json.dumps(r), encoding="utf-8")
+            (root / "out" / (stem + ".json")).write_text(json.dumps(r), encoding="utf-8")
+        if said:
+            (root / "out" / (stem + ".txt")).write_text(said[0], encoding="utf-8")
     return root
 
 
@@ -81,16 +92,67 @@ def test_an_end_that_is_neither_a_twin_nor_a_refusal_is_named(tmp_path):
     run = folder(tmp_path, "run", [
         ("a.rs", "slow", 124, None),
         ("a.rs", "broke", 2, None),
-        ("a.rs", "unposed", 1, None),
         ("a.rs", "waiting", None, None),
         ("a.rs", "odd", 0, record(refusal("parse"))),
+        ("a.rs", "odder", 1, record(shown=TWIN, route="answers")),
+        ("a.rs", "empty", 0, None),
         ("a.rs", "fine", 1, record(refusal("examples"))),
     ])
     rows = verify_rs_tally.read(run)
-    assert [r["end"] for r in rows] == ["stopped by the time limit", "exit 2", "refused before the model was asked",
-                                        "not run", "exit 0 with no twin on record", "NO MATCH SHOWN"]
+    assert [r["end"] for r in rows] == ["stopped by the time limit", "exit 2", "not run", "exit 0 with no twin on record",
+                                        "exit 1 with a twin on record", "exit 0 with no record", "NO MATCH SHOWN"]
     t = verify_rs_tally.tally(rows)
-    assert t["functions"] == 6 and t["without a twin"] == 1 and sum(t["ends"].values()) == 6
+    assert t["functions"] == 7 and t["without a twin"] == 1 and sum(t["ends"].values()) == 7
+
+
+def test_an_exit_of_1_with_no_record_is_a_refusal_before_the_model_only_when_the_command_said_so(tmp_path):
+    # verify_rs.py writes its record after the model was asked, so a refusal before that and a crash both leave exit
+    # 1 and no record; only the refusal prints a line that starts `verify:`
+    crash = ('Traceback (most recent call last):\n  File "t/verify_rs.py", line 121, in main\n'
+             '    raise SystemExit(f"verify: {refused}")\nConnectionRefusedError: [Errno 111] Connection refused\n')
+    run = folder(tmp_path, "run", [
+        ("a.rs", "unposed", 1, None, "verify: the file does not compile alone: error[E0432]: unresolved import\n"),
+        ("a.rs", "crashed", 1, None, crash),
+        ("a.rs", "silent", 1, None, ""),
+        ("a.rs", "unseen", 1, None),
+    ])
+    assert [r["end"] for r in verify_rs_tally.read(run)] == ["refused before the model was asked", "exit 1 with no record",
+                                                             "exit 1 with no record", "exit 1 with no record"]
+
+
+def test_a_run_in_which_no_function_reached_the_model_is_still_printed(tmp_path):
+    refused = "verify: your Rust only compiles and runs in a sandbox here, and no Rust compiler was found\n"
+    run = folder(tmp_path, "run", [("a.rs", "f", 1, None, refused), ("a.rs", "g", 1, None, refused)])
+    out = verify_rs_tally.render(verify_rs_tally.read(run))
+    assert "2 functions; 0 MATCH, 0 NO MATCH SHOWN, 2 refused before the model was asked" in out
+    assert "questions asked: 0 (0 whole answers, 0 specifications, 0 bodies)" in out
+    assert "0 of the 0 `NO MATCH SHOWN` have a refusal at the `prover` stage\n" in out
+
+
+def test_only_the_records_of_functions_that_ended_in_a_twin_or_a_refusal_are_counted(tmp_path):
+    run = folder(tmp_path, "run", [
+        ("a.rs", "odd", 0, record(refusal("parse"), refusal("prover"))),
+        ("a.rs", "fine", 1, record(refusal("examples"))),
+    ])
+    t = verify_rs_tally.tally(verify_rs_tally.read(run))
+    assert t["refusals"] == {"examples": 1} and t["asked"]["all"] == 5 and t["at the prover"] == 0
+    assert t["records not counted"] == 1
+    assert "1 record of a function that ended another way is not counted below" in verify_rs_tally.render(verify_rs_tally.read(run))
+
+
+def test_a_stage_the_stage_list_does_not_have_stops_the_count(tmp_path):
+    # counted nowhere in the furthest-stage table and still in the refusals table, the two would disagree in silence
+    run = folder(tmp_path, "run", [("a.rs", "f", 1, record(refusal("parse"), refusal("retry")))])
+    with pytest.raises(SystemExit, match="'retry'"):
+        verify_rs_tally.read(run)
+
+
+def test_a_function_with_no_refusal_on_record_is_counted_as_none_and_is_not_past_the_examples(tmp_path):
+    mine = folder(tmp_path, "mine", [("a.rs", "f", 1, record())])
+    other = folder(tmp_path, "other", [("a.rs", "f", 1, record(refusal("parse")))])
+    assert verify_rs_tally.tally(verify_rs_tally.read(mine))["stopped at"] == {"none": 1}
+    c = verify_rs_tally.compare(verify_rs_tally.read(mine), verify_rs_tally.read(other))
+    assert c["neither past the examples"] == 1 and c["further there"] == 1
 
 
 def test_two_runs_are_read_function_by_function(tmp_path):
@@ -135,21 +197,59 @@ def test_a_function_named_twice_in_the_exits_stops_the_count(tmp_path):
         verify_rs_tally.read(run)
 
 
+def test_an_exit_code_for_a_function_that_was_not_asked_stops_the_count(tmp_path):
+    run = folder(tmp_path, "run", [("a.rs", "f", 1, record(refusal("parse")))])
+    with (run / "exits.txt").open("a", encoding="utf-8") as exits:
+        exits.write("a.rs g 0\n")
+    with pytest.raises(SystemExit, match="a.rs g, which functions.txt does not list"):
+        verify_rs_tally.read(run)
+
+
+def test_a_function_listed_twice_stops_the_count(tmp_path):
+    run = folder(tmp_path, "run", [("a.rs", "f", 0, record(shown=TWIN, route="answers"))])
+    with (run / "functions.txt").open("a", encoding="utf-8") as functions:
+        functions.write("a.rs f\n")
+    with pytest.raises(SystemExit, match="lists a.rs f twice"):
+        verify_rs_tally.read(run)
+
+
+def test_two_functions_whose_records_have_one_name_stop_the_count(tmp_path):
+    # the registered command writes `/` as `_`, so these two would share one record and one twin would count twice
+    run = folder(tmp_path, "run", [("a/b_c.rs", "f", 0, record(shown=TWIN, route="answers")), ("a_b/c.rs", "f", 0, None)])
+    with pytest.raises(SystemExit, match="the same record"):
+        verify_rs_tally.read(run)
+
+
+def test_a_folder_without_the_run_s_two_lists_is_refused_by_name(tmp_path):
+    run = folder(tmp_path, "run", [("a.rs", "f", 1, record(refusal("parse")))])
+    (run / "exits.txt").unlink()
+    with pytest.raises(SystemExit, match="no exits.txt"):
+        verify_rs_tally.read(run)
+    with pytest.raises(SystemExit, match="no functions.txt"):
+        verify_rs_tally.read(tmp_path / "nowhere")
+
+
 def test_parse_refusals_are_grouped_by_what_the_parser_said(tmp_path):
     run = folder(tmp_path, "run", [
         ("a.rs", "f", 1, record(refusal("parse", "does not parse (expected 'task', found 'spec' [Task])"),
                                refusal("parse", "it does not parse (expected 'eof', found 'spec' [Task])"),
+                               refusal("parse", "it does not parse (expected 'task', found 'gate' [Task])"),
                                refusal("parse", "does not parse (unexpected character '^' [Id])"),
-                               refusal("parse", "does not parse (expected 'id', found 't' [Stmt])"),
+                               refusal("parse", "does not parse (expected 'id', found 't' [Task])"),
                                refusal("parse", "does not parse ('end of input' does not start an expression [Expr])"),
+                               refusal("parse", "it does not parse (expected '{', found 'end of input' [Stmt])"),
+                               refusal("parse", "does not parse ('forall' does not start an expression [Expr])"),
+                               refusal("parse", "it does not parse ('exists' does not start an expression [Expr])"),
+                               refusal("parse", "does not parse (expected 'task', found 'datatype' [Task])"),
                                refusal("parse", "does not parse (comparisons do not chain; parenthesise)"),
                                refusal("well formed", "not well formed (expected 'task', found 'spec')"))),
     ])
     kinds = dict(verify_rs_tally.parse_kinds(verify_rs_tally.read(run)))
-    assert kinds["a specification function or a gate line where the task or the end is expected"] == 2
+    assert kinds["a specification function or a gate line where the task or the end is expected"] == 3
     assert kinds["the character ^ or &"] == 1 and kinds["the name t"] == 1
-    assert kinds["ends early, or leaves a block or a text open"] == 1
-    assert kinds["other"] == 1 and kinds["all"] == 6
+    assert kinds["ends early, or leaves a block or a text open"] == 2
+    assert kinds["a quantifier, an if or a var where an expression must start"] == 2 and kinds["a datatype"] == 1
+    assert kinds["other"] == 1 and kinds["all"] == 11
 
 
 def test_the_command_prints_the_tables_and_the_reading(tmp_path, capsys):
@@ -165,8 +265,59 @@ def test_the_command_prints_the_tables_and_the_reading(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "2 functions; 1 MATCH, 1 NO MATCH SHOWN" in out
     assert "| prover | 1 |" in out
-    assert "1 of 1 without a `MATCH` have a refusal at the `prover` stage (100%)" in out
+    assert "1 of the 1 `NO MATCH SHOWN` have a refusal at the `prover` stage (100%)" in out
     assert "| `bit/count.rs` `bit_count` | specification | 6 | 47 | 2 |" in out
     assert "questions asked: 14" in out
     assert "| examples | 0 | 1 | 1 |" in out
     assert "further here on 2, further there on 0, the same stage on 0" in out
+    assert "not counted below" not in out
+
+
+DOUBLE = "/// Twice the number.\npub fn double(n: i64) -> i64 {\n    2 * n\n}\n"
+TWICE = "```t\nt 1\ntask double(n: int) returns (r: int)\n  ensures r == 2 * n\n{\n  r := 2 * n;\n}\n```"
+THRICE = TWICE.replace("2 * n", "3 * n")
+
+
+def as_the_registered_command(run, corpus, file, fn):
+    """One function through t/verify_rs.py as the registered command runs it: the record where `--json` puts it, what
+    the command said in out/NAME.txt, and its exit code on a new line of exits.txt."""
+    stem = file.replace("/", "_") + "__" + fn
+    try:
+        code, said = verify_rs.main(["--student", "127.0.0.1:1", "--file", str(corpus / file), "--fn", fn, "--whole", "1",
+                                     "--json", str(run / "out" / (stem + ".json"))]), ""
+    except SystemExit as stop:                                  # python prints the text and exits 1
+        code, said = 1, f"{stop.code}\n"
+    (run / "out" / (stem + ".txt")).write_text(said, encoding="utf-8")
+    with (run / "exits.txt").open("a", encoding="utf-8") as exits:
+        exits.write(f"{file} {fn} {code}\n")
+
+
+@needs_rust
+def test_the_records_the_rust_command_writes_are_the_ones_counted(tmp_path, monkeypatch, capsys):
+    # the other tests write their records by hand; this one counts what verify_rs.py itself leaves, so a key renamed
+    # there fails here and cannot print an empty column
+    run, corpus = tmp_path / "run", tmp_path / "corpus"
+    (run / "out").mkdir(parents=True)
+    (corpus / "math").mkdir(parents=True)
+    for name, source in (("double", DOUBLE), ("wrong", DOUBLE), ("broken", "use rand::Rng;\npub fn f(n: i64) -> i64 { n }\n")):
+        (corpus / "math" / f"{name}.rs").write_text(source, encoding="utf-8")
+    (run / "functions.txt").write_text("math/double.rs double\nmath/wrong.rs double\nmath/broken.rs f\n", encoding="utf-8")
+    # the model is the replies listed for a function, then "no answer"; every prover agrees with every program
+    replies, real = [], verify_py.verify
+    agreed = {kernel: "verified / refuted" for kernel in spec_check.KERNELS}
+    monkeypatch.setattr(verify_rs.python_beside, "api_decode", lambda *a, **k: (
+        lambda conversations, temperature, salt, first, max_new: [(replies.pop(0) if replies else "no answer", True, 0)]))
+    monkeypatch.setattr(verify_rs.verify_py, "verify", lambda *a, **k: real(
+        *a, prover=lambda tasks, jobs: {task["name"]: agreed for task in tasks}, **k))
+    for file, fn, said in (("math/double.rs", "double", [TWICE]), ("math/wrong.rs", "double", [THRICE]), ("math/broken.rs", "f", [])):
+        replies[:] = said
+        as_the_registered_command(run, corpus, file, fn)
+    capsys.readouterr()
+    rows = verify_rs_tally.read(run)
+    assert [r["end"] for r in rows] == ["MATCH", "NO MATCH SHOWN", "refused before the model was asked"]
+    t = verify_rs_tally.tally(rows)
+    assert t["twins"] == [{"file": "math/double.rs", "fn": "double", "route": "answers", "proved by": len(spec_check.KERNELS),
+                           "same as the function on": rows[0]["record"]["shown"]["same as yours on"], "set aside": 0}]
+    assert t["twins"][0]["same as the function on"] >= 10
+    assert t["stopped at"] == {"examples": 1} and t["refusals"]["examples"] == 1 and t["refusals"]["reply"] >= 1
+    assert t["asked"]["answers"] == 2 and t["asked"]["specifications"] >= 1
