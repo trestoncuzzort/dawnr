@@ -88,6 +88,9 @@ class Fake:
     def seeds(self, src, fn):
         return {}, {}, None
 
+    def texts(self, src, fn):
+        return [], [], None
+
 
 def test_a_specification_is_held_against_a_subject_instead_of_python():
     held = spec_gate.judge(TASK, ENTRY, "fn double", subject=Fake(lambda n: 2 * n))
@@ -134,6 +137,30 @@ def test_the_integers_to_try_come_from_the_subject():
             return {123456: None}, {0: {123456: None}}, None
     same = verify_probes.check(TASK, "fn double", "double", TESTS, subject=Seeded(lambda n: 7 if n == 123456 else 2 * n))
     assert not same["agrees"] and "double(*[123456])" in same["first"] and same["seeding"]["mined literals"] == 1
+
+
+def test_the_characters_and_texts_to_try_come_from_the_subject():
+    # a program that returns its text is held against a function that moves every plus sign behind the letters and
+    # digits and answers on nothing else; the ordinary inputs are control characters, which it does not answer on
+    unchanged = surface.parse("t 1\ntask pluses_last(s: seq) returns (r: seq)\n  ensures r == s\n{\n  r := s;\n}\n")
+    tests = ["assert pluses_last('ab') == 'ab'", "assert pluses_last('') == ''", "assert pluses_last('hello') == 'hello'"]
+
+    def pluses_last(s):
+        return "".join(c for c in s if c != "+") + "+" * s.count("+")
+
+    def unknown(s):
+        return not all(c.isalnum() or c == "+" for c in s)
+
+    class Written(Fake):
+        def texts(self, src, fn):
+            return ["+"], [], None
+    same = verify_probes.check(unchanged, "fn pluses_last", "pluses_last", tests, subject=Written(pluses_last, none_when=unknown))
+    assert not same["agrees"] and not same.get("abstained") and same["first"] == "assert pluses_last(*['a+b']) == 'a+b'"
+    tried = same["seeding"]["text inputs"]
+    assert tried["characters"] == 1 and tried["texts"] == 0 and tried["attempted"] == 7 and tried["skipped inputs"] == {}
+    assert tried["added"] + tried["already drawn"] == 7 and tried["added"] >= 6
+    # a function that takes no text gets no such report
+    assert "text inputs" not in verify_probes.check(TASK, "fn double", "double", TESTS, subject=Fake(lambda n: 2 * n))["seeding"]
 
 
 def test_the_questions_show_rust_in_a_rust_fence_and_python_as_before():

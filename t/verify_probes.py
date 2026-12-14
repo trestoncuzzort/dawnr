@@ -12,6 +12,7 @@ import py_sandbox
 import python_seeds
 import spec_check
 import spec_experiment
+import text_seeds
 import to_python
 import typed_values
 
@@ -310,6 +311,21 @@ def _compare(comp, src, tests, n, per_test, outside, seed, subject=None):
     extra, seeding = (python_seeds.additions(comp.task, src, comp.fn, comp.names, existing, tried_integers, n, make_probe,
                                              seeds=None if subject is None else subject.seeds)
                       if seed else ([], {}))
+    if seed and subject is not None and "str" in comp.ins and not seeding.get("unrecordable"):
+        # A function in another language that takes a text is also compared on the texts written in its file and on
+        # its characters set into the texts of the examples (t/text_seeds.py).
+        def text_probe(env):
+            row = comp.probe(env)
+            if "refuses" in row:
+                raise ValueError("outside requires")
+            return key(row, unpack(row["args"])), row
+
+        drawn = existing | {key(row, unpack(row["args"])) for row in extra}
+        more, tried = text_seeds.additions(src, comp.fn, comp.names, comp.ins, [comp.environment(row) for row in examples],
+                                           subject.texts, drawn, text_probe)
+        extra = extra + more
+        if tried:
+            seeding["text inputs"] = tried
     report = {"agrees": False, "inputs": 0, "refused": 0}
     if seed:
         report["seeding"] = seeding

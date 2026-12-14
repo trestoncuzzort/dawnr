@@ -108,6 +108,9 @@ class Fake:
     def seeds(self, src, fn):
         return {}, {}, None
 
+    def texts(self, src, fn):
+        return [], [], None
+
 
 def verify(model, again=0, whole=1, specs=1, answers=1, proving=None):
     r = verify_py.verify(ENTRY, FUNCTION, model, specs=specs, answers=answers, whole=whole, again=again,
