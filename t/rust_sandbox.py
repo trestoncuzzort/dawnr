@@ -10,8 +10,9 @@ empty environment, an empty /tmp and /home, and /usr, /lib, /lib64, /bin and /et
   inside), the job folder read-only at /job and the build folder writable at /build. rustc runs under prlimit(1)
   with COMPILE_MEMORY_MB of address space, files up to 1 GiB, no core file, and is stopped after COMPILE_SECONDS.
 - Running: the build folder read-only at /build, no toolchain, and nothing that takes a file but the empty /tmp,
-  /home and /dev/shm, each of a fixed size. The program runs under prlimit with memory_mb of address space, no
-  new process or thread (RLIMIT_NPROC 0), files up to 1 MiB and no core file.
+  /home and /dev/shm, each of a fixed size. The program runs under prlimit with memory_mb of address space, files
+  up to 1 MiB and no core file, and it starts no process and no thread: its filter refuses the calls that make
+  one, and RLIMIT_NPROC 0 stands beside that (below).
 
 Three things hold in both. Each was added after a program was seen to do the opposite inside the sandbox as it
 stood before (Linux 7.0, bubblewrap 0.9.0, 2026-12-14; t/test_rust_sandbox.py keeps the three looks as tests):
@@ -28,6 +29,16 @@ stood before (Linux 7.0, bubblewrap 0.9.0, 2026-12-14; t/test_rust_sandbox.py ke
   table. The network namespace is empty, but a netlink, unix or vsock socket could still be opened in it, and
   so could an io_uring.
 
+One more thing holds for the program alone, added the same way (Linux 6.18 under WSL 2, bubblewrap 0.9.0,
+2026-12-14; a test keeps the look):
+
+- The program's filter also answers clone(2), fork(2), vfork(2) and clone3(2) with EPERM. RLIMIT_NPROC 0 was all
+  that stood between the program and a new process or thread, and the kernel does not apply that limit to a
+  process run with real user ID 0, or one that holds CAP_SYS_ADMIN or CAP_SYS_RESOURCE
+  (man7.org/linux/man-pages/man2/getrlimit.2.html). Run as root, as in most containers, a function started both.
+  The limit is kept: for any other user both now refuse. The compiler's filter is without the four calls, since
+  rustc starts threads and runs the C linker.
+
 The two options and the filter's three calls are those of the bubblewrap plan in the Beneficial AI Foundation's
 formal-verification-skills (github.com/Beneficial-AI-Foundation/formal-verification-skills,
 scripts/fvs-probe-linux.mjs), written here from bubblewrap's and the kernel's own pages.
@@ -39,11 +50,12 @@ a panic when the function runs.
 
 The Rust Playground (github.com/rust-lang/rust-playground, compiler/base/orchestrator/src/coordinator.rs) runs
 both steps in one Docker container per request, with --net none, --cap-drop=ALL, 512 MB of memory (640 MB with
-swap) and at most 512 processes. This sandbox differs: its filter refuses three calls, where Docker's default
-profile refuses many more (docs.docker.com/engine/security/seccomp), and it lets the terminal's ioctl calls
-through (bubblewrap's README: without a filter for them, --new-session is what keeps a process from pushing
-keystrokes into the terminal, and it is used); it limits address space rather than resident memory; the compiler
-alone may start processes (rustc runs the C linker); and the program may start none, not even a thread.
+swap) and at most 512 processes. This sandbox differs: its filter refuses three calls, and for the program the
+calls that make a process or a thread, where Docker's default profile refuses many more
+(docs.docker.com/engine/security/seccomp), and it lets the terminal's ioctl calls through (bubblewrap's README:
+without a filter for them, --new-session is what keeps a process from pushing keystrokes into the terminal, and
+it is used); it limits address space rather than resident memory; the compiler alone may start processes (rustc
+runs the C linker); and the program may start none, not even a thread.
 
 120 seconds and 4096 MB for the compiler are this module's own numbers, not measured ones."""
 from __future__ import annotations
@@ -81,6 +93,10 @@ ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}           # AUDIT_ARCH_X86_
 # include/uapi/asm-generic/unistd.h)
 REFUSED = {"x86_64": {"socket": 41, "connect": 42, "io_uring_setup": 425},
            "aarch64": {"socket": 198, "connect": 203, "io_uring_setup": 425}}
+# the calls that make a process or a thread, which the program's filter refuses as well (the same two tables; the
+# generic one has no fork and no vfork)
+MAKERS = {"x86_64": {"clone": 56, "fork": 57, "vfork": 58, "clone3": 435},
+          "aarch64": {"clone": 220, "clone3": 435}}
 _ALLOW, _EPERM, _KILL = 0x7FFF0000, 0x00050001, 0x80000000     # SECCOMP_RET_ALLOW, _ERRNO | EPERM, _KILL_PROCESS (linux/seccomp.h)
 _FOUND: dict = {}
 _GONE, _LONG, _BAD = object(), object(), object()
@@ -178,12 +194,13 @@ def why_unavailable() -> str:
     return _missing() or ""
 
 
-def seccomp_filter(machine: str | None = None) -> bytes | None:
-    """The filter both sandboxes load (bwrap --seccomp): classic BPF over struct seccomp_data, whose first word is the
+def seccomp_filter(machine: str | None = None, run: bool = False) -> bytes | None:
+    """The filter a sandbox loads (bwrap --seccomp): classic BPF over struct seccomp_data, whose first word is the
     call's number and whose second names the processor's table (docs.kernel.org/userspace-api/seccomp_filter.html).
     A call made through another processor's table kills the process, since its numbers mean other calls there. The
-    x32 table, whose numbers carry bit 30, and the calls of REFUSED get EPERM. Every other call goes through. None
-    for a processor whose numbers are not listed here."""
+    x32 table, whose numbers carry bit 30, and the calls of REFUSED get EPERM. With `run`, the filter of the program:
+    the calls of MAKERS get EPERM too, so it starts no process and no thread whoever runs it. Every other call goes
+    through. None for a processor whose numbers are not listed here."""
     machine = machine or platform.machine()
     if machine not in ARCH:
         return None
@@ -195,21 +212,21 @@ def seccomp_filter(machine: str | None = None) -> bytes | None:
     out = [step(load, 0, 0, 4), step(equal, 1, 0, ARCH[machine]), step(answer, 0, 0, _KILL), step(load, 0, 0, 0)]
     if machine == "x86_64":
         out += [step(at_least, 0, 1, 0x40000000), step(answer, 0, 0, _EPERM)]
-    for number in REFUSED[machine].values():
+    for number in [*REFUSED[machine].values(), *(MAKERS[machine].values() if run else ())]:
         out += [step(equal, 0, 1, number), step(answer, 0, 0, _EPERM)]
     return b"".join(out + [step(answer, 0, 0, _ALLOW)])
 
 
 @contextlib.contextmanager
-def _filter_fd():
-    """A descriptor bwrap reads the filter from: a pipe that already holds all of it, new for each sandbox started,
-    since a descriptor read to its end has nothing for a second reader. The filter is 104 bytes at most (13 steps
-    of 8) and a pipe holds 65,536 (pipe(7)), so the write never waits. The caller hands the descriptor on with
-    pass_fds."""
+def _filter_fd(run: bool = False):
+    """A descriptor bwrap reads the filter from (the program's with `run`): a pipe that already holds all of it, new
+    for each sandbox started, since a descriptor read to its end has nothing for a second reader. The filter is 168
+    bytes at most (21 steps of 8) and a pipe holds 65,536 (pipe(7)), so the write never waits. The caller hands the
+    descriptor on with pass_fds."""
     reader, writer = os.pipe()
     try:
         try:
-            os.write(writer, seccomp_filter())
+            os.write(writer, seccomp_filter(run=run))
         finally:
             os.close(writer)
         yield reader
@@ -341,7 +358,7 @@ class Session:
     def _start(self) -> None:
         self._marker = "@@rust_sandbox " + uuid.uuid4().hex + "@@ "     # new for every process
         self._buf = b""
-        with _filter_fd() as fd:
+        with _filter_fd(run=True) as fd:
             self._p = subprocess.Popen(run_command(self._b._build, self._marker, self.memory_mb, fd),
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                        start_new_session=True, pass_fds=(fd,))
