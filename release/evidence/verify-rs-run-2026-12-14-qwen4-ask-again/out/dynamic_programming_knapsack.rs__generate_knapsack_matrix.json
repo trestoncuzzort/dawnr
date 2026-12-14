@@ -1,0 +1,558 @@
+{
+ "fn": "generate_knapsack_matrix",
+ "tests": [
+  "assert generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]",
+  "assert generate_knapsack_matrix(0, [], []) == [[0]]",
+  "assert generate_knapsack_matrix(1, [1], [1]) == [[0, 0], [0, 1]]",
+  "assert generate_knapsack_matrix(5, [3, 1, 2], [3, 1, 2]) == [[0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 3, 3], [0, 1, 1, 3, 4, 4], [0, 1, 2, 3, 4, 5]]",
+  "assert generate_knapsack_matrix(7, [], []) == [[0, 0, 0, 0, 0, 0, 0, 0]]",
+  "assert generate_knapsack_matrix(12, [1], [1]) == [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]]"
+ ],
+ "refused": [
+  "answer 1: does not parse ('if' does not start an expression [Expr])",
+  "answer 3: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 5: does not parse ('if' does not start an expression [Expr])",
+  "answer 2: `len(r) == len(item_weights) + 1; len(r[0]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . len(r[i]) == capacity + 1; forall i in [1, len(r)) . r[i][0] == 0; forall i in [1, len(r)) . forall c in [0, capacity + 1) . (c < item_weights[i - 1] ==> r[i][c] == r[i - 1][c]) and (c >= item_weights[i - 1] ==> r[i][c] >= r[i - 1][c] and r[i][c] >= r[i - 1][c - item_weights[i - 1]] + item_values[i - 1] and (r[i][c] == r[i - 1][c] or r[i][c] == r[i - 1][c - item_weights[i - 1]] + item_values[i - 1]))`: the requires excludes most drawn inputs",
+  "specification 1: it does not parse ('if' does not start an expression [Expr])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'gate' [Task])",
+  "answer 1, asked again: `len(r) == len(item_weights) + 1; len(r[0]) == capacity + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . r[i][0] == 0; forall i in [1, len(r)) . forall j in [1, capacity + 1) . r[i][j] == (if j < item_weights[i - 1] then r[i - 1][j] else if r[i - 1][j] >= r[i - 1][j - item_weights[i - 1]] + item_values[i - 1] then r[i - 1][j] else r[i - 1][j - item_weights[i - 1]] + item_values[i - 1])`: the requires excludes most drawn inputs",
+  "answer 3, asked again: does not parse ('+' does not start an expression [Expr])",
+  "answer 3, asked again 2 times: fails a test (`assert generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, `: undefined)",
+  "answer 4, asked again: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: fails a test (`assert generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, `: it returns [[0, 0, 0], [0, 0, 0, 1, 1], [0, 0, 0, 0, 2], [0, 0, 0, 0, 0)",
+  "specification 2, asked again: it does not parse (expected '.', found ',' [Expr])",
+  "specification 3, asked again: it does not parse (expected '.', found ',' [Expr])",
+  "specification 3, asked again 2 times: it does not parse ('if' does not start an expression [Expr])",
+  "specification 1, asked again: `len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; forall i in [0, len(r)) . forall j in [0, capacity + 1) . r[i][j] >= 0; forall j in [0, capacity + 1) . r[0][j] == 0; forall i in [0, len(r)) . r[i][0] == 0; forall i in [1, len(r)) . forall j in [1, capacity + 1) . (item_weights[i - 1] <= j ==> r[i][j] == (if item_values[i - 1] + r[i - 1][j - item_weights[i - 1]] > r[i - 1][j] then item_values[i - 1] + r[i - 1][j - item_weights[i - 1]] else r[i - 1][j])) and (item_weights[i - 1] > j ==> r[i][j] == r[i - 1][j])`: the requires excludes most drawn inputs",
+  "specification 2, asked again 2 times: `len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; forall i in [0, len(r)) . forall w in [0, capacity + 1) . r[i][w] == kcell(capacity, item_weights, item_values, i, w)`: the requires excludes most drawn inputs"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`len(r) == len(item_weights) + 1; len(r[0]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . len(r[i]) == capacity + 1; forall i in [1, len(r)) . r[i][0] == 0; forall i in [1, len(r)) . forall c in [0, capacity + 1) . (c < item_weights[i - 1] ==> r[i][c] == r[i - 1][c]) and (c >= item_weights[i - 1] ==> r[i][c] >= r[i - 1][c] and r[i][c] >= r[i - 1][c - item_weights[i - 1]] + item_values[i - 1] and (r[i][c] == r[i - 1][c] or r[i][c] == r[i - 1][c - item_weights[i - 1]] + item_values[i - 1]))`: the requires excludes most drawn inputs",
+   "passes": false,
+   "why": "the requires excludes most drawn inputs",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 5,
+    "outside_requires": 28,
+    "unjudged_draws": 0,
+    "mutants_rejected": 13,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 9,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 67,
+    "domain_admitted": 2,
+    "reference_ran": 33,
+    "pre_completeness": 0.97,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      2,
+      [
+       2
+      ],
+      [
+       -5
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "specification check",
+   "reason": "`len(r) == len(item_weights) + 1; len(r[0]) == capacity + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . r[i][0] == 0; forall i in [1, len(r)) . forall j in [1, capacity + 1) . r[i][j] == (if j < item_weights[i - 1] then r[i - 1][j] else if r[i - 1][j] >= r[i - 1][j - item_weights[i - 1]] + item_values[i - 1] then r[i - 1][j] else r[i - 1][j - item_weights[i - 1]] + item_values[i - 1])`: the requires excludes most drawn inputs",
+   "passes": false,
+   "why": "the requires excludes most drawn inputs",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 10,
+    "outside_requires": 23,
+    "unjudged_draws": 0,
+    "mutants_rejected": 35,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 24,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 67,
+    "domain_admitted": 0,
+    "reference_ran": 33,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('+' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, `: undefined)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, `: it returns [[0, 0, 0], [0, 0, 0, 1, 1], [0, 0, 0, 0, 2], [0, 0, 0, 0, 0)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '.', found ',' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '.', found ',' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "specification check",
+   "reason": "`len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; forall i in [0, len(r)) . forall j in [0, capacity + 1) . r[i][j] >= 0; forall j in [0, capacity + 1) . r[0][j] == 0; forall i in [0, len(r)) . r[i][0] == 0; forall i in [1, len(r)) . forall j in [1, capacity + 1) . (item_weights[i - 1] <= j ==> r[i][j] == (if item_values[i - 1] + r[i - 1][j - item_weights[i - 1]] > r[i - 1][j] then item_values[i - 1] + r[i - 1][j - item_weights[i - 1]] else r[i - 1][j])) and (item_weights[i - 1] > j ==> r[i][j] == r[i - 1][j])`: the requires excludes most drawn inputs",
+   "passes": false,
+   "why": "the requires excludes most drawn inputs",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 10,
+    "outside_requires": 23,
+    "unjudged_draws": 0,
+    "mutants_rejected": 35,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 24,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 67,
+    "domain_admitted": 0,
+    "reference_ran": 33,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; forall i in [0, len(r)) . forall w in [0, capacity + 1) . r[i][w] == kcell(capacity, item_weights, item_values, i, w)`: the requires excludes most drawn inputs",
+   "passes": false,
+   "why": "the requires excludes most drawn inputs",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 10,
+    "outside_requires": 23,
+    "unjudged_draws": 0,
+    "mutants_rejected": 35,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 24,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 67,
+    "domain_admitted": 11,
+    "reference_ran": 33,
+    "pre_completeness": 0.836,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      6,
+      [
+       0,
+       1,
+       3,
+       4,
+       5
+      ],
+      [
+       4,
+       1,
+       -1,
+       2,
+       4
+      ]
+     ],
+     "reference_raised": true
+    }
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 22
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(capacity: int, item_weights: seq, item_values: seq) returns (r: seq<seq>)\n  requires capacity >= 0\n  requires len(item_weights) == len(item_values)\n  requires forall i in [0, len(item_weights)) . item_weights[i] >= 0 and item_values[i] >= 0\n  ensures len(r) == len(item_weights) + 1\n  ensures forall i in [0, len(r)) . len(r[i]) == capacity + 1\n  ensures forall i in [0, len(r)) . forall j in [0, capacity + 1) . r[i][j] >= 0\n  ensures forall j in [0, capacity + 1) . r[0][j] == 0\n  ensures forall i in [0, len(r)) . r[i][0] == 0\n  ensures forall i in [1, len(r)) . forall j in [1, capacity + 1) . (item_weights[i - 1] <= j ==> r[i][j] == (if item_values[i - 1] + r[i - 1][j - item_weights[i - 1]] > r[i - 1][j] then item_values[i - 1] + r[i - 1][j - item_weights[i - 1]] else r[i - 1][j])) and (item_weights[i - 1] > j ==> r[i][j] == r[i - 1][j])\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the requires excludes most drawn inputs",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 10,
+     "outside_requires": 23,
+     "unjudged_draws": 0,
+     "mutants_rejected": 35,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 24,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 67,
+     "domain_admitted": 0,
+     "reference_ran": 33,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 22
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(capacity: int, item_weights: seq, item_values: seq) returns (r: seq<seq>)\n  requires capacity >= 0\n  requires len(item_weights) == len(item_values)\n  ensures len(r) == len(item_weights) + 1\n  ensures forall i in [0, len(r)) . len(r[i]) == capacity + 1\n  ensures forall i in [0, len(r)) . forall w in [0, capacity + 1) . r[i][w] == kcell(capacity, item_weights, item_values, i, w)\nspec fun kmax(a: int, b: int): int\n  decreases a + b\n= if a >= b then a else b\nspec fun kcell(cap: int, weights: seq, values: seq, i: int, w: int): int\n  decreases i\n= if i == 0 or w == 0 then 0 else if weights[i - 1] <= w then kmax(values[i - 1] + kcell(cap, weights, values, i - 1, w - weights[i - 1]), kcell(cap, weights, values, i - 1, w)) else kcell(cap, weights, values, i - 1, w)\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": false,
+    "why": "the requires excludes most drawn inputs",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 10,
+     "outside_requires": 23,
+     "unjudged_draws": 0,
+     "mutants_rejected": 35,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 24,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 67,
+     "domain_admitted": 11,
+     "reference_ran": 33,
+     "pre_completeness": 0.836,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       6,
+       [
+        0,
+        1,
+        3,
+        4,
+        5
+       ],
+       [
+        4,
+        1,
+        -1,
+        2,
+        4
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes most drawn inputs",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 5,
+     "outside_requires": 28,
+     "unjudged_draws": 0,
+     "mutants_rejected": 13,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 9,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 67,
+     "domain_admitted": 2,
+     "reference_ran": 33,
+     "pre_completeness": 0.97,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       2,
+       [
+        2
+       ],
+       [
+        -5
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 1, asked again",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes most drawn inputs",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 10,
+     "outside_requires": 23,
+     "unjudged_draws": 0,
+     "mutants_rejected": 35,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 24,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 67,
+     "domain_admitted": 0,
+     "reference_ran": 33,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 11,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

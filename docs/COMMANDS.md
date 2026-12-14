@@ -191,6 +191,19 @@ a proved twin for 14 and Command A for 6, 16 between them
 ([the record](../t/PREDICT-2026-12-12-rust-verify-posing.md)). dawnr's own
 model has not been measured on Rust files yet.
 
+With `--ask-again N`, a function for which nothing was shown gets one more
+step: each reply the parser or the well-formed check refused goes back to the
+model with what the check said of it, at most N times. It is off unless you
+ask for it, because it asks nearly as many questions again as the two routes
+do. It was measured once, with `--ask-again 2`, on the same 161 functions with
+Qwen4-35B-A3B: that run showed a twin for 10 functions without the step and 14
+with it. The 4 came at 311 questions a twin, where the routes' own came at 142
+in that run and 101 in the first. Two of the 4 had a twin in the first run
+without the step. The same model answers the same question differently from
+one run to the next, so this one run does not show that handing back the
+check's words finds more twins than asking afresh would
+([the record](../t/PREDICT-2026-12-14-rust-ask-again.md)).
+
 ## Documents: `cite` and `extract`
 
 And for documents rather than code, two commands answer only from your own

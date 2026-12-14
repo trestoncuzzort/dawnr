@@ -1,0 +1,305 @@
+{
+ "fn": "find_eulerian_path",
+ "tests": [
+  "assert find_eulerian_path(0, []) == None",
+  "assert find_eulerian_path(5, [(0, 0), (1, 2), (3, 4)]) == None",
+  "assert find_eulerian_path(10, [(2, 5), (7, 7), (1, 2), (0, 0)]) == None",
+  "assert find_eulerian_path(7, [(1, 2)]) == [1, 2]",
+  "assert find_eulerian_path(12, [(0, 0), (1, 2), (3, 4)]) == None",
+  "assert find_eulerian_path(7, [(0, 0), (1, 2), (3, 4)]) == None"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'decreases', found 'end of input' [Stmt])",
+  "answer 2: not well formed (ensures must be non-empty)",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again: does not parse (expected ')', found 'end of input' [Expr])",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 2, asked again: fails a test (`assert find_eulerian_path(0, []) == None`: type)",
+  "answer 3, asked again: not well formed (fst wants a pair or tuple operand, found 'int')",
+  "answer 3, asked again 2 times: the same task came back",
+  "answer 4, asked again: does not parse (expected '{', found ')' [Stmt])",
+  "answer 4, asked again 2 times: does not parse (expected '{', found ')' [Stmt])",
+  "answer 5, asked again: does not parse (unterminated block [Stmt])",
+  "answer 5, asked again 2 times: the same task came back",
+  "specification 1, asked again: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 2, asked again: it does not parse (expected 'in', found ':' [Expr])",
+  "specification 2, asked again 2 times: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 3, asked again: it does not parse (expected '{', found 'e' [Stmt])",
+  "specification 1, asked again 2 times: `r == [] or len(r) == len(edge_list) + 1 and (forall i in [0, len(edge_list)) . r[i] == edge_list[i].0 and r[i + 1] == edge_list[i].1)` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))",
+  "specification 3, asked again 2 times: `r == [] or len(r) == len(edge_list) + 1 and (forall i in [0, len(r) - 1) . exists j in [0, len(edge_list)) . edge_list[j][0] == r[i] and edge_list[j][1] == r[i + 1])` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (ensures must be non-empty)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'end of input' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_eulerian_path(0, []) == None`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (fst wants a pair or tuple operand, found 'int')",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'in', found ':' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'e' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "examples",
+   "reason": "`r == [] or len(r) == len(edge_list) + 1 and (forall i in [0, len(edge_list)) . r[i] == edge_list[i].0 and r[i + 1] == edge_list[i].1)` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "`r == [] or len(r) == len(edge_list) + 1 and (forall i in [0, len(r) - 1) . exists j in [0, len(edge_list)) . edge_list[j][0] == r[i] and edge_list[j][1] == r[i + 1])` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "spec": "t 1\ntask f(node_count: int, edge_list: seq) returns (r: seq)\n  requires node_count >= 0\n  requires forall i in [0, len(edge_list)) . edge_list[i].0 >= 0 and edge_list[i].0 < node_count and edge_list[i].1 >= 0 and edge_list[i].1 < node_count\n  ensures r == [] or len(r) == len(edge_list) + 1 and (forall i in [0, len(edge_list)) . r[i] == edge_list[i].0 and r[i + 1] == edge_list[i].1)\n{\n}\n",
+   "again": 2
+  },
+  {
+   "source": "specification 3, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "spec": "t 1\ntask f(node_count: int, edge_list: seq) returns (r: seq)\n  requires node_count >= 0\n  requires forall i in [0, len(edge_list)) . len(edge_list[i]) == 2 and edge_list[i][0] >= 0 and edge_list[i][0] < node_count and edge_list[i][1] >= 0 and edge_list[i][1] < node_count\n  ensures r == [] or len(r) == len(edge_list) + 1 and (forall i in [0, len(r) - 1) . exists j in [0, len(edge_list)) . edge_list[j][0] == r[i] and edge_list[j][1] == r[i + 1])\n{\n}\n",
+   "again": 2
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 15,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

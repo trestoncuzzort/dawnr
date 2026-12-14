@@ -182,6 +182,67 @@ def test_two_runs_are_read_function_by_function(tmp_path):
     assert c["neither past the examples"] == 2
 
 
+def test_the_first_whole_answer_is_read_in_both_runs_as_the_same_request(tmp_path):
+    # the first whole answer is asked for at temperature 0 with one seed, so with the same examples it is one request
+    # in both runs; a refusal up to the examples is settled by the reply alone, so another end beside one means two
+    # different replies, and two different ends after the examples can be one reply judged twice
+    def said(stage, reason="", **more):
+        return dict(refusal(stage, reason), **more)
+
+    def asked(*stages, tests=("assert f(1) == 1",), **more):
+        return dict(record(*stages, **more), tests=list(tests))
+
+    mine = folder(tmp_path, "mine", [
+        ("a.rs", "alike", 1, asked(said("parse", "expected ')'"))),
+        ("a.rs", "other_words", 1, asked(said("parse", "expected ')'"))),
+        ("a.rs", "other_stage", 1, asked(said("examples", "fails a test"))),
+        ("a.rs", "one_early", 1, asked(said("prover", "no prover proved it"))),
+        ("a.rs", "later", 1, asked(said("prover", "no prover proved it"))),
+        ("a.rs", "twin_here", 0, asked(shown=TWIN, route="answers")),
+        ("a.rs", "twin_both", 0, asked(shown=TWIN, route="answers")),
+        ("a.rs", "twin_later", 0, asked(shown=TWIN, route="answers")),
+        ("a.rs", "other_examples", 1, asked(said("parse", "x"))),
+        ("a.rs", "asked_again", 1, asked(dict(said("examples", "fails a test", again=1), source="answer 1, asked again"),
+                                         said("parse", "x"))),
+        ("a.rs", "second_answer", 1, asked(dict(said("parse", "x"), source="answer 2"), said("well formed", "y"))),
+        ("a.rs", "no_task", 1, asked(said("reply", "no task block"))),
+        ("a.rs", "no_whole_answers", 1, asked(asked=(0, 3, 0))),
+        ("a.rs", "not_asked", 1, None, "verify: no example could be taken from the function"),
+    ])
+    other = folder(tmp_path, "other", [
+        ("a.rs", "alike", 1, asked(said("parse", "expected ')'"))),
+        ("a.rs", "other_words", 1, asked(said("parse", "end of input"))),
+        ("a.rs", "other_stage", 1, asked(said("parse", "end of input"))),
+        ("a.rs", "one_early", 1, asked(said("well formed", "not well formed"))),
+        ("a.rs", "later", 1, asked(said("specification check", "weak specification"))),
+        ("a.rs", "twin_here", 1, asked(said("examples", "fails a test"))),
+        ("a.rs", "twin_both", 0, asked(shown=TWIN, route="answers")),
+        ("a.rs", "twin_later", 1, asked(said("prover", "no prover proved it"))),
+        ("a.rs", "other_examples", 1, asked(said("parse", "x"), tests=("assert f(2) == 2",))),
+        ("a.rs", "asked_again", 1, asked(said("parse", "x"))),
+        ("a.rs", "second_answer", 1, asked(said("well formed", "y"))),
+        ("a.rs", "no_task", 1, asked(said("prover", "no prover proved it"))),
+        ("a.rs", "no_whole_answers", 1, asked(said("prover", "no prover proved it"))),
+        ("a.rs", "not_asked", 1, None, "verify: no example could be taken from the function"),
+    ])
+    c = verify_rs_tally.compare(verify_rs_tally.read(mine), verify_rs_tally.read(other))
+    assert c["first answer"] == {"one request": 11, "same end": 4, "two replies": 5, "another end later": 2}
+
+
+def test_the_command_says_what_became_of_the_first_whole_answer_in_both_runs(tmp_path, capsys):
+    mine = folder(tmp_path, "mine", [("a.rs", "f1", 1, record(refusal("parse", "x"))), ("a.rs", "f2", 1, record(refusal("prover"))),
+                                     ("a.rs", "g", 1, record(refusal("parse", "x")))]
+                  + [("a.rs", f"h{n}", 1, record(refusal("prover"))) for n in (1, 2, 3)]
+                  + [("a.rs", "other_examples", 1, dict(record(refusal("parse")), tests=["assert f(1) == 1"]))])
+    other = folder(tmp_path, "other", [("a.rs", "f1", 1, record(refusal("parse", "x"))), ("a.rs", "f2", 1, record(refusal("prover"))),
+                                       ("a.rs", "g", 1, record(refusal("examples")))]
+                   + [("a.rs", f"h{n}", 1, record(refusal("specification check"))) for n in (1, 2, 3)]
+                   + [("a.rs", "other_examples", 1, dict(record(refusal("parse")), tests=["assert f(2) == 2"]))])
+    assert verify_rs_tally.main([str(mine), "--against", str(other)]) == 0
+    assert ("the first whole answer, one request in both runs (temperature 0, one seed, the same examples) for 6 functions: "
+            "the same end on 2, two different replies on 1, another end after the examples on 3") in capsys.readouterr().out
+
+
 def test_two_runs_over_different_functions_are_not_compared(tmp_path):
     mine = folder(tmp_path, "mine", [("a.rs", "f", 1, record(refusal("parse")))])
     other = folder(tmp_path, "other", [("a.rs", "g", 1, record(refusal("parse")))])
@@ -465,6 +526,8 @@ def test_the_command_prints_both_counts_of_a_run_made_with_asking_again(tmp_path
                  "| the first correction | 1 of 2 (50.0%) | 0 of 1 (0.0%) | 1 of 2 (50.0%) |",
                  "| a correction at any try | 2 of 2 (100.0%) | 1 of 1 (100.0%) | 1 of 2 (50.0%) |",
                  "| another first reply for the same function | 100.0% | 100.0% | - |",
+                 "of the corrections that got past both checks, on the first try: 2 of 4 (50.0%)",
+                 "of the corrected whole answers that got past both checks, refused by an example: 1 of 2 (50.0%)",
                  "questions asked again: 7, in 2 of the 3 functions with no twin before; first bodies asked for specifications that came of it: 2",
                  "a twin only with asking again: 1",
                  "  math/a.rs won (specification 1, asked again 2 times, body 1; without it, stopped at parse)"]:
@@ -473,6 +536,26 @@ def test_the_command_prints_both_counts_of_a_run_made_with_asking_again(tmp_path
     plain = capsys.readouterr().out
     assert plain.startswith("4 functions; 1 MATCH, 3 NO MATCH SHOWN\n") and "sked again" not in plain
     assert "questions asked: 26 (20 whole answers, 6 specifications, 0 bodies)" in plain.splitlines()
+
+
+def test_the_two_shares_under_the_table_are_of_the_corrections_that_got_past_both_checks(tmp_path, capsys):
+    # past both on the first try: two whole answers and a specification; on the second: one whole answer. Of the three
+    # corrected whole answers past both, two failed an example and one was a program tried before. A body whose
+    # correction held no task and a whole answer the parser refused twice count in neither share.
+    chains = [chain("answer", "parse", "examples"), chain("answer", "well formed", "already tried"),
+              chain("answer", "parse", "parse", "examples"), chain("answer", "parse", "parse", "parse"),
+              chain("specification", "parse", "taken"), chain("body", "parse", "reply")]
+    lost = dict(record(refusal("parse"), asked=(5, 3, 1)), **{"asked again": info(8, False, 0, chains)})
+    assert verify_rs_tally.main([str(folder(tmp_path, "shares", [("math/a.rs", "lost", 1, lost)]))]) == 0
+    said = capsys.readouterr().out.splitlines()
+    assert "of the corrections that got past both checks, on the first try: 3 of 4 (75.0%)" in said
+    assert "of the corrected whole answers that got past both checks, refused by an example: 2 of 3 (66.7%)" in said
+    # and with no correction past both checks there is no share to give
+    none = dict(record(refusal("parse")), **{"asked again": info(1, False, 0, [chain("answer", "parse", "parse")], rounds=1)})
+    assert verify_rs_tally.main([str(folder(tmp_path, "none", [("math/a.rs", "lost", 1, none)]))]) == 0
+    said = capsys.readouterr().out.splitlines()
+    assert "of the corrections that got past both checks, on the first try: -" in said
+    assert "of the corrected whole answers that got past both checks, refused by an example: -" in said
 
 
 def test_a_run_as_it_would_stand_without_asking_again_is_read_beside_another_run(tmp_path, capsys):
@@ -548,3 +631,52 @@ def test_what_asking_again_is_held_against_is_counted_from_the_replies_before_it
                                 "others": pytest.approx(1.0)}
     assert before["body"]["asked"] == 0 and before["body"]["others"] is None
     assert verify_rs_tally.first_replies(rows) != before
+
+
+AGAIN = EVIDENCE / "verify-rs-run-2026-12-14-qwen4-ask-again"
+
+
+def test_the_run_made_with_asking_again_counts_from_its_records_in_the_repository_as_published():
+    # the counts of t/PREDICT-2026-12-14-rust-ask-again.md under "Result", counted again from the records kept beside
+    # the first run's: the run as it ran, what was asked again and what came of it, the same run as it would stand
+    # without the step, and that read beside the first run
+    rows = verify_rs_tally.read(AGAIN)
+    t = verify_rs_tally.tally(rows)
+    assert (t["functions"], t["ends"], t["records not counted"]) == (161, {"MATCH": 14, "NO MATCH SHOWN": 147}, 0)
+    assert t["stopped at"] == {"well formed": 1, "examples": 54, "specification check": 48, "same as the function": 4, "prover": 40}
+    assert t["refusals"] == {"reply": 1, "parse": 1142, "well formed": 430, "examples": 573, "specification check": 235,
+                             "same as the function": 17, "prover": 146}
+    assert (t["at the prover"], t["asked"]) == (40, {"answers": 805, "specifications": 459, "bodies": 219, "again": 1181,
+                                                    "all": 2664})
+    a = verify_rs_tally.asked_again(rows)
+    assert (a["rounds"], a["functions"], a["asked about"], a["questions"], a["bodies asked"]) == (2, 161, 145, 1181, 64)
+    assert a["replies"] == {("answer", "parse"): 372, ("answer", "well formed"): 113, ("specification", "parse"): 207,
+                            ("body", "parse"): 59, ("body", "well formed"): 34}
+    assert a["won"] == [("bit_manipulation/hamming_distance.rs", "bit_count", "answer 4, asked again", 1),
+                        ("ciphers/base16.rs", "base16_encode", "answer 4, asked again 2 times", 2),
+                        ("searching/linear_search.rs", "linear_search", "answer 1, asked again 2 times", 2),
+                        ("string/isomorphism.rs", "is_isomorphic", "specification 1, asked again, body 1", 1)]
+    said = verify_rs_tally.render(rows).splitlines()
+    for line in ("| without asking again | 10 | 151 |", "| with asking again | 14 | 147 |",
+                 "| whole answers, try 1 | 485 | 76 | 0 | 151 | 124 | 93 | 0 | 41 | 0 |",
+                 "| all | 1181 | 274 | 0 | 361 | 217 | 158 | 0 | 171 | 0 |",
+                 "| the first correction | 169 of 485 (34.8%) | 106 of 207 (51.2%) | 29 of 93 (31.2%) |",
+                 "| a correction at any try | 254 of 485 (52.4%) | 143 of 207 (69.1%) | 35 of 93 (37.6%) |",
+                 "| another first reply for the same function | 24.1% | 38.1% | 24.5% |",
+                 "of the corrections that got past both checks, on the first try: 304 of 432 (70.4%)",
+                 "of the corrected whole answers that got past both checks, refused by an example: 147 of 254 (57.9%)",
+                 "| whole answers | 755 | 1 | 374 | 116 | 264 | 150 | 24.1% |"):
+        assert line in said, line
+    plain = verify_rs_tally.without(rows)
+    p = verify_rs_tally.tally(plain)
+    assert (p["ends"], p["at the prover"]) == ({"MATCH": 10, "NO MATCH SHOWN": 151}, 29)
+    assert p["asked"] == {"answers": 805, "specifications": 459, "bodies": 155, "all": 1419}
+    assert p["refusals"] == {"reply": 1, "parse": 648, "well formed": 143, "examples": 312, "specification check": 137,
+                             "same as the function": 9, "prover": 77}
+    c = verify_rs_tally.compare(plain, verify_rs_tally.read(QWEN4))
+    assert len(c["both"]) == 8
+    assert [fn for _file, fn, _where in c["only here"]] == ["has_subset_with_sum", "infix_to_postfix"]
+    assert [fn for _file, fn, _where in c["only there"]] == ["bit_count", "base16_encode", "factors", "heapify",
+                                                             "initialize_z_array_from_previous_match", "match_pattern"]
+    assert (c["further here"], c["further there"], c["same"]) == (27, 27, 107)
+    assert c["first answer"] == {"one request": 161, "same end": 48, "two replies": 101, "another end later": 12}

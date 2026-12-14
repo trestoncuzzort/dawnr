@@ -1,0 +1,250 @@
+{
+ "fn": "decrypt",
+ "tests": [
+  "assert decrypt('ab', [1, 2, 3]) == 'ab'",
+  "assert decrypt('a', [1]) == 'a'",
+  "assert decrypt('ab', [1]) == 'ab'",
+  "assert decrypt('racecar', [1]) == 'racecar'",
+  "assert decrypt('hello', [1]) == 'hello'",
+  "assert decrypt('racecar', [1, 2, 3]) == 'craearc'"
+ ],
+ "refused": [
+  "answer 1: not well formed (cols[...] := writes cols, not an array parameter named in modifies)",
+  "answer 2: does not parse (expected '{', found 'm' [Stmt])",
+  "answer 3: does not parse (expected '{', found 'm' [Stmt])",
+  "answer 4: not well formed (call of unknown fun find_at)",
+  "answer 5: fails a test (`assert decrypt('ab', [1, 2, 3]) == 'ab'`: requires-excluded)",
+  "specification 2: it does not parse (expected '{', found 'n' [Stmt])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1: `len(r) == len(msg); r == col_decrypt(msg, key_order)` is false at your function's own answer `decrypt('ab', [1, 2, 3]) == 'ab'`",
+  "answer 1, asked again: not well formed (quantifier body is not bool)",
+  "answer 1, asked again 2 times: not well formed (== wants two values of one type, found 'int' and 'bool')",
+  "answer 2, asked again: the same task came back",
+  "answer 3, asked again: the same task came back",
+  "answer 4, asked again: not well formed (call of unknown fun find_at)",
+  "answer 4, asked again 2 times: the same task came back",
+  "specification 3, asked again: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 3, asked again 2 times: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 2, asked again: `len(r) == len(msg); r == cdecrypt(msg, key_order)` is false at your function's own answer `decrypt('ab', [1, 2, 3]) == 'ab'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (cols[...] := writes cols, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'm' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'm' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun find_at)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert decrypt('ab', [1, 2, 3]) == 'ab'`: requires-excluded)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(msg); r == col_decrypt(msg, key_order)` is false at your function's own answer `decrypt('ab', [1, 2, 3]) == 'ab'`",
+   "at": "decrypt('ab', [1, 2, 3]) == 'ab'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier body is not bool)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun find_at)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == len(msg); r == cdecrypt(msg, key_order)` is false at your function's own answer `decrypt('ab', [1, 2, 3]) == 'ab'`",
+   "at": "decrypt('ab', [1, 2, 3]) == 'ab'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "spec": "t 1\ngate loops\ntask f(msg: seq, key_order: seq) returns (r: seq)\n  requires len(msg) >= 0\n  requires len(key_order) > 0\n  ensures len(r) == len(msg)\n  ensures r == col_decrypt(msg, key_order)\nspec fun div_ceil(a: int, b: int): int\n  decreases a\n= if a <= 0 then 0 else div_ceil(a - b, b) + 1\nspec fun div_floor(a: int, b: int): int\n  decreases a\n= if a < b then 0 else div_floor(a - b, b) + 1\nspec fun mod(a: int, b: int): int\n  decreases a\n= if a < b then a else mod(a - b, b)\nspec fun nth_smallest(key_order: seq, k: int, i: int): int\n  decreases i\n= if i >= len(key_order) then 0 else if count_less(key_order, k, key_order[i]) == k then key_order[i] else nth_smallest(key_order, k, i + 1)\nspec fun count_less(key_order: seq, k: int, v: int): int\n  decreases k\n= if k <= 0 then 0 else if v < key_order[k - 1] then count_less(key_order, k - 1, v) else count_less(key_order, k - 1, v) + 1\nspec fun get_col(msg: seq, key_order: seq, k: int): seq\n= if k < mod(len(msg), len(key_order)) then msg[nth_smallest(key_order, k, 0) * div_floor(len(msg), len(key_order)) + (mod(len(msg), len(key_order)) - k)..(nth_smallest(key_order, k, 0) + 1) * div_floor(len(msg), len(key_order)) + (mod(len(msg), len(key_order)) - k)] else msg[nth_smallest(key_order, k, 0) * div_floor(len(msg), len(key_order)) + mod(len(msg), len(key_order))..(nth_smallest(key_order, k, 0) + 1) * div_floor(len(msg), len(key_order)) + mod(len(msg), len(key_order))]\nspec fun col_decrypt(msg: seq, key_order: seq): seq\n= if len(msg) == 0 then [] else if len(key_order) == 0 then [] else [get_col(msg, key_order, key_order[0])[0]] + col_decrypt(tail_cols(msg, key_order, 0), key_order)\nspec fun tail_cols(msg: seq, key_order: seq, k: int): seq\n= if k >= len(key_order) then [] else if k < mod(len(msg), len(key_order)) then msg[nth_smallest(key_order, k, 0) * div_floor(len(msg), len(key_order)) + (mod(len(msg), len(key_order)) - k) + 1..(nth_smallest(key_order, k, 0) + 1) * div_floor(len(msg), len(key_order)) + (mod(len(msg), len(key_order)) - k)] + tail_cols(msg, key_order, k + 1) else msg[nth_smallest(key_order, k, 0) * div_floor(len(msg), len(key_order)) + mod(len(msg), len(key_order)) + 1..(nth_smallest(key_order, k, 0) + 1) * div_floor(len(msg), len(key_order)) + mod(len(msg), len(key_order))] + tail_cols(msg, key_order, k + 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "spec": "t 1\ntask f(msg: seq, key_order: seq) returns (r: seq)\n  requires len(key_order) > 0\n  ensures len(r) == len(msg)\n  ensures r == cdecrypt(msg, key_order)\nspec fun cdecrypt(msg: seq, key_order: seq): seq\n  decreases 0\n= if len(msg) == 0 then [] else cbody(msg, key_order)\nspec fun cbody(msg: seq, key_order: seq): seq\n  decreases 0\n= cconcat(csort2(cbuild(msg, csort(csub(key_order, 0, len(msg) % len(key_order))), csort(csub(key_order, len(msg) % len(key_order), len(key_order))), (len(msg) - len(msg) % len(key_order)) / len(key_order), len(msg) % len(key_order), len(key_order), 0, len(msg) % len(key_order))), key_order, len(key_order), 0)\nspec fun csub(s: seq, lo: int, hi: int): seq\n  decreases 0\n= if lo >= hi then [] else [s[lo]] + csub(s, lo + 1, hi)\nspec fun csort(s: seq): seq\n  decreases 0\n= if len(s) <= 1 then s else cinsert(s[0], csort(csub(s, 1, len(s))))\nspec fun cinsert(x: int, s: seq): seq\n  decreases 0\n= if len(s) == 0 then [x] else if x <= s[0] then [x] + s else [s[0]] + cinsert(x, csub(s, 1, len(s)))\nspec fun cbuild(msg: seq, large: seq, small: seq, q: int, m: int, k: int, i: int, end: int): seq\n  decreases 0\n= if i >= end then if m >= k then [] else cbuild(msg, large, small, q, m, k, 0, k - m) else [csub(msg, large[i] * q + m - (m - i), large[i] * q + m - (m - i) + q)] + cbuild(msg, large, small, q, m, k, i + 1, end)\nspec fun csort2(s: seq): seq\n  decreases 0\n= if len(s) <= 1 then s else cinsert2(s[0], csort2(csub(s, 1, len(s))))\nspec fun cinsert2(p: seq, s: seq): seq\n  decreases 0\n= if len(s) == 0 then [p] else if p[0] <= s[0][0] then [p] + s else [s[0]] + cinsert2(p, csub(s, 1, len(s)))\nspec fun cconcat(sorted: seq, key_order: seq, k: int, idx: int): seq\n  decreases 0\n= if idx >= k then [] else clook(sorted, key_order[idx], 0) + cconcat(sorted, key_order, k, idx + 1)\nspec fun clook(sorted: seq, ki: int, ci: int): seq\n  decreases 0\n= if ci >= len(sorted) then [] else if sorted[ci][0] == ki then [sorted[ci][1]] else clook(sorted, ki, ci + 1)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`decrypt('ab', [1, 2, 3]) == 'ab'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 9,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

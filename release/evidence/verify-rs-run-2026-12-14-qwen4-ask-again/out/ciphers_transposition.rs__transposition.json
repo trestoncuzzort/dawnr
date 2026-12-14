@@ -1,0 +1,271 @@
+{
+ "fn": "transposition",
+ "tests": [
+  "assert transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'",
+  "assert transposition(False, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,/;'[]{}:|_+=-`~() \", 'Tenacious') == 'DMVENW ENWFOX BKTCLU FOXGPY CLUDMV GPYHQZ IRAJSA JSBKTH QZIR'",
+  "assert transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS') == 'EVLNA CDTES EAROF ODEEC WIREE'",
+  "assert transposition(True, 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO', 'Archive') == 'THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG'",
+  "assert transposition(True, 'DMVENW ENWFOX BKTCLU FOXGPY CLUDMV GPYHQZ IRAJSA JSBKTH QZIR', 'Tenacious') == 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ'",
+  "assert transposition(True, 'EVLNA CDTES EAROF ODEEC WIREE', 'ZEBRAS') == 'WEAREDISCOVEREDFLEEATONCE'",
+  "assert transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive Snow') == 'KEZEUWHAH ORCGRMBIO TLESOUDVP OJFQYTXN'",
+  "assert transposition(False, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,/;'[]{}:|_+=-`~() \", 'Tenacious Drink') == 'DWOCXLGZSKI VNBUPDYRJHN FTOCVQJBZEW KFYMHASQMEX LGUPIATR'",
+  "assert transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS STRIPE') == 'CAEEN SOIAE DRLEF WEDRE EVTOC'",
+  "assert transposition(True, 'KEZEUWHAH ORCGRMBIO TLESOUDVP OJFQYTXN', 'Archive Snow') == 'THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG'",
+  "assert transposition(True, 'DWOCXLGZSKI VNBUPDYRJHN FTOCVQJBZEW KFYMHASQMEX LGUPIATR', 'Tenacious Drink') == 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ'",
+  "assert transposition(True, 'CAEEN SOIAE DRLEF WEDRE EVTOC', 'ZEBRAS STRIPE') == 'WEAREDISCOVEREDFLEEATONCE'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 2: does not parse (unexpected character '!' [Id])",
+  "answer 3: does not parse (unterminated block [Stmt])",
+  "answer 4: not well formed (join wants (seq<seq>, seq))",
+  "answer 5: not well formed (ensures must be non-empty)",
+  "specification 2: it does not parse (expected '(', found 'end of input' [SpecFun])",
+  "specification 3: it does not parse (expected '{', found 'klen' [Stmt])",
+  "specification 1: `r == transposition_impl(decrypt_mode, msg, key)` is false at your function's own answer `transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS') == 'EVLNA CDTES EAROF ODEEC WIREE'`",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 2, asked again 2 times: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3, asked again: does not parse (expected ')', found 'end of input' [Expr])",
+  "answer 3, asked again 2 times: the same task came back",
+  "answer 4, asked again: not well formed (perm[...] := writes perm, not an array parameter named in modifies)",
+  "answer 4, asked again 2 times: not well formed (new_perm[...] := writes new_perm, not an array parameter named in modifies)",
+  "answer 5, asked again: fails a test (`assert transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == '`: it returns [84, 110, 103, 101, 84, 108, 32, 84, 104, 32, 32, 114, 104, )",
+  "specification 2, asked again: it does not parse (expected '(', found 'end of input' [SpecFun])",
+  "specification 2, asked again 2 times: the same task came back",
+  "specification 3, asked again: it does not parse (expected '{', found 'mn' [Stmt])",
+  "specification 3, asked again 2 times: it does not parse (expected ')', found 'spec' [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (join wants (seq<seq>, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (ensures must be non-empty)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '(', found 'end of input' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'klen' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == transposition_impl(decrypt_mode, msg, key)` is false at your function's own answer `transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS') == 'EVLNA CDTES EAROF ODEEC WIREE'`",
+   "at": "transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS') == 'EVLNA CDTES EAROF ODEEC WIREE'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 16
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'end of input' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (perm[...] := writes perm, not an array parameter named in modifies)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (new_perm[...] := writes new_perm, not an array parameter named in modifies)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == '`: it returns [84, 110, 103, 101, 84, 108, 32, 84, 104, 32, 32, 114, 104, )",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '(', found 'end of input' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'mn' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'spec' [Expr])",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 16
+   },
+   "spec": "t 1\ngate loops\ntask f(decrypt_mode: bool, msg: seq, key: seq) returns (r: seq)\n  requires len(msg) >= 0\n  requires len(key) > 0\n  requires forall i in [0, len(key)) . key[i] >= 65 and key[i] <= 90 or key[i] == 32\n  requires forall i in [0, len(key)) . key[i] == 32 ==> i + 1 < len(key) and key[i + 1] != 32\n  requires forall i in [0, len(key)) . i + 1 < len(key) and key[i] != 32 ==> key[i + 1] != 32\n  requires len(key) > 0 and key[len(key) - 1] != 32\n  requires decrypt_mode ==> (forall i in [0, len(msg)) . msg[i] == 32 or msg[i] >= 65 and msg[i] <= 90)\n  ensures r == transposition_impl(decrypt_mode, msg, key)\nspec fun transposition_impl(decrypt_mode: bool, msg: seq, key: seq): seq\n  decreases 0\n= if len(msg) == 0 then [] else if len(key) == 0 then msg else transposition_impl(decrypt_mode, transposition_impl(not decrypt_mode, transposition_impl(decrypt_mode, msg, key[0..len(key) - 1]), key[len(key) - 1..len(key)]), [])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS') == 'EVLNA CDTES EAROF ODEEC WIREE'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 12,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -26,7 +26,11 @@ a candidate that passed every other check and was not proved. The refusals table
 counted function, the ones with a twin included.
 
 With --against OTHER the two runs are read function by function. Rows are where a function ended in OTHER and
-columns where it ended in RUN. The two must list the same functions in the same order.
+columns where it ended in RUN. The two must list the same functions in the same order. A last line is of the first
+whole answer, which verify asks for at temperature 0 with one seed (t/verify_py.py), so with the same examples it is
+one request in both runs. A refusal up to the examples is settled by the reply alone (the parser, the well-formed
+check, the examples run under a step budget), so such a refusal in one run beside another end in the other means two
+different replies; two different ends after the examples can be one reply judged twice.
 
 The parse refusals are grouped by what the parser said (PARSE_KINDS, each a pattern over the refusal's reason). A
 reason no pattern names is `other`.
@@ -186,10 +190,37 @@ def _rank(place: str) -> int:
     return len(STAGES) if place == MATCH else STAGES.index(place) if place in STAGES else -1
 
 
+def _first_answer(record: dict) -> tuple[str, str] | None:
+    """What became of the first whole answer before anything was asked again: the stage and the reason of its
+    refusal, None when it has none on record. What came of asking again about it has another source (`answer 1,
+    asked again`)."""
+    for s in record.get("stages", []):
+        if s.get("source") == "answer 1":
+            return s["stage"], str(s.get("reason", ""))
+    return None
+
+
+def _first_answers(here: list[dict], there: list[dict]) -> dict:
+    """The first whole answer of each function both runs asked for with the same examples: how often it ended the
+    same way, how often the two replies differ for certain, and how often the ends differ only after the examples."""
+    settled = STAGES[STAGES.index("reply"):STAGES.index("examples") + 1]
+    out = {"one request": 0, "same end": 0, "two replies": 0, "another end later": 0}
+    for r, o in zip(here, there):
+        mine, other = r["record"], o["record"]
+        if not (mine and other and mine.get("answers asked") and other.get("answers asked")
+                and mine.get("tests") == other.get("tests")):
+            continue
+        a, b = _first_answer(mine), _first_answer(other)
+        out["one request"] += 1
+        out["same end" if a == b else "two replies" if any(x and x[0] in settled for x in (a, b)) else "another end later"] += 1
+    return out
+
+
 def compare(here: list[dict], there: list[dict]) -> dict:
     """Two runs over the same functions, function by function. `cross` counts (where it ended there, where it ended
     here); a twin only one run shows carries where the other run stopped. A function with no refusal on record
-    (`none`) is not past the examples."""
+    (`none`) is not past the examples. `first answer` is what became of the first whole answer in both
+    (_first_answers)."""
     if [(r["file"], r["fn"]) for r in here] != [(r["file"], r["fn"]) for r in there]:
         raise SystemExit("verify_rs_tally: the two runs are not the same functions in the same order, so they are not compared")
     pairs = [(r["file"], r["fn"], _place(r), _place(o)) for r, o in zip(here, there)]
@@ -201,7 +232,8 @@ def compare(here: list[dict], there: list[dict]) -> dict:
             "further here": sum(1 for _file, _fn, m, o in pairs if _rank(m) > _rank(o)),
             "further there": sum(1 for _file, _fn, m, o in pairs if _rank(m) < _rank(o)),
             "same": sum(1 for _file, _fn, m, o in pairs if _rank(m) == _rank(o)),
-            "neither past the examples": sum(1 for _file, _fn, m, o in pairs if m in early and o in early)}
+            "neither past the examples": sum(1 for _file, _fn, m, o in pairs if m in early and o in early),
+            "first answer": _first_answers(here, there)}
 
 
 def parse_kinds(rows: list[dict]) -> list[tuple[str, int]]:
@@ -371,6 +403,19 @@ def _asked_part(rows: list[dict], a: dict, first: dict) -> list[str]:
     out += ["| the first correction | " + " | ".join(past(lambda n: n == 1)) + " |",
             "| a correction at any try | " + " | ".join(past(lambda n: True)) + " |",
             "| another first reply for the same function | " + " | ".join(_share(first[kind]["others"]) for kind, _label in KINDS) + " |",
+            ""]
+
+    def of(part: int, whole: int) -> str:
+        return f"{part} of {whole} ({part / whole:.1%})" if whole else "-"
+    got = {n == 1: sum(count for (kind, m, outcome), count in a["tries"].items() if (m == 1) == (n == 1) and outcome in PAST[kind])
+           for n in (1, 2)}
+    answers = Counter()
+    for (kind, _n, outcome), count in a["tries"].items():
+        if kind == "answer" and outcome in PAST["answer"]:
+            answers[outcome] += count
+    out += [f"of the corrections that got past both checks, on the first try: {of(got[True], got[True] + got[False])}",
+            "of the corrected whole answers that got past both checks, refused by an example: "
+            f"{of(answers['examples'], sum(answers.values()))}",
             "",
             f"questions asked again: {a['questions']:,}, in {a['asked about']} of the {plain['without a twin']} functions with "
             f"no twin before; first bodies asked for specifications that came of it: {a['bodies asked']:,}",
@@ -438,6 +483,10 @@ def render(rows: list[dict], against: list[dict] | None = None, names: tuple[str
                 f"further here on {c['further here']}, further there on {c['further there']}, "
                 f"the same stage on {c['same']}",
                 f"neither got past the examples on {c['neither past the examples']}", ""]
+        f = c["first answer"]
+        out += [f"the first whole answer, one request in both runs (temperature 0, one seed, the same examples) for "
+                f"{f['one request']} functions: the same end on {f['same end']}, two different replies on {f['two replies']}, "
+                f"another end after the examples on {f['another end later']}", ""]
     return "\n".join(out)
 
 

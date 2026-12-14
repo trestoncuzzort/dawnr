@@ -136,3 +136,159 @@ What each outcome changes:
 - One writer, one collection, one run.
 - Not measured: whether a shown twin is what the doc comment means. The check compares with the code, not with the
   words.
+
+## Result, 2026-12-14 12:15Z
+
+Run from commit `2a7d07b5`, from 09:31Z to 11:40Z on 2026-12-14: 129 minutes for the 161 functions, on the provers'
+machine of the first run and a card machine made as the first run's was (the same kind, image and server command).
+The records are in `release/evidence/verify-rs-run-2026-12-14-qwen4-ask-again`, and the counts below are
+`python3 t/verify_rs_tally.py` over them, by the two commands in that folder's README.
+
+The two tries before it, on the three functions outside the 161, showed no fault: with each writer every function
+ended `NO MATCH SHOWN` with no traceback, and each record lists as many questions as it says were asked again.
+Nothing from them is counted.
+
+| | `MATCH` | `NO MATCH SHOWN` |
+|---|---:|---:|
+| without asking again | 10 | 151 |
+| with asking again | 14 | 147 |
+
+- **P5: wrong.** Nothing broke: every function ended in `MATCH` or `NO MATCH SHOWN` (exit 0 or 1), no output holds a
+  traceback, none was stopped at 120 minutes, and none was refused before the model was asked: the record of each of
+  the 161 counts the five whole answers it asked for. The count is what fails. Without the step the run shows 10
+  twins, where 11 to 17 were predicted, and 8 of them are among the first run's 14, where at least 9 were. The cause
+  was looked for before the rest was read, and is the next section.
+- **P1: right.** 169 of the 485 first corrections of a whole answer got past both checks (34.8%), against 24.1% of
+  the other first whole answers for the same function; the guess was 30% against about 21%. For specifications it
+  is 106 of 207 (51.2%) against 38.1%, and for bodies 29 of 93 (31.2%) against 24.5%.
+- **P2: right.** Of the 432 replies whose correction got past both checks, 304 got there on the first try (70.4%);
+  the bar was 60% and the guess 70%.
+- **P3: right.** 4 more functions end in `MATCH` with the step than without it; the bar was 1 to 8 and the guess 2.
+  What the 4 are worth is read under "The twins, read by hand": two of them are functions the first run showed a
+  twin for without the step.
+- **P4: right.** 147 of the 254 whole answers whose correction got past both checks were refused by an example
+  (57.9%); the bar was half and the guess 65%. Of the first whole answers that got that far in this run, 150 of 264
+  were.
+
+| first replies of the functions with no `MATCH`, before anything was asked again | asked | no task | refused by the parser | refused by the well-formed check | past both | of these, refused by an example | of the others for the same function, past both |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| whole answers | 755 | 1 | 374 | 116 | 264 | 150 | 24.1% |
+| specifications | 453 | 0 | 215 | 0 | 238 | 136 | 38.1% |
+| bodies | 153 | 0 | 41 | 25 | 87 | 21 | 24.5% |
+
+| replies there were to ask about | whole answers | specifications | bodies | all |
+|---|---:|---:|---:|---:|
+| refused by the parser | 372 | 207 | 59 | 638 |
+| refused by the well-formed check | 113 | 0 | 34 | 147 |
+
+| what came of each question | questions | taken | already tried | the parser | the well-formed check | the examples | no task | the same task | other |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| whole answers, try 1 | 485 | 76 | 0 | 151 | 124 | 93 | 0 | 41 | 0 |
+| whole answers, try 2 | 275 | 31 | 0 | 69 | 58 | 54 | 0 | 63 | 0 |
+| specifications, try 1 | 207 | 106 | 0 | 83 | 0 | 0 | 0 | 18 | 0 |
+| specifications, try 2 | 83 | 37 | 0 | 34 | 0 | 0 | 0 | 12 | 0 |
+| bodies, try 1 | 93 | 21 | 0 | 20 | 18 | 8 | 0 | 26 | 0 |
+| bodies, try 2 | 38 | 3 | 0 | 4 | 17 | 3 | 0 | 11 | 0 |
+| all | 1181 | 274 | 0 | 361 | 217 | 158 | 0 | 171 | 0 |
+
+| past the parser and the well-formed check | whole answers | specifications | bodies |
+|---|---:|---:|---:|
+| the first correction | 169 of 485 (34.8%) | 106 of 207 (51.2%) | 29 of 93 (31.2%) |
+| a correction at any try | 254 of 485 (52.4%) | 143 of 207 (69.1%) | 35 of 93 (37.6%) |
+| another first reply for the same function | 24.1% | 38.1% | 24.5% |
+
+The step asked 1,181 questions about those 785 replies, in 145 of the 151 functions that had shown nothing, and 64
+first bodies for specifications it mended: 1,245 questions on top of the routes' 1,419, where about 1,300 were
+expected. 171 of the 1,181 replies were the same task again. The server's own counters show every question of the
+run answered: 2,706 requests, the run's 2,664 and the 42 of the try with this writer before it, none failed. 302 of
+the 2,706 replies stopped at the 1,024-token limit, and a reply took 1.8 seconds on average.
+
+The card machine ran for 143 minutes and the provers' machine for 139 at the size of the first run. At the two
+clouds' listed prices that is about 5.90 USD and 1.90 USD: an estimate, not a bill. About 7 and 2.50 were expected.
+
+## Why the count without the step did not repeat
+
+The first run is the nearest thing there is to this run without the step: the same 161 functions, writer, server
+command and provers' machine, with the code of `f54008d3`.
+Counted without the step and read beside it (the second command of the README), this run's routes stopped further
+along on 27 functions, less far on 27 and at the same stage on 107. 8 functions have a twin in both runs, 6 in the
+first only (`bit_count`, `base16_encode`, `factors`, `heapify`, `initialize_z_array_from_previous_match`,
+`match_pattern`) and 2 in this one only (`has_subset_with_sum`, `infix_to_postfix`).
+
+What was asked is the same. The questions are built by the same code with the same temperatures and seeds: `git
+diff f54008d3 2a7d07b5` is empty for `t/spec_experiment.py`, `t/spec_first_rows.py` and `t/python_beside.py`, and
+the calls in `t/verify_py.py` kept theirs. Each function's record lists the same examples in both runs.
+
+What the model answered is not. The first whole answer is asked for at temperature 0 with one seed, so it is one
+request in both runs. Of the 161, 48 ended the same way in both. For 101 the two replies differ for certain: one run
+refused its reply at or before the examples, which the reply alone settles, and the other ended it another way. The
+other 12 ended differently only after the examples. P5 said the server "does not promise the same reply twice" and
+then set its bars as if most replies would repeat. At least 101 of 161 replies to one request at temperature 0 did
+not, and every later question of a function is built on its earlier replies.
+
+Whether the provers also judged one program differently in the two runs cannot be read from the records: a record
+keeps the program of a twin only, not of a candidate that was refused.
+
+So a count of twins from one run of this server is one draw: two runs with nothing changed gave 14 and 10, with 8 in
+common. The first run's 14 is not this run's count without the step. The comparison that holds is the one inside
+this run, because the step comes last: the 10 and the 14 share every reply and every prover call up to the point
+where it starts. P1 to P4 are counted inside this run and do not lean on the first.
+
+## The twins, read by hand
+
+| a twin only with asking again | came of | provers that proved it | same as the function on |
+|---|---|---:|---:|
+| `bit_manipulation/hamming_distance.rs` `bit_count` | whole answer 4, asked again once | 7 | 48 |
+| `ciphers/base16.rs` `base16_encode` | whole answer 4, asked again twice | 4 | 161 |
+| `searching/linear_search.rs` `linear_search` | whole answer 1, asked again twice | 5 | 374 |
+| `string/isomorphism.rs` `is_isomorphic` | specification 1, asked again once, and its first body | 3 | 206 |
+
+- `bit_count`: the answer is `popcount(value)` for a value below 2^64, with `popcount` defined by halving. The body
+  is a loop, proved against that definition by all seven provers. The first run's twin for this function had one
+  recursion as specification and as body.
+- `base16_encode`: the length of the text, and each pair of characters through a table of the sixteen digits.
+  Nothing is left open. Four provers proved it; Frama-C and Rocq ran out of time and Lean did not prove it.
+- `linear_search`: its specification says too little. With no index returned the item is not in the array, and with
+  one returned the item is somewhere in it; it does not say that the index returned is where. The specification
+  check counted that: it rejected 62.5% of changed answers, and every one for the other three. The program does
+  return the first index, and answered as the function on 374 inputs.
+- `is_isomorphic`: the specification is the whole definition (equal lengths, and characters equal in one text
+  exactly where they are equal in the other). The body is that same formula, so the proof shows little that the
+  comparison with the Rust does not.
+
+Reading the other ten found one that is not its function. `infix_to_postfix`, shown by the answers route and so in
+both counts, is a program that returns its text unchanged, proved by three provers. That is what the function does
+on letters and digits, and it was held to nothing else. It has no example of its own, so its six were taken from
+the function itself, on texts of letters and digits, and none of the inputs it answered in the comparison or in the
+specification check holds an operator or a bracket (the record lists them under `probes` and `specification
+calls`). 221 more drawn inputs were set aside because it returns an error on them. On `a+b` the function answers
+`ab+`. The command printed `MATCH` with "matched it on 11 compared inputs" beside it. The first run stopped this
+function at the provers.
+
+What the step's 4 are worth beside asking afresh is not settled by this run. P1 holds for the two checks of form: a
+correction gets past them more often than another first reply does. Past them, the routes alone showed 16 functions
+over the two runs (14 and 10, 8 shared): a second run of the routes added 2 functions to the first run's 14, and
+the first run added 6 to this run's 10, each for about 1,420 questions. The step added 4 for 1,245. Two of its 4
+are among the first run's 14, and `linear_search` and `is_isomorphic` are the only functions it showed that no
+route showed in either run. This is the first limit registered above, met at the level of twins: there is no arm
+that asks again without the checks' words.
+
+A twin by the step cost 311 questions (1,245 for 4). A twin by the routes cost 142 in this run (1,419 for 10) and
+101 in the first (1,418 for 14).
+
+## What it changes
+
+- P3 holds: `--ask-again` stays in the command, off unless it is asked for. `docs/COMMANDS.md` gives the 4, the 311
+  questions a twin and the routes' 142 and 101, and says that two of the 4 had a twin in the first run without it.
+- P1 holds: the mending is credited to the checks' words as far as the parser and the well-formed check go. Past
+  them this run does not separate it from asking afresh; an arm that only samples again, in the same run, would.
+- P2 holds, and the first try brought 70.4%, below the 90% at which one try would be the limit to recommend. The
+  limit of 2 that was measured stands, and no third try is measured.
+- P4 holds: the parser is the first check a weak program meets, not the reason it is weak. Stage 2 works on what
+  the model writes.
+- P5: no function broke, so nothing is fixed or run again. The two runs are one setup in everything but the model's
+  replies, which this server does not repeat. What changes is how the next measurement on it is registered: a count
+  of twins is compared inside one run, as P3 was, or each arm is run more than once, and no bar is set on how nearly
+  a second run repeats a first.
+- Outside the predictions: a `MATCH` held to no input that reaches the function's branches (`infix_to_postfix`).
+  What a text parameter's inputs are drawn from is looked at before stage 2 counts twins again.

@@ -1,0 +1,253 @@
+{
+ "fn": "permute",
+ "tests": [
+  "assert permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]",
+  "assert permute([]) == [[]]",
+  "assert permute([1]) == [[1]]",
+  "assert permute([3, 1, 2]) == [[1, 2, 3], [2, 1, 3], [2, 3, 1], [3, 2, 1], [1, 3, 2], [3, 1, 2]]",
+  "assert permute([2, 2]) == [[2, 2], [2, 2]]",
+  "assert permute([-1, 5, 0, 4]) == [[5, 0, 4, -1], [0, 5, 4, -1], [0, 4, 5, -1], [4, 0, 5, -1], [5, 4, 0, -1], [4, 5, 0, -1], [4, 0, -1, 5], [0, 4, -1, 5], [0, -1, 4, 5], [-1, 0, 4, 5], [4, -1, 0, 5], [-1, 4, 0, 5], [5, 4, -1, 0], [4, 5, -1, 0], [4, -1, 5, 0], [-1, 4, 5, 0], [5, -1, 4, 0], [-1, 5, 4, 0], [5, 0, -1, 4], [0, 5, -1, 4], [0, -1, 5, 4], [-1, 0, 5, 4], [5, -1, 0, 4], [-1, 5, 0, 4]]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2`: it returns [[1, 2, 3], [2, 1, 3], [2, 3, 1], [1, 3, 2], [3, 1, 2], [3, )",
+  "answer 2: does not parse (expected '{', found '=' [Stmt])",
+  "answer 3: not well formed (call of unknown fun occurs_at)",
+  "answer 4: not well formed (call of unknown fun count_elem)",
+  "answer 5: does not parse (expected 'task', found 'gate' [Task])",
+  "specification 3: it does not parse ('+' does not start an expression [Expr])",
+  "specification 1: `len(r) == fact(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . is_perm(r[p], arr); forall p in [0, len(r)) . forall q in [0, len(r)) . p != q ==> r[p] != r[q]; forall perm in [0, len(arr)) . is_perm_at(perm, arr) ==> (exists p in [0, len(r)) . r[p] == perm)` is false at your function's own answer `permute([1]) == [[1]]`",
+  "specification 2: `len(r) == fact(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . is_perm(r[p], arr); forall p in [0, len(r)) . exists i in [0, len(arr)) . permute(arr[i..len(arr)]) == r[p..len(r)]` is false at your function's own answer `permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]`",
+  "answer 2, asked again: not well formed (ensures must be non-empty)",
+  "answer 2, asked again 2 times: not well formed (call of unknown fun permute)",
+  "answer 3, asked again: not well formed (call of unknown fun occurs_at)",
+  "answer 3, asked again 2 times: fails a test (`assert permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2`: it returns [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, )",
+  "answer 4, asked again: not well formed (call of unknown fun count_elem)",
+  "answer 4, asked again 2 times: not well formed (call of unknown fun count_elem)",
+  "answer 5, asked again: does not parse (expected 'id', found 't' [SpecFun])",
+  "answer 5, asked again 2 times: not well formed (self-recursive body without a task decreases)",
+  "specification 3, asked again: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 3, asked again 2 times: it does not parse ('forall' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2`: it returns [[1, 2, 3], [2, 1, 3], [2, 3, 1], [1, 3, 2], [3, 1, 2], [3, )"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found '=' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun occurs_at)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_elem)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('+' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == fact(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . is_perm(r[p], arr); forall p in [0, len(r)) . forall q in [0, len(r)) . p != q ==> r[p] != r[q]; forall perm in [0, len(arr)) . is_perm_at(perm, arr) ==> (exists p in [0, len(r)) . r[p] == perm)` is false at your function's own answer `permute([1]) == [[1]]`",
+   "at": "permute([1]) == [[1]]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == fact(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . is_perm(r[p], arr); forall p in [0, len(r)) . exists i in [0, len(arr)) . permute(arr[i..len(arr)]) == r[p..len(r)]` is false at your function's own answer `permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]`",
+   "at": "permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 21
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (ensures must be non-empty)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun permute)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun occurs_at)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert permute([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2`: it returns [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, )",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_elem)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_elem)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(r) == fact(len(arr))\n  ensures forall p in [0, len(r)) . len(r[p]) == len(arr)\n  ensures forall p in [0, len(r)) . is_perm(r[p], arr)\n  ensures forall p in [0, len(r)) . forall q in [0, len(r)) . p != q ==> r[p] != r[q]\n  ensures forall perm in [0, len(arr)) . is_perm_at(perm, arr) ==> (exists p in [0, len(r)) . r[p] == perm)\nspec fun fact(n: int): int\n  decreases n\n= if n <= 1 then 1 else n * fact(n - 1)\nspec fun is_perm(p: seq, arr: seq): bool\n= forall x in [0, len(arr)) . count_in(p, arr[x]) == count_in(arr, arr[x])\nspec fun count_in(s: seq, x: int): int\n= count_occ(s, x, 0, 0)\nspec fun count_occ(s: seq, x: int, i: int, acc: int): int\n  decreases len(s) - i\n= if i >= len(s) then acc else count_occ(s, x, i + 1, if s[i] == x then acc + 1 else acc)\nspec fun is_perm_at(perm: int, arr: seq): bool\n= exists p in [0, len(arr)) . is_perm_of_index(perm, arr, p, 0)\nspec fun is_perm_of_index(perm: int, arr: seq, p: int, i: int): bool\n  decreases len(arr) - i\n= if i >= len(arr) then true else arr[i] == arr[perm] and is_perm_of_index(perm, arr, p, i + 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate recursion\ntask f(arr: seq) returns (r: seq<seq>)\n  requires len(arr) <= 8\n  ensures len(r) == fact(len(arr))\n  ensures forall p in [0, len(r)) . len(r[p]) == len(arr)\n  ensures forall p in [0, len(r)) . is_perm(r[p], arr)\n  ensures forall p in [0, len(r)) . exists i in [0, len(arr)) . f(arr[i..len(arr)]) == r[p..len(r)]\n  decreases len(arr)\nspec fun fact(n: int): int\n  decreases n\n= if n <= 1 then 1 else n * fact(n - 1)\nspec fun is_perm(p: seq, a: seq): bool\n= forall v in [0, len(a)) . count_in(p, a[v]) == count_in(a, a[v])\nspec fun count_in(s: seq, v: int): int\n= if len(s) == 0 then 0 else (if s[0] == v then 1 else 0) + count_in(s[1..len(s)], v)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`permute([1]) == [[1]]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 10,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

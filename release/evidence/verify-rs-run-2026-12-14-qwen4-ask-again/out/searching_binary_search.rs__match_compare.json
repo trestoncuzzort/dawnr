@@ -1,0 +1,488 @@
+{
+ "fn": "match_compare",
+ "tests": [
+  "assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 2, 2)",
+  "assert match_compare(3, [10, -3, 7, 7, 0], 3, 3, True) == (False, 3, 3)",
+  "assert match_compare(7, [1, 2, 3], 0, 3, True) == (False, 2, 3)",
+  "assert match_compare(0, [1, 2, 3], 1, 1, True) == (False, 1, 1)"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ',' [Task])",
+  "answer 2: does not parse (unexpected character '!' [Id])",
+  "answer 3: does not parse (expected ')', found ',' [Task])",
+  "answer 4: does not parse (expected ')', found ',' [Task])",
+  "answer 5: does not parse (unexpected character '!' [Id])",
+  "specification 1: it does not parse (unexpected character '!' [Id])",
+  "specification 2: it does not parse (expected ')', found ',' [Task])",
+  "specification 3: it does not parse (expected ')', found ',' [Task])",
+  "answer 1, asked again: fails a test (`assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 2, 2)`: it returns [false, 2, 1])",
+  "answer 2, asked again: does not parse (expected ')', found ',' [Task])",
+  "answer 2, asked again 2 times: `r.0 ==> r.1 >= 0 and r.1 <= r.2 and r.2 <= len(arr) and r.1 <= left and left <= r.1 and r.1 <= right and right <= r.2; r.0 == false ==> r.1 == left and r.2 == right or r.1 == left and r.2 == right - 1 or r.1 == left + 1 and r.2 == right; r.0 ==> r.1 >= left and r.1 <= right; r.0 ==> r.2 <= right and r.2 >= left; r.1 <= r.2; r.1 >= 0; r.2 <= len(arr)` is false at your function's own answer `match_compare(1, [-1, 4, 5, 5], 1, 1, False) == (False, 2, 1)`",
+  "answer 3, asked again: `r.1 >= 0; r.2 <= len(arr); r.1 <= r.2; r.1 >= left; r.2 <= right; r.2 - r.1 <= right - left; r.0 ==> r.1 == r.2 - 1 and r.2 - 1 >= 0 and r.2 - 1 < len(arr) and arr[r.2 - 1] == item; r.0 ==> (if is_asc then r.2 - 1 == left or arr[r.2 - 2] < item else r.2 - 1 == left or arr[r.2 - 2] > item); not r.0 ==> r.1 == left and r.2 == right` is false at your function's own answer `match_compare(1, [-1, 4, 5, 5], 1, 1, False) == (False, 2, 1)`",
+  "answer 4, asked again: fails a test (`assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 2, 2)`: type)",
+  "answer 5, asked again: does not parse (expected ')', found ',' [Task])",
+  "answer 5, asked again 2 times: fails a test (`assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 2, 2)`: it returns [false, 2, 1])",
+  "specification 1, asked again: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1, asked again 2 times: it does not parse (expected ')', found ',' [Task])",
+  "specification 2, asked again: `r ==> left <= (left + right) / 2 and (left + right) / 2 < right and arr[(left + right) / 2] == item; not r ==> left <= (left + right) / 2 and (left + right) / 2 < right and arr[(left + right) / 2] != item; r ==> is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] < item) and (not is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] > item)); not r ==> is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] < item) and (not is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] > item)); r ==> is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] > item) and (not is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] < item)); not r ==> is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] > item) and (not is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] < item))` cannot be judged on your examples (the result is bool, the test expects (bool, int, int) (tuple where a bool is declared))",
+  "specification 3, asked again: `r.0 == true ==> r.1 >= left and r.1 < right and r.1 == left + (right - left) / 2 and arr[r.1] == item; r.0 == false ==> r.1 == left and r.2 == right; r.0 == false and is_asc ==> (forall k in [left, r.1) . k < len(arr) ==> arr[k] < item); r.0 == false and not is_asc ==> (forall k in [r.2, right) . k < len(arr) ==> arr[k] > item)` is false at your function's own answer `match_compare(7, [1, 2, 3], 0, 3, True) == (False, 2, 3)`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 2, 2)`: it returns [false, 2, 1])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r.0 ==> r.1 >= 0 and r.1 <= r.2 and r.2 <= len(arr) and r.1 <= left and left <= r.1 and r.1 <= right and right <= r.2; r.0 == false ==> r.1 == left and r.2 == right or r.1 == left and r.2 == right - 1 or r.1 == left + 1 and r.2 == right; r.0 ==> r.1 >= left and r.1 <= right; r.0 ==> r.2 <= right and r.2 >= left; r.1 <= r.2; r.1 >= 0; r.2 <= len(arr)` is false at your function's own answer `match_compare(1, [-1, 4, 5, 5], 1, 1, False) == (False, 2, 1)`",
+   "at": "match_compare(1, [-1, 4, 5, 5], 1, 1, False) == (False, 2, 1)",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      7,
+      [
+       1,
+       2,
+       3
+      ],
+      0,
+      3,
+      true
+     ],
+     "expected": [
+      false,
+      2,
+      3
+     ]
+    },
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 4,
+    "args": [
+     1,
+     [
+      -1,
+      4,
+      5,
+      5
+     ],
+     1,
+     1,
+     false
+    ],
+    "reference_said": [
+     false,
+     2,
+     1
+    ],
+    "agreed_before": 0
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "specification check",
+   "reason": "`r.1 >= 0; r.2 <= len(arr); r.1 <= r.2; r.1 >= left; r.2 <= right; r.2 - r.1 <= right - left; r.0 ==> r.1 == r.2 - 1 and r.2 - 1 >= 0 and r.2 - 1 < len(arr) and arr[r.2 - 1] == item; r.0 ==> (if is_asc then r.2 - 1 == left or arr[r.2 - 2] < item else r.2 - 1 == left or arr[r.2 - 2] > item); not r.0 ==> r.1 == left and r.2 == right` is false at your function's own answer `match_compare(1, [-1, 4, 5, 5], 1, 1, False) == (False, 2, 1)`",
+   "at": "match_compare(1, [-1, 4, 5, 5], 1, 1, False) == (False, 2, 1)",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      7,
+      [
+       1,
+       2,
+       3
+      ],
+      0,
+      3,
+      true
+     ],
+     "expected": [
+      false,
+      2,
+      3
+     ]
+    },
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     1,
+     [
+      -1,
+      4,
+      5,
+      5
+     ],
+     1,
+     1,
+     false
+    ],
+    "reference_said": [
+     false,
+     2,
+     1
+    ],
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 2, 2)`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 2, 2)`: it returns [false, 2, 1])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r ==> left <= (left + right) / 2 and (left + right) / 2 < right and arr[(left + right) / 2] == item; not r ==> left <= (left + right) / 2 and (left + right) / 2 < right and arr[(left + right) / 2] != item; r ==> is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] < item) and (not is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] > item)); not r ==> is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] < item) and (not is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] > item)); r ==> is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] > item) and (not is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] < item)); not r ==> is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] > item) and (not is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] < item))` cannot be judged on your examples (the result is bool, the test expects (bool, int, int) (tuple where a bool is declared))",
+   "scores": {
+    "unscorable": "the result is bool, the test expects (bool, int, int) (tuple where a bool is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r.0 == true ==> r.1 >= left and r.1 < right and r.1 == left + (right - left) / 2 and arr[r.1] == item; r.0 == false ==> r.1 == left and r.2 == right; r.0 == false and is_asc ==> (forall k in [left, r.1) . k < len(arr) ==> arr[k] < item); r.0 == false and not is_asc ==> (forall k in [r.2, right) . k < len(arr) ==> arr[k] > item)` is false at your function's own answer `match_compare(7, [1, 2, 3], 0, 3, True) == (False, 2, 3)`",
+   "at": "match_compare(7, [1, 2, 3], 0, 3, True) == (False, 2, 3)",
+   "scores": {
+    "correctness": 0.75,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 20
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is bool, the test expects (bool, int, int) (tuple where a bool is declared)"
+   },
+   "spec": "t 1\ntask f(item: int, arr: seq, left: int, right: int, is_asc: bool) returns (r: bool)\n  requires 0 <= left\n  requires left <= right\n  requires right <= len(arr)\n  ensures r ==> left <= (left + right) / 2 and (left + right) / 2 < right and arr[(left + right) / 2] == item\n  ensures not r ==> left <= (left + right) / 2 and (left + right) / 2 < right and arr[(left + right) / 2] != item\n  ensures r ==> is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] < item) and (not is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] > item))\n  ensures not r ==> is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] < item) and (not is_asc ==> (forall i in [left, (left + right) / 2) . arr[i] > item))\n  ensures r ==> is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] > item) and (not is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] < item))\n  ensures not r ==> is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] > item) and (not is_asc ==> (forall i in [(left + right) / 2 + 1, right) . arr[i] < item))\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.75,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 20
+   },
+   "spec": "t 1\ntask f(item: int, arr: seq, left: int, right: int, is_asc: bool) returns (r: (bool, int, int))\n  requires 0 <= left\n  requires left <= right\n  requires right <= len(arr)\n  ensures r.0 == true ==> r.1 >= left and r.1 < right and r.1 == left + (right - left) / 2 and arr[r.1] == item\n  ensures r.0 == false ==> r.1 == left and r.2 == right\n  ensures r.0 == false and is_asc ==> (forall k in [left, r.1) . k < len(arr) ==> arr[k] < item)\n  ensures r.0 == false and not is_asc ==> (forall k in [r.2, right) . k < len(arr) ==> arr[k] > item)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`",
+  "the answer is the returned value with the changed arguments `left` and `right`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 2, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       7,
+       [
+        1,
+        2,
+        3
+       ],
+       0,
+       3,
+       true
+      ],
+      "expected": [
+       false,
+       2,
+       3
+      ]
+     },
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 4,
+     "args": [
+      1,
+      [
+       -1,
+       4,
+       5,
+       5
+      ],
+      1,
+      1,
+      false
+     ],
+     "reference_said": [
+      false,
+      2,
+      1
+     ],
+     "agreed_before": 0
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 3, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       7,
+       [
+        1,
+        2,
+        3
+       ],
+       0,
+       3,
+       true
+      ],
+      "expected": [
+       false,
+       2,
+       3
+      ]
+     },
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      1,
+      [
+       -1,
+       4,
+       5,
+       5
+      ],
+      1,
+      1,
+      false
+     ],
+     "reference_said": [
+      false,
+      2,
+      1
+     ],
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 11,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}
