@@ -9,7 +9,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import rust_read                                                # noqa: E402
 import rust_sandbox                                             # noqa: E402
+import rust_subject                                             # noqa: E402
+import spec_check                                               # noqa: E402
+import verify_py                                                # noqa: E402
 import verify_rs_recompare as again                             # noqa: E402
 
 needs_rust = pytest.mark.skipif(not rust_sandbox.available(), reason="no sandbox for Rust here")
@@ -34,6 +38,13 @@ PLUSES_LAST = ("/// The letters and digits of an expression, with every plus sig
                "    Ok(out)\n"
                "}\n")
 UNCHANGED = "t 1\ntask pluses_last(s: seq) returns (r: seq)\n  ensures r == s\n{\n  r := s;\n}\n"
+SAME = "/// The text as it is.\npub fn same(s: &str) -> String {\n    s.to_string()\n}\n"
+AS_IT_IS = "t 1\ntask same(s: seq) returns (r: seq)\n  ensures r == s\n{\n  r := s;\n}\n"
+ALL = {k: "verified / refuted" for k in spec_check.KERNELS}
+
+
+def student(reply):                                             # as in t/test_verify_rs.py
+    return lambda conversations, temperature, salt, first, max_new: [(reply, True, 0)]
 
 
 def run_folder(root, records):
@@ -85,6 +96,33 @@ def test_a_twin_that_is_not_its_function_is_refused_again_and_a_right_one_agrees
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert [row["name"] for row in rows] == ["math_double.rs__double", "math_pluses.rs__pluses_last"]
     assert rows[1]["then"] == {"inputs": 11, "set aside": 98} and rows[1]["now"]["agrees"] is False
+
+
+@needs_rust
+@pytest.mark.parametrize("file, fn, rust, program", [("math/double.rs", "double", DOUBLE, TWICE),
+                                                     ("string/same.rs", "same", SAME, AS_IT_IS)],
+                         ids=["numbers", "a text"])
+def test_a_twin_is_held_again_on_the_inputs_of_the_run_that_showed_it(tmp_path, file, fn, rust, program):
+    # what the third prediction of t/PREDICT-2026-12-14-rust-text-inputs.md rests on: a record made by the command's
+    # own route, with its examples taken from the function and one more on text outside ASCII, is compared again on
+    # the inputs it was compared on, no more and no fewer
+    src = tmp_path / "src"
+    (src / file).parent.mkdir(parents=True)
+    (src / file).write_text(rust, encoding="utf-8")
+    f = rust_read.read_function(rust, fn)
+    with rust_subject.RustSubject(f) as subject:
+        entry, drawn = verify_py.entry_for(f, [], subject=subject)
+        r = verify_py.verify(entry, f, student(f"```t\n{program}```"), whole=1,
+                             prover=lambda tasks, jobs: {task["name"]: ALL for task in tasks}, subject=subject)
+    assert drawn and r["shown"]["program"] and r["shown"]["same as yours on"] >= 10
+    run = tmp_path / "verify-rs-run-x"
+    (run / "out").mkdir(parents=True)
+    (run / "functions.txt").write_text(f"{file} {fn}\n", encoding="utf-8")
+    (run / "out" / f"{file.replace('/', '_')}__{fn}.json").write_text(json.dumps(r, default=str), encoding="utf-8")
+    (twin,) = again.twins(run)
+    now = again.recompare(twin, src)
+    assert now["agrees"] and twin["tests"] == r["tests"]
+    assert (now["inputs"], now["set aside"]) == (r["shown"]["same as yours on"], r["shown"]["set aside"])
 
 
 def test_a_function_that_cannot_be_read_now_is_said_and_counted(tmp_path, capsys):
