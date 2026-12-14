@@ -110,3 +110,22 @@ In none of the three runs did the comparison pass over a program for want of ans
 - A function of two texts gets each written text in one parameter at a time; the pairs its tests hold are not
   rebuilt. A text inside a list, a tuple or an `Option` gets none. Byte literals are not tried as numbers in a list
   of bytes. Texts in doc comments are not read.
+
+## Note of 2026-12-14 19:37Z, before the run: one more change is in the code the run will use
+
+Written after the registration and before any twin has been compared again. Nothing above is changed.
+
+Two commits have come since:
+
+- `48a059b5` adds a test of `t/verify_rs_recompare.py` (a record made by the command's own route is compared
+  again on the inputs it was compared on) and changes no code.
+- `825fd332` changes the sandbox that runs a function: its filter also refuses the system calls that make a
+  process or a thread (`clone`, `fork`, `vfork`, `clone3`). Run as root, a function could start both, since the
+  kernel does not apply the limit on their number to root
+  (https://man7.org/linux/man-pages/man2/getrlimit.2.html).
+
+P3 says that since the third run nothing but the text inputs changed in what the comparison runs. That was so at
+the registration and is not so of the code now. What is expected of the sandbox's change in this run: nothing. On
+the provers' machine the command runs as a user who is not root, where both calls already failed by the limit, so
+no function's answer should differ, and P1 to P4 stand as written. If a twin of the 27 comes out with another
+verdict or another count, this change is the first thing to rule out, by holding that twin again at `48a059b5`.

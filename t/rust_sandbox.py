@@ -29,8 +29,8 @@ stood before (Linux 7.0, bubblewrap 0.9.0, 2026-12-14; t/test_rust_sandbox.py ke
   table. The network namespace is empty, but a netlink, unix or vsock socket could still be opened in it, and
   so could an io_uring.
 
-One more thing holds for the program alone, added the same way (Linux 6.18 under WSL 2, bubblewrap 0.9.0,
-2026-12-14; a test keeps the look):
+One more thing holds for the program alone, added the same way after a look on a second machine, where the tests
+run as root (Linux 6.18 under WSL 2, bubblewrap 0.9.0, 2026-12-14; a test keeps the look):
 
 - The program's filter also answers clone(2), fork(2), vfork(2) and clone3(2) with EPERM. RLIMIT_NPROC 0 was all
   that stood between the program and a new process or thread, and the kernel does not apply that limit to a
