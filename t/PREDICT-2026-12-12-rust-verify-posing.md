@@ -294,3 +294,10 @@ mkdir -p ~/qwen4/out && T_MIN_KERNELS=7 xargs -P 4 -L 1 sh -c 'n=$(echo "$0" | t
 ```
 
 Nothing else changes.
+
+**Corrected 2026-12-14 01:25Z, before the run proper.** The run was started at 01:21:00Z and ended at 01:21:05Z:
+each of the 161 functions stopped before the model was asked (`no Rust compiler was found`), because the shell it
+ran in lacked the PATH under which the compiler and the seven provers are installed, which the Command A run's
+shell had. The model got no question from it: its server counted one request, a test made before the start.
+Nothing is kept from that start; its files are set aside on the machine. The run starts again from the first
+function with that PATH set. Nothing else changes.
