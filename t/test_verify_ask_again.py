@@ -29,6 +29,7 @@ import to_python                                                # noqa: E402
 import verify_probes                                            # noqa: E402
 import verify_py                                                # noqa: E402
 import verify_rs                                                # noqa: E402
+import verify_rs_tally                                          # noqa: E402
 
 needs_sandbox = pytest.mark.skipif(not py_sandbox.available(), reason="no sandbox for a person's Python here")
 needs_rust = pytest.mark.skipif(not rust_sandbox.available(), reason="no sandbox for Rust here")
@@ -63,13 +64,14 @@ NO_SPECIFICATION = "no specification the model wrote holds at your function's an
 
 def student(*replies):
     queue = list(replies)
-    asked, how = [], []
+    asked, how, seeds = [], [], []
 
     def decode(conversations, temperature, salt, first, max_new):
         asked.append(conversations[0])
         how.append((temperature, max_new))
+        seeds.append(salt)
         return [(queue.pop(0) if queue else NOTHING, True, 0)]
-    decode.asked, decode.how = asked, how
+    decode.asked, decode.how, decode.seeds = asked, how, seeds
     return decode
 
 
@@ -108,8 +110,19 @@ class Fake:
 
 
 def verify(model, again=0, whole=1, specs=1, answers=1, proving=None):
-    return verify_py.verify(ENTRY, FUNCTION, model, specs=specs, answers=answers, whole=whole, again=again,
-                            prover=proving or prover(lambda task: ALL), subject=Fake(lambda n: 2 * n))
+    r = verify_py.verify(ENTRY, FUNCTION, model, specs=specs, answers=answers, whole=whole, again=again,
+                         prover=proving or prover(lambda task: ALL), subject=Fake(lambda n: 2 * n))
+    if again:                                                   # one entry in a chain for each question asked again
+        assert sum(len(c["then"]) for c in r["asked again"]["chains"]) == r["asked again"]["questions"]
+        assert len(r["refused"]) == len(r["stages"])
+    return r
+
+
+def as_counted(r, exit_code=1):
+    """A record as t/verify_rs_tally.py reads it from a run's folder."""
+    end = verify_rs_tally.MATCH if r["shown"] else verify_rs_tally.NO_MATCH
+    return {"file": "math/double.rs", "fn": "double", "exit": 0 if r["shown"] else exit_code, "end": end, "record": r,
+            "stopped at": None if r["shown"] else verify_rs_tally._stopped_at(r)}
 
 
 def stages(r):
@@ -262,7 +275,69 @@ def test_a_correction_that_is_an_answer_already_tried_is_not_tried_twice():
     r = verify(model, again=1, whole=2, proving=refuting)
     assert r["shown"] is None and len(model.asked) == 4
     assert [s["source"] for s in r["stages"] if s["stage"] == "prover"] == ["answer 1"]
-    assert r["asked again"]["chains"] == [{"source": "answer 2", "kind": "answer", "first": "parse", "then": ["taken"]}]
+    assert r["asked again"]["chains"] == [{"source": "answer 2", "kind": "answer", "first": "parse", "then": ["already tried"]}]
+    assert len(r["stages"]) == 3 and len(r["candidates"]) == 1  # and nothing more is recorded of it
+
+
+def test_a_correction_that_is_a_body_already_tried_is_not_tried_twice():
+    refuting = prover(lambda task: dict(ALL, dafny="refuted / refuted"))
+    model = student(SPEC, BODY, BODY_CARET, BODY)
+    r = verify(model, again=1, whole=0, answers=2, proving=refuting)
+    assert r["shown"] is None and len(model.asked) == 4
+    assert [s["source"] for s in r["stages"] if s["stage"] == "prover"] == ["specification 1, body 1"]
+    assert r["asked again"]["chains"] == [{"source": "specification 1, body 2", "kind": "body", "first": "parse",
+                                           "then": ["already tried"]}]
+    # the same for a body asked for a specification that itself came of asking again
+    model = student(SPEC_CARET, SPEC, BODY, BODY_CARET, BODY)
+    r = verify(model, again=1, whole=0, answers=2, proving=refuting)
+    assert r["shown"] is None and len(model.asked) == 5
+    assert r["asked again"]["chains"][1] == {"source": "specification 1, asked again, body 2", "kind": "body", "first": "parse",
+                                             "then": ["already tried"]}
+
+
+def test_a_refused_reply_that_came_twice_is_asked_about_once():
+    model = student(CARET, CARET, NOTHING, WRONG, BODY)          # BODY would be shown, were answer 2 asked about too
+    r = verify(model, again=2, whole=2)
+    assert r["shown"] is None and len(model.asked) == 4
+    assert [s["stage"] for s in r["stages"][:2]] == ["parse", "parse"]
+    assert r["asked again"]["questions"] == 1 and [c["source"] for c in r["asked again"]["chains"]] == ["answer 1"]
+
+
+def test_the_same_text_in_reply_to_another_question_is_asked_about_in_its_own_right():
+    model = student(BODY_CARET, SPEC, BODY_CARET, WRONG, WRONG)
+    r = verify(model, again=1)
+    assert r["shown"] is None and len(model.asked) == 5
+    assert [(c["source"], c["kind"]) for c in r["asked again"]["chains"]] == [("answer 1", "answer"),
+                                                                             ("specification 1, body 1", "body")]
+
+
+def test_a_question_asked_again_is_asked_at_temperature_0_with_the_try_as_its_seed():
+    model = student(CARET, NOTHING, CARETS, BODY)
+    r = verify(model, again=2)
+    assert r["shown"] and model.how[2:] == [(0.0, 1024), (0.0, 1024)] and model.seeds[2:] == [1, 2]
+
+
+def test_asking_again_fewer_than_no_times_is_refused():
+    with pytest.raises(ValueError, match="again"):
+        verify(student(CARET), again=-1)
+
+
+@pytest.mark.parametrize("replies, whole, answers", [
+    ((CARET, NOTHING, BODY), 1, 1),                              # a whole answer mended and shown
+    ((CARET, NOTHING, CARETS, UNKNOWN), 1, 1),                   # asked twice, nothing shown
+    ((SPEC, BODY_CARET, t("r >= 0", "  r := 2 * n;\n"), BODY), 0, 1),
+    ((SPEC_CARET, SPEC, BODY_CARET, BODY), 0, 1),                # a specification mended, then its body
+    ((SPEC_CARET, SPEC, BODY_CARET, ODD_ONE_OUT), 0, 1),
+    ((BODY, CARET, NOTHING, BODY), 2, 1),                        # a correction already tried
+    ((CARET, WRONG, SPEC, BODY_CARET, WRONG, WRONG, BODY), 2, 1),
+])
+def test_counted_as_it_would_stand_without_the_record_is_the_one_made_without_asking_again(replies, whole, answers):
+    refuting = prover(lambda task: dict(ALL, dafny="refuted / refuted"))
+    for proving in (None, refuting):
+        r = verify(student(*replies), again=2, whole=whole, answers=answers, proving=proving)
+        plain = verify(student(*replies), whole=whole, answers=answers, proving=proving)
+        counted = verify_rs_tally.without([as_counted(r)])[0]
+        assert counted["record"] == plain and counted == as_counted(plain)
 
 
 def test_a_body_the_parser_refused_is_asked_again_with_its_specification_in_force():
@@ -419,6 +494,13 @@ def _command(module, monkeypatch, said):
                 "why": "nothing shown"}
     monkeypatch.setattr(module.python_beside, "api_decode", lambda *a, **k: student())
     monkeypatch.setattr(verify_py, "verify", stand_in)
+
+
+@pytest.mark.parametrize("command", [verify_py, verify_rs])
+def test_the_commands_refuse_to_ask_again_fewer_than_no_times(command, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        command.main(["--student", "127.0.0.1:1", "--file", "nowhere", "--ask-again", "-1"])
+    assert stopped.value.code == 2 and "--ask-again" in capsys.readouterr().err
 
 
 @needs_rust

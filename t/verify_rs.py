@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--whole", type=int, default=5, help="whole answers asked for first (0: write the specification first)")
     ap.add_argument("--specs", type=int, default=3, help="specifications asked for")
     ap.add_argument("--answers", type=int, default=3, help="bodies asked for a specification")
-    ap.add_argument("--ask-again", type=int, default=0, metavar="N",
+    ap.add_argument("--ask-again", type=verify_py.times, default=0, metavar="N",
                     help="when nothing is shown: hand each reply the parser or the well-formed check refused back to "
                          "the model with what was said of it, at most N times (0: never)")
     ap.add_argument("--jobs", type=int, default=2, help="provers at once")

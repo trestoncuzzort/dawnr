@@ -61,6 +61,15 @@ def test_nothing_is_said_of_a_reply_with_no_task_or_of_one_both_checks_take():
     assert ask_again.complaint(FINE) is None
 
 
+def test_the_mark_stands_under_its_column_in_a_line_indented_with_a_tab_and_no_line_end_is_quoted():
+    reply = "```t\r\nt 1\r\ntask double(n: int) returns (r: int)\r\n  ensures r == 2 * n\r\n{\r\n\tr := 2 ^ n;\r\n}\r\n```"
+    said = ask_again.complaint(reply)
+    assert "\r" not in said and "unexpected character '^'" in said
+    lines = said.split("\n")
+    at = next(i for i, line in enumerate(lines) if line.endswith("r := 2 ^ n;"))
+    assert lines[at] == "    \tr := 2 ^ n;" and lines[at + 1] == "    \t       ^"
+
+
 def test_what_is_handed_back_is_cut_at_the_limit():
     many = t("r == 2 * n", "".join(f"  r := unknown_function_number_{i}(n);\n" for i in range(400)))
     said = ask_again.complaint(many)

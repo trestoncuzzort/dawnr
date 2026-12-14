@@ -10,9 +10,9 @@ well-formed check (t/fuzz_lower.py `check_wf`), and for a body written for a giv
 specification was changed (t/spec_given.py). It is never told an example it fails, an answer of the person's
 function, or what a prover said, so the loop that mends the text does not see what decides whether a program is
 shown. That is the rule of the translate stage in Microsoft's neuro-formal-verification (arXiv:2608.21516;
-github.com/microsoft/neuro-formal-verification nfv/agent/translate.py: "this stage never sees a verification
-result. The only feedback the model gets is the type checker"). The cut on the text handed back (CUT) is that
-stage's too, and so is a fixed bound on how often it asks (3 there; here the caller's N).
+github.com/microsoft/neuro-formal-verification nfv/agent/translate.py, read at commit a71c2774: "this stage never
+sees a verification result. The only feedback the model gets is the type checker"). The cut on the text handed back
+(CUT) is that stage's too, and so is a fixed bound on how often it asks (3 there; here the caller's N).
 
 The words are the checks' own: the parser's message, its place and the line it is about; the rules the task breaks.
 No hint is written for a kind of mistake. A hint would be tuned on the functions the measured runs count.
@@ -54,9 +54,10 @@ def _place(error: Exception, block: str) -> str:
     said = f"line {line}" + (f", column {col}" if col is not None else "") + ": " + said
     rows = block.split("\n")
     if 1 <= line <= len(rows):
-        said += "\n    " + rows[line - 1]
-        if col is not None and 1 <= col <= len(rows[line - 1]) + 1:
-            said += "\n    " + " " * (col - 1) + "^"
+        row = rows[line - 1].rstrip("\r")
+        said += "\n    " + row
+        if col is not None and 1 <= col <= len(row) + 1:                # a tab before the column stays a tab under it
+            said += "\n    " + "".join("\t" if ch == "\t" else " " for ch in row[:col - 1]) + "^"
     return said
 
 

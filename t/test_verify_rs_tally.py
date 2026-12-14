@@ -349,6 +349,19 @@ def test_the_two_measured_runs_count_from_their_records_in_the_repository_as_pub
     assert (both["further here"], both["further there"], both["same"], both["neither past the examples"]) == (68, 29, 64, 61)
 
 
+def test_what_the_open_models_run_left_to_ask_about_counts_from_its_records_as_registered():
+    # "What was known before" in t/PREDICT-2026-12-14-rust-ask-again.md: the first replies of the 147 functions with
+    # no twin, and what another first reply to the same question did
+    f = verify_rs_tally.first_replies(verify_rs_tally.read(QWEN4))
+    assert f["answer"] == {"asked": 735, "no task": 1, "parse": 367, "well formed": 128, "past": 239, "examples": 137,
+                           "others": pytest.approx(0.2096, abs=0.0001)}
+    assert f["specification"] == {"asked": 441, "no task": 0, "parse": 225, "well formed": 0, "past": 216, "examples": 132,
+                                  "others": pytest.approx(0.3422, abs=0.0001)}
+    assert f["body"] == {"asked": 138, "no task": 0, "parse": 31, "well formed": 28, "past": 79, "examples": 18,
+                         "others": pytest.approx(0.2847, abs=0.0001)}
+    assert sum(f[kind][stage] for kind in f for stage in ("parse", "well formed")) == 779
+
+
 # -- a run made with --ask-again: what asking again added is marked in each record, and both counts come from one run --
 
 def again(stage, n, reason="", route="answers"):
@@ -374,7 +387,8 @@ def asked_run(tmp_path, name="again"):
     won["asked again"] = info(3, True, 2, [chain("answer", "parse", "examples"), chain("specification", "parse", "parse", "taken")],
                               source="specification 1, asked again 2 times, body 1", again=2, without="no specification held")
     lost = dict(record(refusal("well formed"), again("well formed", 1), again("prover", 2), asked=(5, 3, 0)))
-    lost["asked again"] = info(3, False, 0, [chain("answer", "well formed", "well formed", "taken"), chain("body", "parse", "same")])
+    lost["asked again"] = info(4, False, 0, [chain("answer", "well formed", "well formed", "taken"), chain("body", "parse", "same"),
+                                             chain("body", "well formed", "already tried")])
     return folder(tmp_path, name, [
         ("math/a.rs", "kept", 0, dict(record(refusal("parse"), shown=TWIN, route="answers"), **{"asked again": info()})),
         ("math/a.rs", "won", 0, won),
@@ -393,7 +407,9 @@ def test_a_run_made_with_asking_again_is_also_counted_as_it_would_stand_without(
     assert with_it["asked"]["bodies"] == 2 and without["asked"]["bodies"] == 0     # the two bodies came of asking again
     assert [w["fn"] for w in without["twins"]] == ["kept"] and [w["fn"] for w in with_it["twins"]] == ["kept", "won"]
     won = next(r for r in verify_rs_tally.without(rows) if r["fn"] == "won")
-    assert won["end"] == "NO MATCH SHOWN" and won["stopped at"] == "parse" and won["exit"] == 0
+    assert won["end"] == "NO MATCH SHOWN" and won["stopped at"] == "parse" and won["exit"] == 1
+    assert with_it["asked"] == {"answers": 20, "specifications": 6, "bodies": 2, "again": 7, "all": 35}
+    assert without["asked"] == {"answers": 20, "specifications": 6, "bodies": 0, "all": 26}
     assert won["record"]["shown"] is None and won["record"]["why"] == "no specification held" and "route" not in won["record"]
     assert "asked again" not in won["record"] and won["record"]["refused"] == ["answer 1: a", "answer 1: b"]
     assert won["record"]["specifications"] == [] and won["record"]["candidates"] == [{"source": "answer 2"}]
@@ -411,10 +427,12 @@ def test_a_run_made_without_asking_again_stands_as_it_is(tmp_path):
 def test_what_came_of_each_question_is_counted_by_the_kind_of_reply_and_the_try(tmp_path):
     a = verify_rs_tally.asked_again(verify_rs_tally.read(asked_run(tmp_path)))
     assert a["rounds"] == 2 and a["functions"] == 4 and a["asked about"] == 2
-    assert a["questions"] == 6 and a["bodies asked"] == 2
-    assert a["replies"] == {("answer", "parse"): 1, ("specification", "parse"): 1, ("answer", "well formed"): 1, ("body", "parse"): 1}
+    assert a["questions"] == 7 and a["bodies asked"] == 2
+    assert a["replies"] == {("answer", "parse"): 1, ("specification", "parse"): 1, ("answer", "well formed"): 1, ("body", "parse"): 1,
+                            ("body", "well formed"): 1}
     assert a["tries"] == {("answer", 1, "examples"): 1, ("specification", 1, "parse"): 1, ("specification", 2, "taken"): 1,
-                          ("answer", 1, "well formed"): 1, ("answer", 2, "taken"): 1, ("body", 1, "same"): 1}
+                          ("answer", 1, "well formed"): 1, ("answer", 2, "taken"): 1, ("body", 1, "same"): 1,
+                          ("body", 1, "already tried"): 1}
     assert a["won"] == [("math/a.rs", "won", "specification 1, asked again 2 times, body 1", 2)]
 
 
@@ -438,18 +456,23 @@ def test_the_command_prints_both_counts_of_a_run_made_with_asking_again(tmp_path
     assert verify_rs_tally.main([str(run)]) == 0
     said = capsys.readouterr().out
     assert said.startswith("4 functions; 2 MATCH, 2 NO MATCH SHOWN\n")
-    for line in ["| without asking again | 1 | 3 |", "| with asking again | 2 | 2 |",
-                 "| refused by the parser | 1 | 1 | 1 | 3 |", "| refused by the well-formed check | 1 | 0 | 0 | 1 |",
-                 "| whole answers, try 1 | 2 | 0 | 0 | 1 | 1 | 0 | 0 | 0 |", "| whole answers, try 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |",
-                 "| specifications, try 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |", "| specifications, try 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |",
-                 "| bodies, try 1 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |", "| all | 6 | 2 | 1 | 1 | 1 | 0 | 1 | 0 |",
-                 "questions asked again: 6, in 2 of the 3 functions with no twin before; first bodies asked for specifications that came of it: 2",
+    for line in ["questions asked: 35 (20 whole answers, 6 specifications, 2 bodies, 7 asked again)",
+                 "| without asking again | 1 | 3 |", "| with asking again | 2 | 2 |",
+                 "| refused by the parser | 1 | 1 | 1 | 3 |", "| refused by the well-formed check | 1 | 0 | 1 | 2 |",
+                 "| whole answers, try 1 | 2 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 |", "| whole answers, try 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |",
+                 "| specifications, try 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |", "| specifications, try 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |",
+                 "| bodies, try 1 | 2 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 |", "| all | 7 | 2 | 1 | 1 | 1 | 1 | 0 | 1 | 0 |",
+                 "| the first correction | 1 of 2 (50.0%) | 0 of 1 (0.0%) | 1 of 2 (50.0%) |",
+                 "| a correction at any try | 2 of 2 (100.0%) | 1 of 1 (100.0%) | 1 of 2 (50.0%) |",
+                 "| another first reply for the same function | 100.0% | 100.0% | - |",
+                 "questions asked again: 7, in 2 of the 3 functions with no twin before; first bodies asked for specifications that came of it: 2",
                  "a twin only with asking again: 1",
                  "  math/a.rs won (specification 1, asked again 2 times, body 1; without it, stopped at parse)"]:
         assert line in said.splitlines(), line
     assert verify_rs_tally.main([str(run), "--without-asking-again"]) == 0
     plain = capsys.readouterr().out
     assert plain.startswith("4 functions; 1 MATCH, 3 NO MATCH SHOWN\n") and "sked again" not in plain
+    assert "questions asked: 26 (20 whole answers, 6 specifications, 0 bodies)" in plain.splitlines()
 
 
 def test_a_run_as_it_would_stand_without_asking_again_is_read_beside_another_run(tmp_path, capsys):
@@ -464,3 +487,64 @@ def test_a_run_as_it_would_stand_without_asking_again_is_read_beside_another_run
     said = capsys.readouterr().out
     assert "a twin in both: 1\n  math/a.rs kept" in said and "a twin here only: 0" in said
     assert "a twin there only: 1\n  math/b.rs quiet (here: examples)" in said
+
+
+# -- the first replies of the functions with no twin: what a step that asks again has to work with --
+
+def labelled(source, stage, route="answers", **more):
+    return {"route": route, "source": source, "stage": stage, "reason": "", **more}
+
+
+def first_run(tmp_path, name="first"):
+    """Three functions. `a`: five whole answers (the parser refused two, the well-formed check one, an example one),
+    three specifications (the parser refused one, the examples one) and three bodies (the well-formed check refused
+    one, no prover proved another). `b`: five whole answers, all refused by the parser, and one with no task among
+    three specifications. `c` shows a twin and is not counted."""
+    a = record(labelled("answer 1", "parse"), labelled("answer 2", "parse"), labelled("answer 3", "well formed"),
+               labelled("answer 4", "examples"),
+               labelled("specification 1", "parse", "specification"), labelled("specification 2", "examples", "specification"),
+               labelled("specification 3, body 1", "well formed", "specification"),
+               labelled("specification 3, body 2", "prover", "specification"), asked=(5, 3, 3))
+    b = record(*(labelled(f"answer {n}", "parse") for n in range(1, 6)), labelled("specification 2", "reply", "specification"),
+               labelled("specification 1", "examples", "specification"), labelled("specification 3", "examples", "specification"),
+               asked=(5, 3, 0))
+    c = record(labelled("answer 1", "parse"), shown=TWIN, route="answers")
+    return folder(tmp_path, name, [("math/a.rs", "a", 1, a), ("math/b.rs", "b", 1, b), ("math/c.rs", "c", 0, c)])
+
+
+def test_the_first_replies_of_the_functions_with_no_twin_are_counted_by_kind(tmp_path):
+    f = verify_rs_tally.first_replies(verify_rs_tally.read(first_run(tmp_path)))
+    assert f["answer"] == {"asked": 10, "no task": 0, "parse": 7, "well formed": 1, "past": 2, "examples": 1,
+                           "others": pytest.approx((3 * 2 / 4 + 5 * 0 / 4) / 8)}
+    assert f["specification"] == {"asked": 6, "no task": 1, "parse": 1, "well formed": 0, "past": 4, "examples": 3,
+                                  "others": pytest.approx(2 / 2)}
+    assert f["body"] == {"asked": 3, "no task": 0, "parse": 0, "well formed": 1, "past": 2, "examples": 0,
+                         "others": pytest.approx(2 / 2)}
+
+
+def test_a_refused_reply_with_no_other_of_its_kind_is_left_out_of_the_share_of_the_others(tmp_path):
+    lone = record(labelled("answer 1", "parse"), asked=(1, 0, 0))
+    run = folder(tmp_path, "lone", [("math/a.rs", "a", 1, lone)])
+    f = verify_rs_tally.first_replies(verify_rs_tally.read(run))
+    assert f["answer"]["parse"] == 1 and f["answer"]["others"] is None
+    assert f["specification"] == {"asked": 0, "no task": 0, "parse": 0, "well formed": 0, "past": 0, "examples": 0, "others": None}
+
+
+def test_the_command_prints_the_first_replies_for_any_run(tmp_path, capsys):
+    assert verify_rs_tally.main([str(first_run(tmp_path))]) == 0
+    said = capsys.readouterr().out.splitlines()
+    for line in ["| whole answers | 10 | 0 | 7 | 1 | 2 | 1 | 18.8% |", "| specifications | 6 | 1 | 1 | 0 | 4 | 3 | 100.0% |",
+                 "| bodies | 3 | 0 | 0 | 1 | 2 | 0 | 100.0% |"]:
+        assert line in said, line
+    assert verify_rs_tally.main([str(folder(tmp_path, "lone", [("math/a.rs", "a", 1, record(labelled("answer 1", "parse"), asked=(1, 0, 0)))]))]) == 0
+    assert "| whole answers | 1 | 0 | 1 | 0 | 0 | 0 | - |" in capsys.readouterr().out.splitlines()
+
+
+def test_what_asking_again_is_held_against_is_counted_from_the_replies_before_it(tmp_path):
+    # the first replies of a run made with --ask-again are the ones its routes got: nothing marked `again` is among them
+    rows = verify_rs_tally.read(asked_run(tmp_path))
+    before = verify_rs_tally.first_replies(verify_rs_tally.without(rows))
+    assert before["answer"] == {"asked": 15, "no task": 0, "parse": 1, "well formed": 1, "past": 13, "examples": 1,
+                                "others": pytest.approx(1.0)}
+    assert before["body"]["asked"] == 0 and before["body"]["others"] is None
+    assert verify_rs_tally.first_replies(rows) != before

@@ -618,8 +618,14 @@ def verify(entry: dict, function: dict, student, specs: int = 3, answers: int = 
     bodies asked for specifications that came of it, "chains": one entry per reply asked about, "shown": whether
     the twin came of it, and then "source": the candidate shown, "again": how often the model had been asked again
     on the way to it, and "without": the reason the result would give had nothing been asked again}; and every
-    refusal, candidate and specification that came of it is marked `again` in the same way."""
-    pending = {"answers": [], "answer texts": set(), "specifications": [], "bodies": [], "body texts": set()} if again else None
+    refusal, candidate and specification that came of it is marked `again` in the same way. A chain is {"source",
+    "kind": "answer" | "specification" | "body", "first": the stage that refused the reply, "then": what came of
+    each question in turn}: "taken" (the question's cheap gate took the correction), "already tried" (it took it,
+    and the program is one tried before), "same" (the task came back unchanged), or the stage that refused it."""
+    if again < 0:
+        raise ValueError(f"again is how often a refused reply may be asked about, 0 or more, not {again}")
+    pending = ({"answers": [], "answer texts": set(), "specifications": [], "bodies": [], "body texts": set(), "told": set()}
+               if again else None)
     first = by_answers(entry, function, student, whole, max_new, prover, jobs, subject, pending) if whole else None
     if first and first["shown"]:
         return _unasked(dict(first, route="answers"), again)
@@ -680,7 +686,7 @@ def _specification_stage(reason: str) -> str:
 
 
 def _again(out: dict, info: dict, student, route: str, kind: str, label: str, stage: str, conversation: list[dict],
-           reply: str, gate_of, said_of, stage_of, limit: int, max_new: int, base: int = 0) -> tuple[object, int]:
+           reply: str, gate_of, said_of, stage_of, limit: int, max_new: int, told: set, base: int = 0) -> tuple[object, int]:
     """Hand `reply`, refused at `stage` by the parser or the well-formed check, back to the model with what was said
     of it (`said_of(reply)`, t/ask_again.py), at most `limit` times. Each question is the one before with the reply
     and what was said of it added; it is asked at temperature 0, for one corrected reply and not a sample.
@@ -690,7 +696,14 @@ def _again(out: dict, info: dict, student, route: str, kind: str, label: str, st
     (None, 0). A correction the gate refuses is recorded like any refusal, marked `again`, and is asked about in
     turn only when the parser or the well-formed check refused it too: a reply that fails an example is never
     handed back. A reply that holds the same task as the one before ends the asking. `base` is how often the model
-    had been asked again before this reply was written (a body for a specification that came of asking again)."""
+    had been asked again before this reply was written (a body for a specification that came of asking again).
+
+    `told` holds the (question, reply) pairs already asked about: the same text in reply to the same question would
+    get the same words and, at temperature 0, the same correction, so it is asked about once."""
+    asked = (repr(conversation), reply)
+    if asked in told:
+        return None, 0
+    told.add(asked)
     chain = {"source": label, "kind": kind, "first": stage, "then": []}
     info["chains"].append(chain)
     for k in range(1, limit + 1):
@@ -729,14 +742,15 @@ def _asked_again(out: dict, pending: dict, entry: dict, function: dict, student,
     shown is as it was. That is the rule of the translate stage in Microsoft's neuro-formal-verification
     (arXiv:2608.21516, nfv/agent/translate.py), and handing an attempt back with the checker's words is SAFE's
     repair step (arXiv:2410.15756)."""
-    info = out["asked again"]
+    info, told = out["asked again"], pending["told"]
     for label, stage, conversation, reply in pending["answers"]:
         task, k = _again(out, info, student, "answers", "answer", label, stage, conversation, reply,
-                         lambda r: _whole(r, entry), ask_again.complaint, _gate_stage, limit, max_new)
+                         lambda r: _whole(r, entry), ask_again.complaint, _gate_stage, limit, max_new, told)
         if task is None:
             continue
         text = surface.print_task(task)
         if text in pending["answer texts"]:
+            info["chains"][-1]["then"][-1] = "already tried"
             continue
         pending["answer texts"].add(text)
         c = {"n": int(label.rsplit(" ", 1)[1]), "task": task, "text": text}
@@ -746,8 +760,11 @@ def _asked_again(out: dict, pending: dict, entry: dict, function: dict, student,
     for label, stage, s, conversation, reply in pending["bodies"]:
         text, k = _again(out, info, student, "specification", "body", label, stage, conversation, reply,
                          lambda r: spec_first.accept(r, s["spec"], entry), lambda r: ask_again.complaint(r, s["spec"]),
-                         _gate_stage, limit, max_new)
-        if text is None or text in pending["body texts"]:
+                         _gate_stage, limit, max_new, told)
+        if text is None:
+            continue
+        if text in pending["body texts"]:
+            info["chains"][-1]["then"][-1] = "already tried"
             continue
         pending["body texts"].add(text)
         if _body(out, s, text, f"{label}, {ask_again.times(k)}", f"again_{info['questions']}", entry, function, prover,
@@ -756,14 +773,14 @@ def _asked_again(out: dict, pending: dict, entry: dict, function: dict, student,
     written, marks = [], {}
     for label, conversation, reply in pending["specifications"]:
         task, k = _again(out, info, student, "specification", "specification", label, "parse", conversation, reply,
-                         _specification_in, ask_again.complaint, _specification_stage, limit, max_new)
+                         _specification_in, ask_again.complaint, _specification_stage, limit, max_new, told)
         if task is not None:
             source = f"{label}, {ask_again.times(k)}"
             written.append((source, task))
             marks[source] = {"again": k}
     supported, _false_at = _supported(out, written, entry, function, specs, subject, marks)
     if _bodies(out, supported, pending["body texts"], entry, function, student, answers, max_new, prover, jobs, subject,
-               again=limit, marks=marks):
+               again=limit, marks=marks, told=told):
         return "specification"
     return None
 
@@ -871,7 +888,8 @@ def _supported(out: dict, written: list[tuple[str, dict]], entry: dict, function
 
 
 def _bodies(out: dict, supported: list[dict], seen: set, entry: dict, function: dict, student, answers: int, max_new: int,
-            prover, jobs: int, subject=None, pending: dict | None = None, again: int = 0, marks: dict | None = None) -> bool:
+            prover, jobs: int, subject=None, pending: dict | None = None, again: int = 0, marks: dict | None = None,
+            told: set | None = None) -> bool:
     """Ask for `answers` bodies for each supported specification, and put each one the cheap gate takes through
     `_body`. True when one is shown. `seen` holds the bodies already tried, so that none is tried twice.
 
@@ -888,7 +906,7 @@ def _bodies(out: dict, supported: list[dict], seen: set, entry: dict, function: 
             out["bodies asked"] += 1
             if again:
                 out["asked again"]["bodies asked"] += 1
-            label, own = f"{s['label']}, body {attempt + 1}", mark
+            label, own, mended = f"{s['label']}, body {attempt + 1}", mark, False
             text, why = spec_first.accept(reply or "", s["spec"], entry)
             if text is None:
                 stage = _gate_stage(why)
@@ -903,11 +921,13 @@ def _bodies(out: dict, supported: list[dict], seen: set, entry: dict, function: 
                 before = mark.get("again", 0)
                 text, k = _again(out, out["asked again"], student, "specification", "body", label, stage, conversation, reply,
                                  lambda r: spec_first.accept(r, s["spec"], entry),
-                                 lambda r: ask_again.complaint(r, s["spec"]), _gate_stage, again, max_new, base=before)
+                                 lambda r: ask_again.complaint(r, s["spec"]), _gate_stage, again, max_new, told, base=before)
                 if text is None:
                     continue
-                label, own = f"{label}, {ask_again.times(k)}", {"again": before + k}
+                label, own, mended = f"{label}, {ask_again.times(k)}", {"again": before + k}, True
             if text in seen:
+                if mended:
+                    out["asked again"]["chains"][-1]["then"][-1] = "already tried"
                 continue
             seen.add(text)
             if _body(out, s, text, label, f"answer_{out['bodies asked']}", entry, function, prover, jobs, subject, **own):
@@ -940,6 +960,14 @@ def _body(out: dict, s: dict, text: str, label: str, name: str, entry: dict, fun
     if mark:
         out["asked again"].update(source=label, **mark)
     return True
+
+
+def times(text: str) -> int:
+    """The number `--ask-again` takes: how often a refused reply may be asked about, 0 or more."""
+    n = int(text)
+    if n < 0:
+        raise argparse.ArgumentTypeError("a reply can be asked about 0 times or more")
+    return n
 
 
 def _asked_line(r: dict) -> list[str]:
@@ -1006,7 +1034,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--whole", type=int, default=5, help="whole answers asked for first (0: write the specification first, as V1 measured)")
     ap.add_argument("--specs", type=int, default=3, help="specifications asked for")
     ap.add_argument("--answers", type=int, default=3, help="bodies asked for a specification")
-    ap.add_argument("--ask-again", type=int, default=0, metavar="N",
+    ap.add_argument("--ask-again", type=times, default=0, metavar="N",
                     help="when nothing is shown: hand each reply the parser or the well-formed check refused back to "
                          "the model with what was said of it, at most N times (0: never)")
     ap.add_argument("--jobs", type=int, default=2, help="provers at once")

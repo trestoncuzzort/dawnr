@@ -31,14 +31,21 @@ columns where it ended in RUN. The two must list the same functions in the same 
 The parse refusals are grouped by what the parser said (PARSE_KINDS, each a pattern over the refusal's reason). A
 reason no pattern names is `other`.
 
+One table is of the first replies of the functions with no twin, by kind (a whole answer, a specification, a body):
+how many the parser and the well-formed check refused, how many got past both, and how many of those an example then
+refused. Its last column is, for the replies those two checks refused, the share of the other first replies of the
+kind for the same function that got past both: what one more reply to the same question could be expected to do.
+
 A run made with `--ask-again N` (t/ask_again.py) is two counts in one folder. `verify` asks again only when both of
 its routes have shown nothing, and marks in the record everything that came of it, so each record also says how the
 function would have ended had nothing been asked again (`without`). The tables above are then of the run as it ran,
-and a last part gives both counts side by side, the replies there were to ask about, and what came of each question
-by the kind of reply and the try: `taken` is a reply its question's own cheap gate took (the parser alone for a
-specification; the parser, the well-formed check and the examples for a whole answer or a body). With
---without-asking-again the whole run is counted as it would stand without, which is how it is read beside an
-earlier run.
+but for the table of first replies, which is of the replies before anything was asked again. A last part gives both
+counts side by side, the replies there were to ask about, and what came of each question by the kind of reply and the
+try: `taken` is a reply its question's own cheap gate took (the parser alone for a specification; the parser, the
+well-formed check and the examples for a whole answer or a body), `already tried` one it took that is a program tried
+before. Under them, the share of corrections that got past the parser and the well-formed check stands beside the
+share of other first replies that did. With --without-asking-again the whole run is counted as it would stand
+without, which is how it is read beside an earlier run.
 
 The count stops, with the reason, on a folder that does not add up: a list that is missing, a function listed twice
 or given two exit codes, an exit code for a function that was not asked, two functions whose records would have one
@@ -148,7 +155,8 @@ def _in_order(counts: Counter) -> dict:
 def tally(rows: list[dict]) -> dict:
     """The counts the result tables give: how the functions ended, where those with no twin stopped, every
     candidate's refusal by stage, the questions asked, and each twin with what it was held to. The refusals and the
-    questions are those of the functions that ended `MATCH` or `NO MATCH SHOWN`."""
+    questions are those of the functions that ended `MATCH` or `NO MATCH SHOWN`; `asked` has `again`, the
+    questions asked again, for a run made with --ask-again."""
     without = [r for r in rows if r["end"] == NO_MATCH]
     refusals, asked = Counter(), Counter(answers=0, specifications=0, bodies=0)
     for r in rows:
@@ -156,6 +164,8 @@ def tally(rows: list[dict]) -> dict:
             refusals.update(s["stage"] for s in r["record"].get("stages", []))
             for kind in ("answers", "specifications", "bodies"):
                 asked[kind] += r["record"].get(f"{kind} asked") or 0
+            if "asked again" in r["record"]:
+                asked["again"] += r["record"]["asked again"]["questions"]
     twins = [{"file": r["file"], "fn": r["fn"], "route": r["record"].get("route"),
               "proved by": r["record"]["shown"].get("proved by"),
               "same as the function on": r["record"]["shown"].get("same as yours on"),
@@ -205,8 +215,53 @@ def parse_kinds(rows: list[dict]) -> list[tuple[str, int]]:
 
 
 KINDS = (("answer", "whole answers"), ("specification", "specifications"), ("body", "bodies"))
-OUTCOMES = (("taken", "taken"), ("parse", "the parser"), ("well formed", "the well-formed check"),
-            ("examples", "the examples"), ("reply", "no task"), ("same", "the same task"))
+OUTCOMES = (("taken", "taken"), ("already tried", "already tried"), ("parse", "the parser"),
+            ("well formed", "the well-formed check"), ("examples", "the examples"), ("reply", "no task"),
+            ("same", "the same task"))
+FORM = ("parse", "well formed")         # the two checks that read a reply and run nothing (t/ask_again.py STAGES)
+# what came of a question when its correction got past both: the cheap gate of a whole answer or a body goes on to
+# the examples, a specification's ends at the parser
+PAST = {"answer": ("taken", "already tried", "examples"), "body": ("taken", "already tried", "examples"),
+        "specification": ("taken",)}
+
+
+def _reply_kind(stage: dict) -> str:
+    """The kind of reply a refusal on record is about."""
+    if stage["route"] == "answers":
+        return "answer"
+    return "body" if ", body " in stage["source"] else "specification"
+
+
+def _share(x: float | None) -> str:
+    return "-" if x is None else f"{x:.1%}"
+
+
+def first_replies(rows: list[dict]) -> dict:
+    """The first replies of the functions that ended `NO MATCH SHOWN`, by kind: {kind: {"asked", "no task", "parse",
+    "well formed": refused there, "past": the replies both of those checks took, "examples": those of them an
+    example then refused, "others"}}. `others` is, over the replies the parser or the well-formed check refused, the
+    share of the other first replies of the kind for the same function that got past both, or None when no such
+    reply has another to be held against. Give it `without(rows)` for a run made with --ask-again."""
+    asked_key = {"answer": "answers asked", "specification": "specifications asked", "body": "bodies asked"}
+    out = {kind: {"asked": 0, "no task": 0, "parse": 0, "well formed": 0, "past": 0, "examples": 0} for kind, _label in KINDS}
+    held = {kind: [0.0, 0] for kind, _label in KINDS}
+    for r in rows:
+        if r["end"] != NO_MATCH:
+            continue
+        stages = Counter((_reply_kind(s), s["stage"]) for s in r["record"].get("stages", []))
+        for kind, _label in KINDS:
+            asked = r["record"].get(asked_key[kind]) or 0
+            refused = stages[(kind, "parse")] + stages[(kind, "well formed")]
+            past = asked - refused - stages[(kind, "reply")]
+            for key, n in (("asked", asked), ("no task", stages[(kind, "reply")]), ("parse", stages[(kind, "parse")]),
+                           ("well formed", stages[(kind, "well formed")]), ("past", past), ("examples", stages[(kind, "examples")])):
+                out[kind][key] += n
+            if refused and asked > 1:
+                held[kind][0] += refused * past / (asked - 1)
+                held[kind][1] += refused
+    for kind, _label in KINDS:
+        out[kind]["others"] = held[kind][0] / held[kind][1] if held[kind][1] else None
+    return out
 
 
 def without(rows: list[dict]) -> list[dict]:
@@ -236,7 +291,8 @@ def without(rows: list[dict]) -> list[dict]:
             plain.update(shown=None, why=asked.get("without"))
             plain.pop("route", None)
         end = r["end"] if r["end"] not in COUNTED else MATCH if plain.get("shown") else NO_MATCH
-        out.append(dict(r, record=plain, end=end, **{"stopped at": _stopped_at(plain) if end == NO_MATCH else None}))
+        out.append(dict(r, record=plain, end=end, exit=1 if (r["end"], end) == (MATCH, NO_MATCH) else r["exit"],
+                        **{"stopped at": _stopped_at(plain) if end == NO_MATCH else None}))
     return out
 
 
@@ -274,8 +330,10 @@ def asked_again(rows: list[dict]) -> dict | None:
             "questions": questions, "bodies asked": bodies, "replies": dict(replies), "tries": dict(tries), "won": won}
 
 
-def _asked_part(rows: list[dict], a: dict) -> list[str]:
-    """The last part of the tables of a run made with --ask-again: both counts, the replies, and each question."""
+def _asked_part(rows: list[dict], a: dict, first: dict) -> list[str]:
+    """The last part of the tables of a run made with --ask-again: both counts, the replies, each question, and how
+    often a correction got past the parser and the well-formed check beside how often another first reply did
+    (`first`, from `first_replies`)."""
     with_it, plain_rows = tally(rows), without(rows)
     plain = tally(plain_rows)
     stopped = {(r["file"], r["fn"]): r["stopped at"] for r in plain_rows}
@@ -300,7 +358,20 @@ def _asked_part(rows: list[dict], a: dict) -> list[str]:
             counts = Counter({outcome: count for (k, m, outcome), count in a["tries"].items() if k == kind and m == n})
             every.update(counts)
             out.append(line(f"{label}, try {n}", counts))
-    out += [line("all", every), "",
+    out += [line("all", every), "", "| past the parser and the well-formed check | " + " | ".join(label for _kind, label in KINDS) + " |",
+            "|---|" + "---:|" * len(KINDS)]
+
+    def past(tries) -> list[str]:
+        cells = []
+        for kind, _label in KINDS:
+            asked = sum(count for (k, n, _outcome), count in a["tries"].items() if k == kind and n == 1)
+            got = sum(count for (k, n, outcome), count in a["tries"].items() if k == kind and tries(n) and outcome in PAST[kind])
+            cells.append(f"{got} of {asked} ({got / asked:.1%})" if asked else "-")
+        return cells
+    out += ["| the first correction | " + " | ".join(past(lambda n: n == 1)) + " |",
+            "| a correction at any try | " + " | ".join(past(lambda n: True)) + " |",
+            "| another first reply for the same function | " + " | ".join(_share(first[kind]["others"]) for kind, _label in KINDS) + " |",
+            "",
             f"questions asked again: {a['questions']:,}, in {a['asked about']} of the {plain['without a twin']} functions with "
             f"no twin before; first bodies asked for specifications that came of it: {a['bodies asked']:,}",
             f"a twin only with asking again: {len(a['won'])}"
@@ -338,11 +409,17 @@ def render(rows: list[dict], against: list[dict] | None = None, names: tuple[str
                   list(t["refusals"].items()) + [("all", sum(t["refusals"].values()))])
     a = t["asked"]
     out += [f"questions asked: {a['all']:,} ({a['answers']:,} whole answers, {a['specifications']:,} specifications, "
-            f"{a['bodies']:,} bodies)", ""]
+            f"{a['bodies']:,} bodies" + (f", {a['again']:,} asked again" if "again" in a else "") + ")", ""]
     out += _table("parse refusals, by what the parser said", "refusals", parse_kinds(rows))
     asked = asked_again(rows)
+    first = first_replies(without(rows))
+    out += ["| first replies of the functions with no `MATCH` | asked | no task | refused by the parser | "
+            "refused by the well-formed check | past both | of these, refused by an example | "
+            "of the others for the same function, past both |", "|---|" + "---:|" * 7]
+    out += [f"| {label} | " + " | ".join(str(first[kind][key]) for key in ("asked", "no task", "parse", "well formed", "past", "examples"))
+            + f" | {_share(first[kind]['others'])} |" for kind, label in KINDS] + [""]
     if asked is not None:
-        out += _asked_part(rows, asked)
+        out += _asked_part(rows, asked, first)
     if against is not None:
         c = compare(rows, against)
         columns, lines = _places(rows), _places(against)
