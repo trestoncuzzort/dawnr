@@ -251,3 +251,46 @@ a function took 8.6 calls, not the 17 the estimate counted.
 
 What it changes: P7 to P9 hold, so nothing is fixed or run again. The function-by-function reading against the
 Qwen 4 run waits for that run, which has not started: no machine with its card has been made.
+
+## The open model's run: setup corrected 2026-12-14 01:17Z, before it is run
+
+No AWS machine with the card the first run needs could be had: from 04:25Z on 2026-12-12 every try was refused for
+want of capacity, and a request for the card's quota in a second region was refused. The card comes from Google
+Cloud instead, on a second machine that serves the model and nothing else. Five things change from the setup
+registered for P4 to P6. The functions, the predictions and the command, but for one number, stay as registered.
+
+- **Two machines.** The model runs on a Google Cloud machine with one RTX PRO 6000 card and 48 cores (Ubuntu
+  24.04). The seven provers run on the machine of the Command A run (16 cores, 64 GiB, no card), which reaches the
+  model through an SSH tunnel at the same address, `127.0.0.1:8000`, so `--student` is unchanged.
+- **Four functions at a time.** `xargs -P 4`, not `-P 8`, as in the Command A run: half the functions for half the
+  cores. Each function still runs four provers at a time and gets 60 minutes.
+- **Thinking off by `reasoning_effort`.** In the model's chat formatter (`encoding_qwen4.py`), `enable_thinking:
+  false` conflicts with its default reasoning effort, so the server turns thinking off with `{"reasoning_effort":
+  "off"}` instead.
+- **The longest context the card holds.** `--max-model-len auto`, not a fixed limit: 16 of the Command A run's 1,382
+  questions came to more than 31,744 tokens in Cohere's count (the largest 154,748), and a 32,768-token limit would
+  refuse questions like them.
+- **The image by digest.** The `qwen4` tag's digest on Docker Hub (last updated 2026-12-04), below.
+
+The server, with the options recipes.vllm.ai gives for this model on one RTX PRO 6000. `--trust-remote-code` runs the
+model's own tokenizer code (`tokenization_qwen4.py`, `encoding_qwen4.py`), read before it was allowed: a tokenizer
+and a chat formatter, with no network or process calls. The model's files are downloaded before the server starts.
+
+```bash
+docker run -d --name qwen4 --gpus all --ipc=host -p 127.0.0.1:8000:8000 \
+  -v ~/.cache/huggingface:/root/.cache/huggingface -e VLLM_USE_RUST_FRONTEND=1 -e HF_HUB_OFFLINE=1 \
+  vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286 \
+  Qwen/Qwen4-35B-A3B-FP8 --served-model-name qwen4 --trust-remote-code --enable-prefix-caching \
+  --tensor-parallel-size 1 --max-model-len auto --disable-flashinfer-autotune \
+  --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8 --reasoning-parser qwen4 --language-model-only \
+  --speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}' \
+  --default-chat-template-kwargs '{"reasoning_effort": "off"}'
+```
+
+The run, from the repository's root on the provers' machine, with `~/qwen4/functions.txt` made as above (161 lines):
+
+```bash
+mkdir -p ~/qwen4/out && T_MIN_KERNELS=7 xargs -P 4 -L 1 sh -c 'n=$(echo "$0" | tr / _)__$1; timeout 3600 python3 t/verify_rs.py --student 127.0.0.1:8000 --student-name qwen4 --reference --jobs 4 --file "$HOME/corpora/thealgorithms/src/$0" --fn "$1" --json "$HOME/qwen4/out/$n.json" > "$HOME/qwen4/out/$n.txt" 2>&1; echo "$0 $1 $?" >> "$HOME/qwen4/exits.txt"' < ~/qwen4/functions.txt
+```
+
+Nothing else changes.
