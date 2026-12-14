@@ -326,6 +326,9 @@ def _compare(comp, src, tests, n, per_test, outside, seed, subject=None):
         extra = extra + more
         if tried:
             seeding["text inputs"] = tried
+            for said in ("unrecordable", "mining error"):       # read below and printed as the integers' are
+                if tried.get(said):
+                    seeding.setdefault(said, tried[said])
     report = {"agrees": False, "inputs": 0, "refused": 0}
     if seed:
         report["seeding"] = seeding

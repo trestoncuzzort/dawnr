@@ -1098,11 +1098,12 @@ def _character(text: str) -> str:
 
 def text_seeds(source: str, fn: str) -> tuple[list[str], list[str], str | None]:
     """Characters and texts written in the file, to try as text arguments: (characters, texts, why the function was
-    not found). The characters, at most CHARACTERS: the function's character literals; the characters of its text
-    literals that are neither letters nor digits; the two neighbours of a character literal it compares by order or
-    holds as an end of a range; the character literals of the rest of the file. The texts, at most TEXTS, none empty
-    and none over TEXT_LENGTH characters: the function's text literals, then those of the rest of the file, which
-    are mostly its tests. Byte strings and doc comments are not read."""
+    not found). The characters, at most CHARACTERS: the function's character literals; the two neighbours of a
+    character literal it compares by order or holds as an end of a range; then, by turns, the characters of its text
+    literals that are neither letters nor digits (many of them the punctuation of a message) and the character
+    literals of the rest of the file. The texts, at most TEXTS, none empty and none over TEXT_LENGTH characters: the
+    function's text literals, then those of the rest of the file, which are mostly its tests. Byte strings and doc
+    comments are not read."""
     toks, funcs, _ = _scan(_norm(source))
     f = next((g for g in funcs if g.name == fn), None)
     if f is None:
@@ -1125,6 +1126,8 @@ def text_seeds(source: str, fn: str) -> tuple[list[str], list[str], str | None]:
                     (mine if inside else rest)[text] = None
                     if inside:
                         signs.update((c, None) for c in text if not c.isalnum())
-        except (_NotPlain, ValueError, IndexError):         # a literal this does not read is not tried
+        except (_NotPlain, ValueError, IndexError, OverflowError):      # a literal this does not read is not tried
             continue
-    return list({**own, **signs, **near, **others})[:CHARACTERS], list({**mine, **rest})[:TEXTS], None
+    signs, others = list(signs), list(others)
+    turns = [c for i in range(max(len(signs), len(others))) for c in (signs[i:i + 1] + others[i:i + 1])]
+    return list(dict.fromkeys([*own, *near, *turns]))[:CHARACTERS], list({**mine, **rest})[:TEXTS], None

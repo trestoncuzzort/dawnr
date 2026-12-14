@@ -80,13 +80,20 @@ def test_a_file_that_cannot_be_read_for_texts_adds_nothing_and_says_so():
                                      "skipped inputs": {}, "mining error": "KeyError"}
 
 
-def test_an_answer_that_cannot_be_recorded_is_not_passed_over():
+def test_an_answer_that_cannot_be_recorded_ends_the_additions_and_is_reported():
     def unrecordable(env):
-        raise python_seeds.Unrecordable("the Python call cannot represent complex")
-    seeds = lambda src, fn: ([], ["x+y"], None)                             # noqa: E731
-    try:
-        text_seeds.additions("fn f", "f", NAMES, KINDS, [{"s": codes("ab")}], seeds, set(), unrecordable)
-    except python_seeds.Unrecordable as why:
-        assert "complex" in str(why)
-    else:
-        raise AssertionError("passed over")
+        if env["s"] == codes("zz"):
+            raise python_seeds.Unrecordable("the Python call cannot represent complex")
+        return probe(env)
+    seeds = lambda src, fn: ([], ["x+y", "zz", "yy"], None)                 # noqa: E731
+    rows, report = text_seeds.additions("fn f", "f", NAMES, KINDS, [{"s": codes("ab")}], seeds, set(), unrecordable)
+    assert rows == [] and report["unrecordable"] == "the Python call cannot represent complex" and report["attempted"] == 2
+
+
+def test_no_more_inputs_are_tried_than_four_times_the_limit():
+    def never(env):
+        raise ValueError("outside requires")
+    examples = [{"s": codes("ab" + chr(97 + i))} for i in range(12)]
+    seeds = lambda src, fn: (list("+-*/^()#"), [], None)                    # noqa: E731
+    rows, report = text_seeds.additions("fn f", "f", NAMES, KINDS, examples, seeds, set(), never, limit=5)
+    assert rows == [] and report["attempted"] == 20 and report["skipped inputs"] == {"outside requires": 20}

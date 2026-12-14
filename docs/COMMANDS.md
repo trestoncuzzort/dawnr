@@ -181,10 +181,11 @@ tests, then from the function itself. Rust counts the bytes of a text and t
 counts its characters, so one example is always on text that is not plain
 ASCII: when none of the examples is, one more is taken from your function, and
 the output says so. Where a parameter is a text, the comparison also tries the
-texts written in your file, whole, and the characters your function names, set
-inside, before and behind the texts of its examples: the drawn inputs alone
-are mostly control characters, which a function that reads only some
-characters gives no answer on. Rust files need
+texts written in your file, whole, and the characters written in it, your
+function's own first, set inside, before and behind the text of an example,
+at most 96 inputs in all: the drawn inputs alone are mostly control
+characters, which a function that reads only some characters gives no answer
+on. Rust files need
 Linux with bubblewrap for now, and `--certificate` is not available for them
 yet.
 

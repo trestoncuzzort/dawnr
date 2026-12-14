@@ -151,8 +151,8 @@ def test_a_changed_argument_comes_back_as_the_answer_and_says_so():
 
 
 def test_the_characters_of_a_function_and_the_texts_of_its_file_are_read_for_trying():
-    # characters: the function's own, the signs in its texts, the neighbours of a bound it compares by order, then
-    # the file's others; texts: the function's own, then the file's others, each once
+    # characters: the function's own, the neighbours of a bound it compares by order, then the signs in its texts
+    # and the file's other characters by turns; texts: the function's own, then the file's others, each once
     source = ('const SEP: &str = "; ";\n'
               "const MARK: char = '#';\n"
               "pub fn f<'a>(s: &'a str) -> String {\n"
@@ -168,7 +168,7 @@ def test_the_characters_of_a_function_and_the_texts_of_its_file_are_read_for_try
               '        assert_eq!(f(r#"x"y"#), "x\\"y");\n'
               "    }\n}\n")
     characters, texts, reason = rr.text_seeds(source, "f")
-    assert characters == ["+", "\n", "'", "-", "b", "y", ":", " ", "%", "c", "a", "z", "x", "#"]
+    assert characters == ["+", "\n", "'", "-", "b", "y", "c", "a", "z", "x", ":", "#", " ", "%"]
     assert texts == ["sign: %", "letter", "; ", "a+b", 'x"y']
     assert reason is None
     assert rr.text_seeds(source, "absent") == ([], [], "the file has no free function `absent`")
@@ -177,6 +177,19 @@ def test_the_characters_of_a_function_and_the_texts_of_its_file_are_read_for_try
 def test_the_ends_of_a_range_of_characters_bring_their_neighbours():
     source = "pub fn f(s: &str) -> bool { s.chars().all(|c| matches!(c, '0'..='8')) }\n"
     assert rr.text_seeds(source, "f")[0] == ["0", "8", "1", "/", "9", "7"]
+
+
+def test_the_signs_of_a_long_message_crowd_out_neither_the_neighbours_of_a_bound_nor_the_files_characters():
+    source = ("const STOPS: [char; 2] = ['.', '!'];\n"
+              "pub fn f(s: &str) -> Result<String, String> {\n"
+              "    if !s.chars().all(|c| ('a'..='z').contains(&c) || STOPS.contains(&c)) {\n"
+              "        return Err(format!(\"bad text {s:?}: expected [a-z], got ({}) at #{} <{}>\", 1, 2, 3));\n"
+              "    }\n"
+              "    Ok(s.to_string())\n"
+              "}\n")
+    characters = rr.text_seeds(source, "f")[0]
+    assert characters[:6] == ["a", "z", "b", "`", "{", "y"] and len(characters) == rr.CHARACTERS
+    assert characters[6:10] == [" ", ".", "!", ":"]           # a sign, then a character of the file, by turns
 
 
 def test_the_characters_and_texts_read_for_trying_are_bounded():

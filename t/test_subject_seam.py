@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import answer                                                   # noqa: E402
+import python_seeds                                             # noqa: E402
 import spec_check                                               # noqa: E402
 import spec_first_rows                                          # noqa: E402
 import spec_gate                                                # noqa: E402
@@ -159,8 +160,57 @@ def test_the_characters_and_texts_to_try_come_from_the_subject():
     tried = same["seeding"]["text inputs"]
     assert tried["characters"] == 1 and tried["texts"] == 0 and tried["attempted"] == 7 and tried["skipped inputs"] == {}
     assert tried["added"] + tried["already drawn"] == 7 and tried["added"] >= 6
-    # a function that takes no text gets no such report
-    assert "text inputs" not in verify_probes.check(TASK, "fn double", "double", TESTS, subject=Fake(lambda n: 2 * n))["seeding"]
+
+
+def test_a_function_that_takes_no_text_is_not_asked_for_its_texts():
+    class Unasked(Fake):
+        def texts(self, src, fn):
+            raise AssertionError("asked")
+    plain = verify_probes.check(TASK, "fn double", "double", TESTS, subject=Unasked(lambda n: 2 * n))
+    assert plain["agrees"] and "text inputs" not in plain["seeding"]
+
+
+UNCHANGED = surface.parse("t 1\ntask same(s: seq) returns (r: seq)\n  ensures r == s\n{\n  r := s;\n}\n")
+SAME_TESTS = ["assert same('ab') == 'ab'", "assert same('') == ''"]
+
+
+def test_a_file_whose_texts_cannot_be_read_is_said_and_the_comparison_goes_on():
+    class Broken(Fake):
+        def texts(self, src, fn):
+            raise KeyError("x")
+    same = verify_probes.check(UNCHANGED, "fn same", "same", SAME_TESTS, subject=Broken(lambda s: s))
+    # verify_py.render prints the top one as "Rust seed mining failed (KeyError)."
+    assert same["agrees"] and same["seeding"]["mining error"] == "KeyError" == same["seeding"]["text inputs"]["mining error"]
+
+
+def test_a_text_input_whose_answer_cannot_be_recorded_is_an_abstention_that_keeps_its_report(monkeypatch):
+    class Written(Fake):
+        def texts(self, src, fn):
+            return ["+"], [], None
+    probe = verify_probes.Comparison.probe
+
+    def odd(self, env, *budget):
+        if env.get("s") == tuple(map(ord, "a+b")):
+            raise python_seeds.Unrecordable("the Python call cannot represent complex")
+        return probe(self, env, *budget)
+    monkeypatch.setattr(verify_probes.Comparison, "probe", odd)
+    same = verify_probes.check(UNCHANGED, "fn same", "same", SAME_TESTS, subject=Written(lambda s: s))
+    assert not same["agrees"] and same["abstained"] and same["why"] == "the Python call cannot represent complex"
+    assert same["seeding"]["unrecordable"] == same["why"] == same["seeding"]["text inputs"]["unrecordable"]
+
+
+def test_each_of_two_text_parameters_gets_the_written_texts():
+    joined = surface.parse("t 1\ntask joined(s: seq, u: seq) returns (r: seq)\n  ensures r == s + u\n{\n  r := s + u;\n}\n")
+    tests = ["assert joined('ab', 'cd') == 'abcd'", "assert joined('', 'x') == 'x'"]
+
+    class Written(Fake):
+        def texts(self, src, fn):
+            return [], ["x+y"], None
+    # the function differs from the program only where its second text is the one its file holds
+    same = verify_probes.check(joined, "fn joined", "joined", tests,
+                               subject=Written(lambda s, u: u + s if u == "x+y" else s + u))
+    assert not same["agrees"] and same["first"] == "assert joined(*['ab', 'x+y']) == 'abx+y'"
+    assert same["seeding"]["text inputs"]["attempted"] == 2
 
 
 def test_the_questions_show_rust_in_a_rust_fence_and_python_as_before():
