@@ -30,7 +30,8 @@ first route; the specification route stays behind it because it reached two func
                         for: each reply the parser or the well-formed check refused is handed back to the model
                         with what was said of it, at most N times, and its correction goes through every check
                         below (t/ask_again.py). The model is told nothing of what an example, the function or a
-                        prover said. Whatever is shown without it is shown the same with it.
+                        prover said. Whatever is shown without it is shown the same with it. What it gains was
+                        registered before it was measured, in t/PREDICT-2026-12-14-rust-ask-again.md.
 
   the function itself   run in the sandbox (t/py_sandbox.py): a specification is kept only if it holds at the
                         function's own answers on drawn inputs and rejects most wrong ones (t/spec_gate.py), and a
