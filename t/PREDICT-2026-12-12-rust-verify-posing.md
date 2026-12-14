@@ -301,3 +301,126 @@ ran in lacked the PATH under which the compiler and the seven provers are instal
 shell had. The model got no question from it: its server counted one request, a test made before the start.
 Nothing is kept from that start; its files are set aside on the machine. The run starts again from the first
 function with that PATH set. Nothing else changes.
+
+## Result of the open model's run, 2026-12-14 02:32Z
+
+Run from commit `f54008d3` on the two machines described above, from 01:23Z to 02:32Z on 2026-12-14: 69 minutes for
+the 161 functions.
+
+| furthest stage of a function with no `MATCH` | functions |
+|---|---:|
+| parse | 13 |
+| well formed | 9 |
+| examples | 55 |
+| specification check | 40 |
+| prover | 30 |
+| all | 147 |
+
+- **P4: right.** 14 of the 161 show a twin (`MATCH`); the bar was 3 to 20, the point guess 8.
+- **P5: right.** 30 of the 147 without a `MATCH` (20%) have a refusal at the `prover` stage; the bar was at most
+  30%.
+- **P6: right.** Every function ended in `MATCH` or `NO MATCH SHOWN` (exit 0 or 1), no output holds a traceback,
+  none was stopped at 60 minutes, and none was refused before the model was asked: the record of each of the 161
+  counts the five whole answers it asked for.
+
+| `MATCH` | route | provers that proved it | same as the function on | inputs set aside |
+|---|---|---:|---:|---:|
+| `bit_manipulation/hamming_distance.rs` `bit_count` | specification | 6 | 47 | 0 |
+| `bit_manipulation/sum_of_two_integers.rs` `add_two_integers` | answers | 7 | 406 | 0 |
+| `ciphers/base16.rs` `base16_encode` | answers | 6 | 171 | 122 |
+| `ciphers/base85.rs` `base85_to_10` | answers | 1 | 241 | 0 |
+| `ciphers/caesar.rs` `caesar` | answers | 6 | 314 | 0 |
+| `conversions/ipv4_conversion.rs` `decimal_to_ipv4` | answers | 4 | 87 | 0 |
+| `math/factors.rs` `factors` | answers | 1 | 66 | 0 |
+| `math/pascal_triangle.rs` `pascal_triangle` | specification | 2 | 14 | 0 |
+| `searching/binary_search.rs` `is_asc_arr` | specification | 6 | 293 | 0 |
+| `searching/ternary_search.rs` `is_asc_arr` | specification | 6 | 293 | 0 |
+| `sorting/heap_sort.rs` `heapify` | specification | 2 | 386 | 0 |
+| `string/reverse.rs` `reverse` | answers | 4 | 54 | 0 |
+| `string/z_algorithm.rs` `initialize_z_array_from_previous_match` | specification | 7 | 134 | 210 |
+| `string/z_algorithm.rs` `match_pattern` | specification | 2 | 406 | 0 |
+
+`is_asc_arr` is one function in two files, as in the second writer's run, so the 14 twins are 13 functions. Seven
+came by each route.
+
+The 14 were read by hand, which P4 asks for only above 20. Two are proved by one prover only (`base85_to_10` by F*,
+`factors` by SPARK). In `bit_count` and `heapify` the specification function and the body are the same recursion,
+and the body of `pascal_triangle` takes each entry from its specification function, so in these three the proof
+shows little that the comparison with the Rust does not. The specifications of `factors` and `match_pattern` leave
+the order of the answer open: 74% and 88% of changed answers were rejected, against all of them for the other
+twelve.
+
+| refusals, by stage (every candidate) | refusals |
+|---|---:|
+| reply | 1 |
+| parse | 648 |
+| well formed | 160 |
+| examples | 303 |
+| specification check | 121 |
+| same as the function | 8 |
+| prover | 80 |
+| all | 1,321 |
+
+The parser stops more candidates than any other stage: 648 of the 1,321 refusals. The one `reply` refusal is an
+answer with no task in it. The run asked the model 1,418 questions, and the server's own counters show every one
+answered: it counted 1,419 requests, the run's and the test made before the first start, none failed and none cut
+off. 145 of the 1,418 replies (10%) stopped at the 1,024-token limit. A question was 4,980 tokens on average
+(7,061,183 in all) and a reply 435 (616,677 in all); a function took 8.8 questions. A reply took 1.8 seconds on
+average, 42 minutes in all out of the 276 the functions ran for (four at a time for 69 minutes), so most of a
+function's time went to compiling, running and proving on the other machine.
+
+The two notes before this result give the times 01:17Z and 01:25Z. Their commits were made at 01:16Z and 01:22Z,
+both before the run proper started at 01:23Z; the notes are left as written. Nothing from the start at 01:21Z is in
+the counts above.
+
+The card machine ran for 94 minutes and the provers' machine for 132. At the two clouds' listed prices that is
+about 3.90 USD and 1.80 USD: an estimate, not a bill.
+
+What it changes: P4 to P6 hold, so nothing is fixed or run again. `docs/COMMANDS.md` gives the two counts (P4), and
+the two runs are read function by function below.
+
+## The two runs read function by function, 2026-12-14
+
+As registered with P7 to P9. Both runs put the same 161 functions through the same reader, checks and provers on
+the same machine; only the writer differs. Rows are the furthest stage a function reached with Command A, columns
+with Qwen4-35B-A3B (no function stopped at `same as the function` with it).
+
+| Command A \ Qwen 4 | parse | well formed | examples | specification check | prover | `MATCH` | all |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| parse | 7 | 1 | 8 | 10 | 3 | 2 | 31 |
+| well formed | 1 | 1 | 2 | 2 | 5 | 1 | 12 |
+| examples | 5 | 5 | 31 | 13 | 9 | 1 | 64 |
+| specification check | 0 | 2 | 13 | 14 | 4 | 3 | 36 |
+| same as the function | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
+| prover | 0 | 0 | 1 | 0 | 7 | 2 | 10 |
+| `MATCH` | 0 | 0 | 0 | 1 | 1 | 4 | 6 |
+| all | 13 | 9 | 55 | 40 | 30 | 14 | 161 |
+
+- **Twins.** 16 of the 161 have a twin from at least one writer, 15 functions with `is_asc_arr` counted once: 4
+  from both (`is_asc_arr` in its two files, `reverse`, `initialize_z_array_from_previous_match`), 10 from Qwen 4
+  alone and 2 from Command A alone (`catalan_numbers`, where Qwen 4 stopped at the prover, and `find_full_matches`,
+  where it stopped at the specification check). On Qwen 4's ten, Command A stopped at the specification check
+  three times, at the parser twice, at the prover twice, and once each at a program that is not well formed, at
+  the examples and at the comparison with the function.
+- **Which went further.** Qwen 4's furthest stage is later than Command A's on 68 functions, earlier on 29 and the
+  same on 64. 44 functions reached the prover or a twin with Qwen 4 and 16 with Command A; 46 with either.
+- **Where both stop.** 145 functions have no twin from either writer. On 61 of them neither writer got a candidate
+  past the function's own examples.
+- **The parser.** In both runs the parser refuses more than any other stage (648 of 1,321 and 771 of 1,320), before
+  any check looks at the function. Of Qwen 4's 648, 123 have a specification function or a `gate` line where the
+  parser wants the task or the program's end (`expected 'task', found 'spec'` and the like), 89 a quantifier, an
+  `if` or a `var` where an expression must start, 58 a program that ends early or leaves a block or a text open, 55
+  a `datatype`, and 41 the name `t`, which is a word of the language. Of Command A's 771, 122 have `^` or `&`,
+  operators t does not have (33 of Qwen 4's), and 34 the misplaced specification function.
+
+What it says for stage 2, which this reading was to decide between the writer and the reader and provers:
+
+- **The writer first.** One reader and one set of provers showed 6 twins with one writer and 14 with the other,
+  4 of them in common, and 61% and 70% of the two writers' refusals are programs that do not parse or are not well
+  formed. A writer that has seen t, a second try that is shown the parser's refusal, and a reference that says
+  where a specification function goes are the nearest gains.
+- **The proofs second.** 30 functions with Qwen 4 and 10 with Command A stop at the prover, with a candidate that
+  agreed with the function on every input compared.
+- **The reader limits the pool, not these counts.** No function in either run was refused before the model was
+  asked. The reader poses 306 of the collection's 731 functions, and both runs took the 161 of those that have a
+  doc comment.
