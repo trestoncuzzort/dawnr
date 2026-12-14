@@ -34,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API = "https://api.cohere.com/v2/chat"
 LEDGER = os.path.expanduser("~/.config/cohere/ledger.jsonl")
+KEY_FILE = "~/.config/cohere/api_key"
 # USD per million billed tokens on this API route (in, out), not Model Vault charges.
 # API evaluation of Reasoning and A+ is documented as free within rate limits on 2026-10-25:
 # https://docs.cohere.com/docs/command-a-reasoning and https://docs.cohere.com/docs/command-a-plus
@@ -209,18 +210,31 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def api_key() -> str:
+    """Cohere's key: COHERE_API_KEY first (the name Cohere's own SDK also reads), so a machine can keep the key in
+    this process's environment and out of every file; the key file only when the environment has none. A key with a
+    space, a line break or a character outside plain ASCII inside it is refused here, by where it came from and
+    never by its value: http.client refuses a header with a line break in it and its error quotes the whole value,
+    which a failed call would then write to the log and send back."""
+    key, source = os.environ.get("COHERE_API_KEY", "").strip(), "COHERE_API_KEY"
+    if not key:
+        key, source = open(os.path.expanduser(KEY_FILE)).read().strip(), KEY_FILE
+    if not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
+        raise SystemExit(f"cohere proxy: the key from {source} has a space, a line break or a character outside plain "
+                         "ASCII inside it, so it was not used")
+    return key
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, addr, model, think, concurrency, log_path, ceiling, tag, representation="surface"):
+        key = api_key()                                         # before the port is taken: a refusal leaves nothing open
         super().__init__(addr, Handler)
         self.model, self.think, self.ceiling, self.tag = model, think, ceiling, tag
         self.representation = representation
         self.unaccounted_response = False
-        # COHERE_API_KEY first (the name Cohere's own SDK also reads), so a machine can keep the key in this
-        # process's environment and out of every file; the key file only when the environment has none
-        self.key = (os.environ.get("COHERE_API_KEY", "").strip()
-                    or open(os.path.expanduser("~/.config/cohere/api_key")).read().strip())
+        self.key = key
         self.gate = threading.Semaphore(concurrency)
         self.lock = threading.Lock()
         self.log_path = log_path
