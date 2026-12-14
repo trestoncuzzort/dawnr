@@ -203,8 +203,9 @@ def seccomp_filter(machine: str | None = None) -> bytes | None:
 @contextlib.contextmanager
 def _filter_fd():
     """A descriptor bwrap reads the filter from: a pipe that already holds all of it, new for each sandbox started,
-    since a descriptor read to its end has nothing for a second reader. The filter is under a hundred bytes and a
-    pipe holds 65,536 (pipe(7)), so the write never waits. The caller hands the descriptor on with pass_fds."""
+    since a descriptor read to its end has nothing for a second reader. The filter is 104 bytes at most (13 steps
+    of 8) and a pipe holds 65,536 (pipe(7)), so the write never waits. The caller hands the descriptor on with
+    pass_fds."""
     reader, writer = os.pipe()
     try:
         try:

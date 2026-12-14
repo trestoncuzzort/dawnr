@@ -53,9 +53,10 @@ def test_both_commands_allow_no_user_namespace_inside_load_the_filter_and_seal_t
         options = cmd[:cmd.index(rs.PRLIMIT)]
         assert "--unshare-user" in options and "--disable-userns" in options
         assert options[options.index("--seccomp") + 1] == str(FD)
-        # the root folder is made read-only once every folder is mounted on it: a later mount would need a new folder there
+        # the root folder is made read-only once every folder is mounted on it: a later mount would need a new folder
+        # there, so nothing follows but the folder to start in, which is already made
         seal = next(i for i in range(len(options) - 1) if options[i:i + 2] == ["--remount-ro", "/"])
-        assert not {"--bind", "--ro-bind", "--tmpfs", "--proc", "--dev", "--dir"} & set(options[seal:])
+        assert options[seal + 2:] in (["--chdir", "/build"], ["--chdir", "/tmp"])
 
 
 def verdict(program, arch, number):
@@ -77,13 +78,16 @@ def verdict(program, arch, number):
 
 
 def test_the_filter_refuses_a_socket_and_io_uring_and_lets_every_other_call_through():
-    # socket, connect, io_uring_setup; then read, write, socketpair, execve, openat
-    for machine, arch, refused, allowed in (("x86_64", X86_64, (41, 42, 425), (0, 1, 53, 59, 257)),
-                                            ("aarch64", AARCH64, (198, 203, 425), (63, 64, 199, 221, 56))):
+    # socket, connect, io_uring_setup; then read, write, socketpair, execve, openat and the numbers beside the refused
+    for machine, arch, refused, allowed in (
+            ("x86_64", X86_64, (41, 42, 425), (0, 1, 53, 59, 257, 40, 43, 424, 426, 0x3FFFFFFF)),
+            ("aarch64", AARCH64, (198, 203, 425), (63, 64, 199, 221, 56, 197, 202, 204, 424, 426))):
         program = rs.seccomp_filter(machine)
-        assert len(program) % 8 == 0
+        assert len(program) % 8 == 0 and len(program) <= 104
         assert [verdict(program, arch, number) for number in refused] == [EPERM] * 3
-        assert [verdict(program, arch, number) for number in allowed] == [ALLOW] * 5
+        assert [verdict(program, arch, number) for number in allowed] == [ALLOW] * 10
+    assert len(rs.seccomp_filter("x86_64")) == 104                           # the longer of the two
+    assert verdict(rs.seccomp_filter("x86_64"), X86_64, 0x40000000) == EPERM         # the x32 table's first number
     assert verdict(rs.seccomp_filter("x86_64"), AARCH64, 0) == KILL          # a call made through another processor's table
     assert verdict(rs.seccomp_filter("aarch64"), X86_64, 63) == KILL
     assert verdict(rs.seccomp_filter("x86_64"), X86_64, 0x40000000 | 41) == EPERM    # socket through the x32 table
@@ -323,6 +327,7 @@ def test_a_sandbox_that_cannot_start_with_the_rust_options_is_not_available(monk
     real = rs._base
     monkeypatch.setattr(rs, "_base", lambda fd, tmp_mb=rs.SCRATCH_MB: real(fd, tmp_mb) + ["--no-such-option"])
     assert not rs.available() and "--no-such-option" in rs.why_unavailable()
+    assert "0.8.0" not in rs.why_unavailable()                  # the word about the version is for --disable-userns alone
 
 
 @pytest.mark.skipif(rs.seccomp_filter() is None, reason="no filter for this processor")
