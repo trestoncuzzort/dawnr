@@ -184,6 +184,13 @@ the output says so. Rust files need
 Linux with bubblewrap for now, and `--certificate` is not available for them
 yet.
 
+The Rust route was measured with two models that had never seen `t`, each
+given the language's reference with every question. On 161 documented
+functions from a public collection of algorithms in Rust, Qwen4-35B-A3B showed
+a proved twin for 14 and Command A for 6, 16 between them
+([the record](../t/PREDICT-2026-12-12-rust-verify-posing.md)). dawnr's own
+model has not been measured on Rust files yet.
+
 ## Documents: `cite` and `extract`
 
 And for documents rather than code, two commands answer only from your own
