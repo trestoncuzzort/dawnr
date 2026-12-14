@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """t/verify_rs_tally.py -- the tables under a measured run of t/verify_rs.py, counted from the run's own folder.
 
-    python3 t/verify_rs_tally.py RUN [--against OTHER]
+    python3 t/verify_rs_tally.py RUN [--against OTHER] [--without-asking-again]
 
 RUN is the folder the registered command leaves (t/PREDICT-2026-12-12-rust-verify-posing.md):
 
@@ -31,9 +31,18 @@ columns where it ended in RUN. The two must list the same functions in the same 
 The parse refusals are grouped by what the parser said (PARSE_KINDS, each a pattern over the refusal's reason). A
 reason no pattern names is `other`.
 
+A run made with `--ask-again N` (t/ask_again.py) is two counts in one folder. `verify` asks again only when both of
+its routes have shown nothing, and marks in the record everything that came of it, so each record also says how the
+function would have ended had nothing been asked again (`without`). The tables above are then of the run as it ran,
+and a last part gives both counts side by side, the replies there were to ask about, and what came of each question
+by the kind of reply and the try: `taken` is a reply its question's own cheap gate took (the parser alone for a
+specification; the parser, the well-formed check and the examples for a whole answer or a body). With
+--without-asking-again the whole run is counted as it would stand without, which is how it is read beside an
+earlier run.
+
 The count stops, with the reason, on a folder that does not add up: a list that is missing, a function listed twice
 or given two exit codes, an exit code for a function that was not asked, two functions whose records would have one
-name, a refusal at a stage verify_py.STAGES does not have."""
+name, a refusal at a stage verify_py.STAGES does not have, records that do not agree about asking again."""
 from __future__ import annotations
 
 import argparse
@@ -195,6 +204,111 @@ def parse_kinds(rows: list[dict]) -> list[tuple[str, int]]:
             + [("other", len(reasons) - named), ("all", len(reasons))])
 
 
+KINDS = (("answer", "whole answers"), ("specification", "specifications"), ("body", "bodies"))
+OUTCOMES = (("taken", "taken"), ("parse", "the parser"), ("well formed", "the well-formed check"),
+            ("examples", "the examples"), ("reply", "no task"), ("same", "the same task"))
+
+
+def without(rows: list[dict]) -> list[dict]:
+    """The rows of a run made with --ask-again as they would stand had nothing been asked again: each record without
+    what is marked `again` in it, without the first bodies that came of asking, and without a twin that did. A row
+    whose record does not speak of asking again is returned as it is."""
+    out = []
+    for r in rows:
+        record = r["record"]
+        if record is None or "asked again" not in record:
+            out.append(r)
+            continue
+        asked = record["asked again"]
+        plain = {key: value for key, value in record.items() if key != "asked again"}
+        stages = record.get("stages", [])
+        if "refused" in record:
+            if len(record["refused"]) != len(stages):
+                raise SystemExit(f"verify_rs_tally: the record of {r['file']} {r['fn']} has {len(record['refused'])} refusal "
+                                 f"lines and {len(stages)} refusals with a stage; which came of asking again?")
+            plain["refused"] = [line for line, s in zip(record["refused"], stages) if "again" not in s]
+        for key in ("stages", "candidates", "specifications"):
+            if key in record:
+                plain[key] = [x for x in record[key] if "again" not in x]
+        if "bodies asked" in record:
+            plain["bodies asked"] = record["bodies asked"] - asked["bodies asked"]
+        if asked["shown"]:
+            plain.update(shown=None, why=asked.get("without"))
+            plain.pop("route", None)
+        end = r["end"] if r["end"] not in COUNTED else MATCH if plain.get("shown") else NO_MATCH
+        out.append(dict(r, record=plain, end=end, **{"stopped at": _stopped_at(plain) if end == NO_MATCH else None}))
+    return out
+
+
+def asked_again(rows: list[dict]) -> dict | None:
+    """What a run made with --ask-again asked again and what came of it, over the functions that ended `MATCH` or
+    `NO MATCH SHOWN`; None for a run made without. `replies` counts the replies there were to ask about by (kind,
+    the stage that refused them), `tries` what came of each question by (kind, try, outcome), `won` the functions
+    whose twin came of asking, each with the candidate shown and how often the model was asked on the way to it."""
+    counted = [r for r in rows if r["end"] in COUNTED]
+    have = [r for r in counted if "asked again" in r["record"]]
+    if not have:
+        return None
+    if len(have) != len(counted):
+        raise SystemExit(f"verify_rs_tally: {len(have)} of the {len(counted)} records were written with --ask-again "
+                         "and the others without; they are not one run")
+    rounds = sorted({r["record"]["asked again"]["rounds"] for r in have})
+    if len(rounds) != 1:
+        raise SystemExit(f"verify_rs_tally: the records were written with different limits for --ask-again "
+                         f"({', '.join(map(str, rounds))}); they are not one run")
+    replies, tries, questions, bodies, won = Counter(), Counter(), 0, 0, []
+    for r in have:
+        asked = r["record"]["asked again"]
+        listed = sum(len(c["then"]) for c in asked["chains"])
+        if listed != asked["questions"]:
+            raise SystemExit(f"verify_rs_tally: the record of {r['file']} {r['fn']} says the model was asked again "
+                             f"{asked['questions']} times and lists {listed}")
+        questions += asked["questions"]
+        bodies += asked["bodies asked"]
+        for c in asked["chains"]:
+            replies[(c["kind"], c["first"])] += 1
+            tries.update((c["kind"], n, outcome) for n, outcome in enumerate(c["then"], 1))
+        if asked["shown"]:
+            won.append((r["file"], r["fn"], asked.get("source"), asked.get("again")))
+    return {"rounds": rounds[0], "functions": len(have), "asked about": sum(1 for r in have if r["record"]["asked again"]["chains"]),
+            "questions": questions, "bodies asked": bodies, "replies": dict(replies), "tries": dict(tries), "won": won}
+
+
+def _asked_part(rows: list[dict], a: dict) -> list[str]:
+    """The last part of the tables of a run made with --ask-again: both counts, the replies, and each question."""
+    with_it, plain_rows = tally(rows), without(rows)
+    plain = tally(plain_rows)
+    stopped = {(r["file"], r["fn"]): r["stopped at"] for r in plain_rows}
+    out = [f"Asked again, at most {a['rounds']} time{'' if a['rounds'] == 1 else 's'} a reply, only where nothing had been shown.", "",
+           f"| | `{MATCH}` | `{NO_MATCH}` |", "|---|---:|---:|",
+           f"| without asking again | {plain['ends'].get(MATCH, 0)} | {plain['ends'].get(NO_MATCH, 0)} |",
+           f"| with asking again | {with_it['ends'].get(MATCH, 0)} | {with_it['ends'].get(NO_MATCH, 0)} |", "",
+           "| replies there were to ask about | " + " | ".join(label for _kind, label in KINDS) + " | all |",
+           "|---|" + "---:|" * (len(KINDS) + 1)]
+    for stage, label in (("parse", "refused by the parser"), ("well formed", "refused by the well-formed check")):
+        cells = [a["replies"].get((kind, stage), 0) for kind, _label in KINDS]
+        out.append(f"| {label} | " + " | ".join(map(str, cells)) + f" | {sum(cells)} |")
+    out += ["", "| what came of each question | questions | " + " | ".join(label for _o, label in OUTCOMES) + " | other |",
+            "|---|" + "---:|" * (len(OUTCOMES) + 2)]
+
+    def line(label: str, counts: Counter) -> str:
+        cells = [counts[outcome] for outcome, _label in OUTCOMES]
+        return f"| {label} | {sum(counts.values())} | " + " | ".join(map(str, cells)) + f" | {sum(counts.values()) - sum(cells)} |"
+    every = Counter()
+    for kind, label in KINDS:
+        for n in sorted({n for k, n, _outcome in a["tries"] if k == kind}):
+            counts = Counter({outcome: count for (k, m, outcome), count in a["tries"].items() if k == kind and m == n})
+            every.update(counts)
+            out.append(line(f"{label}, try {n}", counts))
+    out += [line("all", every), "",
+            f"questions asked again: {a['questions']:,}, in {a['asked about']} of the {plain['without a twin']} functions with "
+            f"no twin before; first bodies asked for specifications that came of it: {a['bodies asked']:,}",
+            f"a twin only with asking again: {len(a['won'])}"
+            + "".join(f"\n  {file} {fn} ({source}; without it, stopped at {stopped[(file, fn)]})" for file, fn, source, _n in a["won"]),
+            ""]
+    return out
+
+
 def _table(first: str, second: str, rows) -> list[str]:
     return [f"| {first} | {second} |", "|---|---:|"] + [f"| {k} | {v:,} |" for k, v in rows] + [""]
 
@@ -226,6 +340,9 @@ def render(rows: list[dict], against: list[dict] | None = None, names: tuple[str
     out += [f"questions asked: {a['all']:,} ({a['answers']:,} whole answers, {a['specifications']:,} specifications, "
             f"{a['bodies']:,} bodies)", ""]
     out += _table("parse refusals, by what the parser said", "refusals", parse_kinds(rows))
+    asked = asked_again(rows)
+    if asked is not None:
+        out += _asked_part(rows, asked)
     if against is not None:
         c = compare(rows, against)
         columns, lines = _places(rows), _places(against)
@@ -251,9 +368,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", type=Path, help="the run's folder: functions.txt, exits.txt and out/")
     ap.add_argument("--against", type=Path, metavar="OTHER", help="a second run over the same functions, read beside this one")
+    ap.add_argument("--without-asking-again", action="store_true",
+                    help="count a run made with --ask-again as it would stand had nothing been asked again")
     a = ap.parse_args(argv)
     against = read(a.against) if a.against else None
-    print(render(read(a.run), against, (a.run.name, a.against.name if a.against else "")))
+    rows = without(read(a.run)) if a.without_asking_again else read(a.run)
+    print(render(rows, against, (a.run.name, a.against.name if a.against else "")))
     return 0
 
 

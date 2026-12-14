@@ -347,3 +347,120 @@ def test_the_two_measured_runs_count_from_their_records_in_the_repository_as_pub
     both = verify_rs_tally.compare(qwen4, command_a)
     assert (len(both["both"]), len(both["only here"]), len(both["only there"])) == (4, 10, 2)
     assert (both["further here"], both["further there"], both["same"], both["neither past the examples"]) == (68, 29, 64, 61)
+
+
+# -- a run made with --ask-again: what asking again added is marked in each record, and both counts come from one run --
+
+def again(stage, n, reason="", route="answers"):
+    return dict(refusal(stage, reason, route), again=n)
+
+
+def info(questions=0, shown=False, bodies=0, chains=(), rounds=2, **more):
+    return {"rounds": rounds, "questions": questions, "bodies asked": bodies, "shown": shown, "chains": list(chains), **more}
+
+
+def chain(kind, first, *then):
+    return {"source": "answer 1", "kind": kind, "first": first, "then": list(then)}
+
+
+def asked_run(tmp_path, name="again"):
+    """Four functions: a twin without asking again; a twin only by asking again; no twin either way, further with it;
+    nothing to ask about."""
+    won = dict(record(refusal("parse"), refusal("parse", route="specification"), again("examples", 1), shown=TWIN,
+                      route="specification", asked=(5, 3, 2)),
+               refused=["answer 1: a", "answer 1: b", "answer 1: c"],
+               specifications=[{"source": "specification 1, asked again", "verdict": "kept", "again": 1}],
+               candidates=[{"source": "answer 2"}, {"source": "answer 1, asked again", "again": 1}])
+    won["asked again"] = info(3, True, 2, [chain("answer", "parse", "examples"), chain("specification", "parse", "parse", "taken")],
+                              source="specification 1, asked again 2 times, body 1", again=2, without="no specification held")
+    lost = dict(record(refusal("well formed"), again("well formed", 1), again("prover", 2), asked=(5, 3, 0)))
+    lost["asked again"] = info(3, False, 0, [chain("answer", "well formed", "well formed", "taken"), chain("body", "parse", "same")])
+    return folder(tmp_path, name, [
+        ("math/a.rs", "kept", 0, dict(record(refusal("parse"), shown=TWIN, route="answers"), **{"asked again": info()})),
+        ("math/a.rs", "won", 0, won),
+        ("math/b.rs", "lost", 1, lost),
+        ("math/b.rs", "quiet", 1, dict(record(refusal("examples")), **{"asked again": info()})),
+    ])
+
+
+def test_a_run_made_with_asking_again_is_also_counted_as_it_would_stand_without(tmp_path):
+    rows = verify_rs_tally.read(asked_run(tmp_path))
+    with_it, without = verify_rs_tally.tally(rows), verify_rs_tally.tally(verify_rs_tally.without(rows))
+    assert with_it["ends"] == {"MATCH": 2, "NO MATCH SHOWN": 2} and without["ends"] == {"MATCH": 1, "NO MATCH SHOWN": 3}
+    assert with_it["stopped at"] == {"examples": 1, "prover": 1} and without["stopped at"] == {"parse": 1, "well formed": 1, "examples": 1}
+    assert with_it["refusals"] == {"parse": 3, "well formed": 2, "examples": 2, "prover": 1}
+    assert without["refusals"] == {"parse": 3, "well formed": 1, "examples": 1}
+    assert with_it["asked"]["bodies"] == 2 and without["asked"]["bodies"] == 0     # the two bodies came of asking again
+    assert [w["fn"] for w in without["twins"]] == ["kept"] and [w["fn"] for w in with_it["twins"]] == ["kept", "won"]
+    won = next(r for r in verify_rs_tally.without(rows) if r["fn"] == "won")
+    assert won["end"] == "NO MATCH SHOWN" and won["stopped at"] == "parse" and won["exit"] == 0
+    assert won["record"]["shown"] is None and won["record"]["why"] == "no specification held" and "route" not in won["record"]
+    assert "asked again" not in won["record"] and won["record"]["refused"] == ["answer 1: a", "answer 1: b"]
+    assert won["record"]["specifications"] == [] and won["record"]["candidates"] == [{"source": "answer 2"}]
+    assert rows[1]["record"]["shown"] == TWIN                    # the rows read are not changed
+
+
+def test_a_run_made_without_asking_again_stands_as_it_is(tmp_path):
+    run = folder(tmp_path, "run", [("math/a.rs", "early", 1, record(refusal("parse"))),
+                                   ("math/a.rs", "twin", 0, record(shown=TWIN, route="answers"))])
+    rows = verify_rs_tally.read(run)
+    assert verify_rs_tally.without(rows) == rows and verify_rs_tally.asked_again(rows) is None
+    assert "sked again" not in verify_rs_tally.render(rows)
+
+
+def test_what_came_of_each_question_is_counted_by_the_kind_of_reply_and_the_try(tmp_path):
+    a = verify_rs_tally.asked_again(verify_rs_tally.read(asked_run(tmp_path)))
+    assert a["rounds"] == 2 and a["functions"] == 4 and a["asked about"] == 2
+    assert a["questions"] == 6 and a["bodies asked"] == 2
+    assert a["replies"] == {("answer", "parse"): 1, ("specification", "parse"): 1, ("answer", "well formed"): 1, ("body", "parse"): 1}
+    assert a["tries"] == {("answer", 1, "examples"): 1, ("specification", 1, "parse"): 1, ("specification", 2, "taken"): 1,
+                          ("answer", 1, "well formed"): 1, ("answer", 2, "taken"): 1, ("body", 1, "same"): 1}
+    assert a["won"] == [("math/a.rs", "won", "specification 1, asked again 2 times, body 1", 2)]
+
+
+def test_records_that_do_not_agree_about_asking_again_stop_the_count(tmp_path):
+    mixed = folder(tmp_path, "mixed", [("math/a.rs", "one", 1, dict(record(refusal("parse")), **{"asked again": info()})),
+                                       ("math/a.rs", "two", 1, record(refusal("parse")))])
+    with pytest.raises(SystemExit, match="1 of the 2 records were written with --ask-again"):
+        verify_rs_tally.asked_again(verify_rs_tally.read(mixed))
+    limits = folder(tmp_path, "limits", [("math/a.rs", "one", 1, dict(record(refusal("parse")), **{"asked again": info(rounds=1)})),
+                                         ("math/a.rs", "two", 1, dict(record(refusal("parse")), **{"asked again": info(rounds=2)}))])
+    with pytest.raises(SystemExit, match="different limits"):
+        verify_rs_tally.asked_again(verify_rs_tally.read(limits))
+    counts = folder(tmp_path, "counts", [("math/a.rs", "one", 1, dict(record(refusal("parse")), **{
+        "asked again": info(3, chains=[chain("answer", "parse", "parse", "parse")])}))])
+    with pytest.raises(SystemExit, match="math/a.rs one says the model was asked again 3 times and lists 2"):
+        verify_rs_tally.asked_again(verify_rs_tally.read(counts))
+
+
+def test_the_command_prints_both_counts_of_a_run_made_with_asking_again(tmp_path, capsys):
+    run = asked_run(tmp_path)
+    assert verify_rs_tally.main([str(run)]) == 0
+    said = capsys.readouterr().out
+    assert said.startswith("4 functions; 2 MATCH, 2 NO MATCH SHOWN\n")
+    for line in ["| without asking again | 1 | 3 |", "| with asking again | 2 | 2 |",
+                 "| refused by the parser | 1 | 1 | 1 | 3 |", "| refused by the well-formed check | 1 | 0 | 0 | 1 |",
+                 "| whole answers, try 1 | 2 | 0 | 0 | 1 | 1 | 0 | 0 | 0 |", "| whole answers, try 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |",
+                 "| specifications, try 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |", "| specifications, try 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |",
+                 "| bodies, try 1 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |", "| all | 6 | 2 | 1 | 1 | 1 | 0 | 1 | 0 |",
+                 "questions asked again: 6, in 2 of the 3 functions with no twin before; first bodies asked for specifications that came of it: 2",
+                 "a twin only with asking again: 1",
+                 "  math/a.rs won (specification 1, asked again 2 times, body 1; without it, stopped at parse)"]:
+        assert line in said.splitlines(), line
+    assert verify_rs_tally.main([str(run), "--without-asking-again"]) == 0
+    plain = capsys.readouterr().out
+    assert plain.startswith("4 functions; 1 MATCH, 3 NO MATCH SHOWN\n") and "sked again" not in plain
+
+
+def test_a_run_as_it_would_stand_without_asking_again_is_read_beside_another_run(tmp_path, capsys):
+    run = asked_run(tmp_path)
+    earlier = folder(tmp_path, "earlier", [
+        ("math/a.rs", "kept", 0, record(refusal("parse"), shown=TWIN, route="answers")),
+        ("math/a.rs", "won", 1, record(refusal("parse"), refusal("parse", route="specification"), asked=(5, 3, 0))),
+        ("math/b.rs", "lost", 1, record(refusal("well formed"), asked=(5, 3, 0))),
+        ("math/b.rs", "quiet", 0, record(shown=TWIN, route="answers")),
+    ])
+    assert verify_rs_tally.main([str(run), "--without-asking-again", "--against", str(earlier)]) == 0
+    said = capsys.readouterr().out
+    assert "a twin in both: 1\n  math/a.rs kept" in said and "a twin here only: 0" in said
+    assert "a twin there only: 1\n  math/b.rs quiet (here: examples)" in said
