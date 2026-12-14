@@ -9,9 +9,28 @@ empty environment, an empty /tmp and /home, and /usr, /lib, /lib64, /bin and /et
 - Compiling: the toolchain's own folder read-only (it lives under the home folder, which is otherwise empty
   inside), the job folder read-only at /job and the build folder writable at /build. rustc runs under prlimit(1)
   with COMPILE_MEMORY_MB of address space, files up to 1 GiB, no core file, and is stopped after COMPILE_SECONDS.
-- Running: the build folder read-only at /build, nothing writable but the empty /tmp, and no toolchain. The
-  program runs under prlimit with memory_mb of address space, no new process or thread (RLIMIT_NPROC 0), files
-  up to 1 MiB and no core file.
+- Running: the build folder read-only at /build, no toolchain, and nothing that takes a file but the empty /tmp,
+  /home and /dev/shm, each of a fixed size. The program runs under prlimit with memory_mb of address space, no
+  new process or thread (RLIMIT_NPROC 0), files up to 1 MiB and no core file.
+
+Three things hold in both. Each was added after a program was seen to do the opposite inside the sandbox as it
+stood before (Linux 7.0, bubblewrap 0.9.0, 2026-12-14; t/test_rust_sandbox.py keeps the three looks as tests):
+
+- The root folder is read-only once everything is mounted on it (--remount-ro /, the last mount option). It is
+  itself kept in memory and bwrap gives it no size, so the sizes of /tmp, /home and /dev/shm did not keep 64 files
+  of 1 MiB from being written beside them.
+- No user namespace can be made inside (--unshare-user --disable-userns: bubblewrap 0.8.0 and newer, and never a
+  setuid bwrap). A program that makes one holds every capability within it
+  (man7.org/linux/man-pages/man7/user_namespaces.7.html), and with them reaches kernel code that a program
+  without capabilities does not.
+- A seccomp filter (--seccomp; docs.kernel.org/userspace-api/seccomp_filter.html) answers socket(2), connect(2)
+  and io_uring_setup(2) with EPERM, kills a call made through another processor's table, and refuses the x32
+  table. The network namespace is empty, but a netlink, unix or vsock socket could still be opened in it, and
+  so could an io_uring.
+
+The two options and the filter's three calls are those of the bubblewrap plan in the Beneficial AI Foundation's
+formal-verification-skills (github.com/Beneficial-AI-Foundation/formal-verification-skills,
+scripts/fvs-probe-linux.mjs), written here from bubblewrap's and the kernel's own pages.
 
 The flags make an overflow a panic (-C overflow-checks=on) and a panic an unwinding one, which the caller turns
 into "no answer" (doc.rust-lang.org/rustc/codegen-options/index.html). Lints are capped at allow, so a lint that
@@ -20,20 +39,24 @@ a panic when the function runs.
 
 The Rust Playground (github.com/rust-lang/rust-playground, compiler/base/orchestrator/src/coordinator.rs) runs
 both steps in one Docker container per request, with --net none, --cap-drop=ALL, 512 MB of memory (640 MB with
-swap) and at most 512 processes. This sandbox differs: it has no seccomp filter (bubblewrap's README: without
-one, --new-session is what keeps a process from pushing keystrokes into the terminal, and it is used); it limits
-address space rather than resident memory; the compiler alone may start processes (rustc runs the C linker);
-and the program may start none, not even a thread.
+swap) and at most 512 processes. This sandbox differs: its filter refuses three calls, where Docker's default
+profile refuses many more (docs.docker.com/engine/security/seccomp), and it lets the terminal's ioctl calls
+through (bubblewrap's README: without a filter for them, --new-session is what keeps a process from pushing
+keystrokes into the terminal, and it is used); it limits address space rather than resident memory; the compiler
+alone may start processes (rustc runs the C linker); and the program may start none, not even a thread.
 
 120 seconds and 4096 MB for the compiler are this module's own numbers, not measured ones."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import platform
 import re
 import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import time
@@ -52,6 +75,13 @@ PRLIMIT = "/usr/bin/prlimit"
 REPLY_LIMIT = 8 << 20
 SCRATCH_MB, COMPILE_TMP_MB = 16, 1024                          # each folder kept in memory; the compiler's /tmp
 _SYSTEM = ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives")
+_SEAL = ["--remount-ro", "/"]                                  # after the last mount: a later one needs a new folder on /
+ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}           # AUDIT_ARCH_X86_64, AUDIT_ARCH_AARCH64 (linux/audit.h)
+# the calls the filter refuses, by number (the kernel's arch/x86/entry/syscalls/syscall_64.tbl and
+# include/uapi/asm-generic/unistd.h)
+REFUSED = {"x86_64": {"socket": 41, "connect": 42, "io_uring_setup": 425},
+           "aarch64": {"socket": 198, "connect": 203, "io_uring_setup": 425}}
+_ALLOW, _EPERM, _KILL = 0x7FFF0000, 0x00050001, 0x80000000     # SECCOMP_RET_ALLOW, _ERRNO | EPERM, _KILL_PROCESS (linux/seccomp.h)
 _FOUND: dict = {}
 _GONE, _LONG, _BAD = object(), object(), object()
 
@@ -115,22 +145,28 @@ def _missing() -> str | None:
         return "no C linker (`cc`) was found (Debian/Ubuntu: sudo apt install build-essential)"
     if not Path(PRLIMIT).exists():
         return "`prlimit` (util-linux) was not found"
+    if seccomp_filter() is None:
+        return f"the Rust sandbox has no list of system-call numbers for this processor ({platform.machine()})"
     return _starts()
 
 
 def _starts() -> str | None:
     """None when bubblewrap starts with every option this sandbox adds to py_sandbox's (the sizes of the folders kept in
-    memory, the read-only /dev) and prlimit runs inside it; otherwise what stopped it. An older bubblewrap without
-    --size would otherwise fail each compile, and that would read as the person's file not compiling."""
+    memory, the read-only /dev and root folder, no user namespace inside, the filter) and prlimit runs inside it;
+    otherwise what stopped it. An older bubblewrap without --size or --disable-userns would otherwise fail each
+    compile, and that would read as the person's file not compiling."""
     try:
-        p = subprocess.run(_base() + ["--chdir", "/", PRLIMIT, "--core=0", "--", "true"], stdin=subprocess.DEVNULL,
-                           capture_output=True, timeout=30)
+        with _filter_fd() as fd:
+            p = subprocess.run(_base(fd) + _SEAL + ["--chdir", "/", PRLIMIT, "--core=0", "--", "true"],
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=30, pass_fds=(fd,))
     except (OSError, subprocess.TimeoutExpired) as error:
         return f"bubblewrap did not start with the Rust sandbox's options ({error})"
     if p.returncode == 0:
         return None
     said = next((line.strip() for line in p.stderr.decode("utf-8", "replace").splitlines() if line.strip()),
                 f"exit {p.returncode}")
+    if "--disable-userns" in said:
+        said += " (bubblewrap 0.8.0 or newer is needed, and not a setuid one)"
     return f"bubblewrap did not start with the Rust sandbox's options: {said}"
 
 
@@ -142,12 +178,53 @@ def why_unavailable() -> str:
     return _missing() or ""
 
 
-def _base(tmp_mb: int = SCRATCH_MB) -> list[str]:
+def seccomp_filter(machine: str | None = None) -> bytes | None:
+    """The filter both sandboxes load (bwrap --seccomp): classic BPF over struct seccomp_data, whose first word is the
+    call's number and whose second names the processor's table (docs.kernel.org/userspace-api/seccomp_filter.html).
+    A call made through another processor's table kills the process, since its numbers mean other calls there. The
+    x32 table, whose numbers carry bit 30, and the calls of REFUSED get EPERM. Every other call goes through. None
+    for a processor whose numbers are not listed here."""
+    machine = machine or platform.machine()
+    if machine not in ARCH:
+        return None
+
+    def step(code: int, yes: int, no: int, k: int) -> bytes:   # struct sock_filter (linux/filter.h)
+        return struct.pack("=HBBI", code, yes, no, k)
+
+    load, equal, at_least, answer = 0x20, 0x15, 0x35, 0x06     # BPF_LD|W|ABS, BPF_JMP|JEQ|K, BPF_JMP|JGE|K, BPF_RET|K
+    out = [step(load, 0, 0, 4), step(equal, 1, 0, ARCH[machine]), step(answer, 0, 0, _KILL), step(load, 0, 0, 0)]
+    if machine == "x86_64":
+        out += [step(at_least, 0, 1, 0x40000000), step(answer, 0, 0, _EPERM)]
+    for number in REFUSED[machine].values():
+        out += [step(equal, 0, 1, number), step(answer, 0, 0, _EPERM)]
+    return b"".join(out + [step(answer, 0, 0, _ALLOW)])
+
+
+@contextlib.contextmanager
+def _filter_fd():
+    """A descriptor bwrap reads the filter from: a pipe that already holds all of it, new for each sandbox started,
+    since a descriptor read to its end has nothing for a second reader. The filter is under a hundred bytes and a
+    pipe holds 65,536 (pipe(7)), so the write never waits. The caller hands the descriptor on with pass_fds."""
+    reader, writer = os.pipe()
+    try:
+        try:
+            os.write(writer, seccomp_filter())
+        finally:
+            os.close(writer)
+        yield reader
+    finally:
+        os.close(reader)
+
+
+def _base(filter_fd: int, tmp_mb: int = SCRATCH_MB) -> list[str]:
     """bwrap's common part. The folders kept in memory each get a size (bwrap --size): the file size limit holds per
     file, so without one many small files could fill the machine's memory before the time limit. /dev is made
-    read-only once its /dev/shm is mounted; device nodes such as /dev/null still take writes."""
+    read-only once its /dev/shm is mounted; device nodes such as /dev/null still take writes. The root folder is
+    made read-only by the caller, with _SEAL after its own mounts. No user namespace can be made inside, and the
+    filter is read from filter_fd."""
     small, tmp = str(SCRATCH_MB << 20), str(tmp_mb << 20)
-    cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+    cmd = ["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent", "--new-session",
+           "--clearenv", "--seccomp", str(filter_fd),
            "--proc", "/proc", "--dev", "/dev", "--size", small, "--tmpfs", "/dev/shm", "--remount-ro", "/dev",
            "--size", tmp, "--tmpfs", "/tmp", "--size", small, "--tmpfs", "/home"]
     for d in _SYSTEM:
@@ -156,18 +233,19 @@ def _base(tmp_mb: int = SCRATCH_MB) -> list[str]:
     return cmd
 
 
-def compile_command(job: Path, build: Path, tc: dict, edition: str) -> list[str]:
+def compile_command(job: Path, build: Path, tc: dict, edition: str, filter_fd: int) -> list[str]:
     sysroot = tc["sysroot"]
-    return _base(COMPILE_TMP_MB) + [
+    return _base(filter_fd, COMPILE_TMP_MB) + [
         "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "HOME", "/tmp", "--setenv", "TMPDIR", "/tmp",
-        "--ro-bind", sysroot, sysroot, "--ro-bind", str(job), "/job", "--bind", str(build), "/build", "--chdir", "/build",
+        "--ro-bind", sysroot, sysroot, "--ro-bind", str(job), "/job", "--bind", str(build), "/build", *_SEAL,
+        "--chdir", "/build",
         PRLIMIT, f"--as={COMPILE_MEMORY_MB << 20}", "--fsize=1073741824", "--core=0", "--",
         sysroot + "/bin/rustc", "--edition", edition, *FLAGS, "-o", "/build/subject", "/job/main.rs"]
 
 
-def run_command(build: Path, marker: str, memory_mb: int) -> list[str]:
-    return _base() + [
-        "--ro-bind", str(build), "/build", "--chdir", "/tmp",
+def run_command(build: Path, marker: str, memory_mb: int, filter_fd: int) -> list[str]:
+    return _base(filter_fd) + [
+        "--ro-bind", str(build), "/build", *_SEAL, "--chdir", "/tmp",
         PRLIMIT, f"--as={memory_mb << 20}", "--nproc=0", "--fsize=1048576", "--core=0", "--",
         "/build/subject", marker]
 
@@ -216,9 +294,9 @@ class Build:
 
     def _compile(self, out: Path, tc: dict, edition: str) -> None:
         seconds = COMPILE_SECONDS
-        with open(out, "wb") as f:                                  # to a file: no pipe for the compiler to fill
-            p = subprocess.Popen(compile_command(self._job, self._build, tc, edition), stdin=subprocess.DEVNULL,
-                                 stdout=f, stderr=f, start_new_session=True)
+        with open(out, "wb") as f, _filter_fd() as fd:              # to a file: no pipe for the compiler to fill
+            p = subprocess.Popen(compile_command(self._job, self._build, tc, edition, fd), stdin=subprocess.DEVNULL,
+                                 stdout=f, stderr=f, start_new_session=True, pass_fds=(fd,))
             try:
                 code = p.wait(timeout=seconds)
             except subprocess.TimeoutExpired:
@@ -262,8 +340,10 @@ class Session:
     def _start(self) -> None:
         self._marker = "@@rust_sandbox " + uuid.uuid4().hex + "@@ "     # new for every process
         self._buf = b""
-        self._p = subprocess.Popen(run_command(self._b._build, self._marker, self.memory_mb), stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+        with _filter_fd() as fd:
+            self._p = subprocess.Popen(run_command(self._b._build, self._marker, self.memory_mb, fd),
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       start_new_session=True, pass_fds=(fd,))
         try:
             first = self._read(self.per_call + 5)
         except BaseException:

@@ -6,6 +6,7 @@ tests that compile and run are skipped where no sandbox for Rust runs (anywhere 
 compiler and a C linker)."""
 import ast
 import socket
+import struct
 import sys
 from pathlib import Path
 
@@ -19,6 +20,9 @@ import rust_sandbox as rs                                       # noqa: E402
 needs_rust = pytest.mark.skipif(not rs.available(), reason="no sandbox for Rust here")
 
 TC = {"rustc": "/home/u/.rustup/toolchains/x/bin/rustc", "sysroot": "/home/u/.rustup/toolchains/x", "version": "1.97.1"}
+FD = 9                                                          # the commands only name the filter's descriptor
+ALLOW, EPERM, KILL = 0x7FFF0000, 0x00050001, 0x80000000         # SECCOMP_RET_ALLOW, _ERRNO | EPERM, _KILL_PROCESS (linux/seccomp.h)
+X86_64, AARCH64 = 0xC000003E, 0xC00000B7                        # AUDIT_ARCH_X86_64, AUDIT_ARCH_AARCH64 (linux/audit.h)
 
 
 def build(source, fn=None):
@@ -31,7 +35,7 @@ def answer(source, args):
 
 
 def test_the_compile_command_has_no_network_an_empty_environment_and_only_the_toolchain_of_the_home_folder():
-    cmd = rs.compile_command(Path("/j"), Path("/b"), TC, "2021")
+    cmd = rs.compile_command(Path("/j"), Path("/b"), TC, "2021", FD)
     assert cmd[0] == "bwrap" and "--unshare-all" in cmd and "--clearenv" in cmd and "--share-net" not in cmd
     assert cmd.index("/home") < cmd.index(TC["sysroot"]) and cmd[cmd.index(TC["sysroot"]) - 1] == "--ro-bind"
     assert all(flag in cmd for flag in rs.FLAGS) and cmd[cmd.index("--edition") + 1] == "2021" and cmd[-1] == "/job/main.rs"
@@ -39,9 +43,62 @@ def test_the_compile_command_has_no_network_an_empty_environment_and_only_the_to
 
 
 def test_the_run_command_has_nothing_writable_no_toolchain_and_no_new_process():
-    cmd = rs.run_command(Path("/b"), "MARK", 1024)
+    cmd = rs.run_command(Path("/b"), "MARK", 1024, FD)
     assert "--bind" not in cmd and "--nproc=0" in cmd and f"--as={1024 * 1024 * 1024}" in cmd and "--fsize=1048576" in cmd
     assert cmd[-2:] == ["/build/subject", "MARK"] and not any("rustup" in part for part in cmd)
+
+
+def test_both_commands_allow_no_user_namespace_inside_load_the_filter_and_seal_the_root_folder_last():
+    for cmd in (rs.compile_command(Path("/j"), Path("/b"), TC, "2021", FD), rs.run_command(Path("/b"), "MARK", 1024, FD)):
+        options = cmd[:cmd.index(rs.PRLIMIT)]
+        assert "--unshare-user" in options and "--disable-userns" in options
+        assert options[options.index("--seccomp") + 1] == str(FD)
+        # the root folder is made read-only once every folder is mounted on it: a later mount would need a new folder there
+        seal = next(i for i in range(len(options) - 1) if options[i:i + 2] == ["--remount-ro", "/"])
+        assert not {"--bind", "--ro-bind", "--tmpfs", "--proc", "--dev", "--dir"} & set(options[seal:])
+
+
+def verdict(program, arch, number):
+    """What the kernel answers one call with: the filter run by hand over struct seccomp_data, which holds the call's
+    number at byte 0 and the processor's table at byte 4 (docs.kernel.org/userspace-api/seccomp_filter.html)."""
+    steps = [struct.unpack("=HBBI", program[i:i + 8]) for i in range(0, len(program), 8)]
+    at, held = 0, 0
+    while True:
+        code, yes, no, k = steps[at]
+        if code == 0x20:                                        # load the 32-bit word at byte k
+            held, at = {0: number, 4: arch}[k], at + 1
+        elif code == 0x15:                                      # jump if equal to k
+            at += 1 + (yes if held == k else no)
+        elif code == 0x35:                                      # jump if k or more
+            at += 1 + (yes if held >= k else no)
+        else:
+            assert code == 0x06                                 # answer k
+            return k
+
+
+def test_the_filter_refuses_a_socket_and_io_uring_and_lets_every_other_call_through():
+    # socket, connect, io_uring_setup; then read, write, socketpair, execve, openat
+    for machine, arch, refused, allowed in (("x86_64", X86_64, (41, 42, 425), (0, 1, 53, 59, 257)),
+                                            ("aarch64", AARCH64, (198, 203, 425), (63, 64, 199, 221, 56))):
+        program = rs.seccomp_filter(machine)
+        assert len(program) % 8 == 0
+        assert [verdict(program, arch, number) for number in refused] == [EPERM] * 3
+        assert [verdict(program, arch, number) for number in allowed] == [ALLOW] * 5
+    assert verdict(rs.seccomp_filter("x86_64"), AARCH64, 0) == KILL          # a call made through another processor's table
+    assert verdict(rs.seccomp_filter("aarch64"), X86_64, 63) == KILL
+    assert verdict(rs.seccomp_filter("x86_64"), X86_64, 0x40000000 | 41) == EPERM    # socket through the x32 table
+
+
+def test_a_processor_whose_calls_are_not_listed_gets_no_filter():
+    assert rs.seccomp_filter("riscv64") is None
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="t/landlock_exec.py loads only on Linux")
+def test_the_refused_calls_have_the_numbers_the_landlock_launcher_read_from_the_kernel_headers():
+    import landlock_exec
+    for machine, calls in rs.REFUSED.items():
+        assert rs.ARCH[machine] == landlock_exec.ARCH[machine]
+        assert calls == {name: landlock_exec.NR[machine][name] for name in calls}
 
 
 def test_without_a_sandbox_nothing_is_compiled(monkeypatch):
@@ -160,6 +217,28 @@ def test_no_network_no_new_process_no_thread_and_no_file_written():
 
 
 @needs_rust
+def test_no_socket_of_any_family_no_io_uring_and_no_user_namespace_of_its_own():
+    # the network namespace is empty, but a socket, io_uring and a user namespace of the program's own each still reach
+    # kernel code from inside it: the filter refuses the first two, bwrap --disable-userns the third
+    source = ("pub fn f(n: i64) -> i64 {\n"
+              '    extern "C" {\n        fn unshare(flags: i32) -> i32;\n        fn syscall(number: i64, ...) -> i64;\n    }\n'
+              '    let udp = std::net::UdpSocket::bind("127.0.0.1:0").is_ok() as i64;\n'
+              "    let unix = std::os::unix::net::UnixDatagram::unbound().is_ok() as i64;\n"
+              "    let mut params = [0u8; 120];\n"
+              "    let ring = (unsafe { syscall(425, 1u32, params.as_mut_ptr()) } >= 0) as i64;\n"
+              "    let namespace = (unsafe { unshare(0x1000_0000) } == 0) as i64;\n"
+              "    n + udp + 10 * unix + 100 * ring + 1000 * namespace\n}\n")
+    with build(source, "f") as b, b.session() as s:
+        assert s.call([0]) == "0"
+
+
+@needs_rust
+def test_a_processor_whose_calls_are_not_listed_has_no_sandbox(monkeypatch):
+    monkeypatch.setattr(rs.platform, "machine", lambda: "riscv64")
+    assert not rs.available() and "riscv64" in rs.why_unavailable()
+
+
+@needs_rust
 def test_a_compile_that_never_ends_is_stopped(monkeypatch):
     monkeypatch.setattr(rs, "COMPILE_SECONDS", 5)
     source = "const fn spin() -> u64 { let mut i = 0u64; while i < u64::MAX { i += 1; } i }\nconst X: u64 = spin();\npub fn f(n: i64) -> i64 { n + X as i64 }\n"
@@ -183,8 +262,9 @@ def test_an_interrupted_call_never_hands_its_reply_to_the_next_call():
 @needs_rust
 def test_a_function_cannot_fill_the_machines_memory_through_folders_kept_in_memory():
     # /tmp, /home and /dev/shm live in memory, and the file size limit holds per file: each folder has a size, and
-    # /dev itself is read-only, so 64 files of 1 MiB there make the call fail
-    for folder in ("/tmp", "/home", "/dev/shm", "/dev"):
+    # /dev itself is read-only, so 64 files of 1 MiB there make the call fail. The root folder lives in memory too and
+    # bwrap gives it no size: it is read-only, and with it /etc, a folder made on it.
+    for folder in ("/tmp", "/home", "/dev/shm", "/dev", "/", "/etc"):
         source = ('pub fn f(n: i64) -> i64 {\n    for i in 0..64 {\n        std::fs::write(format!("' + folder +
                   '/f{i}"), vec![1u8; 1 << 20]).unwrap();\n    }\n    n\n}\n')
         with build(source) as b, b.session() as s:
@@ -238,10 +318,21 @@ def test_a_compile_that_stops_without_an_error_line_shows_the_first_line_it_wrot
 
 @needs_rust
 def test_a_sandbox_that_cannot_start_with_the_rust_options_is_not_available(monkeypatch):
-    # py_sandbox's probe does not use the sizes of the folders kept in memory or the read-only /dev; this one does
+    # py_sandbox's probe does not use the sizes of the folders kept in memory, the read-only /dev, the filter or
+    # --disable-userns; this one does
     real = rs._base
-    monkeypatch.setattr(rs, "_base", lambda tmp_mb=rs.SCRATCH_MB: real(tmp_mb) + ["--no-such-option"])
+    monkeypatch.setattr(rs, "_base", lambda fd, tmp_mb=rs.SCRATCH_MB: real(fd, tmp_mb) + ["--no-such-option"])
     assert not rs.available() and "--no-such-option" in rs.why_unavailable()
+
+
+@pytest.mark.skipif(rs.seccomp_filter() is None, reason="no filter for this processor")
+def test_a_bubblewrap_too_old_to_forbid_user_namespaces_is_told_which_version_is_needed(monkeypatch):
+    # no machine here carries a bubblewrap older than 0.8.0, so its words are stood in for
+    class Stopped:
+        returncode, stderr = 1, b"bwrap: Unknown option --disable-userns\n"
+    monkeypatch.setattr(rs.subprocess, "run", lambda *a, **k: Stopped())
+    said = rs._starts()
+    assert "bwrap: Unknown option --disable-userns" in said and "0.8.0 or newer" in said
 
 
 @needs_rust
