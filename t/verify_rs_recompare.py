@@ -113,12 +113,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="*", type=Path, help="run folders, each with functions.txt and out/")
     ap.add_argument("--src", type=Path, help="the collection's src folder")
-    ap.add_argument("--edition", default="2021", help="the Rust edition the files are written in")
+    ap.add_argument("--edition", help="the Rust edition the files are written in; 2021 when none is named")
     ap.add_argument("--json", type=Path, help="write a line of JSON for each twin here")
     ap.add_argument("--read", type=Path, metavar="OUT.jsonl",
                     help="run nothing: print a kept --json file again, summed by kind")
     a = ap.parse_args(argv)
-    if a.read and (a.runs or a.src or a.json):
+    if a.read and (a.runs or a.src or a.json or a.edition):
         ap.error("--read takes a kept output and nothing else")
     if not a.read and not (a.runs and a.src):
         ap.error("a run needs --src and at least one run folder")
@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
             print(said(row, row["now"]))
     for run in a.runs:
         for twin in twins(run):
-            now = recompare(twin, a.src, a.edition)
+            now = recompare(twin, a.src, a.edition or "2021")
             rows.append({**{k: twin[k] for k in ("run", "name", "file", "fn", "then")}, "now": now})
             print(said(twin, now), flush=True)
     n = counted(rows)

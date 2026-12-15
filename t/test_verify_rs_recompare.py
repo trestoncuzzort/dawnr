@@ -180,6 +180,7 @@ def test_reading_takes_a_kept_output_and_nothing_else_and_a_run_needs_its_collec
     for argv, said in [(["--read", str(kept), "--src", str(tmp_path)], alone),
                        (["--read", str(kept), str(tmp_path)], alone),
                        (["--read", str(kept), "--json", str(tmp_path / "o.jsonl")], alone),
+                       (["--read", str(kept), "--edition", "2018"], alone),
                        ([str(tmp_path)], needs), (["--src", str(tmp_path)], needs)]:
         with pytest.raises(SystemExit) as stop:
             again.main(argv)
@@ -187,6 +188,17 @@ def test_reading_takes_a_kept_output_and_nothing_else_and_a_run_needs_its_collec
     assert again.main(["--read", str(kept)]) == 0                  # nothing kept, nothing refused
     assert capsys.readouterr().out.splitlines()[0] == ("Twins held again: 0. Agree: 0. Refused: 0. Abstained: 0. "
                                                        "Not compared: 0.")
+
+
+def test_a_run_compiles_in_the_edition_named_and_in_2021_when_none_is(tmp_path, monkeypatch, capsys):
+    twin = {"run": "verify-rs-run-x", "name": "a.rs__f", "file": "a.rs", "fn": "f", "then": {"inputs": 1, "set aside": 0}}
+    editions = []
+    monkeypatch.setattr(again, "twins", lambda run: [twin])
+    monkeypatch.setattr(again, "recompare", lambda twin, src, edition="2021": (
+        editions.append(edition), {"agrees": True, "inputs": 1, "set aside": 0})[1])
+    assert again.main(["--src", str(tmp_path), str(tmp_path)]) == 0
+    assert again.main(["--src", str(tmp_path), str(tmp_path), "--edition", "2018"]) == 0
+    assert editions == ["2021", "2018"]
 
 
 def test_the_kept_output_of_the_twins_held_again_reads_back_as_the_run_printed_it(capsys):
