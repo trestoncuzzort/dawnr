@@ -70,3 +70,26 @@ name. Nothing in it is a model. Two counts are made on one collection,
 What each outcome changes: count A decides which rules are written next, by how many functions one rule alone
 would add. A `disagrees` in count B that is the reader's fault stops everything else until it is fixed. A low P4
 with a high PA1 points at the lifter or at compiling a file alone, not at the reader.
+
+## Count A, result, 2026-12-15 12:32Z
+
+Run one minute after this file was committed (`d9a18bbf`, 12:31Z), from that commit, on a desk machine (Ubuntu
+under WSL, Python 3.12.3, rustc 1.97.1). The record, the scripts that made it and the full tables are in
+`release/evidence/rust-reader-2026-12-15/count-a/`. 421 files and 731 free functions outside tests, every file
+read; no fault of the reader (the reading is the same with its self-checks on, and nothing was raised).
+
+- **PA1: wrong.** 6 functions are read, below the bar of 10 (point guess 20): `gcd` in two files of `ciphers`,
+  `fibonacci`, `square_pyramidal_number`, `eq_s` and `initialize_z_array_from_previous_match`. Few bodies stay
+  inside the rules. Counted over every refusal of a function, not only its first, a method of the standard library
+  that no rule reads is met in 373 functions, a datatype in 279, an iterator in 274 and a call to another function
+  of the file in 230.
+- **PA2: wrong.** The three largest first refusals are `string` (117), `generics` (102) and `float` (93).
+  `datatype` (71) is fifth, after `import` (79): both rivals named above came out ahead of it.
+
+What it changes: no rule alone frees more than 13 functions (`calls-other-method` 13, `bitvector` 11, `float` 9,
+`std-method` 7), and 71 of the 724 refused functions have a single reason. The order of the next rules is taken
+from the table "one rule alone" and from the sets of rules read together in the evidence folder, not from the
+first refusals. The grammar helper stopped on the two files of the collection that use a negative number as a
+pattern; their 5 functions are `not-parsed`. That fault is described in the evidence folder and is not fixed yet.
+
+Count B (P4 to P7) has not been run.
