@@ -1,0 +1,301 @@
+{
+ "fn": "update_sieve",
+ "tests": [
+  "assert update_sieve([], 0, 0, []) == ([], [])",
+  "assert update_sieve([True], 1, 1, [1]) == ([True], [1])",
+  "assert update_sieve([True, True, False], 2, 12, [3, 1, 2]) == ([True, True, False], [3, 1, 2])",
+  "assert update_sieve([], 1, 7, [3, 1, 2]) == ([], [3, 1, 2])",
+  "assert update_sieve([True, False], 0, 10, [2, 2]) == ([True, False], [2, 2])",
+  "assert update_sieve([True], 0, 7, [1]) == ([True], [1])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again: does not parse (seq<int> is spelled seq [Type])",
+  "answer 1, asked again 2 times: not well formed (len of a non-seq, non-map)",
+  "answer 2, asked again: not well formed (== wants two values of one type, found 'int' and 'bool')",
+  "answer 2, asked again 2 times: the same task came back",
+  "answer 3, asked again: does not parse (expected 'kw', found 'Item' [Type])",
+  "answer 3, asked again 2 times: does not parse (seq<int> is spelled seq [Type])",
+  "answer 4, asked again: does not parse (seq<int> is spelled seq [Type])",
+  "answer 4, asked again 2 times: not well formed (== wants two values of one type, found 'int' and 'seq')",
+  "answer 5, asked again: fails a test (`assert update_sieve([], 0, 0, []) == ([], [])`: type)",
+  "specification 2, asked again: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 1, asked again: `len(r) == len(sieve) + len(result); forall i in [0, len(sieve)) . r[i] == [if sieve[i] then 1 else 0]; forall j in [0, len(result)) . r[len(sieve) + j] == [result[j]]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+  "specification 2, asked again 2 times: `len(r) == 2; len(r[0]) == len(sieve); forall i in [0, len(sieve)) . r[0][i] == sieve[i]; len(r[1]) == len(result); forall i in [0, len(result)) . r[1][i] == result[i]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+  "specification 3, asked again: `len(r) == 2; r[0] == sieve; r[1] == sieve_of_result(sieve, end, num, result)` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (seq<int> is spelled seq [Type])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (len of a non-seq, non-map)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'kw', found 'Item' [Type])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (seq<int> is spelled seq [Type])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (seq<int> is spelled seq [Type])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'seq')",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert update_sieve([], 0, 0, []) == ([], [])`: type)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == len(sieve) + len(result); forall i in [0, len(sieve)) . r[i] == [if sieve[i] then 1 else 0]; forall j in [0, len(result)) . r[len(sieve) + j] == [result[j]]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "`len(r) == 2; len(r[0]) == len(sieve); forall i in [0, len(sieve)) . r[0][i] == sieve[i]; len(r[1]) == len(result); forall i in [0, len(result)) . r[1][i] == result[i]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == 2; r[0] == sieve; r[1] == sieve_of_result(sieve, end, num, result)` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "spec": "t 1\ntask f(sieve: seq<bool>, end: int, num: int, result: seq) returns (r: seq<seq>)\n  requires end >= 0\n  requires num >= 0\n  ensures len(r) == len(sieve) + len(result)\n  ensures forall i in [0, len(sieve)) . r[i] == [if sieve[i] then 1 else 0]\n  ensures forall j in [0, len(result)) . r[len(sieve) + j] == [result[j]]\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "spec": "t 1\ntask f(sieve: seq<bool>, end: int, num: int, result: seq) returns (r: seq<seq>)\n  requires len(sieve) == end + 1\n  requires end >= 0\n  requires num >= 0\n  requires forall i in [0, len(sieve)) . sieve[i] == true ==> (forall j in [0, i) . i % j != 0)\n  ensures len(r) == 2\n  ensures len(r[0]) == len(sieve)\n  ensures forall i in [0, len(sieve)) . r[0][i] == sieve[i]\n  ensures len(r[1]) == len(result)\n  ensures forall i in [0, len(result)) . r[1][i] == result[i]\n{\n}\n",
+   "again": 2
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(sieve: seq<bool>, end: int, num: int, result: seq) returns (r: seq<seq>)\n  requires end >= 0\n  requires num >= 0\n  requires len(sieve) >= 0\n  ensures len(r) == 2\n  ensures r[0] == sieve\n  ensures r[1] == sieve_of_result(sieve, end, num, result)\nspec fun sieve_of_result(sieve: seq<bool>, end: int, num: int, result: seq): seq\n  decreases 0\n= if end < 2 or 2 > num then result else if sieve[2] then sieve_of_result(mark_sieve(sieve, 2, num), end, num, result + [2]) else sieve_of_result(sieve, end - 1, num, result)\nspec fun mark_sieve(sieve: seq<bool>, start: int, num: int): seq<bool>\n  decreases 0\n= if start * start > num then sieve else if start * start >= len(sieve) then mark_sieve(sieve, start + 1, num) else mark_sieve(sieve[start * start := false], start + 1, num)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed arguments `sieve` and `result` are returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 13,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

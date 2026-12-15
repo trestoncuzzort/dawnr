@@ -5,6 +5,8 @@ container per request (github.com/rust-lang/rust-playground, compiler/base/orche
 tests that compile and run are skipped where no sandbox for Rust runs (anywhere but Linux with bubblewrap, a Rust
 compiler and a C linker)."""
 import ast
+import os
+import re
 import socket
 import struct
 import sys
@@ -91,6 +93,46 @@ def test_the_filter_refuses_a_socket_and_io_uring_and_lets_every_other_call_thro
     assert verdict(rs.seccomp_filter("x86_64"), AARCH64, 0) == KILL          # a call made through another processor's table
     assert verdict(rs.seccomp_filter("aarch64"), X86_64, 63) == KILL
     assert verdict(rs.seccomp_filter("x86_64"), X86_64, 0x40000000 | 41) == EPERM    # socket through the x32 table
+
+
+def test_the_programs_filter_also_refuses_the_calls_that_make_a_process_or_a_thread():
+    # clone, fork, vfork, clone3 (the generic table has no fork or vfork); then execve, exit, wait4 and the numbers
+    # beside the refused, which go through
+    for machine, arch, makers, allowed in (
+            ("x86_64", X86_64, (56, 57, 58, 435), (59, 60, 61, 55, 434, 436)),
+            ("aarch64", AARCH64, (220, 435), (221, 93, 260, 219, 434, 436))):
+        assert tuple(rs.MAKERS[machine].values()) == makers
+        program = rs.seccomp_filter(machine, run=True)
+        assert len(program) % 8 == 0 and len(program) <= 168
+        assert [verdict(program, arch, number) for number in makers] == [EPERM] * len(makers)
+        assert [verdict(program, arch, number) for number in allowed] == [ALLOW] * 6
+        assert [verdict(program, arch, number) for number in rs.REFUSED[machine].values()] == [EPERM] * 3
+        # the compiler's filter lets them through: rustc starts threads and runs the C linker
+        assert [verdict(rs.seccomp_filter(machine), arch, number) for number in makers] == [ALLOW] * len(makers)
+    assert len(rs.seccomp_filter("x86_64", run=True)) == 168                 # the longer of the two: 21 steps of 8
+    assert set(rs.MAKERS["x86_64"]) == {"clone", "fork", "vfork", "clone3"} and set(rs.MAKERS["aarch64"]) == {"clone", "clone3"}
+    assert verdict(rs.seccomp_filter("x86_64", run=True), X86_64, 0x40000000 | 56) == EPERM     # clone through the x32 table
+    assert verdict(rs.seccomp_filter("aarch64", run=True), X86_64, 220) == KILL
+    assert rs.seccomp_filter("riscv64", run=True) is None
+
+
+HEADERS = {"x86_64": ("/usr/include/x86_64-linux-gnu/asm/unistd_64.h", "/usr/include/asm/unistd_64.h"),
+           "aarch64": ("/usr/include/asm-generic/unistd.h",)}
+
+
+@pytest.mark.skipif(not any(Path(h).exists() for hs in HEADERS.values() for h in hs), reason="no kernel headers here")
+def test_the_calls_that_make_a_process_or_a_thread_have_the_numbers_of_the_kernel_headers():
+    for machine, headers in HEADERS.items():
+        for header in filter(os.path.exists, headers):
+            numbers = dict(re.findall(r"^#define __NR_(\w+) (\d+)$", Path(header).read_text(encoding="utf-8"), re.M))
+            assert rs.MAKERS[machine] == {name: int(numbers[name]) for name in rs.MAKERS[machine]}
+
+
+@pytest.mark.skipif(rs.seccomp_filter() is None, reason="no filter for this processor")
+def test_the_descriptor_holds_the_compilers_filter_or_the_programs():
+    for run in (False, True):
+        with rs._filter_fd(run) as fd:
+            assert os.read(fd, 4096) == rs.seccomp_filter(run=run)
 
 
 def test_a_processor_whose_calls_are_not_listed_gets_no_filter():
@@ -218,6 +260,21 @@ def test_no_network_no_new_process_no_thread_and_no_file_written():
                   "    let thread = std::thread::Builder::new().spawn(|| ()).is_ok() as i64;\n"
                   "    n + net + 10 * process + 100 * file + 1000 * thread\n}\n")
         assert answer(source, [0]) == "0"
+
+
+@needs_rust
+def test_the_filter_alone_keeps_the_program_from_a_new_process_and_a_thread(monkeypatch):
+    # the limit on their number (RLIMIT_NPROC) is not applied to a process run as root (getrlimit(2)), where a
+    # function was seen to start both; with the limit taken away here, any user's program stands as root's does
+    real = rs.run_command
+    monkeypatch.setattr(rs, "run_command", lambda *a: [part for part in real(*a) if part != "--nproc=0"])
+    source = ("pub fn f(n: i64) -> i64 {\n"
+              '    let process = std::process::Command::new("/usr/bin/true").status().is_ok() as i64;\n'
+              "    let thread = std::thread::Builder::new().spawn(|| ()).is_ok() as i64;\n"
+              "    n + process + 10 * thread\n}\n")
+    with build(source, "f") as b, b.session() as s:
+        assert "--nproc=0" not in rs.run_command(Path("/b"), "MARK", 1024, FD)
+        assert s.call([0]) == "0" and s.call([5]) == "5"        # neither started, and the program goes on answering
 
 
 @needs_rust

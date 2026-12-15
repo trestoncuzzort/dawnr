@@ -46,6 +46,26 @@ def test_unknown_command_and_missing_setup_have_actionable_errors(tmp_path):
     assert missing.returncode == 1 and './install.sh' in missing.stderr
 
 
+def test_the_help_for_verify_names_the_option_to_ask_again(tmp_path):
+    # `dawnr verify` hands every option after the file to t/verify_py.py or t/verify_rs.py, and both take
+    # --ask-again N; a person learns of it from the launcher's help or not at all
+    env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'help', 'verify'], input='', env=env,
+                            capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0, result.stderr
+    assert '[--ask-again N]' in result.stdout.splitlines()[0]
+
+
+def test_the_help_for_verify_names_both_checks_whose_refusals_are_asked_about_again(tmp_path):
+    # t/ask_again.py asks about a reply the parser refused and about one the well-formed check refused; help that
+    # names the parser alone tells a person less than the option does
+    env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'help', 'verify'], input='', env=env,
+                            capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0, result.stderr
+    assert 'each reply the parser or the well-formed check refused' in result.stdout
+
+
 @pytest.mark.parametrize('arg', ['version', '--version'])
 def test_version_prints_the_checkout_release_without_setup(tmp_path, arg):
     env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}

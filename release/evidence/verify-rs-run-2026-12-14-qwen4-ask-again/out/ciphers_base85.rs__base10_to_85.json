@@ -1,0 +1,454 @@
+{
+ "fn": "base10_to_85",
+ "tests": [
+  "assert base10_to_85(2) == '#'",
+  "assert base10_to_85(0) == ''",
+  "assert base10_to_85(1) == '\"'",
+  "assert base10_to_85(5) == '&'",
+  "assert base10_to_85(10) == '+'",
+  "assert base10_to_85(3) == '$'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert base10_to_85(2) == '#'`: budget)",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: not well formed (unbound var s)",
+  "answer 5: does not parse (':' does not start an expression [Expr])",
+  "answer 4: `r == b85(n)`: the specification is false at the Python's answer on an input larger than the examples",
+  "specification 3: it does not parse (expected '{', found ',' [Stmt])",
+  "specification 1: `d == 0 ==> r == []; d > 0 ==> len(r) > 0; d > 0 ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117); d > 0 ==> d == seq_to_base85(r); d == 0 ==> d == seq_to_base85(r)`: the specification is false at the Python's answer on an input larger than the examples",
+  "specification 2: `d == 0 ==> r == []; d > 0 ==> r == base85_digits(d); d > 0 ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117); d > 0 ==> len(r) >= 1`: the specification is false at the Python's answer on an input larger than the examples",
+  "answer 2, asked again: fails a test (`assert base10_to_85(2) == '#'`: budget)",
+  "answer 3, asked again: not well formed (call of unknown fun val)",
+  "answer 3, asked again 2 times: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5, asked again: fails a test (`assert base10_to_85(2) == '#'`: it returns [34])",
+  "specification 3, asked again: `d == 0 ==> r == []; d > 0 ==> len(r) == b85v(d); d > 0 ==> (forall i in [0, len(r)) . r[i] == dv(d, 85, i) + 33); d > 0 ==> dv_seq(r, 85, 0) == d` is false at your function's own answer `base10_to_85(2) == '#'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert base10_to_85(2) == '#'`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var s)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (':' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`r == b85(n)`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 412,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 257,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     98
+    ],
+    "reference_said": ".\"",
+    "ensures": 0,
+    "requires_caps_size": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found ',' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`d == 0 ==> r == []; d > 0 ==> len(r) > 0; d > 0 ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117); d > 0 ==> d == seq_to_base85(r); d == 0 ==> d == seq_to_base85(r)`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 412,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 257,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 3,
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     98
+    ],
+    "reference_said": ".\"",
+    "ensures": 3,
+    "requires_caps_size": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`d == 0 ==> r == []; d > 0 ==> r == base85_digits(d); d > 0 ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117); d > 0 ==> len(r) >= 1`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 412,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 257,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 1,
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     98
+    ],
+    "reference_said": ".\"",
+    "ensures": 1,
+    "requires_caps_size": false
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert base10_to_85(2) == '#'`: budget)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun val)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert base10_to_85(2) == '#'`: it returns [34])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`d == 0 ==> r == []; d > 0 ==> len(r) == b85v(d); d > 0 ==> (forall i in [0, len(r)) . r[i] == dv(d, 85, i) + 33); d > 0 ==> dv_seq(r, 85, 0) == d` is false at your function's own answer `base10_to_85(2) == '#'`",
+   "at": "base10_to_85(2) == '#'",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "spec": "t 1\ngate loops\ntask f(d: int) returns (r: seq)\n  requires d >= 0\n  ensures d == 0 ==> r == []\n  ensures d > 0 ==> len(r) > 0\n  ensures d > 0 ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117)\n  ensures d > 0 ==> d == seq_to_base85(r)\n  ensures d == 0 ==> d == seq_to_base85(r)\nspec fun seq_to_base85(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else (s[0] - 33) * pow85(len(s) - 1) + seq_to_base85(s[1..len(s)])\nspec fun pow85(n: int): int\n  decreases n\n= if n == 0 then 1 else 85 * pow85(n - 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 412,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 257,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       98
+      ],
+      "reference_said": ".\"",
+      "ensures": 3,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 3,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(d: int) returns (r: seq)\n  requires d >= 0\n  ensures d == 0 ==> r == []\n  ensures d > 0 ==> r == base85_digits(d)\n  ensures d > 0 ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117)\n  ensures d > 0 ==> len(r) >= 1\nspec fun base85_digits(d: int): seq\n  decreases d\n= if d == 0 then [] else if d < 85 then [d + 33] else base85_digits(d / 85) + [d % 85 + 33]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 412,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 257,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       98
+      ],
+      "reference_said": ".\"",
+      "ensures": 1,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 1,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "spec": "t 1\ntask f(d: int) returns (r: seq)\n  requires d >= 0\n  ensures d == 0 ==> r == []\n  ensures d > 0 ==> len(r) == b85v(d)\n  ensures d > 0 ==> (forall i in [0, len(r)) . r[i] == dv(d, 85, i) + 33)\n  ensures d > 0 ==> dv_seq(r, 85, 0) == d\nspec fun b85v(d: int): int\n  decreases d\n= if d <= 0 then 0 else 1 + b85v(d - (d - 85 * (if d < 85 then 0 else d - 85 * (if d < 85 * 85 then 0 else d - 85 * 85))))\nspec fun dv(d: int, b: int, i: int): int\n  decreases d\n= if i <= 0 then d else if d < b then 0 else dv(d - (d - b * (if d < b then 0 else d - b * (if d < b * b then 0 else d - b * b))), b, i - 1)\nspec fun dv_seq(s: seq, b: int, i: int): int\n  decreases i\n= if i >= len(s) then 0 else s[i] + b * dv_seq(s, b, i + 1)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 412,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 257,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       98
+      ],
+      "reference_said": ".\"",
+      "ensures": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 5,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

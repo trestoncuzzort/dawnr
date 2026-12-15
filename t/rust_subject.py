@@ -11,7 +11,11 @@ function refuses, and the comparison sets it aside and counts it (verify_probes.
 
 The examples include one text that is not ASCII, TEXT, wherever they come from (drawn from the function, the
 person's own, the file's tests), because Rust's `len` counts bytes and t's counts characters: a function that
-measures text shows which one it means on an example the model sees and every program must pass."""
+measures text shows which one it means on an example the model sees and every program must pass.
+
+The comparison also asks for what is written in the file: its integers (`seeds`, rust_read.integer_seeds) and, for a
+function that takes a text, its characters and texts (`texts`, rust_read.text_seeds), which t/text_seeds.py sets into
+inputs. Without them a branch taken on a written character is compared on no input."""
 from __future__ import annotations
 
 import ast
@@ -179,6 +183,9 @@ class RustSubject:
 
     def seeds(self, src: str, fn: str) -> tuple:
         return rust_read.integer_seeds(src, fn)
+
+    def texts(self, src: str, fn: str) -> tuple:
+        return rust_read.text_seeds(src, fn)
 
     def close(self) -> None:
         if self._calls is not None:

@@ -2,7 +2,7 @@
 """t/verify_rs.py -- test a Rust function against a t program proved against its specification.
 
     python3 t/verify_rs.py --student HOST:PORT --file F.rs [--fn NAME] [--test "assert_eq!(f(1), 2);" ...]
-        [--edition 2021] [--whole 5] [--specs 3] [--answers 3] [--save-t OUT.t] [--save-python OUT.py]
+        [--edition 2021] [--whole 5] [--specs 3] [--answers 3] [--ask-again 0] [--save-t OUT.t] [--save-python OUT.py]
 
 `dawnr verify F.rs` is this. It is t/verify_py.py with the person's Rust function standing where their Python
 stands: the function is the oracle for what it does, as in VERT (Yang et al., arXiv:2404.18852), which checks a
@@ -22,7 +22,12 @@ file must compile on its own, with the standard library only.
 
 The examples, when none is given with --test, are the direct assertions in the file's own #[test] functions that
 hold when the file runs alone (at least two), else taken from the function on small inputs. A --test line may be
-Rust (`assert_eq!(f(1), 2);`, `assert!(f(1));`) with plain values, or the Python form verify_py reads."""
+Rust (`assert_eq!(f(1), 2);`, `assert!(f(1));`) with plain values, or the Python form verify_py reads.
+
+With --ask-again N, a function for which nothing was shown gets one more step: each reply the parser or the
+well-formed check refused is handed back to the model with what was said of it, at most N times, and its correction
+goes through every check a first reply goes through (t/ask_again.py; `verify` in t/verify_py.py). It is off unless
+asked for."""
 from __future__ import annotations
 
 import argparse
@@ -97,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--whole", type=int, default=5, help="whole answers asked for first (0: write the specification first)")
     ap.add_argument("--specs", type=int, default=3, help="specifications asked for")
     ap.add_argument("--answers", type=int, default=3, help="bodies asked for a specification")
+    ap.add_argument("--ask-again", type=verify_py.times, default=0, metavar="N",
+                    help="when nothing is shown: hand each reply the parser or the well-formed check refused back to "
+                         "the model with what was said of it, at most N times (0: never)")
     ap.add_argument("--jobs", type=int, default=2, help="provers at once")
     ap.add_argument("--reference", action="store_true",
                     help="the writer has never seen t: put the language's reference before each question")
@@ -127,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"verify: {refused}")
         student = python_beside.api_decode("openai", [a.student], a.student_name)
         r = verify_py.verify(entry, function, python_beside.referenced(student) if a.reference else student, a.specs,
-                             a.answers, max_new=a.max_new, jobs=a.jobs, whole=a.whole, subject=subject)
+                             a.answers, max_new=a.max_new, jobs=a.jobs, whole=a.whole, subject=subject, again=a.ask_again)
     r["rustc"] = subject.rustc
     if from_file:
         print("\n".join(["No example was given, so these were taken from the file's own tests:"]

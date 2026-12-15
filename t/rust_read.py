@@ -1082,3 +1082,52 @@ def integer_seeds(source: str, fn: str) -> tuple[dict, dict, str | None]:
         for value in group:
             values.setdefault(value, None)
     return values, preferred, None
+
+
+CHARACTERS, TEXTS, TEXT_LENGTH = 16, 48, 64
+_ORDER = {"<", ">", "<=", ">=", "..", "..="}
+
+
+def _character(text: str) -> str:
+    """The character a Rust character or byte literal stands for; _NotPlain when it is not one character."""
+    value = _string('"' + (text[2:-1] if text[0] == "b" else text[1:-1]) + '"')
+    if len(value) != 1:
+        raise _NotPlain
+    return value
+
+
+def text_seeds(source: str, fn: str) -> tuple[list[str], list[str], str | None]:
+    """Characters and texts written in the file, to try as text arguments: (characters, texts, why the function was
+    not found). The characters, at most CHARACTERS: the function's character literals; the two neighbours of a
+    character literal it compares by order or holds as an end of a range; then, by turns, the characters of its text
+    literals that are neither letters nor digits (many of them the punctuation of a message) and the character
+    literals of the rest of the file. The texts, at most TEXTS, none empty and none over TEXT_LENGTH characters: the
+    function's text literals, then those of the rest of the file, which are mostly its tests. Byte strings and doc
+    comments are not read."""
+    toks, funcs, _ = _scan(_norm(source))
+    f = next((g for g in funcs if g.name == fn), None)
+    if f is None:
+        return [], [], f"the file has no free function `{fn}`"
+    own, signs, near, others, mine, rest = {}, {}, {}, {}, {}, {}
+    for m, t in enumerate(toks):
+        inside = f.first <= m < f.end
+        try:
+            if t.kind == "char":
+                c = _character(t.text)
+                (own if inside else others)[c] = None
+                beside = [toks[j] for j in (m - 1, m + 1) if 0 <= j < len(toks)]
+                if inside and any(b.kind == "punct" and b.text in _ORDER for b in beside):
+                    for code in (ord(c) + 1, ord(c) - 1):
+                        if 0 <= code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF:
+                            near[chr(code)] = None
+            elif t.kind == "str":
+                text = _string(t.text)
+                if text and len(text) <= TEXT_LENGTH:
+                    (mine if inside else rest)[text] = None
+                    if inside:
+                        signs.update((c, None) for c in text if not c.isalnum())
+        except (_NotPlain, ValueError, IndexError, OverflowError):      # a literal this does not read is not tried
+            continue
+    signs, others = list(signs), list(others)
+    turns = [c for i in range(max(len(signs), len(others))) for c in (signs[i:i + 1] + others[i:i + 1])]
+    return list(dict.fromkeys([*own, *near, *turns]))[:CHARACTERS], list({**mine, **rest})[:TEXTS], None

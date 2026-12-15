@@ -104,6 +104,63 @@ def test_bytes_are_not_characters():
     assert r["shown"] is None and any("fails a test (`assert size('naïve') == 6`: it returns 5)" in x for x in r["refused"])
 
 
+PLUSES_LAST = ("/// The letters and digits of an expression, with every plus sign moved behind them.\n"
+               "pub fn pluses_last(s: &str) -> Result<String, String> {\n"
+               "    let mut out = String::new();\n"
+               "    let mut pluses = 0;\n"
+               "    for c in s.chars() {\n"
+               "        match c {\n"
+               "            c if c.is_alphanumeric() => out.push(c),\n"
+               "            '+' => pluses += 1,\n"
+               "            _ => return Err(format!(\"unknown character {c}\")),\n"
+               "        }\n"
+               "    }\n"
+               "    for _ in 0..pluses {\n"
+               "        out.push('+');\n"
+               "    }\n"
+               "    Ok(out)\n"
+               "}\n")
+UNCHANGED = "```t\nt 1\ntask pluses_last(s: seq) returns (r: seq)\n  ensures r == s\n{\n  r := s;\n}\n```"
+
+
+@needs_rust
+def test_a_twin_that_returns_its_text_is_refused_on_a_character_the_function_names():
+    # the wrong MATCH of the run of 2026-12-14, on a small function: the ordinary inputs are control characters, where
+    # the function returns an error, so only the letters and digits of the examples were compared
+    f = rust_read.read_function(PLUSES_LAST)
+    with rust_subject.RustSubject(f) as subject:
+        entry, _ = verify_py.entry_for(f, [], subject=subject)
+        r = verify_py.by_answers(entry, f, student(UNCHANGED), answers=1, prover=prover(lambda task: ALL), subject=subject)
+    assert r["shown"] is None
+    assert any("it does not answer as your function does (`pluses_last(*['a+b']) == 'a+b'`" in x for x in r["refused"])
+
+
+@needs_rust
+def test_a_special_case_at_one_text_in_the_rust_is_found_from_its_source():
+    f = rust_read.read_function('/// How long the text is.\n'
+                                'pub fn size(s: &str) -> usize { if s == "quit now" { 0 } else { s.chars().count() } }\n')
+    with rust_subject.RustSubject(f) as subject:
+        entry, _ = verify_py.entry_for(f, [], subject=subject)
+        r = verify_py.by_answers(entry, f, student(COUNTS_CHARACTERS), answers=1, prover=prover(lambda task: ALL), subject=subject)
+    assert r["shown"] is None and any("(`size(*['quit now']) == 8`" in x for x in r["refused"])
+
+
+@needs_rust
+def test_a_text_that_only_the_tests_of_the_file_hold_is_tried_whole():
+    # the assertion is not a direct one, so the text is no example; nothing in the function spells it
+    f = rust_read.read_function("/// How long the text is.\n"
+                                "pub fn size(s: &str) -> usize {\n"
+                                "    if s.len() == 7 && s.starts_with(char::is_uppercase) { 0 } else { s.chars().count() }\n"
+                                "}\n"
+                                "#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn a_title_of_seven_letters() {\n"
+                                '        let title = "Abcdefg";\n        assert_eq!(size(title), 0);\n    }\n}\n')
+    with rust_subject.RustSubject(f) as subject:
+        entry, _ = verify_py.entry_for(f, [], subject=subject)
+        assert not any("Abcdefg" in line for line in entry["rec"]["test_list"])
+        r = verify_py.by_answers(entry, f, student(COUNTS_CHARACTERS), answers=1, prover=prover(lambda task: ALL), subject=subject)
+    assert r["shown"] is None and any("(`size(*['Abcdefg']) == 7`" in x for x in r["refused"])
+
+
 @needs_rust
 def test_the_command_refuses_before_any_model_is_asked(tmp_path):
     path = tmp_path / "f.rs"

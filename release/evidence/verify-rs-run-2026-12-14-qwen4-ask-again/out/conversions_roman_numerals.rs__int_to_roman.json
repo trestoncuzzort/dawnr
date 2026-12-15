@@ -1,0 +1,535 @@
+{
+ "fn": "int_to_roman",
+ "tests": [
+  "assert int_to_roman(2) == 'II'",
+  "assert int_to_roman(1) == 'I'",
+  "assert int_to_roman(5) == 'V'",
+  "assert int_to_roman(10) == 'X'",
+  "assert int_to_roman(3) == 'III'",
+  "assert int_to_roman(7) == 'VII'"
+ ],
+ "refused": [
+  "answer 2: not well formed (task decreases without a self-call)",
+  "answer 3: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 4: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 5: not well formed (local syms init type mismatch)",
+  "answer 1: no prover proved it",
+  "specification 3: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1, body 1: does not parse",
+  "specification 1, body 2: does not parse",
+  "specification 1, body 3: does not parse",
+  "specification 2, body 1: fails a test",
+  "specification 2, body 2: fails a test",
+  "specification 2, body 3: fails a test",
+  "answer 2, asked again: fails a test (`assert int_to_roman(2) == 'II'`: undefined)",
+  "answer 3, asked again: the same task came back",
+  "answer 4, asked again: does not parse (unterminated block [Stmt])",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: does not parse (expected 'decreases', found 'end of input' [Stmt])",
+  "answer 5, asked again 2 times: the same task came back",
+  "specification 1, body 1, asked again: the same task came back",
+  "specification 1, body 2, asked again: does not parse",
+  "specification 1, body 2, asked again 2 times: the same task came back",
+  "specification 1, body 3, asked again: the same task came back",
+  "specification 3, asked again: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 3, asked again 2 times: `len(r) > 0; int_of_roman(r) == number; is_valid_roman(r)` is false at your function's own answer `int_to_roman(9) == 'IX'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (local syms init type mismatch)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert int_to_roman(2) == 'II'`: undefined)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found 'end of input' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`len(r) > 0; int_of_roman(r) == number; is_valid_roman(r)` is false at your function's own answer `int_to_roman(9) == 'IX'`",
+   "at": "int_to_roman(9) == 'IX'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     9
+    ],
+    "reference_said": "IX",
+    "agreed_before": 17
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: seq)\n  requires number >= 1\n  requires number <= 3999\n  ensures len(r) > 0\n  ensures forall i in [0, len(r)) . r[i] == 73 or r[i] == 86 or r[i] == 88 or r[i] == 76 or r[i] == 67 or r[i] == 68 or r[i] == 77\n  ensures r == rom(number)\nspec fun rom(n: int): seq\n  decreases n\n= if n >= 1000 then [77] + rom(n - 1000) else if n >= 900 then [67, 77] + rom(n - 900) else if n >= 500 then [68] + rom(n - 500) else if n >= 400 then [67, 68] + rom(n - 400) else if n >= 100 then [67] + rom(n - 100) else if n >= 90 then [88, 67] + rom(n - 90) else if n >= 50 then [76] + rom(n - 50) else if n >= 40 then [88, 76] + rom(n - 40) else if n >= 10 then [88] + rom(n - 10) else if n >= 9 then [73, 88] + rom(n - 9) else if n >= 5 then [86] + rom(n - 5) else if n >= 4 then [73, 86] + rom(n - 4) else if n >= 1 then [73] + rom(n - 1) else []\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate recursion\ntask f(number: int) returns (r: seq)\n  requires number >= 1\n  requires number <= 3999\n  ensures r == roman(number)\n  decreases number\nspec fun roman(n: int): seq\n  decreases n\n= if n >= 1000 then [77] + roman(n - 1000) else if n >= 900 then [67, 77] + roman(n - 900) else if n >= 500 then [68] + roman(n - 500) else if n >= 400 then [67, 68] + roman(n - 400) else if n >= 100 then [67] + roman(n - 100) else if n >= 90 then [88, 67] + roman(n - 90) else if n >= 50 then [76] + roman(n - 50) else if n >= 40 then [88, 76] + roman(n - 40) else if n >= 10 then [88] + roman(n - 10) else if n >= 9 then [73, 88] + roman(n - 9) else if n >= 5 then [86] + roman(n - 5) else if n >= 4 then [73, 86] + roman(n - 4) else if n >= 1 then [73] + roman(n - 1) else []\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: seq)\n  requires number >= 1 and number <= 3999\n  ensures len(r) > 0\n  ensures int_of_roman(r) == number\n  ensures is_valid_roman(r)\nspec fun is_roman_char(c: int): bool\n= c == 73 or c == 86 or c == 88 or c == 76 or c == 67 or c == 68 or c == 77\nspec fun roman_val(c: int): int\n= if c == 73 then 1 else if c == 86 then 5 else if c == 88 then 10 else if c == 76 then 50 else if c == 67 then 100 else if c == 68 then 500 else if c == 77 then 1000 else 0\nspec fun is_subtractive_pair(s: seq, i: int): bool\n= i + 1 < len(s) and roman_val(s[i]) < roman_val(s[i + 1])\nspec fun has_invalid_subtractive(s: seq, i: int): bool\n= i + 1 < len(s) and roman_val(s[i]) < roman_val(s[i + 1]) and not (s[i] == 73 and (s[i + 1] == 86 or s[i + 1] == 88) or s[i] == 88 and (s[i + 1] == 76 or s[i + 1] == 67) or s[i] == 67 and (s[i + 1] == 68 or s[i + 1] == 77))\nspec fun is_valid_roman(s: seq): bool\n  decreases len(s)\n= (forall i in [0, len(s)) . is_roman_char(s[i])) and (len(s) == 0 or roman_val(s[0]) <= 1000) and (forall i in [1, len(s)) . roman_val(s[i]) <= roman_val(s[i - 1])) and (forall i in [0, len(s)) . not is_subtractive_pair(s, i)) and (forall i in [0, len(s)) . not has_invalid_subtractive(s, i))\nspec fun int_of_roman(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else if len(s) == 1 then roman_val(s[0]) else if roman_val(s[0]) < roman_val(s[1]) then -roman_val(s[0]) + int_of_roman(s[1..len(s)]) else roman_val(s[0]) + int_of_roman(s[1..len(s)])\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      9
+     ],
+     "reference_said": "IX",
+     "agreed_before": 17
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 12,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1, body 1",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1, body 2",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

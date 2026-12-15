@@ -1,0 +1,523 @@
+{
+ "fn": "pad",
+ "tests": [
+  "assert pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]",
+  "assert pad([]) == [128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+  "assert pad([1]) == [1, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8]",
+  "assert pad([3, 1, 2]) == [3, 1, 2, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]",
+  "assert pad([2, 2]) == [2, 2, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,`: budget)",
+  "answer 2: does not parse (expected ')', found 'mod64' [Expr])",
+  "answer 3: does not parse (expected '{', found 'where' [Stmt])",
+  "answer 5: does not parse (expected '{', found 'x0100000000000000' [Stmt])",
+  "answer 4: `len(r) % 64 == 0; len(r) >= len(msg) + 9; len(r) <= len(msg) + 72; r[len(msg)] == 128; forall i in [len(msg) + 1, len(r) - 8) . r[i] == 0; len(r) % 64 == 48` is false at your function's own answer `pad([]) == [128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]`",
+  "specification 1: `len(r) == 64 * (len(message) + 8 + 63) / 64; len(r) == 64 + 64 * (len(message) + 7) / 64; r[0..len(message)] == message; r[len(message)] == 128; forall i in [len(message) + 1, len(r) - 8) . r[i] == 0; r[len(r) - 8] == 8 * len(message) / 281474976710656; r[len(r) - 7] == 8 * len(message) / 1099511627776; r[len(r) - 6] == 8 * len(message) / 4294967296; r[len(r) - 5] == 8 * len(message) / 16777216; r[len(r) - 4] == 8 * len(message) / 65536; r[len(r) - 3] == 8 * len(message) / 256; r[len(r) - 2] == 8 * len(message) / 16; r[len(r) - 1] == 8 * len(message)` is false at your function's own answer `pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]`",
+  "specification 2: `len(r) == (len(message) + 8) * 8 + 511 - (len(message) + 8) * 8 % 512; len(r) % 512 == 0; len(r) >= (len(message) + 1) * 8; r[0..len(message)] == message; r[len(message)] == 128; forall i in [len(message) + 1, len(r) - 8) . r[i] == 0; r[len(r) - 8] == len(message) * 8 - len(message) * 8 / 16777216 * 16777216; r[len(r) - 7] == len(message) * 8 / 65536 - len(message) * 8 / 16777216 * 256; r[len(r) - 6] == len(message) * 8 / 256 - len(message) * 8 / 65536 * 256; r[len(r) - 5] == len(message) * 8 - len(message) * 8 / 256 * 256; r[len(r) - 4] == 0; r[len(r) - 3] == 0; r[len(r) - 2] == 0; r[len(r) - 1] == 0` is false at your function's own answer `pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]`",
+  "specification 3: `len(r) == (len(message) + 8) * 8 + (if (len(message) + 8) % 64 < 56 then 56 - (len(message) + 8) % 64 else 120 - (len(message) + 8) % 64); len(r) % 64 == 0; r[0..len(message)] == message; r[len(message)] == 128; forall k in [len(message) + 1, len(r) - 8) . r[k] == 0; r[len(r) - 8] == len(message) * 8 / 16777216; r[len(r) - 7] == len(message) * 8 / 65536 % 256; r[len(r) - 6] == len(message) * 8 / 256 % 256; r[len(r) - 5] == len(message) * 8 / 256 / 256 % 256; r[len(r) - 4] == 0; r[len(r) - 3] == 0; r[len(r) - 2] == 0; r[len(r) - 1] == len(message) * 8 % 256` is false at your function's own answer `pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]`",
+  "answer 2, asked again: does not parse (expected ')', found 'mod64' [Expr])",
+  "answer 2, asked again 2 times: not well formed (argument type mismatch calling mod64)",
+  "answer 3, asked again: fails a test (`assert pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,`: it returns [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, )",
+  "answer 5, asked again: fails a test (`assert pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,`: it returns [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, )"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'mod64' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'where' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'x0100000000000000' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`len(r) % 64 == 0; len(r) >= len(msg) + 9; len(r) <= len(msg) + 72; r[len(msg)] == 128; forall i in [len(msg) + 1, len(r) - 8) . r[i] == 0; len(r) % 64 == 48` is false at your function's own answer `pad([]) == [128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]`",
+   "at": "pad([]) == [128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 0,
+    "points_failed": 5,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "expected": [
+      1,
+      2,
+      3,
+      128,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      24
+     ]
+    },
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 5,
+    "args": [
+     []
+    ],
+    "reference_said": [
+     128,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == 64 * (len(message) + 8 + 63) / 64; len(r) == 64 + 64 * (len(message) + 7) / 64; r[0..len(message)] == message; r[len(message)] == 128; forall i in [len(message) + 1, len(r) - 8) . r[i] == 0; r[len(r) - 8] == 8 * len(message) / 281474976710656; r[len(r) - 7] == 8 * len(message) / 1099511627776; r[len(r) - 6] == 8 * len(message) / 4294967296; r[len(r) - 5] == 8 * len(message) / 16777216; r[len(r) - 4] == 8 * len(message) / 65536; r[len(r) - 3] == 8 * len(message) / 256; r[len(r) - 2] == 8 * len(message) / 16; r[len(r) - 1] == 8 * len(message)` is false at your function's own answer `pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]`",
+   "at": "pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 37
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == (len(message) + 8) * 8 + 511 - (len(message) + 8) * 8 % 512; len(r) % 512 == 0; len(r) >= (len(message) + 1) * 8; r[0..len(message)] == message; r[len(message)] == 128; forall i in [len(message) + 1, len(r) - 8) . r[i] == 0; r[len(r) - 8] == len(message) * 8 - len(message) * 8 / 16777216 * 16777216; r[len(r) - 7] == len(message) * 8 / 65536 - len(message) * 8 / 16777216 * 256; r[len(r) - 6] == len(message) * 8 / 256 - len(message) * 8 / 65536 * 256; r[len(r) - 5] == len(message) * 8 - len(message) * 8 / 256 * 256; r[len(r) - 4] == 0; r[len(r) - 3] == 0; r[len(r) - 2] == 0; r[len(r) - 1] == 0` is false at your function's own answer `pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]`",
+   "at": "pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 37
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == (len(message) + 8) * 8 + (if (len(message) + 8) % 64 < 56 then 56 - (len(message) + 8) % 64 else 120 - (len(message) + 8) % 64); len(r) % 64 == 0; r[0..len(message)] == message; r[len(message)] == 128; forall k in [len(message) + 1, len(r) - 8) . r[k] == 0; r[len(r) - 8] == len(message) * 8 / 16777216; r[len(r) - 7] == len(message) * 8 / 65536 % 256; r[len(r) - 6] == len(message) * 8 / 256 % 256; r[len(r) - 5] == len(message) * 8 / 256 / 256 % 256; r[len(r) - 4] == 0; r[len(r) - 3] == 0; r[len(r) - 2] == 0; r[len(r) - 1] == len(message) * 8 % 256` is false at your function's own answer `pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]`",
+   "at": "pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 37
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'mod64' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (argument type mismatch calling mod64)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,`: it returns [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, )",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,`: it returns [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, )",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate loops\ntask f(message: seq) returns (r: seq)\n  requires forall i in [0, len(message)) . 0 <= message[i] and message[i] <= 255\n  ensures len(r) == 64 * (len(message) + 8 + 63) / 64\n  ensures len(r) == 64 + 64 * (len(message) + 7) / 64\n  ensures r[0..len(message)] == message\n  ensures r[len(message)] == 128\n  ensures forall i in [len(message) + 1, len(r) - 8) . r[i] == 0\n  ensures r[len(r) - 8] == 8 * len(message) / 281474976710656\n  ensures r[len(r) - 7] == 8 * len(message) / 1099511627776\n  ensures r[len(r) - 6] == 8 * len(message) / 4294967296\n  ensures r[len(r) - 5] == 8 * len(message) / 16777216\n  ensures r[len(r) - 4] == 8 * len(message) / 65536\n  ensures r[len(r) - 3] == 8 * len(message) / 256\n  ensures r[len(r) - 2] == 8 * len(message) / 16\n  ensures r[len(r) - 1] == 8 * len(message)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(message: seq) returns (r: seq)\n  requires forall i in [0, len(message)) . message[i] >= 0 and message[i] <= 255\n  ensures len(r) == (len(message) + 8) * 8 + 511 - (len(message) + 8) * 8 % 512\n  ensures len(r) % 512 == 0\n  ensures len(r) >= (len(message) + 1) * 8\n  ensures r[0..len(message)] == message\n  ensures r[len(message)] == 128\n  ensures forall i in [len(message) + 1, len(r) - 8) . r[i] == 0\n  ensures r[len(r) - 8] == len(message) * 8 - len(message) * 8 / 16777216 * 16777216\n  ensures r[len(r) - 7] == len(message) * 8 / 65536 - len(message) * 8 / 16777216 * 256\n  ensures r[len(r) - 6] == len(message) * 8 / 256 - len(message) * 8 / 65536 * 256\n  ensures r[len(r) - 5] == len(message) * 8 - len(message) * 8 / 256 * 256\n  ensures r[len(r) - 4] == 0\n  ensures r[len(r) - 3] == 0\n  ensures r[len(r) - 2] == 0\n  ensures r[len(r) - 1] == 0\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate loops\ntask f(message: seq) returns (r: seq)\n  ensures len(r) == (len(message) + 8) * 8 + (if (len(message) + 8) % 64 < 56 then 56 - (len(message) + 8) % 64 else 120 - (len(message) + 8) % 64)\n  ensures len(r) % 64 == 0\n  ensures r[0..len(message)] == message\n  ensures r[len(message)] == 128\n  ensures forall k in [len(message) + 1, len(r) - 8) . r[k] == 0\n  ensures r[len(r) - 8] == len(message) * 8 / 16777216\n  ensures r[len(r) - 7] == len(message) * 8 / 65536 % 256\n  ensures r[len(r) - 6] == len(message) * 8 / 256 % 256\n  ensures r[len(r) - 5] == len(message) * 8 / 256 / 256 % 256\n  ensures r[len(r) - 4] == 0\n  ensures r[len(r) - 3] == 0\n  ensures r[len(r) - 2] == 0\n  ensures r[len(r) - 1] == len(message) * 8 % 256\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`pad([1, 2, 3]) == [1, 2, 3, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 0,
+     "points_failed": 5,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ]
+      ],
+      "expected": [
+       1,
+       2,
+       3,
+       128,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       24
+      ]
+     },
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 5,
+     "args": [
+      []
+     ],
+     "reference_said": [
+      128,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 4,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}
