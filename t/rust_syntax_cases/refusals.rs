@@ -443,3 +443,61 @@ pub fn dereferenced_assignment(mut v: Vec<i32>) -> Vec<i32> {
     w[0] = 1;
     v
 }
+
+// One refusal each: what follows from the first thing refused is not a refusal of its own.
+pub type Count = u32;
+
+pub fn number_for_a_refused_type() -> u32 {
+    let n: Count = 300;
+    n
+}
+
+pub fn number_after_a_refused_value(s: &str) -> bool {
+    s.len() > 300
+}
+
+pub fn number_before_a_refused_value(s: &str) -> bool {
+    300 < s.len()
+}
+
+pub fn number_with_no_type() -> bool {
+    let x = 7;
+    300 < x
+}
+
+pub fn returns_early(a: i32) {
+    if a > 0 {
+        return;
+    }
+    let _b = a;
+}
+
+pub fn open_range(n: u32) -> u32 {
+    let mut s = 0;
+    for i in 0.. {
+        if i >= n {
+            return s;
+        }
+        s += i;
+    }
+    s
+}
+
+pub fn reversed_range(n: u32) -> u32 {
+    let mut s = 0;
+    for i in (0..n).rev() {
+        s += i;
+    }
+    s
+}
+
+pub fn float_written_as_an_integer(a: i32) -> bool {
+    let x = 1f32;
+    x > 0.5 && a > 0
+}
+
+pub fn pushes_a_vector_of_vectors(g: Vec<Vec<i32>>) -> usize {
+    let mut all = Vec::new();
+    all.push(g);
+    all.len()
+}

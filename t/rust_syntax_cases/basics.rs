@@ -248,3 +248,16 @@ pub fn shadowed_loop_variable(n: usize) -> usize {
     }
     s + i
 }
+
+pub fn first_repeat(v: &[i32]) -> usize {
+    for i in 0..v.len() {
+        let mut j = i + 1;
+        while j < v.len() {
+            if v[i] == v[j] {
+                return j;
+            }
+            j += 1;
+        }
+    }
+    v.len()
+}

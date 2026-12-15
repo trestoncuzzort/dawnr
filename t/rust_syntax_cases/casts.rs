@@ -17,6 +17,22 @@ pub fn literal_suffix() -> u64 {
     7u8 as u64
 }
 
+pub fn literal_cast() -> u64 {
+    7 as u64
+}
+
+pub fn negative_literal_cast() -> i64 {
+    -1 as i64
+}
+
+pub fn literal_cast_wraps() -> u8 {
+    300 as u8
+}
+
+pub fn literal_cast_big() -> u64 {
+    3_000_000_000 as u64
+}
+
 pub fn narrow(x: u64) -> u32 {
     x as u32
 }
@@ -81,6 +97,15 @@ pub fn index_cast_to_u32(v: &[i64], i: i64) -> i64 {
 
 pub fn range_cast(v: &[i64], a: i64, b: i64) -> Vec<i64> {
     v[a as usize..b as usize].to_vec()
+}
+
+// `..=E` ends one past E: read as E itself, `b as usize` with b = -1 would end the slice at 0, where Rust panics.
+pub fn inclusive_range_cast(v: &[i64], a: i64, b: i64) -> Vec<i64> {
+    v[a as usize..=b as usize].to_vec()
+}
+
+pub fn inclusive_range_cast_unsigned(v: &[i64], a: i64, b: u32) -> Vec<i64> {
+    v[a as usize..=b as usize].to_vec()
 }
 
 pub fn assigned_index_cast(mut v: Vec<i64>, i: i64) -> Vec<i64> {

@@ -155,6 +155,15 @@ pub fn push_to_element(mut g: Vec<Vec<i32>>) -> Vec<Vec<i32>> {
     g
 }
 
+pub fn unknown_elements(c: bool) -> bool {
+    let mut g = Vec::new();
+    if c {
+        return g.len() > 1 && g[0] < g[1];
+    }
+    g.push(1);
+    false
+}
+
 pub fn length_of_text(s: &str) -> usize {
     s.len()
 }

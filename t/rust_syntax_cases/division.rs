@@ -40,10 +40,26 @@ pub fn widened_then_divided(x: u32, k: i64) -> i64 {
     (x as i64 + k) / 2
 }
 
+pub fn widened_untyped_then_divided(x: u32) -> i64 {
+    let k = -3;
+    (x as i64 + k) / 2
+}
+
 pub fn widened_by_variable(x: u32, k: i64) -> i64 {
     (x as i64 + k) / (x as i64)
 }
 
 pub fn length_div(v: &[i32], k: usize) -> usize {
     v.len() / k
+}
+
+// The type found for a local with no written type goes with it: an unsigned one divides as it is.
+pub fn unsigned_through_a_local(c: bool, a: u32, b: u32, k: u32) -> u32 {
+    let m = if c { a } else { b };
+    m / k
+}
+
+pub fn signed_through_a_local(c: bool, a: i32, b: i32, k: i32) -> i32 {
+    let m = if c { a } else { b };
+    m / k
 }
