@@ -35,8 +35,11 @@ The inputs, in this order and without repeats:
   2. the arguments of the file's own direct tests, when every argument is an integer, a bool or a list of them;
   3. the integers written in the source and their neighbours (python_seeds.additions, with the subject's `seeds`);
   4. the edges: for each integer parameter, the least and greatest value of every Rust integer width that lies inside the
-     parameter's own Rust type, each with its two neighbours, and 0, 1 and -1; one parameter at an edge at a time, the
-     others at a drawn point; at most EDGE_LIMIT inputs, dealt out to the parameters in turn.
+     parameter's own Rust type, each with its two neighbours, and 0, 1 and -1; for each parameter that is a sequence
+     of integers, a sequence of one element at each such edge of the element's type, then a 0 followed by it (the
+     drawn sequences of a `&[u16]` hold 0 to 40 only, so a cast of an element that wraps at 256 is met nowhere
+     else); one parameter at an edge at a time, the others at a drawn point; at most EDGE_LIMIT inputs, dealt out
+     to the parameters in turn.
 The domain's integers reach 2 ** 31 and its neighbours, 10 ** 6 and 40 either side of 0, so a cast to i32 is met; they
 never reach 255 or 256, 65535 or 65536, 2 ** 32 or 2 ** 63, which a cast of a narrow parameter (u16 as u8) or of an
 unsigned one (u64 as i64) is wrong at and nowhere else the first two sources go.
@@ -60,7 +63,8 @@ import to_python                                                # noqa: E402
 import typed_values                                             # noqa: E402
 
 MIN_ANSWERED = 10               # fewer answered inputs than this say too little to call a program the function's twin
-EDGE_LIMIT = 64                 # inputs from the edges of the integer widths, all parameters together
+EDGE_LIMIT = 128                # inputs from the edges of the integer widths, all parameters together: three 64-bit
+                                # parameters, 34 edges each, are not cut
 EDGE_BASES = 8                  # how many drawn points the other parameters are taken from, in turn
 WIDTHS = (8, 16, 32, 64, 128)
 KINDS = ("value", "list")       # the boundary forms this check carries: ints, bools and pairs as they are, sequences as lists
@@ -248,12 +252,17 @@ class _Inputs:
         return extra
 
     def edges(self, bases: list[dict], seen: set) -> list[dict]:
-        """One parameter at a time at an edge of an integer width, the others at a drawn point; dealt out to the
-        integer parameters in turn so a cap cuts the widest widths of all of them alike."""
+        """One parameter at a time at an edge of an integer width, the others at a drawn point: an integer parameter at
+        the edge itself, a sequence of integers as one element at the edge and then as a 0 followed by it. Dealt out
+        to the parameters in turn so a cap cuts the widest widths of all of them alike."""
         columns = []
         for i, (name, ty) in enumerate(self.names):
-            if ty == "int" and self.types[i]["k"] == "int":
-                columns.append((name, edge_values(*bounds(self.types[i]["name"]))))
+            rust = self.types[i]
+            if ty == "int" and rust["k"] == "int":
+                columns.append((name, edge_values(*bounds(rust["name"]))))
+            elif ty == "seq" and rust["k"] == "seq" and rust["of"]["k"] == "int":
+                ends = edge_values(*bounds(rust["of"]["name"]))
+                columns.append((name, [(v,) for v in ends] + [(0, v) for v in ends]))
         out = []
         if not bases:
             return out

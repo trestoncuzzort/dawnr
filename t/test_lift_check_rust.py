@@ -206,8 +206,7 @@ def test_no_input_is_tried_twice_and_each_is_in_order_of_its_source():
     keys = [repr(a) for a in subject.asked]
     assert len(keys) == len(set(keys)) == r["inputs"]
     assert r["from"]["file tests"] == 1 and r["from"]["integers"] > 0 and r["from"]["drawn"] <= 200
-    drawn, file_tests = r["from"]["drawn"], r["from"]["file tests"]
-    assert subject.asked[drawn] == [77, 1]
+    assert subject.asked[r["from"]["drawn"]] == [77, 1]                 # the file's own test comes right after the drawn
     assert all(rust_range(a) for a in subject.asked)
 
 
@@ -264,16 +263,39 @@ def test_edges_for_a_signed_64_bit_parameter_and_one_at_a_time():
     assert all(not (a[0] > 255 or a[0] < -129) or a[1] in range(-40, 41) for a in edges)
     values = {v for a in edges for v in a}
     assert {-128, -129, 127, 128, 255, 256, 65536, 2 ** 31 - 2, 2 ** 32} <= values
-    many = rust_read.read_function("pub fn f(a: i64, b: i64, c: i64, d: i64) -> i64 { a }")
-    r = check.compare(task(t_add("r := a;", "a: int, b: int, c: int, d: int")), many, Fake(lambda a, b, c, d: a))
-    assert r["from"]["edges"] == check.EDGE_LIMIT == 64
+    assert {2 ** 63 - 1, 2 ** 63 - 2, -2 ** 63, -2 ** 63 + 1} <= values      # the cap cuts no edge of two parameters
+    many = rust_read.read_function("pub fn f(a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 { a }")
+    five = task(t_add("r := a;", "a: int, b: int, c: int, d: int, e: int"))
+    r = check.compare(five, many, Fake(lambda a, b, c, d, e: a))
+    assert r["from"]["edges"] == check.EDGE_LIMIT == 128
 
 
-def test_no_edges_without_an_integer_parameter():
-    r, _ = run(t_add("r := len(s);", "s: seq"), "pub fn f(s: &[i64]) -> usize { s.len() }", lambda s: len(s))
-    assert r["outcome"] == "agrees" and r["from"]["edges"] == 0
+def test_no_edges_without_an_integer_or_a_sequence_of_integers():
     r, _ = run(t_add("r := not b;", "b: bool", "bool"), "pub fn f(b: bool) -> bool { !b }", lambda b: not b)
-    assert r["from"]["edges"] == 0
+    assert r["from"]["edges"] == 0 and r["inputs"] == 2
+
+
+FIRST_AS_U8 = "pub fn f(s: &[u16]) -> u8 { if s.is_empty() { 0 } else { s[0] as u8 } }"
+FIRST_KEPT = "if len(s) == 0 {\n    r := 0;\n  } else {\n    r := s[0];\n  }"
+
+
+def first_as_u8(s):
+    return s[0] & 0xFF if s else 0
+
+
+def test_an_edge_of_the_element_width_is_tried_in_a_sequence_parameter():
+    # the drawn sequences of a &[u16] hold 0 to 40 only: a cast of an element that wraps at 256 is met at an edge alone
+    r, subject = run(t_add(FIRST_KEPT, "s: seq"), FIRST_AS_U8, first_as_u8)
+    assert r["outcome"] == "disagrees" and r["first"]["args"] == [[256]] and r["first"]["rust"] == 0
+    assert r["first"]["t"] == 256 and r["from"]["edges"] > 0
+    asked = [a[0] for a in subject.asked]
+    assert [255] in asked and [65535] in asked and [0, 65535] in asked and [0, 32768] in asked
+    assert all(0 <= v <= 65535 for a in asked for v in a)          # an element its type cannot hold is never given
+    # a sequence of 64-bit elements gets both ends of the width, alone and after a 0
+    r, subject = run(t_add("r := len(s);", "s: seq"), "pub fn f(s: &[i64]) -> usize { s.len() }", lambda s: len(s))
+    asked = [a[0] for a in subject.asked]
+    assert r["outcome"] == "agrees" and r["from"]["edges"] > 0
+    assert [2 ** 63 - 1] in asked and [-2 ** 63] in asked and [0, 2 ** 63 - 1] in asked and [0, -2 ** 63] in asked
 
 
 # ---------------------------------------------------------------- known-wrong readings
@@ -402,17 +424,35 @@ def test_every_planted_wrong_reading_is_refused():
     assert len(WRONG) >= 16
 
 
+def rust_abs(x):
+    if x == -128:
+        raise OverflowError("attempt to negate with overflow")
+    return abs(x)
+
+
+def rust_sub(a, b):
+    if a < b:
+        raise OverflowError("attempt to subtract with overflow")
+    return a - b
+
+
+# (a reading that is right, the Rust function, what Rust does)
+RIGHT = [
+    (t_add("r := a - b;"), "pub fn f(a: i64, b: i64) -> i64 { a - b }", lambda a, b: checked(a - b)),
+    (t_add("r := (a, b);", returns="(int, int)"), "pub fn f(a: i64, b: i64) -> (i64, i64) { (a, b) }",
+     lambda a, b: (a, b)),
+    (t_add("r := a <= b;", returns="bool"), "pub fn f(a: i64, b: i64) -> bool { a <= b }", lambda a, b: a <= b),
+    (t_add("r := x;", "x: int"), "pub fn f(x: u8) -> u8 { x as u8 }", lambda x: x & 0xFF),
+    (t_add("r := x;", "x: int"), "pub fn f(x: i16) -> i64 { x as i64 }", lambda x: x),
+    # the two controls: right wherever Rust answers, and Rust gives no answer at an input that is asked
+    (t_add("r := if x < 0 then -x else x;", "x: int"), "pub fn f(x: i8) -> i8 { x.abs() }", rust_abs),
+    (t_add("r := a - b;"), "pub fn f(a: u32, b: u32) -> u32 { a - b }", rust_sub),
+]
+
+
 def test_a_correct_reading_of_each_planted_function_agrees():
     # the stand-ins are sound: the same Rust beside a reading that is right is never a disagreement
-    right = [
-        (t_add("r := a - b;"), "pub fn f(a: i64, b: i64) -> i64 { a - b }", lambda a, b: checked(a - b)),
-        (t_add("r := (a, b);", returns="(int, int)"), "pub fn f(a: i64, b: i64) -> (i64, i64) { (a, b) }",
-         lambda a, b: (a, b)),
-        (t_add("r := a <= b;", returns="bool"), "pub fn f(a: i64, b: i64) -> bool { a <= b }", lambda a, b: a <= b),
-        (t_add("r := x;", "x: int"), "pub fn f(x: u8) -> u8 { x as u8 }", lambda x: x & 0xFF),
-        (t_add("r := x;", "x: int"), "pub fn f(x: i16) -> i64 { x as i64 }", lambda x: x),
-    ]
-    for t, rust, fn in right:
+    for t, rust, fn in RIGHT:
         r, _ = run(t, rust, fn)
         assert r["outcome"] == "agrees", (rust, r)
 
@@ -424,20 +464,12 @@ def test_the_wrap_of_32_bits_is_found_by_the_drawn_inputs_already():
 
 
 def test_where_rust_has_no_answer_nothing_is_claimed_the_absolute_value_of_the_least_number():
-    def rust_abs(x):
-        if x == -128:
-            raise OverflowError("attempt to negate with overflow")
-        return abs(x)
     r, subject = run(t_add("r := if x < 0 then -x else x;", "x: int"), "pub fn f(x: i8) -> i8 { x.abs() }", rust_abs)
     assert r["outcome"] == "agrees" and r["set aside"] > 0 and r["first"] is None
     assert [-128] in subject.asked          # the least value was tried, and the reading's 128 was not held against Rust
 
 
 def test_where_rust_has_no_answer_nothing_is_claimed_unsigned_subtraction_below_zero():
-    def rust_sub(a, b):
-        if a < b:
-            raise OverflowError("attempt to subtract with overflow")
-        return a - b
     r, subject = run(t_add("r := a - b;"), "pub fn f(a: u32, b: u32) -> u32 { a - b }", rust_sub)
     assert r["outcome"] == "agrees" and r["set aside"] > 0 and r["first"] is None
     assert any(a[0] < a[1] for a in subject.asked)
@@ -445,6 +477,71 @@ def test_where_rust_has_no_answer_nothing_is_claimed_unsigned_subtraction_below_
 
 
 # ---------------------------------------------------------------- the compiled function
+
+class Beside:
+    """The compiled function as the subject, with its stand-in asked at every input too. `differ` keeps each input
+    where the stand-in says something else than Rust does: there the stand-in, and with it a test above, is wrong
+    about Rust. An input where Rust runs out of time is left out, since a stand-in has no clock."""
+
+    def __init__(self, subject, fn):
+        self.subject, self.fn, self.NoAnswer, self.differ, self.asked = subject, fn, subject.NoAnswer, [], 0
+
+    def answer(self, args):
+        self.asked += 1
+        try:
+            want = ("value", self.fn(*args))
+        except Fake.NoAnswer:
+            want = ("none", None)
+        try:
+            got = self.subject.answer(args)
+        except rust_sandbox.CallTimeout:
+            raise
+        except self.NoAnswer:
+            if want[0] == "value":
+                self.differ.append((list(args), "no answer", want[1]))
+            raise
+        if want[0] == "none" or not to_python._t_same(got, want[1]):
+            self.differ.append((list(args), got, want[1]))
+        return got
+
+    def seeds(self, src, fn):
+        return self.subject.seeds(src, fn)
+
+
+def beside(t, rust, fn):
+    """(the result, the subject) of the check of a t program beside the Rust function itself, compiled and run in the
+    sandbox, with the stand-in `fn` asked beside it."""
+    import rust_subject
+    function = rust_read.read_function(rust)
+    with rust_subject.RustSubject(function) as subject:
+        both = Beside(subject, fn)
+        return check.compare(task(t), function, both, rust), both
+
+
+@needs_rust
+@pytest.mark.parametrize("case", WRONG, ids=[c[0] for c in WRONG])
+def test_a_planted_wrong_reading_is_refused_beside_the_compiled_function(case):
+    name, t, rust, fn, exposes = case
+    r, both = beside(t, rust, fn)
+    assert both.differ == [], both.differ[:3]           # the stand-in says what Rust says at every input asked
+    assert r["outcome"] == "disagrees" and exposes(r["first"]["args"]), r
+    assert both.asked == r["inputs"] and r["answered"] + r["set aside"] < r["inputs"]
+
+
+@needs_rust
+def test_a_right_reading_agrees_beside_the_compiled_function():
+    for t, rust, fn in RIGHT:
+        r, both = beside(t, rust, fn)
+        assert both.differ == [], (rust, both.differ[:3])
+        assert r["outcome"] == "agrees" and r["answered"] >= check.MIN_ANSWERED, (rust, r)
+
+
+@needs_rust
+def test_the_cast_of_an_element_is_refused_beside_the_compiled_function():
+    r, both = beside(t_add(FIRST_KEPT, "s: seq"), FIRST_AS_U8, first_as_u8)
+    assert both.differ == [], both.differ[:3]
+    assert r["outcome"] == "disagrees" and r["first"]["args"] == [[256]] and r["first"]["rust"] == 0, r
+
 
 @needs_rust
 @needs_dafny
