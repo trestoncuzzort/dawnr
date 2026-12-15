@@ -191,3 +191,35 @@ What this is worth, and what it is not:
   comparison as it is now that reply would have been refused and the run would have gone on to the function's other
   replies; what it would then have shown is not known. Each count would be lower by one at most.
 - **The Python route has the same gap and is not changed.**
+
+## Read again, 2026-12-15 00:25Z
+
+Nothing above is changed. A second reading counted every number of the result again from the kept files with a
+script of its own: the 34 rows against the records of the three runs, the three lines, the table, the split of the
+96, and each prediction as it is worded. It found each as written. It also found two things said above with
+nothing kept to check them by, and four smaller ones.
+
+- **The two control runs left no file in the repository.** The same was done again on 2026-12-15 from 00:22Z with a
+  record kept, `release/evidence/verify-rs-recompare-2026-12-14/controls.txt`: the command at `48a059b5`, at
+  `0d24773e`, at `c7d06f2f`, which added `--read`, and at `d94cfa27` (below), each in a checkout of its own. All
+  four ended with exit code 1 and wrote and printed the bytes kept. The record has the sha256 of each, a test holds
+  them to the kept files, and the folder's README has the lines that made it.
+- **The run did not write down the collection's commit.** Read on the machine on 2026-12-15, it is `976f1cdc`, the
+  newest entry of the collection's reflog is the checkout of 2026-12-12 that put it there, and no file in it is
+  changed (the same record). The run's times and exit code are kept now as its wrapper wrote them (`state.txt` in
+  that folder). The user and the tools named above were noted by the wrapper in a file that names the machine's
+  folders and is not kept; the record gives them as read again.
+- **"No other of the 34 is" refused says less than it may seem to.** 27 of the other 33 are twins of functions
+  with no text parameter, which the added inputs do not reach: P3 called them untouched before the run. What speaks
+  for the change refusing no right twin is the six twins of three functions, which the sentence after it names.
+  The pull request's text and comment and `docs/COMMANDS.md` named the 33 without that; they now name the six.
+- **`34 compared inputs` in the refused twin's line is not the count of inputs it was held to.** It counts the
+  inputs its program answered as the function did. The folder's README now says what the two numbers of a line
+  count.
+- **The test named above holds the numbers of this section as they are written again in the test.** It does not
+  read this file: a number changed here would fail no test.
+- **`--read` took `--edition` and did nothing with it.** It refuses it now (`d94cfa27`). What a run does is as it
+  was: the fourth run of the record is at that commit.
+
+Left as it is: under `--read`, a path that does not exist ends in Python's traceback, as a wrong run folder does
+in a run.

@@ -1,7 +1,9 @@
 """t/verify_rs_recompare.py holds the twins a kept run showed against their Rust functions again, by the comparison
 as it stands now, with no model and no prover. The tests that compile Rust are skipped where no sandbox for Rust
 runs."""
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -245,3 +247,27 @@ def test_the_published_counts_of_the_twins_held_again():
         record = json.loads((KEPT / row["run"] / "out" / f"{row['name']}.json").read_text(encoding="utf-8"))
         integers = {k: v for k, v in row["now"]["seeding"].items() if k != "text inputs"}
         assert integers == record["shown"]["seeding"], row["name"]
+
+
+def as_git_holds(path):
+    """The sha256 of a kept file, with the line ends git holds it with."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def test_the_kept_record_of_the_command_run_again_names_the_bytes_kept_beside_it(capsys):
+    # release/evidence/verify-rs-recompare-2026-12-14/controls.txt: the registered command once more at four commits,
+    # the registered run's and the one before the sandbox's change among them, each in a checkout of its own with no
+    # file changed. state.txt: the two lines the wrapper of the registered run wrote around it
+    record = (HELD_AGAIN / "controls.txt").read_text(encoding="utf-8")
+    wrote, printed = as_git_holds(HELD_AGAIN / "now.jsonl"), as_git_holds(HELD_AGAIN / "now.txt")
+    assert f"kept now.jsonl: sha256 {wrote}\n" in record and f"kept now.txt: sha256 {printed}\n" in record
+    runs = re.findall(r"^commit ([0-9a-f]{40}), files changed in its checkout: (\d+); from \S+ to \S+; exit code (\d+); "
+                      r"(\d+) bytes on standard error\n  wrote: sha256 ([0-9a-f]{64})\n  printed: sha256 ([0-9a-f]{64})$",
+                      record, re.M)
+    assert [commit[:8] for commit, *_ in runs] == ["48a059b5", "0d24773e", "c7d06f2f", "d94cfa27"]
+    assert [tuple(rest) for _, *rest in runs] == [("0", "1", "0", wrote, printed)] * 4
+    assert record.count("sha256 ") == 2 + 2 * len(runs)             # no run of the record is left out above
+    assert re.search(r"^collection: commit 976f1cdc[0-9a-f]{32}; .*; files changed in it: 0$", record, re.M)
+    # the exit code the registered run ended with is the one its kept rows give
+    assert again.main(["--read", str(HELD_AGAIN / "now.jsonl")]) == 1
+    assert (HELD_AGAIN / "state.txt").read_text(encoding="utf-8").splitlines()[-1].endswith(" exit code 1")
