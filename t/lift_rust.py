@@ -77,6 +77,7 @@ REFUSALS = {
     "ambiguous-function": "The file has more than one function of that name.",
     "too-deep": "The function is nested more deeply than the reader follows.",
     "unread-syntax": "A piece of syntax, or a key of the helper's tree, that no rule reads.",
+    "reader-fault": "The reader itself failed while it walked the function. A fault of the reader, not of the Rust.",
     "unread-item": "An item of the file that the guard on the whole file has no rule for.",
     "unread-type": "A type that no rule reads, such as a raw pointer or the never type.",
     "shadowed-macro": "The file defines a macro named as one the grammar helper opens as the standard one.",
@@ -911,6 +912,7 @@ class _Walk:
             if body.get("mut"):
                 self.refuse("mut-ref-param" if where == "param" else "reference", text)
                 return BAD, None
+            self.note("shared-ref-as-value")
             return self._type(body.get("elem"), where)
         if kind == "slice":
             self.only(body, "a slice type", "elem")
@@ -1958,7 +1960,7 @@ def _walk(tree, fn: str) -> _Walk:
     except (TypeError, KeyError, AttributeError, IndexError, ValueError) as e:
         if SELF_CHECK:
             raise
-        walk.refusals.append(("unread-syntax", f"the tree is not in the grammar helper's format ({type(e).__name__})"))
+        walk.refusals.append(("reader-fault", f"the walk failed ({type(e).__name__})"))
     if walk.refusals:
         walk.exec = None
     return walk

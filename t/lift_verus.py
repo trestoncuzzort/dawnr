@@ -1114,6 +1114,9 @@ DAFNY_RESERVED = {
     "provides", "reads", "real", "refines", "requires", "return", "returns", "reveal", "reveals",
     "seq", "set", "static", "string", "then", "this", "trait", "true", "twostate", "type", "unchanged",
     "var", "while", "witness", "yield", "yields", "least", "greatest", "older", "hide",
+    # the rest of the alphabetic strings of the grammar of the pinned Dafny (Dafny.atg at v4.11.0: "all alphabetic
+    # strings used in the grammar become reserved words automatically")
+    "assigned", "colemma", "copredicate", "for", "inductive", "nonincreases", "replaceable", "replaces",
 }
 
 

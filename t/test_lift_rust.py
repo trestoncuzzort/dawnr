@@ -390,6 +390,7 @@ def test_what_a_rule_dropped_or_widened_is_on_the_reading():
     has("basics", "for_range", "for-range-as-while")
     has("basics", "mut_param", "mut-param-as-local")
     has("basics", "refs", "shared-ref-as-value")
+    has("basics", "guarded_index", "shared-ref-as-value")           # a `&` in the signature alone
     has("names", "rebind", "shadowing-let-renamed")
     has("names", "shadows_parameter", "shadowing-let-renamed")
     has("basics", "shadowed_loop_variable", "shadowing-let-renamed")
@@ -697,6 +698,7 @@ def test_no_reading_of_a_case_met_a_broken_tree_or_the_printers_own_refusal():
         for reason, detail in reading(case, fn).refusals:
             assert "helper's format" not in detail, (case, fn, detail)
             assert reason != "verus-unparsed", (case, fn, detail)
+            assert reason != "reader-fault", (case, fn, detail)
 
 
 def test_a_fault_of_the_printer_is_a_refusal_and_is_raised_under_the_self_check(monkeypatch):
@@ -709,6 +711,45 @@ def test_a_fault_of_the_printer_is_a_refusal_and_is_raised_under_the_self_check(
     monkeypatch.setattr(lift_rust, "SELF_CHECK", True)
     with pytest.raises(KeyError):
         reading("basics", "add")
+
+
+def test_a_fault_of_the_walk_has_its_own_name_and_is_raised_under_the_self_check(monkeypatch):
+    def broken(self, tree):
+        raise KeyError("a fault")
+
+    monkeypatch.setattr(lift_rust._Walk, "run", broken)
+    r = reading("basics", "add")
+    assert r.dafny is None and r.refusals == [("reader-fault", "the walk failed (KeyError)")]
+    monkeypatch.setattr(lift_rust, "SELF_CHECK", True)
+    with pytest.raises(KeyError):
+        reading("basics", "add")
+
+
+def test_the_question_mark_is_refused_by_its_own_name():
+    assert "try" in reasons("refusals", "tries")
+
+
+# Every alphabetic string of the grammar of the pinned Dafny, Source/DafnyCore/Dafny.atg at v4.11.0, whose TOKENS
+# section says: "all alphabetic strings used in the grammar become reserved words automatically". Left out: `bv`, the
+# start of the bit-vector names, and `object?`, which no Rust name can be.
+DAFNY_WORDS = (
+    "ORDINAL abstract allocated array as assert assigned assume bool break by calc case char class codatatype colemma "
+    "const constructor continue copredicate datatype decreases else ensures exists expect export extends false field for "
+    "forall fresh function ghost greatest hide if imap import in include inductive int invariant is iset iterator label "
+    "least lemma locals map match method modifies modify module multiset nameonly nat new newtype nonincreases null "
+    "object old older opaque opened predicate print provides reads real refines replaceable replaces requires return "
+    "returns reveal reveals seq set static string then this trait true twostate type unchanged var while witness yield "
+    "yields").split()
+# the words the grammar's own `Ident` turns back into a name ("convert it to an ident")
+DAFNY_NAMES_AFTER_ALL = {"least", "greatest", "older", "opaque", "hide", "reveal", "field", "locals"}
+
+
+def test_a_word_the_pinned_dafny_reserves_is_renamed_or_refused():
+    assert len(DAFNY_WORDS) == 100
+    for word in DAFNY_WORDS:
+        kept = lift_rust.lv.dn(word) == word and not lift_rust._DAFNY_TOKEN.fullmatch(word)
+        assert not kept or word in DAFNY_NAMES_AFTER_ALL, word
+    assert lift_rust.lv.dn("assigned") == "assigned_v" and lift_rust.lv.dn("replaces") == "replaces_v"
 
 
 def test_a_number_token_is_read_as_rustc_writes_it():
@@ -725,7 +766,7 @@ def test_a_number_token_is_read_as_rustc_writes_it():
 
 def test_every_refusal_name_is_documented():
     seen = {reason for case, fn, _ in EVERY for reason, _ in reading(case, fn).refusals}
-    seen |= {"no-function", "ambiguous-function", "unread-syntax", "unread-item", "too-deep", "not-parsed"}
+    seen |= {"no-function", "ambiguous-function", "unread-syntax", "unread-item", "too-deep", "not-parsed", "reader-fault"}
     assert seen <= set(lift_rust.REFUSALS), sorted(seen - set(lift_rust.REFUSALS))
     for name, sentence in lift_rust.REFUSALS.items():
         assert sentence.endswith(".") and len(sentence) > 20, name
