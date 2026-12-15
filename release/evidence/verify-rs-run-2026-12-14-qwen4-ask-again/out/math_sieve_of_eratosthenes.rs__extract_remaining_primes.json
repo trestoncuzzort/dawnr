@@ -1,0 +1,629 @@
+{
+ "fn": "extract_remaining_primes",
+ "tests": [
+  "assert extract_remaining_primes([True, False], 2) == []",
+  "assert extract_remaining_primes([], 0) == []",
+  "assert extract_remaining_primes([True], 1) == []",
+  "assert extract_remaining_primes([True, True, False], 3) == []",
+  "assert extract_remaining_primes([False, False], 1) == []",
+  "assert extract_remaining_primes([True, False], 0) == [0]"
+ ],
+ "refused": [
+  "answer 2: does not parse (expected ']', found ')' [Expr])",
+  "answer 3: not well formed (and over non-bool)",
+  "answer 4: not well formed (and over non-bool)",
+  "answer 5: does not parse (expected ']', found '|' [Expr])",
+  "answer 1: no prover proved it",
+  "specification 3: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1: `len(r) == sieve.count(true) - (if start < len(sieve) then sieve[start..len(sieve)].count(true) else 0); forall i in [0, len(r)) . r[i] >= start and r[i] < len(sieve) and sieve[r[i]]; forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+  "specification 2: `len(r) == sieve.count([true]) - sieve[0..start].count([true]); forall k in [0, len(r)) . 0 <= r[k] and r[k] < len(sieve) and sieve[r[k]]; forall i in [start, len(sieve)) . sieve[i] ==> (exists k in [0, len(r)) . r[k] == i); forall k in [0, len(r)) . exists i in [start, len(sieve)) . sieve[i] and r[k] == i; forall i in [start, len(sieve)) . sieve[i] ==> r[i - start + sieve[0..start].count([true]) - sieve[0..i].count([true])] == true` is false at your function's own answer `extract_remaining_primes([True], 0) == [0]`",
+  "answer 2, asked again: `forall i in [0, len(r)) . i >= start and i < len(sieve) and sieve[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i); forall i in [0, len(r)) . exists j in [0, i) . r[j] < r[i]` is false at your function's own answer `extract_remaining_primes([True], 0) == [0]`",
+  "answer 3, asked again: not well formed (== wants two values of one type, found 'int' and 'bool')",
+  "answer 3, asked again 2 times: not well formed (and over non-bool)",
+  "answer 4, asked again: not well formed (== wants two values of one type, found 'int' and 'bool')",
+  "answer 4, asked again 2 times: fails a test (`assert extract_remaining_primes([True, False], 2) == []`: type)",
+  "answer 5, asked again: does not parse (expected 'in', found ',' [Expr])",
+  "answer 5, asked again 2 times: `forall i in [0, len(r)) . i >= start and i < len(sieve) and sieve[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i); forall i in [0, len(r)) . exists j in [start, len(sieve)) . sieve[j] and r[i] == j; forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] < r[j]` is false at your function's own answer `extract_remaining_primes([False, True, True], 0) == [1, 2]`",
+  "specification 3, asked again, body 1: no prover proved it",
+  "specification 3, asked again, body 2: does not parse",
+  "specification 3, asked again, body 2, asked again: no prover proved it",
+  "specification 3, asked again, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found '|' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == sieve.count(true) - (if start < len(sieve) then sieve[start..len(sieve)].count(true) else 0); forall i in [0, len(r)) . r[i] >= start and r[i] < len(sieve) and sieve[r[i]]; forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(r) == sieve.count([true]) - sieve[0..start].count([true]); forall k in [0, len(r)) . 0 <= r[k] and r[k] < len(sieve) and sieve[r[k]]; forall i in [start, len(sieve)) . sieve[i] ==> (exists k in [0, len(r)) . r[k] == i); forall k in [0, len(r)) . exists i in [start, len(sieve)) . sieve[i] and r[k] == i; forall i in [start, len(sieve)) . sieve[i] ==> r[i - start + sieve[0..start].count([true]) - sieve[0..i].count([true])] == true` is false at your function's own answer `extract_remaining_primes([True], 0) == [0]`",
+   "at": "extract_remaining_primes([True], 0) == [0]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       true,
+       false
+      ],
+      0
+     ],
+     "expected": [
+      0
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 4,
+    "args": [
+     [
+      true
+     ],
+     0
+    ],
+    "reference_said": [
+     0
+    ],
+    "agreed_before": 4
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . i >= start and i < len(sieve) and sieve[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i); forall i in [0, len(r)) . exists j in [0, i) . r[j] < r[i]` is false at your function's own answer `extract_remaining_primes([True], 0) == [0]`",
+   "at": "extract_remaining_primes([True], 0) == [0]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       true,
+       false
+      ],
+      0
+     ],
+     "expected": [
+      0
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      true
+     ],
+     0
+    ],
+    "reference_said": [
+     0
+    ],
+    "agreed_before": 4
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert extract_remaining_primes([True, False], 2) == []`: type)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'in', found ',' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . i >= start and i < len(sieve) and sieve[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i); forall i in [0, len(r)) . exists j in [start, len(sieve)) . sieve[j] and r[i] == j; forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] < r[j]` is false at your function's own answer `extract_remaining_primes([False, True, True], 0) == [1, 2]`",
+   "at": "extract_remaining_primes([False, True, True], 0) == [1, 2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      false,
+      true,
+      true
+     ],
+     0
+    ],
+    "reference_said": [
+     1,
+     2
+    ],
+    "agreed_before": 7
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / malformed",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 2",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / malformed",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / malformed",
+    "verus": "malformed / malformed",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ngate loops\ntask f(sieve: seq<bool>, start: int) returns (r: seq)\n  requires start >= 0\n  requires start <= len(sieve)\n  ensures len(r) == sieve.count(true) - (if start < len(sieve) then sieve[start..len(sieve)].count(true) else 0)\n  ensures forall i in [0, len(r)) . r[i] >= start and r[i] < len(sieve) and sieve[r[i]]\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]\n  ensures forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 9
+   },
+   "spec": "t 1\ngate loops\ntask f(sieve: seq<bool>, start: int) returns (r: seq)\n  requires start >= 0\n  requires start <= len(sieve)\n  ensures len(r) == sieve.count([true]) - sieve[0..start].count([true])\n  ensures forall k in [0, len(r)) . 0 <= r[k] and r[k] < len(sieve) and sieve[r[k]]\n  ensures forall i in [start, len(sieve)) . sieve[i] ==> (exists k in [0, len(r)) . r[k] == i)\n  ensures forall k in [0, len(r)) . exists i in [start, len(sieve)) . sieve[i] and r[k] == i\n  ensures forall i in [start, len(sieve)) . sieve[i] ==> r[i - start + sieve[0..start].count([true]) - sieve[0..i].count([true])] == true\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        true,
+        false
+       ],
+       0
+      ],
+      "expected": [
+       0
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 4,
+     "args": [
+      [
+       true
+      ],
+      0
+     ],
+     "reference_said": [
+      0
+     ],
+     "agreed_before": 4
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 9
+   },
+   "spec": "t 1\ngate loops\ntask f(sieve: seq<bool>, start: int) returns (r: seq)\n  requires start >= 0\n  requires start <= len(sieve)\n  ensures len(r) == count_primes(sieve, start)\n  ensures forall k in [0, len(r)) . sieve[r[k]] and r[k] >= start and r[k] < len(sieve)\n  ensures forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]\n  ensures forall i in [start, len(sieve)) . sieve[i] ==> (exists k in [0, len(r)) . r[k] == i)\nspec fun count_primes(s: seq<bool>, start: int): int\n  decreases len(s) - start\n= if start >= len(s) then 0 else (if s[start] then 1 else 0) + count_primes(s, start + 1)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 198,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 137,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 40,
+     "domain_admitted": 0,
+     "reference_ran": 60,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 28,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 146,
+      "mutants_accepted": 0,
+      "cross_rejected": 68,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 28,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 146,
+     "mutants_accepted": 0,
+     "cross_rejected": 68,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 198,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 140,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 40,
+     "domain_admitted": 40,
+     "reference_ran": 60,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       2
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 28,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 146,
+      "mutants_accepted": 0,
+      "cross_rejected": 69,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 28,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 146,
+     "mutants_accepted": 0,
+     "cross_rejected": 69,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        true,
+        false
+       ],
+       0
+      ],
+      "expected": [
+       0
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       true
+      ],
+      0
+     ],
+     "reference_said": [
+      0
+     ],
+     "agreed_before": 4
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 5, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       false,
+       true,
+       true
+      ],
+      0
+     ],
+     "reference_said": [
+      1,
+      2
+     ],
+     "agreed_before": 7
+    }
+   },
+   "again": 2
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 9,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3, asked again, body 2",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

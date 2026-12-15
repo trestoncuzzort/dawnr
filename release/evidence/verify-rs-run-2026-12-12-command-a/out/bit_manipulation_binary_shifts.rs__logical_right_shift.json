@@ -1,0 +1,83 @@
+{
+ "fn": "logical_right_shift",
+ "tests": [
+  "assert logical_right_shift(2, 2) == '0b0'",
+  "assert logical_right_shift(0, 0) == '0b0'",
+  "assert logical_right_shift(1, 1) == '0b0'",
+  "assert logical_right_shift(5, 5) == '0b0'",
+  "assert logical_right_shift(10, 10) == '0b0'",
+  "assert logical_right_shift(3, 3) == '0b0'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('>' does not start an expression [Expr])",
+  "answer 2: does not parse ('>' does not start an expression [Expr])",
+  "answer 3: does not parse ('>' does not start an expression [Expr])",
+  "answer 4: fails a test (`assert logical_right_shift(1, 1) == '0b0'`: it returns [48, 98, 49])",
+  "answer 5: does not parse ('>' does not start an expression [Expr])",
+  "specification 1: it does not parse (expected 'then', found '{' [Expr])",
+  "specification 2: it does not parse ('>' does not start an expression [Expr])",
+  "specification 3: it does not parse ('>' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert logical_right_shift(1, 1) == '0b0'`: it returns [48, 98, 49])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'then', found '{' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('>' does not start an expression [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

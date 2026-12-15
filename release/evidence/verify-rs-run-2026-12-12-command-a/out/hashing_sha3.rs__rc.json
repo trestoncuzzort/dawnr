@@ -1,0 +1,81 @@
+{
+ "fn": "rc",
+ "tests": [
+  "assert rc(2) == False",
+  "assert rc(0) == True",
+  "assert rc(1) == False",
+  "assert rc(5) == False",
+  "assert rc(10) == True",
+  "assert rc(3) == False"
+ ],
+ "refused": [
+  "answer 1: not well formed (v0 has int only)",
+  "answer 2: not well formed (v0 has int only)",
+  "answer 3: not well formed (v0 has int only)",
+  "answer 4: not well formed (v0 has int only)",
+  "answer 5: not well formed (v0 has int only)",
+  "specification 1: it does not parse (expected 'id', found 't' [Task])",
+  "specification 2: it does not parse (expected 'id', found 't' [Task])",
+  "specification 3: it does not parse (expected 'id', found 't' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (v0 has int only)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (v0 has int only)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (v0 has int only)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (v0 has int only)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (v0 has int only)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

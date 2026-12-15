@@ -142,17 +142,23 @@ def reason(result: dict) -> str:
     return reasons.get(refusal, refusal).replace("the solution's answer", "the Python's answer")
 
 
-def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRAWS, beyond: int = BEYOND_DRAWS, evidence=None) -> dict:
+def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRAWS, beyond: int = BEYOND_DRAWS, evidence=None,
+          subject=None) -> dict:
     """One answer: {"passes", "why", the check's result, the reported scores}. `code` is the
     model's own Python for the question, or None. The sandbox checks its supplied assertions.
-    A specification that passes is then held to the same demands on `beyond` larger inputs (0: not asked)."""
+    A specification that passes is then held to the same demands on `beyond` larger inputs (0: not asked).
+    `subject` (t/rust_subject.py) runs the examples and the function in another language in place of the Python."""
     out = {"tests": spec_quality.scores(task, entry)}
     if code is None:
         return dict(out, passes=False, why="no test-passing Python beside it")
     try:
         asserts = entry.get("rec", {}).get("test_list")
-        tested = py_sandbox.run_tests(code, asserts).get("all_pass") is True if asserts else None
-        session, oracle = _session(code, entry)
+        if subject is None:
+            tested = py_sandbox.run_tests(code, asserts).get("all_pass") is True if asserts else None
+            session, oracle = _session(code, entry)
+        else:
+            tested = subject.run_examples(asserts).get("all_pass") is True if asserts else None
+            session, oracle = subject.session(entry)
         with session:
             result = spec_check.comparison(task, entry, n, random.Random(seed), oracle=oracle, tests_passed=tested,
                                            evidence=evidence)
@@ -160,6 +166,8 @@ def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRA
                 result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence)
     except py_sandbox.LoadError as e:
         return dict(out, passes=False, why=f"the Python does not load: {e}"[:160])
+    except (() if subject is None else subject.LoadError) as e:
+        return dict(out, passes=False, why=f"the {subject.language} does not load: {e}"[:160])
     except Exception as e:
         return dict(out, passes=False, why=f"the check raised {type(e).__name__}: {e}"[:160])
     out.update(passes=passes(result), why=reason(result), agreement=result, exploit=result["exploited_by"])

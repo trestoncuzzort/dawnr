@@ -1,0 +1,100 @@
+{
+ "fn": "vigenere",
+ "tests": [
+  "assert vigenere('', 'test') == ''",
+  "assert vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'",
+  "assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == 'Ddrgq ahhuo hgddr uml sbev, ggfheexwljr chahxsemfy tlkx.'",
+  "assert vigenere('1 Lorem \u23f3 ipsum dolor sit amet \u0460', 'unicode') == '1 Fbzga \u23f3 ltmhu fcosl fqv opin \u0460'",
+  "assert vigenere('Lorem ipsum dolor sit amet', '\ud83d\ude09 key!') == 'Vspoq gzwsw hmvsp cmr kqcd'",
+  "assert vigenere('Lorem ipsum', '') == 'Lorem ipsum'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('if' does not start an expression [Expr])",
+  "answer 2: does not parse ('if' does not start an expression [Expr])",
+  "answer 3: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: fails a test (`assert vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`: it returns [103, 111, 106, 105, 110, 99, 104, 119, 118, 109, 112, 115, )",
+  "answer 5: does not parse (expected '{', found 'if' [Stmt])",
+  "specification 2: it does not parse (expected '}', found 'first' [Expr])",
+  "specification 3: it does not parse (expected '{', found 'ensures' [Stmt])",
+  "specification 1: `len(r) == len(plain_text); key == [] ==> r == plain_text; forall i in [0, len(plain_text)) . (plain_text[i] < 65 or plain_text[i] > 90) and (plain_text[i] < 97 or plain_text[i] > 122) ==> r[i] == plain_text[i]; forall i in [0, len(plain_text)) . 65 <= plain_text[i] and plain_text[i] <= 90 ==> 65 <= r[i] and r[i] <= 90 and r[i] - 65 == (plain_text[i] - 65 + (key[i % len(key)] - 97)) % 26; forall i in [0, len(plain_text)) . 97 <= plain_text[i] and plain_text[i] <= 122 ==> 97 <= r[i] and r[i] <= 122 and r[i] - 97 == (plain_text[i] - 97 + (key[i % len(key)] - 97)) % 26` is false at your function's own answer `vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == 'Ddrgq ahhuo hgddr uml sbev, ggfheexwljr chahxsemfy tlkx.'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`: it returns [103, 111, 106, 105, 110, 99, 104, 119, 118, 109, 112, 115, )"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '}', found 'first' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'ensures' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(plain_text); key == [] ==> r == plain_text; forall i in [0, len(plain_text)) . (plain_text[i] < 65 or plain_text[i] > 90) and (plain_text[i] < 97 or plain_text[i] > 122) ==> r[i] == plain_text[i]; forall i in [0, len(plain_text)) . 65 <= plain_text[i] and plain_text[i] <= 90 ==> 65 <= r[i] and r[i] <= 90 and r[i] - 65 == (plain_text[i] - 65 + (key[i % len(key)] - 97)) % 26; forall i in [0, len(plain_text)) . 97 <= plain_text[i] and plain_text[i] <= 122 ==> 97 <= r[i] and r[i] <= 122 and r[i] - 97 == (plain_text[i] - 97 + (key[i % len(key)] - 97)) % 26` is false at your function's own answer `vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == 'Ddrgq ahhuo hgddr uml sbev, ggfheexwljr chahxsemfy tlkx.'`",
+   "at": "vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == 'Ddrgq ahhuo hgddr uml sbev, ggfheexwljr chahxsemfy tlkx.'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "spec": "t 1\ntask f(plain_text: seq, key: seq) returns (r: seq)\n  ensures len(r) == len(plain_text)\n  ensures key == [] ==> r == plain_text\n  ensures forall i in [0, len(plain_text)) . (plain_text[i] < 65 or plain_text[i] > 90) and (plain_text[i] < 97 or plain_text[i] > 122) ==> r[i] == plain_text[i]\n  ensures forall i in [0, len(plain_text)) . 65 <= plain_text[i] and plain_text[i] <= 90 ==> 65 <= r[i] and r[i] <= 90 and r[i] - 65 == (plain_text[i] - 65 + (key[i % len(key)] - 97)) % 26\n  ensures forall i in [0, len(plain_text)) . 97 <= plain_text[i] and plain_text[i] <= 122 ==> 97 <= r[i] and r[i] <= 122 and r[i] - 97 == (plain_text[i] - 97 + (key[i % len(key)] - 97)) % 26\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == 'Ddrgq ahhuo hgddr uml sbev, ggfheexwljr chahxsemfy tlkx.'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

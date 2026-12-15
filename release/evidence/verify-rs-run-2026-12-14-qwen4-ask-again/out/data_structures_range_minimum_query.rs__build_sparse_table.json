@@ -1,0 +1,286 @@
+{
+ "fn": "build_sparse_table",
+ "tests": [
+  "assert build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]",
+  "assert build_sparse_table([1]) == [[0]]",
+  "assert build_sparse_table([3, 1, 2]) == [[0, 1, 2], [1, 1]]",
+  "assert build_sparse_table([2, 2]) == [[0, 1], [1]]",
+  "assert build_sparse_table([-1, 5, 0, 4]) == [[0, 1, 2, 3], [0, 2, 2], [0]]",
+  "assert build_sparse_table([10, -3, 7, 7, 0]) == [[0, 1, 2, 3, 4], [1, 1, 3, 4], [1, 1]]"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ':=', found '[' [Stmt])",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: does not parse ('<' does not start an expression [Expr])",
+  "answer 4: does not parse (unexpected character '^' [Id])",
+  "answer 5: does not parse ('<' does not start an expression [Expr])",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: `len(r) == nlog(len(data)) + 1; len(r[0]) == len(data); forall j in [0, len(data)) . r[0][j] == j; forall k in [1, len(r)) . len(r[k]) == len(data) - pow2(k) + 1; forall k in [1, len(r)) . forall j in [0, len(r[k])) . forall m in [j, j + pow2(k)) . m < len(data) ==> data[r[k][j]] <= data[m]` is false at your function's own answer `build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`",
+  "answer 1, asked again: fails a test (`assert build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`: undefined)",
+  "answer 2, asked again: does not parse ('<' does not start an expression [Expr])",
+  "answer 2, asked again 2 times: does not parse (expected '{', found ')' [Stmt])",
+  "answer 3, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3, asked again 2 times: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 4, asked again: does not parse (expected ')', found 'a' [Expr])",
+  "answer 4, asked again 2 times: does not parse (expected ')', found 'a' [Expr])",
+  "answer 5, asked again: not well formed (r[...] := writes r, not an array parameter named in modifies)",
+  "answer 5, asked again 2 times: fails a test (`assert build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`: undefined)",
+  "specification 1, asked again: the same task came back",
+  "specification 2, asked again: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 2, asked again 2 times: `len(r) == log2_floor(len(data)) + 1; len(r[0]) == len(data); forall i in [0, len(data)) . r[0][i] == i; forall j in [1, len(r)) . len(r[j]) == len(data) - seq_pow2(j); forall j in [1, len(r)) . forall i in [0, len(r[j])) . r[j][i] == min_idx(data, i, i + seq_pow2(j))` is false at your function's own answer `build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ':=', found '[' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == nlog(len(data)) + 1; len(r[0]) == len(data); forall j in [0, len(data)) . r[0][j] == j; forall k in [1, len(r)) . len(r[k]) == len(data) - pow2(k) + 1; forall k in [1, len(r)) . forall j in [0, len(r[k])) . forall m in [j, j + pow2(k)) . m < len(data) ==> data[r[k][j]] <= data[m]` is false at your function's own answer `build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`",
+   "at": "build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 24
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`: undefined)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'a' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'a' [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (r[...] := writes r, not an array parameter named in modifies)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`: undefined)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "`len(r) == log2_floor(len(data)) + 1; len(r[0]) == len(data); forall i in [0, len(data)) . r[0][i] == i; forall j in [1, len(r)) . len(r[j]) == len(data) - seq_pow2(j); forall j in [1, len(r)) . forall i in [0, len(r[j])) . r[j][i] == min_idx(data, i, i + seq_pow2(j))` is false at your function's own answer `build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`",
+   "at": "build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 24
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 24
+   },
+   "spec": "t 1\ngate loops\ntask f(data: seq) returns (r: seq<seq>)\n  requires len(data) > 0\n  ensures len(r) == nlog(len(data)) + 1\n  ensures len(r[0]) == len(data)\n  ensures forall j in [0, len(data)) . r[0][j] == j\n  ensures forall k in [1, len(r)) . len(r[k]) == len(data) - pow2(k) + 1\n  ensures forall k in [1, len(r)) . forall j in [0, len(r[k])) . forall m in [j, j + pow2(k)) . m < len(data) ==> data[r[k][j]] <= data[m]\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 24
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(data: seq) returns (r: seq<seq>)\n  requires len(data) >= 1\n  ensures len(r) == log2_floor(len(data)) + 1\n  ensures len(r[0]) == len(data)\n  ensures forall i in [0, len(data)) . r[0][i] == i\n  ensures forall j in [1, len(r)) . len(r[j]) == len(data) - seq_pow2(j)\n  ensures forall j in [1, len(r)) . forall i in [0, len(r[j])) . r[j][i] == min_idx(data, i, i + seq_pow2(j))\nspec fun log2_floor(n: int): int\n  decreases n\n= if n < 2 then 0 else 1 + log2_floor(n / 2)\nspec fun seq_pow2(k: int): int\n  decreases k\n= if k == 0 then 1 else 2 * seq_pow2(k - 1)\nspec fun min_idx(data: seq, lo: int, hi: int): int\n  decreases hi - lo\n= if lo + 1 >= hi then lo else if data[min_idx(data, lo, (lo + hi) / 2)] <= data[min_idx(data, (lo + hi) / 2, hi)] then min_idx(data, lo, (lo + hi) / 2) else min_idx(data, (lo + hi) / 2, hi)\n{\n}\n",
+   "again": 2
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`build_sparse_table([1, 2, 3]) == [[0, 1, 2], [0, 1]]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 12,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

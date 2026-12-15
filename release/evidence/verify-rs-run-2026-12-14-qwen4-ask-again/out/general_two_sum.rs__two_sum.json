@@ -1,0 +1,262 @@
+{
+ "fn": "two_sum",
+ "tests": [
+  "assert two_sum([1, 2, 3], 2) == None",
+  "assert two_sum([], 0) == None",
+  "assert two_sum([1], 1) == None",
+  "assert two_sum([3, 1, 2], 5) == (2, 0)",
+  "assert two_sum([2, 2], -1) == None",
+  "assert two_sum([-1, 5, 0, 4], 10) == None"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '!' [Id])",
+  "answer 2: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: not well formed (unbound var Nothing)",
+  "answer 5: does not parse (unexpected character '!' [Id])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: `r == Nothing ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target); r != Nothing ==> (exists i in [0, len(nums)) . exists j in [0, len(nums)) . i != j and nums[i] + nums[j] == target and r == Some([i, j]))` is false at your function's own answer `two_sum([1, 2, 3], 2) == None`",
+  "answer 1, asked again: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again 2 times: fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+  "answer 2, asked again: fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+  "answer 3, asked again: fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+  "answer 4, asked again: fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+  "answer 5, asked again: not well formed (unbound var Nothing)",
+  "answer 5, asked again 2 times: not well formed (call of unknown fun Nothing)",
+  "specification 1, asked again: `r == [] ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target); r != [] ==> len(r) == 2 and r[0] >= 0 and r[0] < len(nums) and r[1] >= 0 and r[1] < len(nums) and r[0] != r[1] and nums[r[0]] + nums[r[1]] == target` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))",
+  "specification 3, asked again: `r == [] ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target); r != [] ==> len(r) == 2 and r[0] < r[1] and r[0] >= 0 and r[1] < len(nums) and nums[r[0]] + nums[r[1]] == target` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == Nothing ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target); r != Nothing ==> (exists i in [0, len(nums)) . exists j in [0, len(nums)) . i != j and nums[i] + nums[j] == target and r == Some([i, j]))` is false at your function's own answer `two_sum([1, 2, 3], 2) == None`",
+   "at": "two_sum([1, 2, 3], 2) == None",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 9
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert two_sum([1, 2, 3], 2) == None`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun Nothing)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r == [] ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target); r != [] ==> len(r) == 2 and r[0] >= 0 and r[0] < len(nums) and r[1] >= 0 and r[1] < len(nums) and r[0] != r[1] and nums[r[0]] + nums[r[1]] == target` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r == [] ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target); r != [] ==> len(r) == 2 and r[0] < r[1] and r[0] >= 0 and r[1] < len(nums) and nums[r[0]] + nums[r[1]] == target` cannot be judged on your examples (the result is seq, the test expects Option (NoneType where a seq is declared))",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 9
+   },
+   "spec": "datatype Option = Nothing | Some(v: seq)\nt 1\ngate quantifiers\ntask f(nums: seq, target: int) returns (r: Option)\n  ensures r == Nothing ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target)\n  ensures r != Nothing ==> (exists i in [0, len(nums)) . exists j in [0, len(nums)) . i != j and nums[i] + nums[j] == target and r == Some([i, j]))\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "spec": "t 1\ntask f(nums: seq, target: int) returns (r: seq)\n  ensures r == [] ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target)\n  ensures r != [] ==> len(r) == 2 and r[0] >= 0 and r[0] < len(nums) and r[1] >= 0 and r[1] < len(nums) and r[0] != r[1] and nums[r[0]] + nums[r[1]] == target\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq, the test expects Option (NoneType where a seq is declared)"
+   },
+   "spec": "t 1\ntask f(nums: seq, target: int) returns (r: seq)\n  ensures r == [] ==> (forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] + nums[j] != target)\n  ensures r != [] ==> len(r) == 2 and r[0] < r[1] and r[0] >= 0 and r[1] < len(nums) and nums[r[0]] + nums[r[1]] == target\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`two_sum([1, 2, 3], 2) == None`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 9,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

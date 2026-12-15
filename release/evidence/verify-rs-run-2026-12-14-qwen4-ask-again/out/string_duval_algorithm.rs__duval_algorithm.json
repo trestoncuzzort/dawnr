@@ -1,0 +1,204 @@
+{
+ "fn": "duval_algorithm",
+ "tests": [
+  "assert duval_algorithm('ab') == ['ab']",
+  "assert duval_algorithm('') == []",
+  "assert duval_algorithm('na\u00efve') == ['n', 'a\u00efve']",
+  "assert duval_algorithm('a') == ['a']",
+  "assert duval_algorithm('hello') == ['h', 'ello']",
+  "assert duval_algorithm('Hello World') == ['Hello', ' World']"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert duval_algorithm('na\u00efve') == ['n', 'a\u00efve']`: it returns [[110, 97, 239, 118, 101]])",
+  "answer 2: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: fails a test (`assert duval_algorithm('ab') == ['ab']`: undefined)",
+  "answer 5: fails a test (`assert duval_algorithm('ab') == ['ab']`: it returns [[97], [98]])",
+  "specification 1: it does not parse (expected 'id', found 'len' [SpecFun])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: `len(s) == 0 ==> len(r) == 0; len(s) > 0 ==> len(r) >= 1; [0] == join_str(r); forall i in [0, len(r)) . len(r[i]) > 0; forall i in [0, len(r) - 1) . is_lyndon(r[i]); len(r) > 0 ==> is_lyndon(r[len(r) - 1]); forall i in [0, len(r) - 1) . forall j in [0, len(r[i])) . r[i][j] <= r[len(r) - 1][j]; forall i in [0, len(r) - 1) . exists j in [0, len(r[i])) . r[i][j] < r[len(r) - 1][j]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+  "answer 2, asked again: does not parse ('=>' does not start an expression [Expr])",
+  "answer 2, asked again 2 times: fails a test (`assert duval_algorithm('ab') == ['ab']`: undefined)",
+  "answer 3, asked again: not well formed (call of unknown fun is_lyndon)",
+  "answer 3, asked again 2 times: not well formed (call of unknown fun is_lyndon)",
+  "specification 2, asked again: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2, asked again 2 times: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 1, asked again: `len(r) == 0 ==> len(s) == 0; len(r) > 0 ==> len(s) > 0; len(r) == 0 or (forall i in [0, len(r)) . len(r[i]) > 0); forall i in [0, len(r)) . is_lyndon(s, offset(r, i), len(r[i])); offset(r, len(r)) == len(s)` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('na\u00efve') == ['n', 'a\u00efve']`: it returns [[110, 97, 239, 118, 101]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('ab') == ['ab']`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('ab') == ['ab']`: it returns [[97], [98]])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 'len' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(s) == 0 ==> len(r) == 0; len(s) > 0 ==> len(r) >= 1; [0] == join_str(r); forall i in [0, len(r)) . len(r[i]) > 0; forall i in [0, len(r) - 1) . is_lyndon(r[i]); len(r) > 0 ==> is_lyndon(r[len(r) - 1]); forall i in [0, len(r) - 1) . forall j in [0, len(r[i])) . r[i][j] <= r[len(r) - 1][j]; forall i in [0, len(r) - 1) . exists j in [0, len(r[i])) . r[i][j] < r[len(r) - 1][j]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('=>' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('ab') == ['ab']`: undefined)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_lyndon)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_lyndon)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == 0 ==> len(s) == 0; len(r) > 0 ==> len(s) > 0; len(r) == 0 or (forall i in [0, len(r)) . len(r[i]) > 0); forall i in [0, len(r)) . is_lyndon(s, offset(r, i), len(r[i])); offset(r, len(r)) == len(s)` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: seq<seq>)\n  ensures len(s) == 0 ==> len(r) == 0\n  ensures len(s) > 0 ==> len(r) >= 1\n  ensures [0] == join_str(r)\n  ensures forall i in [0, len(r)) . len(r[i]) > 0\n  ensures forall i in [0, len(r) - 1) . is_lyndon(r[i])\n  ensures len(r) > 0 ==> is_lyndon(r[len(r) - 1])\n  ensures forall i in [0, len(r) - 1) . forall j in [0, len(r[i])) . r[i][j] <= r[len(r) - 1][j]\n  ensures forall i in [0, len(r) - 1) . exists j in [0, len(r[i])) . r[i][j] < r[len(r) - 1][j]\nspec fun join_str(rows: seq<seq>): seq\n  decreases len(rows)\n= if len(rows) == 0 then [] else rows[0] + join_str(rows[1..len(rows)])\nspec fun is_lyndon(w: seq): bool\n= forall k in [1, len(w)) . forall j in [0, len(w) - k) . w[j] < w[j + k]\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: seq<seq>)\n  ensures len(r) == 0 ==> len(s) == 0\n  ensures len(r) > 0 ==> len(s) > 0\n  ensures len(r) == 0 or (forall i in [0, len(r)) . len(r[i]) > 0)\n  ensures forall i in [0, len(r)) . is_lyndon(s, offset(r, i), len(r[i]))\n  ensures offset(r, len(r)) == len(s)\nspec fun offset(r: seq<seq>, i: int): int\n  decreases i\n= if i <= 0 then 0 else if i > len(r) then len(s) else offset(r, i - 1) + len(r[i - 1])\nspec fun is_lyndon(s: seq, start: int, n: int): bool\n  decreases n\n= n <= 0 or (forall k in [1, n) . s[start..start + n] < s[start + k..start + n])\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

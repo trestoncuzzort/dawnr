@@ -1,0 +1,142 @@
+{
+ "fn": "swap_odd_even_bits",
+ "tests": [
+  "assert swap_odd_even_bits(0) == 0",
+  "assert swap_odd_even_bits(1) == 2",
+  "assert swap_odd_even_bits(2) == 1",
+  "assert swap_odd_even_bits(3) == 3",
+  "assert swap_odd_even_bits(4) == 8",
+  "assert swap_odd_even_bits(5) == 10",
+  "assert swap_odd_even_bits(6) == 9",
+  "assert swap_odd_even_bits(23) == 43",
+  "assert swap_odd_even_bits(24) == 36",
+  "assert swap_odd_even_bits(4294967295) == 4294967295",
+  "assert swap_odd_even_bits(2863311530) == 1431655765",
+  "assert swap_odd_even_bits(1431655765) == 2863311530"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert swap_odd_even_bits(0) == 0`: it returns 2863311530)",
+  "answer 2: not well formed (task decreases without a self-call)",
+  "answer 3: not well formed (call of unknown fun pow4)",
+  "answer 4: fails a test (`assert swap_odd_even_bits(1) == 2`: it returns 9223372034707292160)",
+  "answer 5: does not parse ('<' does not start an expression [Expr])",
+  "specification 1: `r == soeb(num); r >= 0 and r < 4294967296` is false at your function's own answer `swap_odd_even_bits(4) == 8`",
+  "specification 2: `r >= 0; r < 4294967296; swap_odd_even_bits_spec(num) == r` is false at your function's own answer `swap_odd_even_bits(1) == 2`",
+  "specification 3: `r == swap_odd_even_bits_spec(num)` is false at your function's own answer `swap_odd_even_bits(1) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert swap_odd_even_bits(0) == 0`: it returns 2863311530)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun pow4)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert swap_odd_even_bits(1) == 2`: it returns 9223372034707292160)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == soeb(num); r >= 0 and r < 4294967296` is false at your function's own answer `swap_odd_even_bits(4) == 8`",
+   "at": "swap_odd_even_bits(4) == 8",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9793103448275862,
+    "tests": 12,
+    "mutants": 145
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= 0; r < 4294967296; swap_odd_even_bits_spec(num) == r` is false at your function's own answer `swap_odd_even_bits(1) == 2`",
+   "at": "swap_odd_even_bits(1) == 2",
+   "scores": {
+    "correctness": 0.08333333333333333,
+    "completeness": 0.9241379310344827,
+    "tests": 12,
+    "mutants": 145
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == swap_odd_even_bits_spec(num)` is false at your function's own answer `swap_odd_even_bits(1) == 2`",
+   "at": "swap_odd_even_bits(1) == 2",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 0.9517241379310345,
+    "tests": 12,
+    "mutants": 145
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9793103448275862,
+    "tests": 12,
+    "mutants": 145
+   },
+   "spec": "t 1\ngate loops\ntask f(num: int) returns (r: int)\n  requires num >= 0 and num < 4294967296\n  ensures r == soeb(num)\n  ensures r >= 0 and r < 4294967296\nspec fun soeb(n: int): int\n  decreases n\n= if n == 0 then 0 else if n == 1 then 2 else if n == 2 then 1 else if n == 3 then 3 else if n < 4 then n else if n < 8 then 2 * soeb(n - 4) + 1 else if n < 16 then 2 * soeb(n - 8) else if n < 32 then 2 * soeb(n - 16) + 1 else if n < 64 then 2 * soeb(n - 32) else if n < 128 then 2 * soeb(n - 64) + 1 else if n < 256 then 2 * soeb(n - 128) else if n < 512 then 2 * soeb(n - 256) + 1 else if n < 1024 then 2 * soeb(n - 512) else if n < 2048 then 2 * soeb(n - 1024) + 1 else if n < 4096 then 2 * soeb(n - 2048) else if n < 8192 then 2 * soeb(n - 4096) + 1 else if n < 16384 then 2 * soeb(n - 8192) else if n < 32768 then 2 * soeb(n - 16384) + 1 else if n < 65536 then 2 * soeb(n - 32768) else if n < 131072 then 2 * soeb(n - 65536) + 1 else if n < 262144 then 2 * soeb(n - 131072) else if n < 524288 then 2 * soeb(n - 262144) + 1 else if n < 1048576 then 2 * soeb(n - 524288) else if n < 2097152 then 2 * soeb(n - 1048576) + 1 else if n < 4194304 then 2 * soeb(n - 2097152) else if n < 8388608 then 2 * soeb(n - 4194304) + 1 else if n < 16777216 then 2 * soeb(n - 8388608) else if n < 33554432 then 2 * soeb(n - 16777216) + 1 else if n < 67108864 then 2 * soeb(n - 33554432) else if n < 134217728 then 2 * soeb(n - 67108864) + 1 else if n < 268435456 then 2 * soeb(n - 134217728) else if n < 536870912 then 2 * soeb(n - 268435456) + 1 else if n < 1073741824 then 2 * soeb(n - 536870912) else if n < 2147483648 then 2 * soeb(n - 1073741824) + 1 else 2 * soeb(n - 2147483648)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.08333333333333333,
+    "completeness": 0.9241379310344827,
+    "tests": 12,
+    "mutants": 145
+   },
+   "spec": "t 1\ngate loops\ntask f(num: int) returns (r: int)\n  requires num >= 0\n  requires num < 4294967296\n  ensures r >= 0\n  ensures r < 4294967296\n  ensures swap_odd_even_bits_spec(num) == r\n  decreases 0\nspec fun swap_odd_even_bits_spec(num: int): int\n  decreases 0\n= 0\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 0.9517241379310345,
+    "tests": 12,
+    "mutants": 145
+   },
+   "spec": "t 1\ngate recursion\ntask f(num: int) returns (r: int)\n  requires 0 <= num\n  requires num <= 4294967295\n  ensures r == swap_odd_even_bits_spec(num)\n  decreases num\nspec fun swap_odd_even_bits_spec(num: int): int\n  decreases num\n= if num == 0 then 0 else if num % 2 == 1 then 1 + 2 * swap_odd_even_bits_spec(num / 2) else 2 * swap_odd_even_bits_spec(num / 2)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`swap_odd_even_bits(4) == 8`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}
