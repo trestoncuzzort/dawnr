@@ -36,18 +36,34 @@ Each of these is "Rust gave no answer", never a wrapped number, and the printer 
 division is what `t` defines (SPEC.md "Division and modulo": 0 <= r < |y|), and it is what div_euclid and rem_euclid
 compute for every sign of both operands (i64 docs, with their examples for negative operands).
 
-Four rules of Rust the text is shaped by:
+Six rules of Rust the text is shaped by:
   * a method cannot be called on a number whose type is not known (rustc E0689), so the receiver of div_euclid or
     rem_euclid, and the source of an `as usize`, is written with `i64` suffixes when no part of it has a type; a literal
     written directly before `as usize` takes that type and is left alone, and a negative one is suffixed because a
-    negation of a `usize` literal is an error;
+    negation of a `usize` literal is an error. What has a type (`typed`): a name, `len`, a call of div or mod, and an
+    operation, an `if`, an element or a slice of a sequence literal when a part of it has; an int literal has none;
+  * a number that nothing types is a 32-bit number ("If the program context under-constrains the type, it defaults to
+    the signed 32-bit integer `i32`", Reference, "Integer literal expressions"), and under the sandbox's
+    `--cap-lints allow` the lint that would object to a literal past i32 is off, so it wraps without a word
+    (`3000000000 > 5` is false). A comparison of two ints or two seqs of which neither side has a type is therefore
+    written with `i64` suffixes on both sides; a comparison with a typed side is not, the typed side fixes the other;
   * a Vec is moved when it is used as a value, so a sequence name is printed only where it is read (len, at, slice,
     ==, !=, the sequence pushed to or written in place), never as a copy (`y := x`), which is `Unprinted("seq copy")`;
     a `return` of a name is a move at the end of the function and is printed;
   * an empty `vec![]` has a type only where Rust is told one, so it is printed as the whole value of an assignment, a
     declaration or a return, and refused elsewhere;
   * `x[i] = v` borrows x mutably before `i` is read (rustc E0502), so an index that reads x is refused, and a push of
-    several elements reads x after the earlier pushes, so a later element that reads x is refused.
+    several elements reads x after the earlier pushes, so a later element that reads x is refused;
+  * the result is declared with no value (a start value would give Rust an answer where `t` has none), and rustc refuses
+    a read of a name that may have none (E0381: "It is not allowed to use or capture an uninitialized variable"), so a
+    program is printed only if it compiles in that respect. The rule, from measurements, keeps two facts along the
+    statements: the result has a value on every path to here, and here can be reached. An assignment to the result gives
+    it a value (its right side is read first); `return` makes the rest of its block unreachable; after an `if` the end is
+    reachable if either branch's is, and the result has a value if it has in every branch whose end is reachable; a
+    `while` is checked with the facts from before it, and after it they are those facts (it may run no round, and
+    `while true` is not special). A read of the result, by any use of its name (also a push or an indexed write), at a
+    reachable point without a value is `Unprinted("result read before it has a value")`; a reachable end without a value
+    is `Unprinted("result not set on every path")`. Code that cannot be reached is not checked, as in rustc.
 
 A name that is a Rust keyword gets `_` appended, and two names that then meet are `Unprinted("name clash")`. A parameter
 the body assigns is printed `mut`, and so is a local the body assigns. The loop's invariants, `decreases`, `requires`
@@ -67,11 +83,12 @@ import surface                                                  # noqa: E402
 INDENT = "    "
 I64_MIN, I64_MAX = -(1 << 63), (1 << 63) - 1
 FRAGMENT = (
-    "The printed fragment is a task with parameters of type int and seq and one result of type int, bool, seq or a pair of "
-    "int and bool, whose body uses no spec_funs, methods or datatypes and only the statements var, assign, if, while and "
-    "return, over int literals within i64, bool literals, names, + - * and neg, div and mod (Euclidean), the comparisons, "
-    "and, or, not, implies, ite, len, at, slice, sequence literals, x := x + [e, ...], x := update(x, i, v) and, as the "
-    "result's value, pair; every other construct, and every sequence copied as a value, is refused by name.")
+    "The printed fragment is a task with parameters of type int and seq and one result of type int, bool, seq or a pair "
+    "whose two parts are each int or bool, whose body uses no spec_funs, methods or datatypes and only the statements var, "
+    "assign, if, while and return, over int literals within i64, bool literals, names, + - * and neg, div and mod "
+    "(Euclidean), the comparisons, and, or, not, implies, ite, len, at, slice, sequence literals, x := x + [e, ...], "
+    "x := update(x, i, v) and, as the result's value, pair; every other construct, every sequence copied as a value, and "
+    "every program that reads the result where it may have no value or leaves it unset on a path is refused by name.")
 # the strict and the reserved keywords of the Reference (doc.rust-lang.org/reference/keywords.html), `_` included; the
 # weak ones (union, macro_rules, raw, safe) are ordinary names
 _KEYWORDS = frozenset((
@@ -178,15 +195,17 @@ class _Writer:
 
     # ---------------------------------------------------------------------------------------- expressions --
     def typed(self, e: dict) -> bool:
-        """Whether rustc can tell the type of `e` by itself: a name, a length or an element has one, a literal has none."""
+        """Whether rustc can type `e` from the expression alone. A name, a length and a call of div_euclid (whose receiver
+        is suffixed when it has no type) have a type; a literal has none; an operation, an `if`, an element of a sequence
+        or a slice of one has a type when a part of it has."""
         if "int" in e or "bool" in e:
             return False
         if "ite" in e:
             return self.typed(e["ite"]["then"]) or self.typed(e["ite"]["else"])
         op, args = e.get("op"), e.get("args", [])
-        if op in ("+", "-", "*"):
+        if op in ("+", "-", "*", "seq"):
             return any(self.typed(a) for a in args)
-        if op in ("neg", "div", "mod"):
+        if op in ("neg", "at", "slice"):
             return self.typed(args[0])
         return True
 
@@ -195,7 +214,7 @@ class _Writer:
         `as usize` (`cast` True, where a literal written bare takes the type of the cast)."""
         bare = cast and type(e.get("int")) is int and e["int"] >= 0
         saved = self.suffix
-        self.suffix = saved or not (self.typed(e) or bare)
+        self.suffix = False if bare else saved or not self.typed(e)
         try:
             r = self.x(e)
         finally:
@@ -294,6 +313,13 @@ class _Writer:
             raise Unprinted("seq concatenation")
         b = self.x(args[1])
         if op in _COMPARE and a[1] == b[1] and (op not in _ORDER or a[1] == "int"):
+            if a[1] != "bool" and not self.suffix and not (self.typed(args[0]) or self.typed(args[1])):
+                # rustc types two sides that nothing types as i32, and a literal past i32 wraps without a word
+                self.suffix = True
+                try:
+                    a, b = self.x(args[0]), self.x(args[1])
+                finally:
+                    self.suffix = False
             return f"({a[0]} {op} {b[0]})", "bool", True
         if op in ("+", "-", "*") and a[1] == b[1] == "int":
             return f"({a[0]} {op} {b[0]})", "int", True
@@ -384,6 +410,38 @@ class _Writer:
         else:
             raise Unprinted(f"statement {next(iter(s)) if s else 'empty'}")
 
+    # ------------------------------------------------------------------------------- the result has a value --
+    def read(self, e: dict, has: bool) -> None:
+        if not has and _mentions(e, self.ret):
+            raise Unprinted("result read before it has a value")
+
+    def flow(self, body: list, has: bool) -> tuple:
+        """(whether the result has a value on every path to the end of `body`, whether the end can be reached), for a body
+        entered at a reachable point. rustc refuses to read a name that may have no value (E0381) and does not look at code
+        that cannot be reached; a loop may run no round, so what it assigns does not count after it."""
+        for s in body:
+            if "assign" in s:
+                name, e = s["assign"]
+                self.read(e, has)
+                has = has or name == self.ret
+            elif "return" in s:
+                self.read(s["return"][1], has)
+                return has, False
+            elif "var" in s:
+                self.read(s["var"]["init"], has)
+            elif "if" in s:
+                c = s["if"]
+                self.read(c["cond"], has)
+                ends = [self.flow(c["then"], has), self.flow(c.get("else", []), has)]
+                reached = [h for h, r in ends if r]
+                if not reached:
+                    return True, False
+                has = all(reached)
+            elif "while" in s:
+                self.read(s["while"]["cond"], has)
+                self.flow(s["while"]["body"], has)
+        return has, True
+
     # --------------------------------------------------------------------------------------------- function --
     def function(self) -> tuple:
         task = self.task
@@ -403,6 +461,9 @@ class _Writer:
         body: list = []
         for s in task["body"]:
             self.stmt(s, 1, body)
+        has, reach = self.flow(task["body"], False)
+        if reach and not has:
+            raise Unprinted("result not set on every path")
         params = ", ".join(f"{'mut ' if p['name'] in self.assigned else ''}{self.rn[p['name']]}: {_RUST[p['type']]}"
                            for p in task["params"])
         name = _rename(task["name"])

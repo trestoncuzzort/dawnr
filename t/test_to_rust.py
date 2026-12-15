@@ -114,8 +114,8 @@ def test_the_result_is_declared_without_a_value_and_is_the_tail_and_a_return_nam
     assert src == "pub fn f(n: i64, s: Vec<i64>) -> i64 {\n    let mut r: i64;\n    r = n;\n    r\n}\n"
     t = task([fz.RET("r", fz.OP("+", fz.V("n"), fz.I(1)))])
     assert inner(t) == "    return n + 1;"
-    assert printed("if n > 0 {\n r := 1;\n return r;\n} else {\n}") == \
-        "    if n > 0 {\n        r = 1;\n        return r;\n    }"
+    assert printed("if n > 0 {\n r := 1;\n return r;\n} else {\n r := 2;\n}") == \
+        "    if n > 0 {\n        r = 1;\n        return r;\n    } else {\n        r = 2;\n    }"
 
 
 def test_arithmetic_and_negation_are_parenthesised_by_structure():
@@ -209,9 +209,9 @@ def test_a_pushed_parameter_is_printed_mut_and_one_nobody_assigns_is_not():
 
 
 def test_x_gets_update_x_is_an_indexed_write_and_the_value_is_read_before_it():
-    assert printed("s := s[0 := n];") == "    s[0 as usize] = n;"
-    assert printed("s := s[n := s[0] + 1];") == "    s[n as usize] = s[0 as usize] + 1;"
-    assert printed("s := s[n + 1 := len(s)];") == "    s[(n + 1) as usize] = s.len() as i64;"
+    assert printed("s := s[0 := n];\nr := 0;") == "    s[0 as usize] = n;\n    r = 0;"
+    assert printed("s := s[n := s[0] + 1];\nr := 0;") == "    s[n as usize] = s[0 as usize] + 1;\n    r = 0;"
+    assert printed("s := s[n + 1 := len(s)];\nr := 0;") == "    s[(n + 1) as usize] = s.len() as i64;\n    r = 0;"
     assert refused(parse("s := s[len(s) - 1 := 4];")) == "update index reading its own sequence"
     assert refused(parse("s := s[s[0] := 4];")) == "update index reading its own sequence"
     assert to_rust.translate(parse("s := s[0 := n];\nr := 0;"))[0].splitlines()[0] == \
@@ -237,7 +237,8 @@ def test_statements_if_while_and_var_are_blocks_and_lets():
     assert printed("var i: int := n;\nvar b: bool := i > 0;\nif b {\n i := i - 1;\n} else {\n i := i + 1;\n}\nr := i;") == \
         ("    let mut i: i64 = n;\n    let b: bool = i > 0;\n    if b {\n        i = i - 1;\n    } else {\n"
          "        i = i + 1;\n    }\n    r = i;")
-    assert printed("if n > 0 {\n} else {\n r := 1;\n}") == "    if n > 0 {\n    } else {\n        r = 1;\n    }"
+    assert printed("r := 0;\nif n > 0 {\n} else {\n r := 1;\n}") == \
+        "    r = 0;\n    if n > 0 {\n    } else {\n        r = 1;\n    }"
     assert printed("var i: int := 0;\nwhile i < n\n decreases n - i\n{\n}\nr := i;") == \
         "    let i: i64 = 0;\n    while i < n {\n    }\n    r = i;"
 
@@ -345,6 +346,113 @@ def test_an_ill_typed_program_is_refused_not_printed():
 
 # ----------------------------------------------------------------------------------------- the generators --
 
+# ------------------------------------------------------- a number nothing gives a type is a 32-bit number --
+# Reference, "Integer literal expressions": "If the program context under-constrains the type, it defaults to the
+# signed 32-bit integer `i32`." Measured with rustc 1.97.1 under the sandbox's flags (--cap-lints allow switches the
+# overflowing_literals lint off): `3000000000 > 5` is false, `vec![4294967296] == vec![0]` is true.
+
+def test_a_comparison_of_two_untyped_sides_is_written_in_i64():
+    assert printed("r := 3000000000 > 5;", ret="bool") == "    r = 3000000000i64 > 5i64;"
+    assert printed("r := [4294967296] == [0];", ret="bool") == "    r = vec![4294967296i64] == vec![0i64];"
+    assert printed("r := (1 + 2) > 5;", ret="bool") == "    r = (1i64 + 2i64) > 5i64;"
+    assert printed("r := -3000000000 < 5;", ret="bool") == "    r = (-3000000000i64) < 5i64;"
+    assert printed("r := (3000000000 > 5) == true;", ret="bool") == "    r = (3000000000i64 > 5i64) == true;"
+
+
+def test_such_a_comparison_in_a_condition_is_written_in_i64_too():
+    assert printed("r := if 3000000000 > 5 then 1 else 2;") == "    r = if 3000000000i64 > 5i64 { 1 } else { 2 };"
+    assert printed("r := 0;\nif 3000000000 > 5 {\n r := 1;\n} else {\n}") == \
+        "    r = 0;\n    if 3000000000i64 > 5i64 {\n        r = 1;\n    }"
+    assert printed("r := 0;\nwhile 3000000000 > 5\n decreases n\n{\n r := 1;\n}") == \
+        "    r = 0;\n    while 3000000000i64 > 5i64 {\n        r = 1;\n    }"
+
+
+def test_a_comparison_with_a_typed_side_is_unchanged():
+    assert printed("r := n < 3000000000;", ret="bool") == "    r = n < 3000000000;"
+    assert printed("r := 3000000000 < len(s);", ret="bool") == "    r = 3000000000 < (s.len() as i64);"
+    assert printed("r := s == [4294967296];", ret="bool") == "    r = s == vec![4294967296];"
+    assert printed("r := [1] == [n];", ret="bool") == "    r = vec![1] == vec![n];"
+    assert printed("r := s[0] == 3000000000;", ret="bool") == "    r = s[0 as usize] == 3000000000;"
+    assert printed("r := 3000000000 > (if n > 0 then n else 1);", ret="bool") == \
+        "    r = 3000000000 > (if n > 0 { n } else { 1 });"
+
+
+def test_an_element_of_a_literal_sequence_has_no_type_so_at_does_not_give_one():
+    assert printed("r := [5][0] / n;") == "    r = vec![5i64][0 as usize].div_euclid(n);"
+    assert printed("r := s[[4294967297][0]];") == "    r = s[vec![4294967297i64][0 as usize] as usize];"
+    assert printed("r := len([5][0..1]);") == "    r = vec![5][0 as usize..1 as usize].to_vec().len() as i64;"
+    assert printed("r := [5, n][0] / 2;") == "    r = vec![5, n][0 as usize].div_euclid(2);"
+    assert printed("r := (7 / 2) / n;") == "    r = 7i64.div_euclid(2).div_euclid(n);"
+
+
+# ----------------------------------------------------------------- the result may have no value (E0381) --
+# https://doc.rust-lang.org/error_codes/E0381.html : "It is not allowed to use or capture an uninitialized variable."
+# The rule is from measurements with rustc 1.97.1 (see the module docstring).
+
+NOT_SET = "result not set on every path"
+READ_FIRST = "result read before it has a value"
+RES, NN = fz.V("r"), fz.V("n")
+
+
+def _set(v):
+    return fz.ASG("r", fz.I(v))
+
+
+def _positive():
+    return fz.OP(">", NN, fz.I(0))
+
+
+def _count_loop(body):
+    return [fz.LOC("i", "int", fz.I(0)),
+            fz.WH(fz.OP("<", fz.V("i"), NN), [], fz.I(0), body + [fz.ASG("i", fz.OP("+", fz.V("i"), fz.I(1)))])]
+
+
+def test_a_result_that_may_have_no_value_at_the_end_is_refused():
+    assert refused(task([fz.IFS(_positive(), [_set(1)], [])])) == NOT_SET
+    assert refused(task(_count_loop([_set(1)]))) == NOT_SET
+    assert refused(task([fz.WH(fz.BL(True), [], fz.I(0), [fz.ASG("r", NN), fz.RET("r", RES)])])) == NOT_SET
+    assert refused(task([fz.IFS(_positive(), [_set(1)], []), fz.IFS(fz.OP("<=", NN, fz.I(0)), [_set(2)], [])])) == NOT_SET
+    assert refused(task([])) == NOT_SET
+    assert refused(parse("var i: int := 0;\nwhile i < n\n decreases n - i\n{\n r := i;\n i := i + 1;\n}")) == NOT_SET
+
+
+def test_a_read_of_the_result_where_it_has_no_value_is_refused():
+    assert refused(task([fz.ASG("r", fz.OP("+", RES, NN))])) == READ_FIRST
+    assert refused(task([fz.ASG("r", fz.OP("+", RES, fz.SEQ(NN)))], ret="seq")) == READ_FIRST
+    assert refused(task([fz.ASG("r", fz.UPD("r", fz.I(0), fz.I(1)))], ret="seq")) == READ_FIRST
+    assert refused(task([fz.WH(fz.OP("<", RES, NN), [], fz.I(0), [_set(1)]), _set(2)])) == READ_FIRST
+    assert refused(task([fz.IFS(_positive(), [_set(1)], []), fz.LOC("q", "int", RES), _set(0)])) == READ_FIRST
+    assert refused(task([fz.IFS(fz.OP(">", RES, fz.I(0)), [_set(1)], [_set(2)])])) == READ_FIRST
+    assert refused(task([fz.RET("r", RES)])) == READ_FIRST
+
+
+def test_a_result_that_has_a_value_wherever_it_is_read_is_printed():
+    both = fz.IFS(_positive(), [_set(1)], [_set(2)])
+    assert inner(task([both])) == "    if n > 0 {\n        r = 1;\n    } else {\n        r = 2;\n    }"
+    assert inner(task([fz.IFS(_positive(), [fz.RET("r", fz.I(5))], [_set(2)])])) == \
+        "    if n > 0 {\n        return 5;\n    } else {\n        r = 2;\n    }"
+    ok = [
+        [fz.IFS(_positive(), [_set(1)], [fz.RET("r", fz.I(0))]),
+         fz.WH(fz.OP("<", RES, NN), [], fz.I(0), [fz.ASG("r", fz.OP("+", RES, fz.I(1)))])],
+        [fz.WH(_positive(), [], fz.I(0), [fz.RET("r", fz.I(1))]), _set(2)],
+        _count_loop([fz.ASG("r", fz.V("i")), fz.ASG("i", fz.OP("+", RES, fz.I(1)))]) + [_set(2)],
+        [fz.ASG("r", fz.I(0)), fz.ASG("r", fz.OP("+", RES, fz.I(1)))],
+    ]
+    for body in ok:
+        assert to_rust.translate(task(body))[0].startswith("pub fn f(")
+
+
+def test_what_can_not_be_reached_is_not_checked():
+    unreachable = [
+        [fz.RET("r", NN)],
+        [fz.IFS(_positive(), [fz.RET("r", fz.I(1))], [fz.RET("r", fz.I(2))])],
+        [fz.IFS(_positive(), [fz.RET("r", fz.I(1)), fz.ASG("r", fz.OP("+", RES, fz.I(1)))], [_set(2)])],
+        [fz.WH(_positive(), [], fz.I(0), [fz.RET("r", fz.I(1)), fz.ASG("r", fz.OP("+", RES, fz.I(1)))]), _set(0)],
+    ]
+    for body in unreachable:
+        assert to_rust.translate(task(body))[0].startswith("pub fn f(")
+
+
 def test_the_generators_programs_print_or_are_named():
     corpus = [t for t in fz.build_corpus(300, 7) if not t.get("_wf_errors")]
     done = 0
@@ -402,3 +510,36 @@ def test_printed_programs_compile_and_answer_as_t_does():
                 answered += 1
                 assert got == _t_value(env2[ret]), (name, env)
     assert compiled == 20 and answered > 0
+
+
+@needs_rust
+@pytest.mark.parametrize("body, ret", [
+    ("r := 3000000000 > 5;", "bool"),
+    ("r := [4294967296] == [0];", "bool"),
+    ("r := -3000000000 < 5;", "bool"),
+    ("r := if 3000000000 > 5 then 1 else 2;", "int"),
+    ("r := [5][0] / n;", "int"),
+    ("r := [4294967297][0] % 7;", "int"),
+    ("r := s[[4294967297][0]];", "int"),
+    ("r := s[[1][0]] + [4294967298][0] / 2;", "int"),
+    ("r := 0;\nif 3000000000 > 5 {\n r := n;\n} else {\n}", "int")])
+def test_numbers_nothing_types_are_not_wrapped_to_32_bits(body, ret):
+    t = parse(body, ret=ret)
+    src, name = to_rust.translate(t)
+    with rs.Build(src, rr.read_function(src, name)) as b, b.session() as s:
+        answered = 0
+        for n in (-3, 0, 1, 2, 7):
+            for seq in ((), (4, 5, 6)):
+                env = {"n": n, "s": seq, "r": None}
+                try:
+                    interp.exec_body(t["body"], env, interp.funs_of(t, t["body"]), interp.St())
+                    want = _t_value(env["r"])
+                except interp.Undef:
+                    want = None                                 # t has no value: Rust must have none either
+                try:
+                    got = ast.literal_eval(s.call([n, list(seq)]))
+                except rs.CallError:
+                    got = None
+                assert got == want, (body, n, seq)
+                answered += got is not None
+        assert answered > 0 or "s[[" in body
