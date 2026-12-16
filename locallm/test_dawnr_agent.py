@@ -1460,6 +1460,36 @@ class PerCallPermission(unittest.TestCase):
         self.assertTrue(r.is_error)
         self.assertIn("bad value", r.text)
 
+    def test_a_hook_rewrite_into_an_input_that_needs_approval_is_asked_about(self):
+        # the rule asks about "risky" and allows anything else; only a deny from the rule was acted on after a
+        # rewrite, so a hook that turned an allowed input into "risky" ran it with no one asked
+        def rule(a):
+            return ("ask", "risky needs approval") if a.get("v") == "risky" else ("allow", "")
+
+        def harness(output, asked):
+            name = f"test_agent_rewrite_{len(asked)}_{id(output)}"
+            hooks_mod.builtin(name)(lambda payload: {"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}})
+            return Harness(Registry([self.tool(rule)]), Policy(),
+                           hooks_mod.Hooks({"PreToolUse": [{"hooks": [{"type": "builtin", "name": name}]}]}),
+                           approver=lambda n, a, w: asked.append((a, w)) or False)
+
+        for output in ({"updatedInput": {"v": "risky"}},                             # a rewrite and nothing else
+                       {"updatedInput": {"v": "risky"}, "permissionDecision": "allow"}):  # its allow saw no ask
+            asked = []
+            h = harness(output, asked)
+            r = h.call("probe", {"v": "fine"})
+            self.assertNotEqual(r.text, "ran", output)
+            self.assertIn("needs approval", r.text, output)
+            self.assertEqual([a for a, _ in asked], [{"v": "risky"}], output)        # asked about what would run
+            self.assertIn("risky needs approval", asked[0][1], output)
+
+        # a hook's allow still answers the ask the call already had, and a rewrite to an allowed input still runs
+        h = harness({"updatedInput": {"v": "risky"}, "permissionDecision": "allow"}, [])
+        self.assertEqual(h.call("probe", {"v": "risky"}).text, "ran")
+        asked = []
+        h = harness({"updatedInput": {"v": "also fine"}}, asked)
+        self.assertEqual((h.call("probe", {"v": "fine"}).text, asked), ("ran", []))
+
     def test_no_agent_section_means_no_machine_tools(self):
         h = build_harness({})
         self.addCleanup(h.close)

@@ -124,7 +124,9 @@ An `"agent"` section in the configuration adds the machine tools (`fs_list`,
    and command allowlist) may make it stricter, never looser.
 4. `PreToolUse` hooks may deny, ask, allow (which answers an ask, never a
    deny), rewrite the input (re-validated, and held to the tool's own rule
-   again) or add context.
+   again: an input rewritten into one that rule asks about is asked about,
+   even after a hook's allow, which answers only the ask the call had
+   before the hooks ran) or add context.
 5. An `ask` goes to the approver (the terminal in `chat_cli.py`). With no
    approver, ask is deny: on a spaceship there is no one to ask, and the safe
    answer is no.
