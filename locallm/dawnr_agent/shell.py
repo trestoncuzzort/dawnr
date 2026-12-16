@@ -146,6 +146,24 @@ class Run:
         return head + ("\n" + text if text else "")
 
 
+def _permissions_only(change: Change, data: bytes, real: str) -> Change:
+    """A change of a file's permissions alone, as apply() would leave it. apply() carries a mode over only when it
+    makes the file executable (a script a command made runnable), and the journal keeps no modes to undo, so any
+    other (chmod -x, chmod 600) was listed, asked for and reported as applied while nothing happened. It is listed as
+    not applied instead, with the permissions it asked for."""
+    if change.kind != "write" or change.mode is None or change.mode & 0o111 or change.before != sha256(data):
+        return change
+    try:
+        was = os.lstat(real)
+    except OSError:
+        return change
+    old = stat.S_IMODE(was.st_mode)
+    if not stat.S_ISREG(was.st_mode) or old == change.mode:
+        return change
+    return Change("skip", change.path, why=f"only its permissions changed, {old:o} to {change.mode:o}; sh carries "
+                                           "permissions over only when they make a file executable")
+
+
 def _xattr(path: str, name: str) -> bytes | None:
     for space in ("user", "trusted"):
         try:
@@ -471,7 +489,7 @@ class ShellTools:
                             same_mode = False
                         if same_mode:
                             continue                            # opened for writing and left as it was
-                    out.append(change)
+                    out.append(_permissions_only(change, data, real))
                 else:
                     out.append(Change("skip", display, why="it is not a regular file"))
         return sorted(_kept(out), key=lambda c: (ORDER[c.kind], -c.path.count("/") if c.kind == "rmdir" else c.path.count("/"), c.path))
@@ -522,7 +540,7 @@ class ShellTools:
                     except OSError:
                         pass
                     change = self._checked(Change("write", display, data=data, mode=stat.S_IMODE(st.st_mode)))
-                    out.append(change)
+                    out.append(_permissions_only(change, data, real))
                 else:
                     out.append(Change("skip", display, why="it is not a regular file"))
         for at, dnames, fnames in os.walk(root.path):               # what the folder has and the copy no longer does

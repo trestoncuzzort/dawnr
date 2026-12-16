@@ -221,6 +221,26 @@ def test_a_socket_under_the_home_folder_cannot_be_reached_from_inside(tmp_path, 
         shutil.rmtree(base, ignore_errors=True)
 
 
+def test_a_change_of_permissions_alone_is_applied_only_when_it_makes_a_file_executable(tmp_path):
+    # chmod -x and chmod 600 were listed as changes, asked for, and reported as applied while the permissions stayed
+    # as they were: apply() carries a mode over only when it makes the file executable, and the journal keeps no
+    # modes (the locallm review of 2026-12-16, finding H-9). They are listed as not applied now, with why
+    work, harness, agent, asked = agent_in(tmp_path, **{"run.sh": "echo hi\n", "notes.txt": "n\n", "tool.sh": "echo t\n"})
+    os.chmod(work / "run.sh", 0o755)
+    os.chmod(work / "notes.txt", 0o644)
+    os.chmod(work / "tool.sh", 0o644)
+    command = "chmod -x run.sh; chmod 600 notes.txt; chmod +x tool.sh"
+    with harness:
+        lines = sorted(c.line() for c in agent.shell.run({"command": command}).changes)
+        assert lines[0] == "change here/tool.sh"
+        assert lines[1].startswith("not applied: here/notes.txt (only its permissions changed, 644 to 600")
+        assert lines[2].startswith("not applied: here/run.sh (only its permissions changed, 755 to 644")
+        r = harness.call("sh", {"command": command})
+    assert not r.is_error and "Applied 1 change: change here/tool.sh" in r.text and "not applied: here/run.sh" in r.text
+    modes = {name: oct(os.stat(work / name).st_mode & 0o777) for name in ("run.sh", "notes.txt", "tool.sh")}
+    assert modes == {"run.sh": "0o755", "notes.txt": "0o644", "tool.sh": "0o755"}
+
+
 def test_a_file_that_moved_since_the_command_ran_stops_the_apply_and_a_link_is_never_applied(tmp_path):
     work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n"})
     with harness:
