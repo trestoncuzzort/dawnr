@@ -283,6 +283,8 @@ class PersonStore:
         if not self.path.is_file():
             return []
         out = []
+        # JSON Lines ends each value with "\n" ("Line Terminator is '\n'", jsonlines.org). str.splitlines() also splits
+        # at U+2028, U+2029, U+0085 and others, which _write's ensure_ascii=False leaves inside the JSON strings
         for n, line in enumerate(self.path.read_text(encoding="utf-8").split("\n"), 1):
             if line.strip():
                 row = json.loads(line)
