@@ -6,11 +6,18 @@ CONTACT
   to report a vulnerability privately.
 
 PROVENANCE
-  SHA256SUMS holds a hash of every file of the repository at the version it names, and SHA256SUMS.sig is a
-  signature over that list. To check a copy against this repository:
+  Git's commit hashes identify every version of this repository. A list of every file's SHA-256 with an SSH
+  signature over it, made on 2026-09-18, is kept in the commit that added it, ea7c14c1. To check it there, in a
+  clone whose files keep the repository's line endings (on Windows, one made with core.autocrlf false):
 
+      git worktree add ../dawnr-2026-09-18 ea7c14c1 && cd ../dawnr-2026-09-18
       ssh-keygen -Y verify -f AUTHORS.allowed -I treston -n file -s SHA256SUMS.sig < SHA256SUMS
       sha256sum -c SHA256SUMS
+
+  The signature verifies, and 904 of the 905 files match; README.md does not, because it was edited in that
+  commit after the list was made. The list was made again on 2026-10-10 and signed with a key AUTHORS.allowed
+  does not name, so that signature did not verify, and every later change left the list further behind. The
+  three files were taken out of the tree on 2026-12-16.
 
 THIRD-PARTY MATERIAL
   What follows is not covered by LICENSE and keeps its own license.
