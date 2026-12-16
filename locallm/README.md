@@ -444,8 +444,8 @@ files. Point it at a folder of your own data and press train. See the
 ### Free for everyone
 
 There is no account, no telemetry, no usage limit, no paid version holding the good
-features, and nothing about it that stops working if this project goes quiet. ("Free"
-here is about those things, not about the licence: see License below.) It runs on hardware
+features, and nothing about it that stops working if this project goes quiet. The
+licence is free too: MIT, see License below. It runs on hardware
 people already have, including without a GPU.
 
 ## Why from scratch
@@ -458,10 +458,5 @@ It is small. It is yours. It is honest about what it is.
 
 ## License
 
-Research use only, see [LICENSE](LICENSE) and the repository root [LICENSE](../LICENSE). locallm was MIT until 2026-09-15; a copy obtained under MIT before then keeps it. Copyright (c) 2026 Treston Malachi Cuzzort.
-
-This section said "use it, change it, ship it, sell it" until 2026-09-20, two
-sentences after saying research use only. That line was true under MIT and was
-left behind when the licence changed on 2026-09-15. Research and education are
-covered; anything else needs written permission, which is what the root
-[`LICENSE`](../LICENSE) says.
+MIT License, see [LICENSE](LICENSE). Use it, change it, ship it, sell it; keep the
+copyright notice and the licence text with it. Copyright (c) 2026 Treston Malachi Cuzzort.

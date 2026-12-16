@@ -4,7 +4,7 @@ dawnr is research software. Read this before relying on anything it does.
 
 ## Use and licence
 
-- **Research and education use only.** See [LICENSE](LICENSE). Third-party material keeps its own licence
+- **MIT License.** See [LICENSE](LICENSE). Third-party material keeps its own licence
   ([NOTICE](NOTICE)); the problem corpora's licences are documented under `nl/`.
 - **The published model is dawnr v5** (released as `student-v5`; dawnr is the models' name from now on). It (Apache-2.0) is the 4B trained on v3's rows plus 1,068 rows from
   documents the provers admitted since, some written by two openly licensed teacher models on Amazon Bedrock. **Corrected

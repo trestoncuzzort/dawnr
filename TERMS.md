@@ -4,9 +4,9 @@ Written on 2026-10-06; the repository's history dates every change to it.
 
 ## Licence, price, refunds
 
-dawnr is licensed for research and education ([LICENSE](LICENSE), [NOTICE](NOTICE)); commercial use needs written
-permission from the copyright holder, and NOTICE says how to ask. It costs nothing and sells nothing: no fees, no
-subscription, no purchase inside it, so there is nothing to refund. The model files it downloads keep their own
+dawnr is free and open-source software under the MIT License ([LICENSE](LICENSE)); third-party material keeps its
+own licence ([NOTICE](NOTICE)). It costs nothing and sells nothing: no fees, no subscription, no purchase inside
+it, so there is nothing to refund. The model files it downloads keep their own
 licences, named in the release notices under `release/`.
 
 ## As it is
@@ -44,7 +44,7 @@ are announced to screen readers. If something is not, report it the same way as 
 ## Who
 
 dawnr is a research project, not a business. The copyright holder and the way to reach them are in
-[NOTICE](NOTICE) and [SECURITY.md](SECURITY.md).
+[NOTICE](NOTICE); [SECURITY.md](SECURITY.md) says how to report a problem privately.
 
 ## Children
 

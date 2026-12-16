@@ -139,5 +139,5 @@ earlier conclusions.
 The project focuses on coding, reasoning, program verification, and training
 data. It does not provide desktop automation or general computer
 administration. For development instructions, see
-[CONTRIBUTING.md](CONTRIBUTING.md). For license terms, see
-[LICENSE](LICENSE), [NOTICE](NOTICE), and [DISCLAIMERS.md](DISCLAIMERS.md).
+[CONTRIBUTING.md](CONTRIBUTING.md). dawnr is released under the
+[MIT License](LICENSE); see also [NOTICE](NOTICE) and [DISCLAIMERS.md](DISCLAIMERS.md).
