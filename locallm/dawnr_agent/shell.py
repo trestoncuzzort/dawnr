@@ -36,6 +36,8 @@ system that forbids user namespaces), the tool is not offered.
 """
 from __future__ import annotations
 
+import fnmatch
+import functools
 import hashlib
 import os
 import re
@@ -52,7 +54,7 @@ from .commands import HIDE_UNDER_HOME, base_env, run_argv
 from .system import SECRET
 from .files import FileOps, Preview
 from .journal import sha256
-from .paths import DEFAULT_SECRETS, PathRefused, Space, Target
+from .paths import DEFAULT_SECRETS, PathRefused, Space
 from .statelock import state_lock
 from dawnr_harness.tools import CallContext, Tool, ToolResult
 
@@ -60,6 +62,7 @@ MAX_COMMAND = 4000             # characters of one shell line
 MAX_CHANGES = 400              # files one command may change and still be applied (each is kept for undo)
 COPY_BYTES = 256 * 1024 * 1024  # where there is no overlay: the largest folder a command is run over a copy of
 COPY_FILES = 20_000
+SECRET_SCAN = 1_000_000        # names in the folder searched for secret ones before a command; over it, none runs
 KEPT = 4                       # runs kept waiting for an answer; older ones are dropped
 KEPT_OUTPUT = 200_000          # bytes of a command's output read at all; the model is shown the start and the end of it
 ORDER = {"mkdir": 0, "write": 1, "delete": 2, "rmdir": 3, "skip": 4}
@@ -162,6 +165,17 @@ def _permissions_only(change: Change, data: bytes, real: str) -> Change:
         return change
     return Change("skip", change.path, why=f"only its permissions changed, {old:o} to {change.mode:o}; sh carries "
                                            "permissions over only when they make a file executable")
+
+
+@functools.lru_cache(maxsize=8)
+def _secret_patterns(patterns: tuple) -> tuple:
+    """(a match for a name, a match for a path or None): Space._glob_hit's patterns, joined. fnmatchcase(s, p) is
+    re.match(fnmatch.translate(p), s), so one expression answers for all of them at once; a pattern with a slash is
+    matched against the whole path, the others against each name (https://docs.python.org/3/library/fnmatch.html)."""
+    def joined(ps):
+        return re.compile("|".join(f"(?:{fnmatch.translate(p)})" for p in ps)).match if ps else None
+    names = joined([p for p in patterns if "/" not in p])
+    return names or (lambda s: None), joined([p for p in patterns if "/" in p])
 
 
 def _identity(st) -> tuple:
@@ -269,6 +283,7 @@ class ShellTools:
         self.roots = [r for r in space.roots if r.write]
         self.sockets = home_sockets(home, [r.path for r in space.roots] + self.hide) if os.path.isdir(home) else []
         self.runs: dict[str, Run] = {}
+        self._found: tuple | None = None                        # the secret names of the run being made (_secrets)
         self._lock = threading.Lock()
         self.mode = "overlay"                                   # or "copy", where bubblewrap cannot mount an overlay
         self.problem = self.probe()
@@ -276,20 +291,37 @@ class ShellTools:
     # ------------------------------------------------------------ the sandbox --
 
     def _secrets(self) -> tuple[list, list]:
-        """(files, folders) inside the roots that the file tools never read: a command does not read them either."""
+        """(files, folders) inside the roots that the file tools never read: a command does not read them either.
+        Found once for each run, as it starts (_run_in; run() lets the answer go when the run ends)."""
+        return self._found if self._found is not None else self._find_secrets()
+
+    def _find_secrets(self) -> tuple[list, list]:
+        """Every name in the roots is searched, and a folder of more than SECRET_SCAN names is refused. The search
+        used to stop at 50,000 names and let the rest through, so a .env past them was there for a command to read
+        (the locallm review of 2026-12-16, finding H-2): an exclusion that stops early fails by allowing access, and
+        the safe default is to refuse (Saltzer and Schroeder, The Protection of Information in Computer Systems,
+        1975, "fail-safe defaults"). The walk never enters a secret folder, so every folder above a name was matched
+        before it, and only the name is matched (the whole path too, for a pattern with a slash), against one
+        expression for all the patterns: a million names took 0.41 s, where matching every part of every path took
+        13 s for 400,000 (WSL2 on the desktop, files cached, 2026-12-16)."""
+        name_hit, path_hit = _secret_patterns(self.space.secret_names)
         files, dirs, seen = [], [], 0
         for r in self.space.roots:
             for at, dnames, fnames in os.walk(r.path):
                 rel = os.path.relpath(at, r.path)
-                parts = () if rel == "." else tuple(rel.split(os.sep))
+                above = "" if rel == "." else rel.replace(os.sep, "/").casefold() + "/"
                 for d in list(dnames):
-                    if self.space.secret_reason(Target(r, parts + (d,))):
+                    if name_hit(d.casefold()) or (path_hit is not None and path_hit(above + d.casefold())):
                         dirs.append(os.path.join(at, d))
                         dnames.remove(d)
-                files += [os.path.join(at, f) for f in fnames if self.space.secret_reason(Target(r, parts + (f,)))]
+                files += [os.path.join(at, f) for f in fnames
+                          if name_hit(f.casefold()) or (path_hit is not None and path_hit(above + f.casefold()))]
                 seen += len(dnames) + len(fnames)
-                if seen > 50_000:
-                    break
+                if seen > SECRET_SCAN:
+                    raise PathRefused(f"sh: the folder holds over {SECRET_SCAN:,} files and folders, more than are searched "
+                                      "for secret files (keys, .env files) to hide from a command, so no command runs "
+                                      "over it. A smaller folder can be given to dawnr as its root; the file tools "
+                                      "work here as before")
         return files, dirs
 
     def _markers(self) -> tuple[str, str]:
@@ -308,7 +340,7 @@ class ShellTools:
                     os.replace(part, file)
         return str(folder), str(file)
 
-    def _argv(self, command: list, cwd: str, layers: dict) -> list:
+    def _argv(self, command: list, cwd: str, layers: dict, secrets: tuple | None = None) -> list:
         a = [self.program, "--die-with-parent", "--new-session", "--unshare-all",
              "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"]
         no_folder, no_file = self._markers()
@@ -323,7 +355,7 @@ class ShellTools:
                 a += ["--ro-bind", "/dev/null", sock]
         for root, (upper, work) in layers.items():
             a += ["--overlay-src", root, "--overlay", upper, work, root] if work else ["--bind", upper, root]
-        files, dirs = self._secrets()
+        files, dirs = self._secrets() if secrets is None else secrets
         copied = [root for root, (_u, work) in layers.items() if not work]
         for path in files + dirs:                               # a copy was made without them; elsewhere they are masked
             if not any(path.startswith(root.rstrip("/") + "/") for root in copied):
@@ -453,8 +485,8 @@ class ShellTools:
             for part in layers[self.roots[0].path]:
                 if part:
                     Path(part).mkdir(parents=True)
-            got = run_argv(self._argv(["true"], self.roots[0].path, layers), cwd=self.roots[0].path, env=self.env,
-                           timeout=20, max_output=2000)
+            got = run_argv(self._argv(["true"], self.roots[0].path, layers, secrets=([], [])), cwd=self.roots[0].path,
+                           env=self.env, timeout=20, max_output=2000)  # over an empty folder: nothing to hide in it
         finally:
             _force_remove(str(scratch))
         return None if got["exit"] == 0 else (got["stderr"].strip()[:200] or f"exit {got['exit']}")
@@ -685,9 +717,12 @@ class ShellTools:
             except BaseException:                               # a run that is not kept leaves no scratch folder
                 _force_remove(str(scratch))
                 raise
+            finally:
+                self._found = None                              # searched again for the next run: the folder changes
 
     def _run_in(self, key: str, command: str, cwd: str, shown: str, scratch: Path) -> Run:
         """run(), once its scratch folder is made (and with self._lock held)."""
+        self._found = self._find_secrets()
         layers, stand_ins = self._layers(scratch)
         shell = shutil.which("bash", path=self.env["PATH"]) or "/bin/sh"
         got = run_argv(self._argv([shell, "-c", command], cwd, layers), cwd=self.roots[0].path, env=self.env,

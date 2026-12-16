@@ -239,7 +239,9 @@ program running. Tried on the desktop this was written on (bubblewrap 0.11.1, Li
 file, appended to another, made two folders and an executable script was asked for as six changes and applied
 as six journal rows; `locallm/test_dawnr_shell.py` holds that, the refusals, and that the network, the rest of the
 disk, the secret folders, a secret-named file in the folder itself and the Unix sockets under the home folder are
-out of reach. Bubblewrap mounts overlays from 0.11 on (it was first written here as 0.8, which was wrong; Ubuntu
+out of reach. Every name in the folder is searched for secret ones before each command, and a folder of more than
+1,000,000 names is refused rather than searched in part (the search once stopped at 50,000 and let the rest
+through). Bubblewrap mounts overlays from 0.11 on (it was first written here as 0.8, which was wrong; Ubuntu
 24.04 ships 0.9 and Debian 12 ships 0.8). With an older bubblewrap the folder is copied, the command runs with the
 copy bound in the folder's place, and the changes are the differences between the two: the same sandbox and the
 same question to the person, for folders of at most 256 MB and 20,000 files. Every test runs in both modes. What

@@ -295,6 +295,61 @@ def test_a_pipe_in_the_folder_is_not_a_change_and_does_not_have_every_command_as
     assert not r.is_error and "pipe" in r.text and asked == [] and agent.ops.journal.entries() == [], r.text
 
 
+def test_every_name_in_the_folder_is_searched_for_secrets_and_a_folder_too_large_to_search_is_refused(tmp_path, monkeypatch):
+    # the search stopped at 50,000 names and let the rest through: a .env past them was there for a command to read
+    # (the locallm review of 2026-12-16, finding H-2). Every name is searched now, and over SECRET_SCAN names no
+    # command runs, rather than one over a folder searched in part. The line names neither secret: `.e?v` and a
+    # name in capitals pass the check of the line, and the search must hide them
+    from dawnr_agent import shell as shell_module
+    many = {f"many/f{i}.txt": "" for i in range(1500)}
+    work, harness, agent, asked = agent_in(tmp_path, **many, **{"zz/deep/.env": "SECRET=1\n", "zz/Id_RSA": "KEY=2\n"})
+    with harness:
+        monkeypatch.setattr(shell_module, "SECRET_SCAN", 1000)
+        r = harness.call("sh", {"command": "cat zz/deep/.e?v zz/Id_RSA"})
+        assert r.is_error and "over 1,000 files and folders" in r.text and "SECRET=1" not in r.text, r.text
+        assert os.listdir(tmp_path / "state" / "sh") == []
+        monkeypatch.setattr(shell_module, "SECRET_SCAN", 10_000)
+        r = harness.call("sh", {"command": "cat zz/deep/.e?v zz/Id_RSA"})
+    assert not r.is_error and "SECRET=1" not in r.text and "KEY=2" not in r.text, r.text
+    assert r.text.count("hidden by dawnr") == 2 and asked == [], r.text
+
+
+def test_the_search_for_secret_names_finds_what_the_file_tools_refuse(tmp_path):
+    # the search matches each name once, against every pattern joined into one expression, and does not enter a
+    # secret folder; what it finds must be what the file tools refuse (Space.secret_reason), names in capitals and
+    # a pattern with a slash (matched against the whole path) included
+    from dawnr_agent.paths import Target
+    work = tmp_path / "work"
+    names = ["a.txt", ".env", "x/.ENV.local", "x/y/Id_RSA.pub", "x/y/z.PEM", "cfg/prod/db.yml", "cfg/dev/db.yml",
+             ".aws/config", "x/.Ssh/known", "x/credentials.json", "keep/notes.md", "keep/env.txt"]
+    for n in names:
+        (work / n).parent.mkdir(parents=True, exist_ok=True)
+        (work / n).write_text("x\n")
+    cfg = {"offline": True, "permissions": {},
+           "agent": {"roots": [{"name": "here", "path": str(work), "mode": "write"}], "state": str(tmp_path / "state"),
+                     "shell": True, "secrets": [*cli_secrets(), "cfg/prod/*"]}}
+    harness, agent = cli.build_agent(cfg, approver=lambda *a: True)
+    with harness:
+        if agent.shell is None:
+            pytest.skip("no sandbox here")
+        files, dirs = agent.shell._find_secrets()
+    root = agent.space.roots[0]
+
+    def refused(path):
+        return bool(agent.space.secret_reason(Target(root, tuple(os.path.relpath(path, work).split(os.sep)))))
+    found = [p for p in files + dirs]
+    assert all(refused(p) for p in found)
+    hidden = {n for n in names if any(str(work / n) == p or str(work / n).startswith(p + os.sep) for p in found)}
+    assert hidden == {n for n in names if refused(str(work / n))}
+    assert hidden == {".env", "x/.ENV.local", "x/y/Id_RSA.pub", "x/y/z.PEM", "cfg/prod/db.yml", ".aws/config",
+                      "x/.Ssh/known", "x/credentials.json"}
+
+
+def cli_secrets() -> list:
+    from dawnr_agent.paths import DEFAULT_SECRETS
+    return list(DEFAULT_SECRETS)
+
+
 def test_a_file_changed_before_the_apply_stops_all_of_it_and_the_same_call_runs_the_command_again(tmp_path):
     # the apply wrote a.txt, then stopped at b.txt, which the person had edited, and said "Run the command again";
     # the same call answered from the run already made, whose a.txt was now out of date, and failed the same way
