@@ -213,6 +213,27 @@ ODF = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:te
        'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"')
 
 
+def test_a_cell_past_the_last_column_or_a_huge_count_is_not_spread_out(tmp_path):
+    # by its letters "ZZZZZZZZ1" is column 217,180,147,158, and the reader built a row that long: a 1,083-byte file
+    # ran out of memory after 11.7 s (the locallm review of 2026-12-16, finding H-14). Excel's sheets are "1,048,576
+    # rows by 16,384 columns", the last column XFD; a cell past it is not read, and the sheet says so
+    book = archive(tmp_path / "wide.xlsx", {
+        "xl/workbook.xml": f'<workbook {S}><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'<Relationships {RELS}><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": f'<worksheet {S}><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="ZZZZ1"><v>2</v></c>'
+                                    '<c r="ZZZZZZZZ1"><v>3</v></c><c r="XFD1"><v>4</v></c></row></sheetData></worksheet>'})
+    pages, _ = doc_read.read(book)
+    assert pages[0][1].split("\n") == ["Sheet: A", "1" + "\t" * 16383 + "4", "[2 cells past column XFD not read]"]
+    # OpenDocument's repeat counts the same way: <text:s text:c="N"/> is N spaces, and a count not a number is one
+    letter = archive(tmp_path / "spaced.odt", {"content.xml": f'<office:document-content {ODF}><office:body><office:text>'
+        '<text:p>a<text:s text:c="1000000000000"/>b<text:s text:c="x"/>c</text:p>'
+        '<table:table><table:table-row table:number-rows-repeated="many"><table:table-cell table:number-columns-repeated="-3">'
+        '<text:p>d</text:p></table:table-cell></table:table-row></table:table>'
+        '</office:text></office:body></office:document-content>'})
+    text = doc_read.read(letter)[0][0][1]
+    assert text.split("\n") == ["a" + " " * doc_read.SPACE_REPEAT + "b c", "d"]
+
+
 def test_opendocument_text_sheets_and_slides_are_read_from_their_content(tmp_path):
     cell = lambda text, more="": f"<table:table-cell{more}><text:p>{text}</text:p></table:table-cell>" if text else f"<table:table-cell{more}/>"
     letter = archive(tmp_path / "letter.odt", {"content.xml": f'<office:document-content {ODF}><office:body><office:text>'
