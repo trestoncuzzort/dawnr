@@ -13,7 +13,7 @@ successful measurements is not measuring anything.
   all 29 suite rows of the 8 published cases come back the same on two SAT solvers, so none of the upstream pull requests
   that cite those cases rested on either fault. The first version of one fix made `pthread_exit` read as proved where it
   had been a tool error, and a probe written to test for exactly that caught it before anything was published.
-  [Measurements](t/PREDICT-2026-11-05-native-gate-model-gaps.md), [receipts](t/evidence/native-gate-2026-11-05/).
+  [Measurements](../t/PREDICT-2026-11-05-native-gate-model-gaps.md), [receipts](../t/evidence/native-gate-2026-11-05/).
 
 - **A pending remote result was reported as live training (2026-10-30).**
   The second seed's result poll kept returning a timeout after its GPU container
@@ -26,8 +26,8 @@ successful measurements is not measuring anything.
   from result availability. The recovered checkpoint has now passed cloud tensor,
   source and package checks, and its original training has advanced again on an L4.
   The first seed and frozen training recipe are unchanged.
-  [Termination evidence](release/evidence/parallel-seed2-billing-recovery-2026-10-30.json),
-  [observed recovery](release/evidence/parallel-seed2-recovery-running-2026-10-30.json).
+  [Termination evidence](../release/evidence/parallel-seed2-billing-recovery-2026-10-30.json),
+  [observed recovery](../release/evidence/parallel-seed2-recovery-running-2026-10-30.json).
 
 - **A contract declaration was checked as though its implementation were present (2026-10-25).**
   The new pipeline static gate rejected a task termination measure after the training-row builder deliberately
@@ -37,19 +37,19 @@ successful measurements is not measuring anything.
   body. Completed-program checks and proof gates are unchanged. The revised inherited census is 1,407 valid
   unchanged, 70 needing the existing checked header promotion, and 124 refusals. All 230 added control rows
   still pass unchanged, and the earlier full Command A census is unchanged. This diagnostic has not modified
-  training inputs ([measurement and correction](t/PREDICT-2026-10-25-baseline-spec-static.md)).
+  training inputs ([measurement and correction](../t/PREDICT-2026-10-25-baseline-spec-static.md)).
 
 - **Reference-checked specifications were not necessarily statically valid (2026-10-25).** The specification-only
   strict filter required reference agreement and rejection of both mutant families, but did not run the engine's
   static contract checks. Of the completed Command A pass's 250 kept specifications, 200 pass those checks
   (18 need the existing checked header promotion) and 50 fail; 125 of the original 149 problems retain a valid
-  candidate ([census](release/evidence/cohere-static-contract-census-2026-10-25.json)). Failures include
+  candidate ([census](../release/evidence/cohere-static-contract-census-2026-10-25.json)). Failures include
   undeclared calls, self-reference in ensures, type mismatches and termination
   measures. The original counts remain results of the earlier reference-only gate. Future strict checks now
   apply static validation first, and row preparation independently checks it. The registered curation build passed,
   removing 50 invalid additions and three normalization duplicates while preserving the frozen candidate A baseline
   and all original archives
-  ([registration](t/PREDICT-2026-10-25-static-contract-data.md)). This does not claim every inherited baseline
+  ([registration](../t/PREDICT-2026-10-25-static-contract-data.md)). This does not claim every inherited baseline
   row passed the new check, or change released weights.
 
 - **The Cohere cost comparison used placeholder prices as if they established a cost advantage (2026-10-25).**
@@ -76,8 +76,8 @@ successful measurements is not measuring anything.
   problems up and 8 down, permutation p 0.15: not separable (on 240, p 0.084). Every candidate trained since
   5 October used a corrected set rather than the published rows; that the corrected set is weaker is likely and not
   shown. From now a candidate is read against the released model alone, on the 206, and the next candidate trains on
-  the published model's own audited rows ([the plan](internal/RELEASE-6.0-PLAN.md), section 2;
-  [the registration](t/PREDICT-2026-10-24-release-6.1-candidate-a.md)).
+  the published model's own audited rows ([the plan](../internal/RELEASE-6.0-PLAN.md), section 2;
+  [the registration](../t/PREDICT-2026-10-24-release-6.1-candidate-a.md)).
 
 - **The specification check stopped at the size of the examples, and every fine-tuned row lost up to three
   problems (2026-10-05, the day's second).** A specification is counted when it holds at the reference's answer
@@ -95,7 +95,7 @@ successful measurements is not measuring anything.
   all through one row. The product's gate and the replay of a certificate hold specifications to larger inputs
   since the same hour, and the first form of the new rule, which refused two right specifications, was caught
   against the rows before anything was published
-  ([what was found, the rule, every row](t/LARGER-INPUTS-2026-10-05.md)).
+  ([what was found, the rule, every row](../t/LARGER-INPUTS-2026-10-05.md)).
 
 - **"Held-out problems no training row touches" was checked by name, and 18 of the 200 were in the rows
   (2026-10-05).** `student-v5` was published at 03:58Z with "26 of 200 held-out problems, 16 by all seven provers"
@@ -116,7 +116,7 @@ successful measurements is not measuring anything.
   the rows under another name (the model proves 10 of the other 14), and that 61 of the published model's 5,095
   rows, and 48 of `student-v1`'s 3,835, descend from GPL-3.0 programs the release notes said were left out. The
   README, the scoreboard, both model cards and both notices are corrected; a row build now fails when a row matches
-  a problem still in a panel ([the audit, the 18, every row restated](t/DECONTAMINATION-2026-10-05.md)).
+  a problem still in a panel ([the audit, the 18, every row restated](../t/DECONTAMINATION-2026-10-05.md)).
 
 - **The specification check drew every input from the problem's first example (2026-10-01).**
   A lookup table for "the nth Bell number", wrong for every n from 11 to 55, was proved by five
@@ -129,7 +129,7 @@ successful measurements is not measuring anything.
   kind ("the answer is Matched! or Not Matched!", counted at six provers) and it now has none;
   the pretrained pooled count on the 200 unseen problems moves from 48 to 47, with the 19 by
   all seven unchanged; the student's dev counts do not move; 33 of the 823 training answers
-  called right are not ([registration and outcome](t/PREDICT-2026-10-01-spec-check-inputs.md)).
+  called right are not ([registration and outcome](../t/PREDICT-2026-10-01-spec-check-inputs.md)).
 
 - **"Specification checked" counted specifications that say almost nothing (2026-10-01).**
   An answer was counted when it passed its tests, was proved, and its
@@ -150,7 +150,7 @@ successful measurements is not measuring anything.
   is trained on carry such a specification; the pool refuses them from its
   next build. The rule that picks what goes to the held-out problems was
   amended to the stricter count before the next student had any result
-  ([the correction](t/PREDICT-2026-10-01-several-answers.md)).
+  ([the correction](../t/PREDICT-2026-10-01-several-answers.md)).
 
 - **Three faults in our own instruments hid answers that were right (2026-10-01).**
   Found by counting where proved answers stop. The test harness refused any
@@ -166,7 +166,7 @@ successful measurements is not measuring anything.
   **19** by all seven provers (was 16); five problems gained a counted answer
   and none lost one. The fault cut both ways: 18 answers that had read
   "agrees" disagree once the solution is called correctly
-  ([registration and outcome](t/PREDICT-2026-10-01-spec-check-coverage.md)).
+  ([registration and outcome](../t/PREDICT-2026-10-01-spec-check-coverage.md)).
 
 - **A column said "checked" when nothing had checked it.**
   `score_heldout.py` counted an answer as specification-checked whenever it was

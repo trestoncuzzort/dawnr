@@ -4,8 +4,8 @@ Written on 2026-10-06; the repository's history dates every change to it.
 
 ## Licence, price, refunds
 
-dawnr is free and open-source software under the MIT License ([LICENSE](LICENSE)); third-party material keeps its
-own licence ([NOTICE](NOTICE)). It costs nothing and sells nothing: no fees, no subscription, no purchase inside
+dawnr is free and open-source software under the MIT License ([LICENSE](../LICENSE)); third-party material keeps its
+own licence ([NOTICE](../NOTICE)). It costs nothing and sells nothing: no fees, no subscription, no purchase inside
 it, so there is nothing to refund. The model files it downloads keep their own
 licences, named in the release notices under `release/`.
 
@@ -19,7 +19,7 @@ is not a promise that the question was understood.
 ## Claims, reviews, corrections
 
 Every number in this repository names the script that measured it, and a number that does not is a bug worth
-reporting ([SECURITY.md](SECURITY.md)). The project publishes measurements, not testimonials: nothing here is
+reporting ([SECURITY.md](../SECURITY.md)). The project publishes measurements, not testimonials: nothing here is
 rated, endorsed or reviewed by anyone, and no review is shown. Claims that were withdrawn, and why, are in
 [CORRECTIONS.md](CORRECTIONS.md).
 
@@ -44,7 +44,7 @@ are announced to screen readers. If something is not, report it the same way as 
 ## Who
 
 dawnr is a research project, not a business. The copyright holder and the way to reach them are in
-[NOTICE](NOTICE); [SECURITY.md](SECURITY.md) says how to report a problem privately.
+[NOTICE](../NOTICE); [SECURITY.md](../SECURITY.md) says how to report a problem privately.
 
 ## Children
 

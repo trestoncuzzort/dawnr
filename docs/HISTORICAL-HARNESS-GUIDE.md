@@ -22,7 +22,7 @@ that can offer it tools. Today, plainly:
 - **The model can call the checker on its own draft**, mid-answer, through
   the chat format's `t` tool, and a failing check keeps its answer from
   ending once before letting it end anyway
-  ([`../DAWNR-HARNESS.md`](../DAWNR-HARNESS.md) section 3). It does not yet
+  ([`../DAWNR-HARNESS.md`](DAWNR-HARNESS.md) section 3). It does not yet
   reliably fix what the checker rejects: repair conversations exist, but the
   measured effect at six fresh seeds is not yet distinguishable from seed
   noise (`../locallm/FINDINGS-repair-2026-09-26.md`).
@@ -153,7 +153,7 @@ This guide's clone has the harness's own tests and configuration, but no
 chat-trained checkpoint with real weights pulled (that needs `git lfs pull`,
 which this container does not have `git-lfs` installed to run, and a chat
 checkpoint besides). Training or fetching one is
-[`../DAWNR-PIPELINE.md`](../DAWNR-PIPELINE.md)'s job; this guide covers what
+[`../DAWNR-PIPELINE.md`](DAWNR-PIPELINE.md)'s job; this guide covers what
 you do with one once it exists.
 
 ## The harness configuration
@@ -268,7 +268,7 @@ Writing your own `"hooks"` key replaces this entirely -- keep the two
 `t_check` entries above if you still want them alongside your own, and
 `"hooks": {}` runs none at all. A `command` hook receives the event as JSON
 on stdin and answers on stdout (exit 2 blocks, with the reason on stderr or
-in the JSON); see [`../DAWNR-HARNESS.md`](../DAWNR-HARNESS.md) section 3 for
+in the JSON); see [`../DAWNR-HARNESS.md`](DAWNR-HARNESS.md) section 3 for
 the full event shapes.
 
 ### Skills
@@ -411,9 +411,9 @@ writable roots.
 
 Nothing leaves this machine unless you turn the network on, set a hosted writer, or run the installer (which
 downloads from the publishers). What dawnr keeps on the machine, where, and why is listed in
-[PRIVACY.md](../PRIVACY.md). `dawnr forget` erases the assistant's journal and state, the page's jobs and the run
+[PRIVACY.md](PRIVACY.md). `dawnr forget` erases the assistant's journal and state, the page's jobs and the run
 folder; `dawnr forget --all` also erases the models and everything the installer fetched. The terms of use are in
-[TERMS.md](../TERMS.md).
+[TERMS.md](TERMS.md).
 
 ## Testing what is here
 

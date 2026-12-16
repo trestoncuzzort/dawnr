@@ -2,8 +2,8 @@
 
 The long account of every reading behind the README's numbers, as the README carried it until 2026-10-06,
 moved here as it was. The short version and the headline table are in the [README](../README.md); every
-run, good and bad, is in [DISCLAIMERS.md](../DISCLAIMERS.md); what was corrected and why is in
-[CORRECTIONS.md](../CORRECTIONS.md).
+run, good and bad, is in [DISCLAIMERS.md](DISCLAIMERS.md); what was corrected and why is in
+[CORRECTIONS.md](CORRECTIONS.md).
 
 ## The release of 5 October 2026, and its corrections
 
@@ -14,7 +14,7 @@ run, good and bad, is in [DISCLAIMERS.md](../DISCLAIMERS.md); what was corrected
 > ones by all seven provers, more than any earlier release. It is a small model (Qwen3.5-4B, fine-tuned here) that
 > runs offline on an ordinary CPU or an 8 GB laptop graphics card.
 > [Rolling release and model history](../release/ROLLING.md) · [how it was measured](../t/PREDICT-2026-10-05-release-v5.md) ·
-> [every number, good and bad](../DISCLAIMERS.md)
+> [every number, good and bad](DISCLAIMERS.md)
 >
 > *Corrected the same day.* This first read 26 of 200, and 16. An audit of the training data then found 18 of
 > those 200 problems in it under other names, so they are no longer counted, for any model; and 19 of the 33
@@ -58,9 +58,9 @@ the answer.
 
 Plainly: much of the lead over Phi comes from the base model, chosen by measurement among openly licensed ones;
 training on answers the provers admitted, some written by two openly licensed teacher models, adds 8 problems and 6
-by all seven for this release. Doubling Phi on every training seed, the bar set in [AMBITION.md](../AMBITION.md), is met
+by all seven for this release. Doubling Phi on every training seed, the bar set in [AMBITION.md](AMBITION.md), is met
 by two seeds of three, and a much larger model still does better. Every row links to its run in
-[DISCLAIMERS.md](../DISCLAIMERS.md); the curve across model sizes is in
+[DISCLAIMERS.md](DISCLAIMERS.md); the curve across model sizes is in
 [t/PREDICT-2026-10-04-size-curve.md](../t/PREDICT-2026-10-04-size-curve.md).
 
 ## The assistant on its tasks
@@ -173,7 +173,7 @@ These are small tasks in small folders: a floor, not the job. The measurement
 never runs a command on the computer itself (it records the line), three of
 the five other distributions are one-sentence descriptions, and all 161 tasks
 have now been seen once. The containment behind it is measured in
-[DAWNR-AGENT.md](../DAWNR-AGENT.md).
+[DAWNR-AGENT.md](DAWNR-AGENT.md).
 Commands need bubblewrap. With bubblewrap 0.11 or newer they run over an
 overlay of the folder; with an older one (Ubuntu 24.04 ships 0.9, Debian 12
 ships 0.8) over a private copy of it, which is slower and limited to folders

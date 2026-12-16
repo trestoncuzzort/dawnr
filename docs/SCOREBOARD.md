@@ -1,7 +1,7 @@
 # Scoreboard
 
 Every model measured on the same 232 held-out problems, by the same pipeline.
-The headline is in [`README.md`](README.md); the caveats are in
+The headline is in [`README.md`](../README.md); the caveats are in
 [`LIMITS.md`](LIMITS.md).
 
 A held-out answer is **clean** only when its tests pass and all seven proofs
@@ -164,8 +164,8 @@ registered first, and both came back negative.
 
 **The architecture advantage did not survive a longer run.** Six arms, three
 seeds, 4000 updates each on a frozen corpus and tokenizer
-([PREREG](locallm/PREREG-source-longer-2026-09-19.md),
-[FINDINGS](locallm/FINDINGS-source-longer-2026-09-19.md)).
+([PREREG](../locallm/PREREG-source-longer-2026-09-19.md),
+[FINDINGS](../locallm/FINDINGS-source-longer-2026-09-19.md)).
 
 | seed | modern val loss | GPT val loss | modern |
 |---|---:|---:|---|
@@ -185,8 +185,8 @@ was scored by executing programs instead of by nats per token.
 Four treatments (neither, latent only, execution only, both) from each
 4000-step modern checkpoint, on a generated compositional curriculum whose
 held-out patterns appear in training under no parameter assignment
-([PREREG](locallm/PREREG-factorial-2026-09-19.md),
-[FINDINGS](locallm/FINDINGS-factorial-2026-09-19.md)).
+([PREREG](../locallm/PREREG-factorial-2026-09-19.md),
+[FINDINGS](../locallm/FINDINGS-factorial-2026-09-19.md)).
 
 | seed | baseline | latent | execution | combined |
 |---|---:|---:|---:|---:|
@@ -216,13 +216,13 @@ what it was asked to teach, and that skill did not reach unaided synthesis.
 
 | Idea | Measured | Record |
 |---|---|---|
-| More problems | **superseded 2026-09-20.** Read as "exhausted at about 3,000" until the stdin-shaped problems `t/nl_stdin.py` had already measured were wired in: pool v6 is 4,035, **+1,032 (+34.4%)**, APPS 474 and CodeContests 558. APPS's test split still yields 37 more on top | [`t/nl_stdin_pool.py`](t/nl_stdin_pool.py), [`t/funnel.py`](t/funnel.py) |
-| More answers per problem | rounds 4 and 5 grew the pool 60 to 87 rows and moved the clean count by 0 | [`t/out/score-r6.md`](t/out/score-r6.md) |
-| Let the model repair its own unproven answers | 110 repaired answers, 2 clean (1.8 percent against 21 percent for fresh samples) | [`t/runs/2026-09-17/NOTES-home.md`](t/runs/2026-09-17/NOTES-home.md) |
-| A more tolerant reader (comments, `&&`, `\|\|`) | rescues 119 of 6,603 refused replies, 2 percent | [`t/FUNNEL-2026-09-18.md`](t/FUNNEL-2026-09-18.md) |
+| More problems | **superseded 2026-09-20.** Read as "exhausted at about 3,000" until the stdin-shaped problems `t/nl_stdin.py` had already measured were wired in: pool v6 is 4,035, **+1,032 (+34.4%)**, APPS 474 and CodeContests 558. APPS's test split still yields 37 more on top | [`t/nl_stdin_pool.py`](../t/nl_stdin_pool.py), [`t/funnel.py`](../t/funnel.py) |
+| More answers per problem | rounds 4 and 5 grew the pool 60 to 87 rows and moved the clean count by 0 | [`t/out/score-r6.md`](../t/out/score-r6.md) |
+| Let the model repair its own unproven answers | 110 repaired answers, 2 clean (1.8 percent against 21 percent for fresh samples) | [`t/runs/2026-09-17/NOTES-home.md`](../t/runs/2026-09-17/NOTES-home.md) |
+| A more tolerant reader (comments, `&&`, `\|\|`) | rescues 119 of 6,603 refused replies, 2 percent | [`t/FUNNEL-2026-09-18.md`](../t/FUNNEL-2026-09-18.md) |
 | Growing t's syntax | the commonest refusal is a spec function written after the task, 18.5 percent of replies; moving them where t wants them rescues 1.6 percent | the same file |
-| Decoding against t's grammar | parsing answers doubled and test-passing answers rose 1.23x, below the 1.5x the preregistration required | [`t/out/CONSTRAINED-2026-09-18.md`](t/out/CONSTRAINED-2026-09-18.md) |
-| Preference pairs aimed at the proof gate | conversion 27 to 33 percent, clean count unchanged | [`t/PREDICT-2026-09-18-round6.md`](t/PREDICT-2026-09-18-round6.md) |
+| Decoding against t's grammar | parsing answers doubled and test-passing answers rose 1.23x, below the 1.5x the preregistration required | [`t/out/CONSTRAINED-2026-09-18.md`](../t/out/CONSTRAINED-2026-09-18.md) |
+| Preference pairs aimed at the proof gate | conversion 27 to 33 percent, clean count unchanged | [`t/PREDICT-2026-09-18-round6.md`](../t/PREDICT-2026-09-18-round6.md) |
 
 **Where the answers die.** Over 14,130 replies, a prompted stock model writes
 something t's parser accepts 38 percent of the time, so 62 percent never reach

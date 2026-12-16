@@ -16,12 +16,12 @@ defect ([correction](CORRECTIONS.md)). A function that allocates can now be chec
 per-loop bounds are found by search, and a `complete` verdict can carry a proof checked by a separate program. All 29
 published suite rows came back the same. C library models compared with the C library replace hand-written stand-ins, since CBMC's own `strtol` is wrong on
 many inputs, and a native sampler runs the real code over many inputs. A case can now be drafted from a function's signature and a whole file scanned, with no harness written by hand. Over 19 files from 6 projects, 35 percent of
-functions drafted, and of the 15 candidates, 6 read as real, nearly all in one integer math file ([measurement](t/PREDICT-2026-11-05-native-scaffold.md)). The gate has no recall figure yet, and that is next.
-[The guide](t/NATIVE-CASES.md), [the limits](LIMITS.md#on-the-native-gate), [the research behind the next steps](internal/RESEARCH-2026-11-05-papers-and-repos.md).
+functions drafted, and of the 15 candidates, 6 read as real, nearly all in one integer math file ([measurement](../t/PREDICT-2026-11-05-native-scaffold.md)). The gate has no recall figure yet, and that is next.
+[The guide](../t/NATIVE-CASES.md), [the limits](LIMITS.md#on-the-native-gate), [the research behind the next steps](../internal/RESEARCH-2026-11-05-papers-and-repos.md).
 
 ## Incremental updates (2026-10-25 UTC)
 
-dawnr is updated as dawnr MAJOR.MINOR.PATCH ([release/ROLLING.md](release/ROLLING.md)). Tested improvements to the
+dawnr is updated as dawnr MAJOR.MINOR.PATCH ([release/ROLLING.md](../release/ROLLING.md)). Tested improvements to the
 application, verifier and data pipeline can land as they are ready. Weight changes are measured before adoption;
 they are not required for every update.
 
@@ -29,20 +29,20 @@ The ongoing candidate A experiment uses its frozen October 5 data snapshot plus 
 and repair examples. The completed Cohere pass supplied checked data for a further weight experiment. Existing weights remain
 in use while those experiments run. Their proposed version labels are historical identifiers, not reserved
 product releases. The qualification checks and working records are in
-[the plan](internal/RELEASE-6.0-PLAN.md).
+[the plan](../internal/RELEASE-6.0-PLAN.md).
 
 The latest data update has 6,956 rows, including 1,663 specification targets that pass the corrected contract
 check. It removes 124 invalid targets and 45 duplicate pairs while preserving task termination measures and
 all other row kinds, then adds one recovered Cohere specification and its reference-Python row. Of these rows, 6,906 fit the unchanged training window. The full panel/GPL audit has no
 findings and retains the 339 inherited unparsed blocks in other row kinds. Counts, limits and verification
-evidence are in the [curation receipt](release/evidence/inherited-spec-curation-2026-10-25.json) and
-[the recovered-data receipt](release/evidence/cohere-json-salvage-2026-10-29.json). The two-seed model
+evidence are in the [curation receipt](../release/evidence/inherited-spec-curation-2026-10-25.json) and
+[the recovered-data receipt](../release/evidence/cohere-json-salvage-2026-10-29.json). The two-seed model
 candidate is training on its separately registered 6,954-row input. The completed Cohere JSON-v2 trial
 failed its expansion targets: two strict problems, both already covered, and no added rows. The unchanged
-teacher recipe is not expanded ([result](release/evidence/cohere-json-v2-pilot-result-2026-10-29.json)).
+teacher recipe is not expanded ([result](../release/evidence/cohere-json-v2-pilot-result-2026-10-29.json)).
 The paired static-feedback follow-up also failed: neither feedback nor fresh
 sampling kept a specification on the 35 uncovered problems. It adds no rows and
-is not expanded ([result](release/evidence/cohere-static-feedback-result-2026-10-29.json)).
+is not expanded ([result](../release/evidence/cohere-static-feedback-result-2026-10-29.json)).
 
 ## Current priorities
 
@@ -59,7 +59,7 @@ is not expanded ([result](release/evidence/cohere-static-feedback-result-2026-10
   and verification records behind the results.
 
 The research and implementation plan is in
-[the verification research note](internal/RESEARCH-2026-10-10-verification-next.md).
+[the verification research note](../internal/RESEARCH-2026-10-10-verification-next.md).
 Predictions and run records distinguish implemented checks, measured results,
 and remaining limitations; these priorities are not completed-results claims.
 

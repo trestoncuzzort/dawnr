@@ -2,7 +2,7 @@
 
 Every caveat this project knows about, in one place, so none of them depends on
 a reader reaching a particular paragraph. The headline is in
-[`README.md`](README.md); this is what it does not claim.
+[`README.md`](../README.md); this is what it does not claim.
 
 ## On the headline claim
 
@@ -40,7 +40,7 @@ a reader reaching a particular paragraph. The headline is in
   problem asked. That is why every table carries a **proven but wrong** column,
   why the tests are a separate gate, and why an accepted answer's specification
   is checked against the problem's own solution
-  ([`t/spec_check.py`](t/spec_check.py)).
+  ([`t/spec_check.py`](../t/spec_check.py)).
 - **"Clean" means the tests pass and seven proof systems verified it with the
   twin refuted. It has never meant the specification is strong, and now that
   gap is measured.** Enumerating ten trivial programs against each accepted
@@ -51,7 +51,7 @@ a reader reaching a particular paragraph. The headline is in
   output is no longer than the input, which returning nothing satisfies. Its
   program is correct; its proof establishes almost nothing. 7-29% of the
   proven-but-wrong population is exploitable the same way
-  ([`locallm/FINDINGS-exploit-2026-09-20.md`](locallm/FINDINGS-exploit-2026-09-20.md)).
+  ([`locallm/FINDINGS-exploit-2026-09-20.md`](../locallm/FINDINGS-exploit-2026-09-20.md)).
 - **With no reference solution, 76% of what the gate showed was right; with
   the stage added on 2026-10-01, 94.4%.**
   A person asking a question has no reference, so what they are shown is what
@@ -67,7 +67,7 @@ a reader reaching a particular paragraph. The headline is in
   solutions that are themselves sometimes wrong (MBPP 412's deletes from the
   list it iterates), and the stage cannot catch an edge case that the English,
   the tests and the Python all miss
-  ([`t/PREDICT-2026-10-01-gate-without-reference.md`](t/PREDICT-2026-10-01-gate-without-reference.md)).
+  ([`t/PREDICT-2026-10-01-gate-without-reference.md`](../t/PREDICT-2026-10-01-gate-without-reference.md)).
 - **A fine-tuned student writes weak specifications where it cannot write the
   right one**, which the from-scratch models did not: five of the first
   student's eight counted dev problems rested on one, and the counts now ask
@@ -79,10 +79,10 @@ a reader reaching a particular paragraph. The headline is in
   "not one weak specification"; widening the search found one, a
   maximum-of-three problem missing `r >= c` that still rejected 345 of 350
   wrong answers. A zero found by a search is a property of the search
-  ([`locallm/FINDINGS-completeness-2026-09-20.md`](locallm/FINDINGS-completeness-2026-09-20.md)).
+  ([`locallm/FINDINGS-completeness-2026-09-20.md`](../locallm/FINDINGS-completeness-2026-09-20.md)).
 - **The seven checkers do less of the work than the name suggests.** A
   preregistered ablation
-  ([`t/ABLATION-2026-09-17.md`](t/ABLATION-2026-09-17.md)) measured one prover
+  ([`t/ABLATION-2026-09-17.md`](../t/ABLATION-2026-09-17.md)) measured one prover
   admitting wrong answers 17.4 percent of the time against 12.9 percent for all
   seven with the twin refuted, at half the problem coverage. On held-out
   answers, where the model writes its own specification, every proof gate
@@ -96,8 +96,8 @@ a reader reaching a particular paragraph. The headline is in
   silently differs, because no integer equals a character literal: MBPP 771's
   bracket balancer becomes "the length is even", and a specification saying so
   agreed with it on all 200 draws (found 2026-09-30,
-  [`t/PREDICT-2026-09-30-dawnr-base-rate.md`](t/PREDICT-2026-09-30-dawnr-base-rate.md)).
-  [`t/audit_reference_types.py`](t/audit_reference_types.py) finds 2 such
+  [`t/PREDICT-2026-09-30-dawnr-base-rate.md`](../t/PREDICT-2026-09-30-dawnr-base-rate.md)).
+  [`t/audit_reference_types.py`](../t/audit_reference_types.py) finds 2 such
   problems among the 100 dev problems and **3 among the 232 held-out problems
   (MBPP 125, 387, 776), all on the clean 200**; on these the check can accept
   a wrong answer and reject a right one, and it has rejected one: the 27B

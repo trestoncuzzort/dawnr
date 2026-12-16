@@ -66,7 +66,7 @@ and recipe with only the training seed changed" read 4, 5 and 4. That model trai
 corrected rows (its manifest records `e14f766f…`, not `848fca29…`), so it changed the data and the seed at once and
 says nothing about a seed alone. The 240-problem panel used for the same comparison holds 34 problems this model's
 rows had matched; on the 206 unleaked problems this model and that one read 19.33 and 14.67 clean per decode, 12
-problems up and 8 down, permutation p 0.15: not separable. [CORRECTIONS.md](../CORRECTIONS.md) has the full entry.
+problems up and 8 down, permutation p 0.15: not separable. [CORRECTIONS.md](../docs/CORRECTIONS.md) has the full entry.
 
 ## Running it
 
@@ -77,8 +77,8 @@ RTX 5050 Laptop GPU with 8 GB, 16 cores, 15 GB of memory) before it ships; the n
 ## Limits
 
 It writes a wrong specification more often than a right one, and it has only been trained and measured on short
-programming problems over integers, booleans and sequences. See [../DISCLAIMERS.md](../DISCLAIMERS.md) and
-[../LIMITS.md](../LIMITS.md).
+programming problems over integers, booleans and sequences. See [../DISCLAIMERS.md](../docs/DISCLAIMERS.md) and
+[../LIMITS.md](../docs/LIMITS.md).
 
 ## Licence and acknowledgement
 

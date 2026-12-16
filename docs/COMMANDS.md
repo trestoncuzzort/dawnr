@@ -32,7 +32,7 @@ does not expose commands for changing desktop settings or managing host
 applications and services. Repository commands run through the sandbox;
 missing sandbox support is a refusal, never a fallback to host execution.
 Operator-configured external tools have their own trust boundaries, described
-in [DAWNR-AGENT.md](../DAWNR-AGENT.md).
+in [DAWNR-AGENT.md](DAWNR-AGENT.md).
 
 With `--online` it can search the web and read pages, and each search and each
 page is asked for. The search needs no account or key: it reads DuckDuckGo's
@@ -245,7 +245,7 @@ what the printed sentence is for: measured on 600 questions (SQuAD 2.0, half
 of them about something the paragraph does not say), two values in three
 that `extract` showed were exactly right, the same as the model filling a
 JSON schema, and it stayed silent on 77% of the absent ones where the schema
-did on 72% ([DISCLAIMERS.md](../DISCLAIMERS.md)).
+did on 72% ([DISCLAIMERS.md](DISCLAIMERS.md)).
 
 ## Numbers: `calc`
 
@@ -312,7 +312,7 @@ three small provider requests; `--quick` checks chat only. Unsupported
 capabilities are reported as "not confirmed" and make the full test fail.
 Streaming, image messages, and provider-specific controls without an explicit
 translation are rejected. Remote endpoints must use HTTPS. Read
-[PRIVACY.md](../PRIVACY.md) to see what a hosted provider receives.
+[PRIVACY.md](PRIVACY.md) to see what a hosted provider receives.
 
 ## As a checker for the assistant you already use: `mcp`
 

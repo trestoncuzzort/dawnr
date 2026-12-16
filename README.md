@@ -120,7 +120,7 @@ training hypothesis. In the recorded benchmark work, models trained here have
 not beaten the Phi-4-mini baseline. The benchmark is narrow, and base models
 may have seen its problems during pretraining. Treat model scores as results
 for their stated datasets and procedures, not as evidence of general coding
-ability. The [limitations](LIMITS.md), [corrections](CORRECTIONS.md), and
+ability. The [limitations](docs/LIMITS.md), [corrections](docs/CORRECTIONS.md), and
 [measurements](docs/MEASURED.md) explain failed approaches and changes to
 earlier conclusions.
 
@@ -140,4 +140,4 @@ The project focuses on coding, reasoning, program verification, and training
 data. It does not provide desktop automation or general computer
 administration. For development instructions, see
 [CONTRIBUTING.md](CONTRIBUTING.md). dawnr is released under the
-[MIT License](LICENSE); see also [NOTICE](NOTICE) and [DISCLAIMERS.md](DISCLAIMERS.md).
+[MIT License](LICENSE); see also [NOTICE](NOTICE) and [DISCLAIMERS.md](docs/DISCLAIMERS.md).

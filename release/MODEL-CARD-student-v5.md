@@ -83,7 +83,7 @@ New training runs preserve their exact input bytes beside the adapter and can re
 hash; see [the recovery record](../t/PREDICT-2026-10-11-v5-rebuild.md).
 
 It writes a wrong specification more often than a right one, and it has only been trained and measured on short
-programming problems over integers, booleans and sequences. See [../DISCLAIMERS.md](../DISCLAIMERS.md).
+programming problems over integers, booleans and sequences. See [../DISCLAIMERS.md](../docs/DISCLAIMERS.md).
 
 ## Licence
 

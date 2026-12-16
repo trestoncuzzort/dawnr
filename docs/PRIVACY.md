@@ -14,7 +14,7 @@ request content Dawnr sends for that task. The local gateway does not log reques
 limited to things you choose:
 
 - **`install.sh`** downloads Dafny and the PDF reader from their publishers, checked against published digests
-  ([NOTICE](NOTICE)). Those publishers see the download request, as with any download. It does not download model
+  ([NOTICE](../NOTICE)). Those publishers see the download request, as with any download. It does not download model
   weights or an inference runtime.
 - **A configured model provider** (`dawnr model connect`, `dawnr model add`, and `dawnr model use`): model requests
   go to the endpoint in the selected profile. With a local loopback endpoint they stay on this machine; with a hosted
@@ -22,7 +22,7 @@ limited to things you choose:
   answers locally. Profiles store the API-key environment-variable name, not the key; Dawnr reads the key from that
   variable at request time and never saves it.
 - **`--online`** (the assistant) lets the model fetch pages you ask about; that request goes to that site. The network
-  is off by default ([docs/USER-GUIDE.md](docs/USER-GUIDE.md), "The network: off by default").
+  is off by default ([docs/USER-GUIDE.md](USER-GUIDE.md), "The network: off by default").
 
 ## What it keeps on this machine
 
@@ -88,10 +88,10 @@ accounts, which Dawnr does not manage. Run `install.sh` again to use Dawnr after
 `dawnr` command, the copies a killed check leaves, or the window's records; each is
 listed above with what erases it. The project holds
 nothing about you that could be erased on request: there is no account or record on the project's side. If you
-believe otherwise, write through the route in [SECURITY.md](SECURITY.md).
+believe otherwise, write through the route in [SECURITY.md](../SECURITY.md).
 
 ## The project's own data
 
 The training rows and the measurements in this repository come from synthetic tasks (`locallm/dawnr_families`) and
-from public corpora ([NOTICE](NOTICE)); they hold no data about anyone who uses dawnr. The factory refuses a row
+from public corpora ([NOTICE](../NOTICE)); they hold no data about anyone who uses dawnr. The factory refuses a row
 that holds this machine's own names (`dawnr_factory.identifiers`).

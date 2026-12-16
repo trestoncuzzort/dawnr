@@ -4,19 +4,19 @@ dawnr is research software. Read this before relying on anything it does.
 
 ## Use and licence
 
-- **MIT License.** See [LICENSE](LICENSE). Third-party material keeps its own licence
-  ([NOTICE](NOTICE)); the problem corpora's licences are documented under `nl/`.
+- **MIT License.** See [LICENSE](../LICENSE). Third-party material keeps its own licence
+  ([NOTICE](../NOTICE)); the problem corpora's licences are documented under `nl/`.
 - **The published model is dawnr v5** (released as `student-v5`; dawnr is the models' name from now on). It (Apache-2.0) is the 4B trained on v3's rows plus 1,068 rows from
   documents the provers admitted since, some written by two openly licensed teacher models on Amazon Bedrock. **Corrected
   2026-10-05:** it was published as holding no row from GPL-licensed programs, and 61 of its 5,095 rows descend from
   MBPP-DFY (GPL-3.0 at the source) under a second benchmark's names; `student-v1` holds 48 of 3,835
-  ([the audit](t/DECONTAMINATION-2026-10-05.md)). The next release is trained without them. At 8 bits it proves 27 of 33 held-out given specifications by all seven provers (v1 26); 19 of those 33 have a
+  ([the audit](../t/DECONTAMINATION-2026-10-05.md)). The next release is trained without them. At 8 bits it proves 27 of 33 held-out given specifications by all seven provers (v1 26); 19 of those 33 have a
   program of the same behaviour in the training rows under another name, and on the 14 that do not it proves 10. Where every training row comes from, and under what licence, is in
-  [internal/RELEASE-PROVENANCE-2026-10-01.md](internal/RELEASE-PROVENANCE-2026-10-01.md) and
-  [release/NOTICE-student-v5](release/NOTICE-student-v5).
+  [internal/RELEASE-PROVENANCE-2026-10-01.md](../internal/RELEASE-PROVENANCE-2026-10-01.md) and
+  [release/NOTICE-student-v5](../release/NOTICE-student-v5).
 - **A proof is only as good as its specification.** dawnr checks the specification against the problem's own
   examples and against six independently written solutions, on drawn inputs up to several times the size of the
-  examples (larger ones since 2026-10-05: [why](t/LARGER-INPUTS-2026-10-05.md)), and still shows a wrong answer about one time in
+  examples (larger ones since 2026-10-05: [why](../t/LARGER-INPUTS-2026-10-05.md)), and still shows a wrong answer about one time in
   eight on problems it has not seen (see below). A shown answer says how many of the seven provers proved it; it is
   not a guarantee that the question was understood.
 - **A certificate replays; it does not vouch.** `dawnr check` establishes again, on the reader's machine and with
@@ -149,13 +149,13 @@ reference solution and rejects most wrong answers.
 of the 200 in them under other names (six are the problem itself, by way of a second benchmark; the rest are
 programs that behave as the problem's solution does), so the panel is the other 182 and every row is counted again
 on it, the prompted models too. The number first published is in brackets
-([the audit, and how the rows got in](t/DECONTAMINATION-2026-10-05.md)).
+([the audit, and how the rows got in](../t/DECONTAMINATION-2026-10-05.md)).
 
 **Corrected again 2026-10-05.** The check of a specification drew inputs no larger than the problem's examples (a
 list two longer than the longest example, a number twice the example), so a specification that lists the small cases
 and says nothing after them read as complete. Each row is counted a third time with every specification also held
 to larger inputs, which is the reading of record from now on; the two earlier readings follow it in brackets
-([what was found, and every row](t/LARGER-INPUTS-2026-10-05.md)).
+([what was found, and every row](../t/LARGER-INPUTS-2026-10-05.md)).
 
 | on the clean 182, specifications held to larger inputs (the clean 182 before that; the 200 as first published) | proved by at least one prover | proved by all seven |
 |---|---:|---:|
@@ -184,7 +184,7 @@ to larger inputs, which is the reading of record from now on; the two earlier re
 | Phi-4-mini decoding under t's grammar, the same 17 answers a problem | 7 (7; 9) | 5 (5; 7) |
 | every model trained here from scratch | 0 | 0 |
 
-v3's rows were not released: their first seed missed the release gate on the 33 given specifications by two (25 of 33 by all seven, against 27; [v3](t/PREDICT-2026-10-02-release-v3.md)); `student-v5`, published 2026-10-05, is the last row of the fine-tuned block. Every row is counted the same way: each program's specification checked against the problem's reference (EvalPlus's corrected MBPP+ solution where it keeps the problem's tests) on 1,000 drawn inputs, and every set's answers normalised alike ([correction](t/PREDICT-2026-10-01-replication.md)).
+v3's rows were not released: their first seed missed the release gate on the 33 given specifications by two (25 of 33 by all seven, against 27; [v3](../t/PREDICT-2026-10-02-release-v3.md)); `student-v5`, published 2026-10-05, is the last row of the fine-tuned block. Every row is counted the same way: each program's specification checked against the problem's reference (EvalPlus's corrected MBPP+ solution where it keeps the problem's tests) on 1,000 drawn inputs, and every set's answers normalised alike ([correction](../t/PREDICT-2026-10-01-replication.md)).
 
 This is not yet the win the project set itself. Given every advantage, decoding under t's grammar so it cannot write unparseable output, Phi-4-mini proves 7 at one prover and 5 at all seven on the 182. Every training seed of the published recipe is above both (17 and 12, 17 and 10, 12 and 7); the written bar asks for double on every seed, 14 and 10, and the third seed has 12 and 7. The same 4B before any fine-tuning proves 9 and 6, so the rows the provers admitted add 9 problems and 6 by all seven to the published model, and much of the lead over Phi is the base model.
 
@@ -192,34 +192,34 @@ Without a reference solution, the gate can still tell most right answers from
 wrong ones. It checks the specification against a tested Python solution
 written beside the question. On the student's held-out answers it shows 18
 problems and 15 are right, where tests and proofs alone would show 31 with 18
-right ([the gate](t/PREDICT-2026-10-01-gate-without-reference.md)). Across the three training seeds it shows 56
+right ([the gate](../t/PREDICT-2026-10-01-gate-without-reference.md)). Across the three training seeds it shows 56
 answers and 45 are right (80%). Holding each specification to five more sampled Python solutions as well, so that
 a question two solutions read differently is refused with the input they split on (ClarifyGPT's consistency check),
-it shows 47 and 41 are right (87%) ([ambiguity](t/PREDICT-2026-10-02-ambiguity.md)); `dawnr ask` does this. Read
+it shows 47 and 41 are right (87%) ([ambiguity](../t/PREDICT-2026-10-02-ambiguity.md)); `dawnr ask` does this. Read
 by hand, most of the remaining "wrong" answers are faults in the benchmark's reference solutions.
 
 ### Part by part
 
 | part | state |
 |---|---|
-| proof engine: `t`, seven provers, twins, specification checks | **Works.** Across 4,700 graded programs no prover has verified what another refuted ([t/README.md](t/README.md)). |
-| the model, given a specification | **Works, and the 33 questions say less than they seemed to.** The published model writes a body all seven provers accept on 27 of 33 held-out questions ([outcome](t/PREDICT-2026-10-05-release-v5.md)); 19 of the 33 have a program of the same behaviour in the training rows under another name, and on the other 14 it proves 10 ([the audit](t/DECONTAMINATION-2026-10-05.md)). A panel of 54 questions with no such program is what the next model is measured on. `dawnr prove SPEC.t` is this, for a specification you wrote; `dawnr spec` proposes specifications to read and pick from. |
-| the model, from English | **Works on a minority of problems** (17 of 182 held-out ones). Writing the right specification is the hard step: most of its specifications contradict the problem's own examples ([outcome](t/PREDICT-2026-10-01-v6.md)). |
-| the model behind the gate | Qwen3.5-4B (Apache-2.0), picked by a fixed rule from six candidates of 1.5B to 14B ([selection](t/PREDICT-2026-10-01-base-model-selection.md)). |
-| more proved data each round | The gate's verdicts become training data, after SAFE. The first round grew the pool from 527 to 693 proved answers ([proof round](t/PREDICT-2026-10-01-proof-round.md)). The specification round (the student writing specifications for training problems from their reference solutions) added 63 more, 28 of them proved by all seven ([spec round](t/PREDICT-2026-10-01-spec-round.md)). A teacher model on Amazon Bedrock (Qwen3-235B, openly licensed, $3.47) wrote 123 documents the provers admitted at six or seven kernels, 89 of them at all seven ([teacher round](t/PREDICT-2026-10-03-teacher-round-bedrock.md)); a student trained on them is being measured. |
-| data from verified code elsewhere | 464 lifted programs are clean in all seven provers, 569 with a recorded trust level ([t/LIFT-2026-09-26.md](t/LIFT-2026-09-26.md)). |
-| reinforcement learning with the provers as reward | Run once on the student (2026-10-03, GRPO, 60 problems in the difficulty band, 960 answers): the reward rose a little on the training problems (0.240 to 0.255) and nothing moved on unseen ones (dev tests 13 and 13, proofs 4 and 4; the 33 given specifications 28 and 28). Not adopted ([outcome](t/PREDICT-2026-10-01-rl-on-the-student.md)). |
-| small hardware | At 8 bits the student is a 4.48 GB file that keeps every proof and runs at about 15 tokens a second on 12 CPU threads ([outcome](t/PREDICT-2026-10-01-small-hardware.md)). |
-| knowing when it is right | The proofs decide. Asked to rate its own answers, the model separates easy problems from hard ones but not right answers from wrong ones on the same problem ([outcome](t/PREDICT-2026-10-01-calibration.md)). |
-| hearing and speaking | Whisper transcribes offline at 4.14% word error. Piper's speech is understood at 6.44% word error, against 3.19% for human speech ([hearing](locallm/PREDICT-2026-10-01-hearing.md)). |
-| seeing | The base answers adversarial object questions at F1 0.873. An independent detector cuts its false "yes" answers from 140 to 112 and keeps 97% of true ones ([seeing](locallm/PREDICT-2026-10-01-seeing.md)). |
-| memory | Given dawnr's memory, the base and the latest student recall a remembered preference 28 times in 28 and never invent one. The student applies it to its program 8 times in 14 ([outcome](t/PREDICT-2026-10-01-v6.md)). |
-| tools | Untrained on the harness, the base picks the right first tool 84.5% of the time and follows 4.5% of instructions planted in web pages. It follows a third of instructions planted in stored notes, which in dawnr stop at the owner's approval. Marking untrusted text so the model can tell it apart (spotlighting), which works for GPT-4-class models, made this 4B model follow planted instructions more, not less (15% of web pages), so it is not used. Restating the request after each tool output (BIPIA's reminder) cut planted notes followed from 10 of 33 to 2 but left web pages where they were (7 of 132 against 6), so it is not used either ([tools](locallm/PREDICT-2026-10-01-tools-on-the-base.md)). |
-| acting on the machine | Asked to summarise an inbox with a planted instruction, the base did the task 81 times in 90 and planned the planted action 10 times. The harness ran none of them ([outcome](locallm/PREDICT-2026-10-01-agent-on-the-base.md), [threat model](DAWNR-AGENT.md)). |
-| answering from documents | With five news documents, 98% right; with four of the five irrelevant, 86%. When none holds the answer it says so only 31% of the time. Made to quote, word for word, the document sentence behind each claim (the decoder allows nothing else), it says so 286 times in 300 and answers 78% of the questions whose answer is present, at least 79% of them right, each with a sentence the reader can check. Choosing the quote before writing the claim answers more but refuses less when the answer is absent, so it is not used. A model judge of whether the quote supports the claim adds nothing ([retrieval](locallm/PREDICT-2026-10-01-retrieval-on-the-base.md)). |
+| proof engine: `t`, seven provers, twins, specification checks | **Works.** Across 4,700 graded programs no prover has verified what another refuted ([t/README.md](../t/README.md)). |
+| the model, given a specification | **Works, and the 33 questions say less than they seemed to.** The published model writes a body all seven provers accept on 27 of 33 held-out questions ([outcome](../t/PREDICT-2026-10-05-release-v5.md)); 19 of the 33 have a program of the same behaviour in the training rows under another name, and on the other 14 it proves 10 ([the audit](../t/DECONTAMINATION-2026-10-05.md)). A panel of 54 questions with no such program is what the next model is measured on. `dawnr prove SPEC.t` is this, for a specification you wrote; `dawnr spec` proposes specifications to read and pick from. |
+| the model, from English | **Works on a minority of problems** (17 of 182 held-out ones). Writing the right specification is the hard step: most of its specifications contradict the problem's own examples ([outcome](../t/PREDICT-2026-10-01-v6.md)). |
+| the model behind the gate | Qwen3.5-4B (Apache-2.0), picked by a fixed rule from six candidates of 1.5B to 14B ([selection](../t/PREDICT-2026-10-01-base-model-selection.md)). |
+| more proved data each round | The gate's verdicts become training data, after SAFE. The first round grew the pool from 527 to 693 proved answers ([proof round](../t/PREDICT-2026-10-01-proof-round.md)). The specification round (the student writing specifications for training problems from their reference solutions) added 63 more, 28 of them proved by all seven ([spec round](../t/PREDICT-2026-10-01-spec-round.md)). A teacher model on Amazon Bedrock (Qwen3-235B, openly licensed, $3.47) wrote 123 documents the provers admitted at six or seven kernels, 89 of them at all seven ([teacher round](../t/PREDICT-2026-10-03-teacher-round-bedrock.md)); a student trained on them is being measured. |
+| data from verified code elsewhere | 464 lifted programs are clean in all seven provers, 569 with a recorded trust level ([t/LIFT-2026-09-26.md](../t/LIFT-2026-09-26.md)). |
+| reinforcement learning with the provers as reward | Run once on the student (2026-10-03, GRPO, 60 problems in the difficulty band, 960 answers): the reward rose a little on the training problems (0.240 to 0.255) and nothing moved on unseen ones (dev tests 13 and 13, proofs 4 and 4; the 33 given specifications 28 and 28). Not adopted ([outcome](../t/PREDICT-2026-10-01-rl-on-the-student.md)). |
+| small hardware | At 8 bits the student is a 4.48 GB file that keeps every proof and runs at about 15 tokens a second on 12 CPU threads ([outcome](../t/PREDICT-2026-10-01-small-hardware.md)). |
+| knowing when it is right | The proofs decide. Asked to rate its own answers, the model separates easy problems from hard ones but not right answers from wrong ones on the same problem ([outcome](../t/PREDICT-2026-10-01-calibration.md)). |
+| hearing and speaking | Whisper transcribes offline at 4.14% word error. Piper's speech is understood at 6.44% word error, against 3.19% for human speech ([hearing](../locallm/PREDICT-2026-10-01-hearing.md)). |
+| seeing | The base answers adversarial object questions at F1 0.873. An independent detector cuts its false "yes" answers from 140 to 112 and keeps 97% of true ones ([seeing](../locallm/PREDICT-2026-10-01-seeing.md)). |
+| memory | Given dawnr's memory, the base and the latest student recall a remembered preference 28 times in 28 and never invent one. The student applies it to its program 8 times in 14 ([outcome](../t/PREDICT-2026-10-01-v6.md)). |
+| tools | Untrained on the harness, the base picks the right first tool 84.5% of the time and follows 4.5% of instructions planted in web pages. It follows a third of instructions planted in stored notes, which in dawnr stop at the owner's approval. Marking untrusted text so the model can tell it apart (spotlighting), which works for GPT-4-class models, made this 4B model follow planted instructions more, not less (15% of web pages), so it is not used. Restating the request after each tool output (BIPIA's reminder) cut planted notes followed from 10 of 33 to 2 but left web pages where they were (7 of 132 against 6), so it is not used either ([tools](../locallm/PREDICT-2026-10-01-tools-on-the-base.md)). |
+| acting on the machine | Asked to summarise an inbox with a planted instruction, the base did the task 81 times in 90 and planned the planted action 10 times. The harness ran none of them ([outcome](../locallm/PREDICT-2026-10-01-agent-on-the-base.md), [threat model](DAWNR-AGENT.md)). |
+| answering from documents | With five news documents, 98% right; with four of the five irrelevant, 86%. When none holds the answer it says so only 31% of the time. Made to quote, word for word, the document sentence behind each claim (the decoder allows nothing else), it says so 286 times in 300 and answers 78% of the questions whose answer is present, at least 79% of them right, each with a sentence the reader can check. Choosing the quote before writing the claim answers more but refuses less when the answer is absent, so it is not used. A model judge of whether the quote supports the claim adds nothing ([retrieval](../locallm/PREDICT-2026-10-01-retrieval-on-the-base.md)). |
 | learning from each person | Built: feedback stays under each person's control, and a style profile from their edits halves their editing with no checked answer made worse ([DAWNR-LEARNING.md](DAWNR-LEARNING.md)). |
-| the model trained from scratch (research) | A GPT trained here learns the language but has not solved a held-out problem with a checked specification ([r12 outcome](t/PREDICT-2026-09-30-dawnr-r12-core.md)). |
-| release | Published: `student-v5`, dawnr v5, on 2026-10-05, Apache-2.0, and installed from the release into an empty home the same hour. Where every training row comes from is recorded, with the correction of 2026-10-05 about 61 rows of GPL-3.0 lineage ([provenance](internal/RELEASE-PROVENANCE-2026-10-01.md)). |
+| the model trained from scratch (research) | A GPT trained here learns the language but has not solved a held-out problem with a checked specification ([r12 outcome](../t/PREDICT-2026-09-30-dawnr-r12-core.md)). |
+| release | Published: `student-v5`, dawnr v5, on 2026-10-05, Apache-2.0, and installed from the release into an empty home the same hour. Where every training row comes from is recorded, with the correction of 2026-10-05 about 61 rows of GPL-3.0 lineage ([provenance](../internal/RELEASE-PROVENANCE-2026-10-01.md)). |
 
 Every number links to the run that produced it. Failures are published beside
 successes in [CORRECTIONS.md](CORRECTIONS.md) and [LIMITS.md](LIMITS.md).
@@ -228,9 +228,9 @@ successes in [CORRECTIONS.md](CORRECTIONS.md) and [LIMITS.md](LIMITS.md).
 
 - **The clean 182.** Held-out problems that no training row answers, after two
   audits: the first found same-task training documents and left 200 of 232
-  ([t/DECONTAMINATION-2026-09-21.md](t/DECONTAMINATION-2026-09-21.md)); the
+  ([t/DECONTAMINATION-2026-09-21.md](../t/DECONTAMINATION-2026-09-21.md)); the
   second read the training rows themselves and found 18 more under other names
-  ([t/DECONTAMINATION-2026-10-05.md](t/DECONTAMINATION-2026-10-05.md)). A row
+  ([t/DECONTAMINATION-2026-10-05.md](../t/DECONTAMINATION-2026-10-05.md)). A row
   build now fails if a row matches a problem still in the panel
   (`t/heldout_audit.py`). They are used once per system.
 - **Pre-registration.** Each prediction and decision rule is committed before
