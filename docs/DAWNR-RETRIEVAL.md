@@ -36,7 +36,10 @@ Probabilistic Models BM25/BM25F into Lucene", arXiv:0911.5046):
 
 k1=1.5, b=0.75 by default (both overridable); the module's docstring has the full reasoning for
 those two numbers. `tokenize` lowercases and keeps identifiers as single tokens (`square_nums`
-stays one token), which suits a corpus mixing English prose with `t`/code text.
+stays one token), which suits a corpus mixing English prose with `t`/code text. The knowledge index
+(corpus, knowledge folder and fetched pages together) uses `tokenize_any`, which gives the same
+tokens for ASCII text and also indexes other scripts: a note in Russian or Chinese is searchable.
+On the evaluation corpus below, which is all ASCII, recall is unchanged (re-run 2026-12-16).
 
 A dense pass (`dense.py`) is added only when the operator's `retrieval.dense` configuration names a
 trained checkpoint directory. It pools `model.GPT`'s final hidden states (mean over token
