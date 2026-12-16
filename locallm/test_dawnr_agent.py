@@ -867,6 +867,36 @@ class FileTools(Env):
         actions = [row["action"] for row in a.ops.journal.entries()]
         self.assertEqual(actions, ["write", "write", "undo", "undo"])
 
+    def test_a_damaged_backup_is_kept_again_when_the_same_bytes_are_replaced(self):
+        # backups are kept under their hash, once: a later change replacing the same bytes found the file there and
+        # trusted it, so a backup damaged in between (cut short by a full disk, a bad copy) made that change one no
+        # undo could revert (the locallm review of 2026-12-16, finding H-13)
+        for name in ("a.txt", "b.txt"):
+            (self.proj / name).write_text("the first version\n")
+        h, a = self.build(permissions={"fs_write": "allow", "fs_undo": "allow"})
+        self.assertFalse(h.call("fs_write", {"path": "project/a.txt", "content": "v2\n", "overwrite": True}).is_error)
+        kept = a.ops.journal.backups / a.ops.journal.entries()[-1]["backup"]
+        kept.write_bytes(b"")
+        r = h.call("fs_write", {"path": "project/b.txt", "content": "v2\n", "overwrite": True})
+        change = re.search(r"change (c-[0-9a-f]{10})", r.text).group(1)
+        r = h.call("fs_undo", {"change": change})
+        self.assertFalse(r.is_error, r.text)
+        self.assertEqual((self.proj / "b.txt").read_text(), "the first version\n")
+        self.assertEqual(kept.read_bytes(), b"the first version\n")
+
+    def test_a_torn_last_line_of_the_journal_does_not_take_the_next_change_with_it(self):
+        # a row cut short (the process stopped mid-write) has no line end, and the next row was written onto the same
+        # line, so it could not be read: the write said "change c-...", and no undo could find it (finding H-13)
+        h, a = self.build(permissions={"fs_write": "allow", "fs_undo": "allow"})
+        self.assertFalse(h.call("fs_write", {"path": "project/first.txt", "content": "1\n"}).is_error)
+        with open(a.ops.journal.path, "ab") as f:
+            f.write(b'{"id": "c-torn')
+        r = h.call("fs_write", {"path": "project/next.txt", "content": "2\n"})
+        change = re.search(r"change (c-[0-9a-f]{10})", r.text).group(1)
+        self.assertIsNotNone(a.ops.journal.find(change))
+        self.assertFalse(h.call("fs_undo", {"change": change}).is_error)
+        self.assertFalse((self.proj / "next.txt").exists())
+
     def test_edit_is_exact_and_unique_and_keeps_the_old_bytes(self):
         (self.proj / "e.txt").write_text("alpha\nbeta\nalpha\n")
         (self.proj / "crlf.txt").write_bytes(b"one\r\ntwo\r\n")
@@ -2097,6 +2127,25 @@ class CommandLine(Env):
         self.assertFalse((self.proj / "cli.txt").exists())
         rc, text = self.run_cli("roots")
         self.assertIn("root project:", text)
+
+    def test_undo_of_a_removal_whose_backup_is_gone_says_so_and_does_not_crash(self):
+        # undoing a removal reads its backup, and a missing one raised JournalError out of `dawnr_agent undo`, a
+        # traceback, where every other refusal is "not undone: ..." (the locallm review of 2026-12-16, finding H-13)
+        self.cfg_path = self.base / "harness.json"
+        cfg = {"offline": True, "permissions": {},
+               "agent": {"roots": [{"name": "project", "path": str(self.proj), "mode": "write"}], "state": str(self.state)}}
+        self.cfg_path.write_text(json.dumps(cfg))
+        (self.proj / "gone.txt").write_text("kept for undo\n")
+        h, a = build_agent(cfg)
+        self.addCleanup(h.close)
+        a.ops.delete(a.space.resolve("project/gone.txt"), action="sh", session="test")
+        row = a.ops.journal.entries()[-1]
+        (a.ops.journal.backups / row["backup"]).unlink()
+        rc, text = self.run_cli("undo", row["id"])
+        self.assertEqual(rc, 1)
+        self.assertIn("not undone: backup", text)
+        self.assertIn("is missing", text)
+        self.assertFalse((self.proj / "gone.txt").exists())
 
 
 class Skill(unittest.TestCase):

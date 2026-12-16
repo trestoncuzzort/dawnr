@@ -1178,7 +1178,10 @@ class FileTools:
         if row.get("after") is None:
             if now is not None:
                 raise PathRefused(f"{target.display} exists again since change {change}; not undone")
-            data = self.ops.journal.backup(row["before"])
+            try:                                                # a missing backup was a JournalError, uncaught by
+                data = self.ops.journal.backup(row["before"])   # `dawnr_agent undo` (the review's finding H-13)
+            except JournalError as e:
+                raise PathRefused(str(e)) from None
             entry = self.ops.write(target, data, create_only=True, action="undo", session=session,
                                    extra={"undoes": change})
             return f"undid {change}: {target.display} restored ({len(data)} bytes); change {entry['id']}"
