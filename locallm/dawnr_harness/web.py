@@ -185,15 +185,24 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
 
 
+def _pin(req) -> str | None:
+    """The address to dial for `req`, or None to let http.client resolve its host. Through a proxy (urllib's
+    ProxyHandler, which reads <protocol>_proxy from the environment and honours no_proxy), the connection's host
+    is the proxy, and the target's name is the proxy's to resolve: a pinned target address dialled on the proxy's
+    port reached neither. check_url has still refused a target that resolves here to an address not public."""
+    if req.has_proxy() or getattr(req, "_tunnel_host", None):
+        return None
+    return getattr(req, "pinned_address", None)
+
+
 class _PinnedHTTPHandler(urllib.request.HTTPHandler):
     def http_open(self, req):
-        return self.do_open(_PinnedHTTPConnection, req, pinned_address=getattr(req, "pinned_address", None))
+        return self.do_open(_PinnedHTTPConnection, req, pinned_address=_pin(req))
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):
-        return self.do_open(_PinnedHTTPSConnection, req, context=self._context,
-                            pinned_address=getattr(req, "pinned_address", None))
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context, pinned_address=_pin(req))
 
 
 class _Text(HTMLParser):

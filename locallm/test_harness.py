@@ -875,6 +875,54 @@ class WebTests(unittest.TestCase):
                                      ("http://host.example.test/", address))
         self.assertIs(socket.getaddrinfo, real)
 
+    def test_a_fetch_through_a_proxy_goes_to_the_proxy(self):
+        # with http_proxy set, urllib's ProxyHandler sends the request to the proxy, but the pinned connection
+        # dialled the target's address on the proxy's port and never reached the proxy (the locallm review of
+        # 2026-12-16, finding H-10)
+        seen = []
+
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                seen.append(self.path)
+                body = b"through the proxy"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        proxy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.server_close)
+        self.addCleanup(proxy.shutdown)
+        port = proxy.server_address[1]
+        real_getaddrinfo, real_connect = socket.getaddrinfo, socket.create_connection
+        dialled = []
+
+        def getaddrinfo(host, *a, **k):
+            if host == "site.example.test":                       # a public address, never contacted
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))]
+            return real_getaddrinfo(host, *a, **k)
+
+        def create_connection(address, *a, **k):
+            dialled.append(tuple(address))
+            if address[0] != "127.0.0.1":
+                raise ConnectionRefusedError(f"this test dials nothing but the proxy, not {address}")
+            return real_connect(address, *a, **k)
+
+        env = {"http_proxy": f"http://127.0.0.1:{port}", "no_proxy": ""}
+        with mock.patch.dict(os.environ, env), mock.patch.object(socket, "getaddrinfo", getaddrinfo), \
+                mock.patch.object(socket, "create_connection", create_connection):
+            page = web.fetch("http://site.example.test/page", web.WebConfig(timeout=5))
+            with self.assertRaises(web.FetchRefused):              # the target is still checked first
+                web.fetch("http://10.0.0.1/", web.WebConfig(timeout=5))
+        self.assertEqual(page["text"], "through the proxy")
+        self.assertEqual(seen, ["http://site.example.test/page"])
+        self.assertEqual(dialled, [("127.0.0.1", port)])
+
     def test_url_checks(self):
         for bad in ("file:///etc/hosts", "ftp://x.org/a", "http://user:pw@example.org/", "/relative", self.base):
             with self.assertRaises(web.FetchRefused, msg=bad):

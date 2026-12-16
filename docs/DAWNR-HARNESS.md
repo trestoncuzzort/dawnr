@@ -286,7 +286,12 @@ not be able to probe the machine's own network), then connects to that exact
 resolved address rather than letting the address be looked up again: a name
 with a very short TTL could otherwise answer a public address for this check
 and a private one moments later, when an unpinned client resolves it a second
-time to connect (DNS rebinding). Every redirect is resolved, checked and
+time to connect (DNS rebinding). Every address that is not public is refused,
+carrier-grade NAT (100.64.0.0/10) included, and an IPv6 address that carries
+an IPv4 one is judged by it. With a proxy set in the environment
+(`http_proxy`, `https_proxy`, honouring `no_proxy`), the target is still
+checked here and the connection goes to the proxy, which resolves the name
+itself. Every redirect is resolved, checked and
 pinned again the same way (at most five), fetching stops at a byte cap and a
 wall-clock deadline, returns only text types (HTML reduced to its text,
 scripts and styles dropped), and caps the
