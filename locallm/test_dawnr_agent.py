@@ -1387,6 +1387,46 @@ class Sandbox(Env):
         self.assertFalse(grows_after_return(h2))  # omitted sandbox means bwrap, never host execution
 
 
+class SecretsInsideAWritableRoot(unittest.TestCase):
+    """bubblewrap applies its mounts "in the order they are given as arguments" (bwrap(1)): a writable root bound after
+    the secret folders were hidden mounts the real folder over the hiding, so a root that holds ~/.ssh showed it again
+    to every command. The hiding has to come last."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.home = Path(d.name) / "home"
+        self.ssh = self.home / ".ssh"
+        self.ssh.mkdir(parents=True)
+        (self.ssh / "id_ed25519").write_text("the private key\n")
+        self.netrc = self.home / ".netrc"
+        self.netrc.write_text("machine example.org password hunter2\n")
+        space = paths_mod.Space(roots=(paths_mod.Root("home", str(self.home), write=True),))
+        self.box = commands_mod.Bwrap(space, shutil.which("bwrap") or "bwrap", hide=[str(self.ssh), str(self.netrc)])
+
+    def test_every_hiding_comes_after_the_writable_roots_are_bound(self):
+        argv = self.box.wrap(["true"], str(self.home), network=False)
+        last_bind = max(i for i, a in enumerate(argv) if a == "--bind")
+        for hidden in (str(self.ssh), str(self.netrc)):
+            self.assertGreater(argv.index(hidden), last_bind, argv)
+
+    def test_a_command_in_the_root_cannot_read_the_hidden_secrets(self):
+        if not shutil.which("bwrap") or self.box.probe() is not None:
+            self.skipTest("no working bubblewrap here")
+        script = (f"for p in ({str(self.ssh / 'id_ed25519')!r}, {str(self.netrc)!r}):\n"
+                  f"    try:\n        print(open(p).read().strip() or 'empty')\n"
+                  f"    except OSError as e:\n        print(type(e).__name__)\n")
+        run = subprocess.run(self.box.wrap([sys.executable, "-c", script], str(self.home), network=False),
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertNotIn("private key", run.stdout)
+        self.assertNotIn("hunter2", run.stdout)
+        # the folder is an empty tmpfs; the file is /dev/null, which a --ro-bind mount (nodev) does not even open
+        got = run.stdout.split()
+        self.assertEqual(got[0], "FileNotFoundError", got)
+        self.assertIn(got[1], ("empty", "PermissionError"), got)
+
+
 # ---------------------------------------------------------------- the harness hook --
 
 class PerCallPermission(unittest.TestCase):
