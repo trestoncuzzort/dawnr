@@ -217,6 +217,73 @@ def test_a_bad_rounds_or_steps_setting_stops_the_assistant_before_the_gateway_st
     assert not planted.exists()
 
 
+# The model that writes t is a provider's now. The installed one, trained on t, went away when providers came in
+# (99aef2df), and with it the options a writer elsewhere had been asked with since 6100d8e1. Without the language's
+# reference a hosted model writes something that is not t, and every answer is refused.
+# The gateway answers its health check here and nothing else; the Python the launcher starts writes down what it was
+# given and stops.
+FAKE_PYTHON = """#!/usr/bin/env bash
+case $1 in
+  t/*.py) printf '%s\\n' "$@" > "$DAWNR_TEST_RECORD";;
+  model_gateway.py) exit 1;;
+esac
+exit 0
+"""
+
+
+@pytest.fixture
+def gateway_health():
+    import http.server
+    import threading
+
+    class Health(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b'{"service":"dawnr-model-gateway","ok":true}'
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Health)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_address[1]
+    server.shutdown()
+
+
+@pytest.mark.parametrize('command, script, options', [
+    (['ask', 'Double a number.', '--test', 'assert double(3) == 6'], 't/answer.py', ['--reference', '--max-new', '3072']),
+    (['spec', 'Double a number.', '--test', 'assert double(3) == 6'], 't/prove.py', ['--reference', '--max-new', '3072']),
+    (['prove', 'double.t', '--test', 'assert double(3) == 6'], 't/prove.py', ['--reference', '--max-new', '3072']),
+    (['verify', 'double.py'], 't/verify_py.py', ['--reference', '--max-new', '3072']),
+    (['verify', 'double.rs'], 't/verify_rs.py', ['--reference', '--max-new', '3072']),
+    (['serve', 'api'], 't/serve_api.py', ['--reference']),
+])
+def test_every_command_that_has_a_model_write_t_sends_it_the_language_reference(tmp_path, gateway_health, command, script,
+                                                                                options):
+    data, record, python = tmp_path / 'data', tmp_path / 'argv.txt', tmp_path / 'python'
+    data.mkdir()
+    python.write_text(FAKE_PYTHON)
+    python.chmod(0o755)
+    (data / 'env').write_text(f'DAWNR_PYTHON={shlex.quote(str(python))}\nDAWNR_REPO={shlex.quote(str(ROOT))}\n')
+    for name in ('double.t', 'double.py', 'double.rs'):
+        (tmp_path / name).write_text('')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('DAWNR_')}
+    env.update(DAWNR_HOME=str(data), DAWNR_MODEL_PORT=str(gateway_health), DAWNR_TEST_RECORD=str(record))
+    result = subprocess.run(['bash', str(ROOT / 'bin/dawnr'), *command], cwd=tmp_path, env=env, capture_output=True,
+                            text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    argv = record.read_text().splitlines()
+    assert argv[0] == script
+    start = argv.index(options[0])
+    assert argv[start:start + len(options)] == options, argv
+    # what the person adds comes after, so an option of theirs (a larger --max-new) is the one that counts
+    if command[0] != 'serve':
+        assert start < argv.index('--test' if '--test' in command else '--file'), argv
+
+
 # `dawnr forget` as the person runs it. Every folder it is told about (HOME, XDG_STATE_HOME, DAWNR_HOME) is the test's
 # own, and no process id is written, so the model servers it stops first are none.
 

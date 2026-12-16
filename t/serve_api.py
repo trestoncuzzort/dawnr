@@ -109,12 +109,15 @@ def _files(body: dict, job: Path) -> list[str]:
     return out
 
 
-def command(kind: str, body: dict, job: Path, student: str, base: str, writer: str | None = None) -> list[str]:
+def command(kind: str, body: dict, job: Path, student: str, base: str, writer: str | None = None,
+            reference: bool = False) -> list[str]:
     """The terminal's own command for the job, its inputs written under the job's directory. Bad when the request
     does not hold what that command needs. `writer` names a model, at `student`'s address, that is not the installed
-    one: it is asked with the language's reference and given room to reason."""
+    one: it is asked with the language's reference and given room to reason. `reference` asks the model at `student`
+    the same way under its own name, as `dawnr serve api` does behind the provider gateway: the installed model that
+    was trained on t is gone, and a provider's model needs the reference."""
     py, result, cert = sys.executable, str(job / "result.json"), str(job / "certificate.json")
-    wrote = ["--student-name", writer, "--reference", "--max-new", "3072"] if writer else []
+    wrote = (["--student-name", writer] if writer else []) + (["--reference", "--max-new", "3072"] if writer or reference else [])
     tests = [x for t in (_tests(body) if kind in ("ask", "prove", "verify") else []) for x in ("--test", t)]
     if kind == "ask":
         if not tests:
@@ -253,8 +256,10 @@ _OUTCOME = {"check": {0: "reproduced", 1: "failed", 2: "undecided here"}, "ask":
 class Jobs:
     """The queue and its one worker: the models answer one request at a time, so jobs run one after another."""
 
-    def __init__(self, home: Path, student: str, base: str, seconds: float = 1800.0, build=command, writer: str | None = None):
+    def __init__(self, home: Path, student: str, base: str, seconds: float = 1800.0, build=command, writer: str | None = None,
+                 reference: bool = False):
         self.home, self.student, self.base, self.seconds, self.build, self.writer = home, student, base, seconds, build, writer
+        self.reference = reference
         self.dir = home / "jobs"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.jobs: dict[str, dict] = {}
@@ -278,7 +283,8 @@ class Jobs:
             job_dir = self.dir / jid
             job_dir.mkdir()
             try:
-                argv = self.build(kind, body, job_dir, self.student, self.base, *([self.writer] if self.writer else []))
+                argv = self.build(kind, body, job_dir, self.student, self.base, *([self.writer] if self.writer else []),
+                                  **({"reference": True} if self.reference else {}))
             except Bad:
                 shutil.rmtree(job_dir, ignore_errors=True)
                 raise
@@ -611,10 +617,10 @@ def make_handler(jobs: Jobs, token: str, port: int, page: bytes):
 
 
 def serve(home: Path, student: str, base: str, port: int, seconds: float = 1800.0, token: str | None = None,
-          writer: str | None = None):
+          writer: str | None = None, reference: bool = False):
     """(the server, its token). The caller runs `server.serve_forever()`."""
     token = token or secrets.token_urlsafe(32)
-    jobs = Jobs(home, student, base, seconds, writer=writer)
+    jobs = Jobs(home, student, base, seconds, writer=writer, reference=reference)
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(jobs, token, port, (HERE / "ui.html").read_bytes()))
     if port == 0:                                               # the system picked one: the Host check must know it
         port = server.server_address[1]
@@ -664,6 +670,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--student", required=True, help="host:port of the server holding the model that writes t")
     ap.add_argument("--base", required=True, help="host:port of the server holding the base model")
     ap.add_argument("--writer", help="--student is another model's address (a base URL); this is its name there")
+    ap.add_argument("--reference", action="store_true",
+                    help="the model at --student has never seen t: ask it with the language's reference (prompt v5)")
     ap.add_argument("--port", type=int, default=8713)
     ap.add_argument("--home", type=Path, default=Path(os.environ.get("DAWNR_HOME") or Path.home() / ".local/share/dawnr"),
                     help="where jobs and the token are kept")
@@ -671,7 +679,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--open", action="store_true", help="open the page in your browser once the server is listening")
     a = ap.parse_args(argv)
     a.home.mkdir(parents=True, exist_ok=True)
-    server, token = serve(a.home, a.student, a.base, a.port, a.seconds, writer=a.writer)
+    server, token = serve(a.home, a.student, a.base, a.port, a.seconds, writer=a.writer, reference=a.reference)
     token_file = a.home / "run" / "api.token"
     token_file.parent.mkdir(parents=True, exist_ok=True)
     token_file.touch(mode=0o600, exist_ok=True)

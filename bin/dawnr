@@ -166,7 +166,12 @@ RUN=$DAWNR_HOME/run; mkdir -p "$RUN"
 healthy() { curl -s -m 2 "http://127.0.0.1:$1/health" 2>/dev/null | grep -q '"service":"dawnr-model-gateway"'; }
 
 STUDENT_AT=127.0.0.1:$BP
-WRITER=()
+# The model that writes t is a provider's now. The installed one, trained on t, went with the move to providers
+# (99aef2df), and so did the options a writer elsewhere had been asked with since 6100d8e1. So ask, spec, prove, verify
+# and the page ask it with the language's reference (prompt v5) and room to answer; without them a hosted model writes
+# something other than t, and every answer is refused. Grammar prompting (Wang et al., arXiv:2305.19234) is the same
+# idea: the language's rules go with the question.
+WRITER=(--reference --max-new 3072)
 gateway_cli() { (cd "$DAWNR_REPO/locallm" && "$DAWNR_PYTHON" model_gateway.py "$@"); }
 sent_away() {
   if gateway_cli is-remote --role assistant >/dev/null 2>&1 || gateway_cli is-remote --role writer >/dev/null 2>&1 \
@@ -417,7 +422,7 @@ case $cmd in
         # a token made at start; the provider gateway remains available while the API runs
         both_up
         cd "$DAWNR_REPO"
-        "$DAWNR_PYTHON" t/serve_api.py --student "$STUDENT_AT" --base "127.0.0.1:$BP" --port "${DAWNR_API_PORT:-8713}" --home "$DAWNR_HOME" "${@:2}"
+        "$DAWNR_PYTHON" t/serve_api.py --student "$STUDENT_AT" --reference --base "127.0.0.1:$BP" --port "${DAWNR_API_PORT:-8713}" --home "$DAWNR_HOME" "${@:2}"
         ;;
       *) echo "dawnr serve start|stop|status|api" >&2; exit 2;;
     esac;;

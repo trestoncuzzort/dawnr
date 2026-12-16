@@ -348,6 +348,35 @@ def test_with_another_writer_the_jobs_that_write_t_ask_it_with_the_reference_and
     assert jobs.writer == "big-model"
 
 
+def test_with_the_reference_the_jobs_that_write_t_ask_the_gateway_with_it_under_its_own_name(tmp_path, capsys):
+    # `dawnr serve api` behind the provider gateway: the writer keeps the gateway's own model name, and is asked with
+    # the language's reference, since the installed model that was trained on t is gone
+    def build(kind, body):
+        d = tmp_path / f"{kind}-r"
+        d.mkdir()
+        return serve_api.command(kind, body, d, "127.0.0.1:8712", "127.0.0.1:8712", reference=True)
+    for kind, body in (("ask", {"question": "Double.", "tests": ["assert double(3) == 6"]}),
+                       ("prove", {"specification": "t 1\ntask f(n: int) returns (r: int)\n  ensures r == n\n{\n}\n"}),
+                       ("verify", {"python": "def f(n: int):\n    return n\n"})):
+        argv = build(kind, body)
+        i = argv.index("--student")
+        assert argv[i:i + 5] == ["--student", "127.0.0.1:8712", "--reference", "--max-new", "3072"], argv
+        assert "--student-name" not in argv
+    assert "--reference" not in build("calc", {"question": "2 + 2?"})
+    seen = []
+
+    def capture(*args, **kwargs):
+        seen.append(kwargs)
+        raise serve_api.Bad("captured")
+    jobs = serve_api.Jobs(tmp_path / "home", "127.0.0.1:1", "127.0.0.1:1", build=capture, reference=True)
+    with pytest.raises(serve_api.Bad):
+        jobs.submit({"kind": "ask", "question": "Double.", "tests": ["assert double(3) == 6"]}, None)
+    assert seen == [{"reference": True}]
+    with pytest.raises(SystemExit) as shown:
+        serve_api.main(["--help"])
+    assert shown.value.code == 0 and "--reference" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("kind, body, why", [
     ("ask", {"question": "Double."}, "`tests` must hold at least one"),
     ("ask", {"question": "", "tests": ["assert f(1) == 1"]}, "`question` must be a non-empty string"),
