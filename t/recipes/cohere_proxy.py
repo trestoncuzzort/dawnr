@@ -245,6 +245,8 @@ class Server(ThreadingHTTPServer):
 
     def charge(self, usd: float, meta: dict):
         with self.lock:
+            # the folder may not exist yet on a new machine; it also holds the key file, so only its owner reads it
+            os.makedirs(os.path.dirname(LEDGER), mode=0o700, exist_ok=True)
             with open(LEDGER, "a") as f:
                 f.write(json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": "chat-proxy",
                                     "model": self.model, "usd": round(usd, 6), **meta}) + "\n")

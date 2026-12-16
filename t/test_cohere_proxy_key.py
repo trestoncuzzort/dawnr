@@ -85,3 +85,24 @@ def test_a_key_file_with_two_lines_is_refused_and_never_shown(tmp_path, monkeypa
         _server(tmp_path)
     assert "~/.config/cohere/api_key" in str(stop.value)
     assert "key-one" not in str(stop.value) and "key-two" not in str(stop.value)
+
+
+def test_the_first_charge_makes_the_ledger_folder(tmp_path, monkeypatch):
+    # on a machine where ~/.config/cohere did not exist yet, the first answer crashed the proxy with
+    # FileNotFoundError, after the call it should have counted was already paid for
+    import json
+    import os
+    import stat
+    _home(tmp_path, monkeypatch)
+    monkeypatch.setenv("COHERE_API_KEY", "key-from-env")
+    ledger = tmp_path / ".config" / "cohere" / "ledger.jsonl"
+    monkeypatch.setattr(proxy, "LEDGER", str(ledger))
+    server = _server(tmp_path)
+    try:
+        server.charge(0.25, {"input_tokens": 1})
+        assert json.loads(ledger.read_text(encoding="utf-8"))["usd"] == 0.25
+        assert server.spent == 0.25
+        if os.name == "posix":                      # the folder also holds the key file: only its owner may read it
+            assert stat.S_IMODE(ledger.parent.stat().st_mode) == 0o700
+    finally:
+        server.server_close()
