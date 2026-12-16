@@ -657,7 +657,25 @@ class ShellTools:
                                "enters as untrusted data", detail=detail, writes=writes or None)
 
     def apply(self, run: Run, session: str = "") -> list[str]:
-        """Make a run's changes real, each through the journal. Stops at the first file that moved since."""
+        """Make a run's changes real, each through the journal. Every file is checked first: if one moved since the
+        command ran, nothing is applied and the run is let go, so the same call runs the command again over the files
+        as they are now. (Checked file by file instead, a.txt was written before b.txt was found edited, and the run
+        kept to answer the same call again then failed on its own a.txt every time.)"""
+        try:
+            for c in run.real:
+                if c.kind in ("write", "delete"):
+                    now = self.ops.current(self.space.resolve(c.path))
+                    if (sha256(now) if now is not None else None) != c.before:
+                        raise PathRefused(f"{c.path} changed since the command ran; nothing was applied. Run the command "
+                                          "again")
+            return self._apply(run, session)
+        except PathRefused:
+            with self._lock:
+                self.runs.pop(run.id, None)
+            _force_remove(run.scratch)
+            raise
+
+    def _apply(self, run: Run, session: str) -> list[str]:
         done = []
         extra = {"group": run.id, "command": run.command[:200]}
         for c in run.real:

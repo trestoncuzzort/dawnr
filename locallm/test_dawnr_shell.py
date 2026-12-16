@@ -241,6 +241,23 @@ def test_a_change_of_permissions_alone_is_applied_only_when_it_makes_a_file_exec
     assert modes == {"run.sh": "0o755", "notes.txt": "0o644", "tool.sh": "0o755"}
 
 
+def test_a_file_changed_before_the_apply_stops_all_of_it_and_the_same_call_runs_the_command_again(tmp_path):
+    # the apply wrote a.txt, then stopped at b.txt, which the person had edited, and said "Run the command again";
+    # the same call answered from the run already made, whose a.txt was now out of date, and failed the same way
+    # until four other runs pushed it out (the locallm review of 2026-12-16, finding H-3)
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "1\n", "b.txt": "2\n"})
+    command = {"command": "echo x >> a.txt; echo y >> b.txt"}
+    with harness:
+        agent.shell.run(command)
+        (work / "b.txt").write_text("changed by the person\n")
+        r = harness.call("sh", command)
+        assert r.is_error and "changed since the command ran" in r.text and "nothing was applied" in r.text
+        assert (work / "a.txt").read_text() == "1\n"                         # not half applied
+        r = harness.call("sh", command)                                       # as the answer says
+        assert not r.is_error and "Applied 2 changes" in r.text, r.text
+    assert (work / "a.txt").read_text() == "1\nx\n" and (work / "b.txt").read_text() == "changed by the person\ny\n"
+
+
 def test_a_file_that_moved_since_the_command_ran_stops_the_apply_and_a_link_is_never_applied(tmp_path):
     work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n"})
     with harness:
