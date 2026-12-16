@@ -288,10 +288,11 @@ code.
 - **`dawnr verify` on code you already have** finds a proved twin for only some functions. In the recorded runs it
   found one for 6 to 14 of 161 Rust functions from TheAlgorithms/Rust, depending on the model
   ([t/PREDICT-2026-12-12-rust-verify-posing.md](t/PREDICT-2026-12-12-rust-verify-posing.md)).
-- **The model research is unproven.** This project asks whether training on programs that survive these checks makes
-  a small model better per parameter. That has not been shown: models trained here have not beaten the Phi-4-mini
-  baseline on the recorded benchmark. [docs/LIMITS.md](docs/LIMITS.md), [docs/CORRECTIONS.md](docs/CORRECTIONS.md)
-  and [docs/MEASURED.md](docs/MEASURED.md) record what failed and what changed.
+- **It does not ship a model of its own.** [`locallm/`](locallm/) can train a small model on programs that pass these
+  checks, and none trained so far has beaten the Phi-4-mini baseline on the recorded benchmark. So everything above
+  runs with the model you connect, or with no model at all. [docs/LIMITS.md](docs/LIMITS.md),
+  [docs/CORRECTIONS.md](docs/CORRECTIONS.md) and [docs/MEASURED.md](docs/MEASURED.md) record what failed and what
+  changed.
 
 ## Everything else
 
@@ -309,8 +310,8 @@ setup, providers and privacy.
 
 ## Status
 
-dawnr is research software, under active development. The latest release is 6.0.2
-([release/ROLLING.md](release/ROLLING.md)), and `main` changes often, so pin a commit in CI. The t engine is kept
+dawnr is under active development. The latest release is 6.0.2 ([release/ROLLING.md](release/ROLLING.md)), and
+`main` changes often, so pin a commit in CI. The t engine is kept
 here as a pinned copy ([t/ENGINE.md](t/ENGINE.md)).
 
 | Path | Contents |
