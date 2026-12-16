@@ -101,10 +101,30 @@ def check_url(url: str, allow_private: bool) -> tuple[str, str]:
     if not allow_private:
         for info in infos:
             addr = ipaddress.ip_address(info[4][0].split("%", 1)[0])
-            if (addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
-                    or addr.is_reserved or addr.is_unspecified):
+            if not_public(addr):
                 raise FetchRefused(f"{parts.hostname} is a private or local address ({addr}); not fetched")
     return url, infos[0][4][0]
+
+
+NAT64 = ipaddress.ip_network("64:ff9b::/96")      # RFC 6052's well-known prefix: the last 32 bits are an IPv4 address
+
+
+def not_public(addr) -> bool:
+    """True for an address a fetch must not reach. is_global follows IANA's special-purpose registries; the shared
+    address space 100.64.0.0/10 (carrier-grade NAT, RFC 6598) is neither private nor global there, so a check of
+    is_private alone let it through, and Alibaba Cloud serves instance metadata at 100.100.100.200. Python before
+    3.13 has some of the registries' ranges wrong, so the older checks stay too. An IPv6 address that carries an
+    IPv4 one is judged by that address: a mapped or NAT64 one by it alone (the NAT64 prefix "MUST NOT be used to
+    represent non-global IPv4 addresses", RFC 6052; Python puts both prefixes inside ::/8 and calls them reserved,
+    which would refuse every IPv4 site on an IPv6-only network), a 6to4 one by it as well."""
+    if addr.version == 6:
+        inner = addr.ipv4_mapped or (ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF) if addr in NAT64 else None)
+        if inner is not None:
+            return not_public(inner)
+        if addr.is_site_local or (addr.sixtofour is not None and not_public(addr.sixtofour)):
+            return True
+    return (not addr.is_global or addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
+            or addr.is_reserved or addr.is_unspecified)
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):

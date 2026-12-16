@@ -854,6 +854,27 @@ class WebTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
+    def test_an_address_that_is_not_public_is_refused_whatever_its_range(self):
+        # is_private is False for the shared address space 100.64.0.0/10 (carrier-grade NAT, RFC 6598), where Alibaba
+        # Cloud serves its instance metadata (http://100.100.100.200/latest/meta-data/); the check let it through, and
+        # with it a deprecated site-local address and IPv6 forms that carry a private IPv4 address
+        refused = ["100.64.0.1", "100.100.100.200", "fec0::1", "64:ff9b::a00:1", "64:ff9b::a9fe:a9fe",
+                   "::ffff:10.0.0.1", "2002:a00:1::1"]
+        allowed = ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946", "64:ff9b::5db8:d822"]
+        real = socket.getaddrinfo
+        for address in refused + allowed:
+            family = socket.AF_INET6 if ":" in address else socket.AF_INET
+            with mock.patch.object(socket, "getaddrinfo",
+                                   lambda *a, address=address, family=family, **k: [
+                                       (family, socket.SOCK_STREAM, 6, "", (address, 80))]):
+                if address in refused:
+                    with self.assertRaises(web.FetchRefused, msg=address):
+                        web.check_url("http://host.example.test/", allow_private=False)
+                else:
+                    self.assertEqual(web.check_url("http://host.example.test/", allow_private=False),
+                                     ("http://host.example.test/", address))
+        self.assertIs(socket.getaddrinfo, real)
+
     def test_url_checks(self):
         for bad in ("file:///etc/hosts", "ftp://x.org/a", "http://user:pw@example.org/", "/relative", self.base):
             with self.assertRaises(web.FetchRefused, msg=bad):
