@@ -241,6 +241,60 @@ def test_a_change_of_permissions_alone_is_applied_only_when_it_makes_a_file_exec
     assert modes == {"run.sh": "0o755", "notes.txt": "0o644", "tool.sh": "0o755"}
 
 
+def test_a_file_or_folder_the_person_cannot_read_does_not_stop_a_command_and_is_never_written_over(tmp_path, mode):
+    # over a copy, a file the person cannot read (mode 000), a folder that cannot be listed, a read-only folder with a
+    # folder in it, and a command's own chmod 000 each raised PermissionError out of sh, and the run's scratch folder
+    # was left behind (the locallm review of 2026-12-16, finding H-4). Root reads them all anyway
+    if mode != "copy" or os.geteuid() == 0:
+        pytest.skip("over a copy, run as someone other than root")
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n", "b.txt": "two\n", "locked.txt": "a drop box\n",
+                                                        "gone.txt": "x\n", "box/in.txt": "y\n", "ro/sub/f.txt": "z\n"})
+    closed = {"locked.txt": 0o000, "gone.txt": 0o000, "box": 0o000, "ro": 0o555}
+    for name, bits in closed.items():
+        os.chmod(work / name, bits)
+    try:
+        with harness:
+            r = harness.call("sh", {"command": "ls; ls ro/sub; cat locked.txt"})
+            assert "a.txt" in r.text and "box" in r.text and "f.txt" in r.text and "Permission denied" in r.text, r.text
+            assert asked == [] and agent.ops.journal.entries() == []           # nothing changed, nothing asked
+            r = harness.call("sh", {"command": "echo three > a.txt; rm -f gone.txt; chmod 000 b.txt"})
+            assert not r.is_error and "Applied 1 change: change here/a.txt" in r.text, r.text
+            assert "not applied: here/gone.txt" in r.text, r.text
+            assert "not applied: here/b.txt (only its permissions changed, 644 to 0" in r.text, r.text
+        assert os.listdir(tmp_path / "state" / "sh") == []                       # no scratch folder left behind
+    finally:
+        for name in closed:
+            os.chmod(work / name, 0o755 if (work / name).is_dir() else 0o644)
+    assert [(work / n).read_text() for n in ("a.txt", "b.txt", "locked.txt", "gone.txt", "box/in.txt")] == [
+        "three\n", "two\n", "a drop box\n", "x\n", "y\n"]
+
+
+def test_over_an_overlay_a_file_a_command_made_unreadable_is_judged_by_what_it_holds(tmp_path):
+    # the overlay's upper folder holds what a command changed, and one it made unreadable (chmod 000) raised
+    # PermissionError when it was read to compare (the review's finding H-4). Read directly here, from an upper
+    # folder made by hand: an overlay needs bubblewrap 0.11, and the reading is the same however the command ran
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n"})
+    os.chmod(work / "a.txt", 0o644)
+    upper = tmp_path / "upper"
+    upper.mkdir()
+    (upper / "a.txt").write_text("one\n")
+    os.chmod(upper / "a.txt", 0o000)
+    with harness:
+        lines = [c.line() for c in agent.shell._read_upper(agent.shell.roots[0], str(upper))]
+    assert lines == ["not applied: here/a.txt (only its permissions changed, 644 to 0; sh carries permissions over only "
+                     "when they make a file executable)"]
+
+
+def test_a_pipe_in_the_folder_is_not_a_change_and_does_not_have_every_command_asked_about(tmp_path):
+    # over a copy, a pipe (or a socket or a device) was left out of the copy, taken for one the command had removed,
+    # and listed as "not applied" after every command, so even `ls` was asked about (the review's finding H-4)
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n"})
+    os.mkfifo(work / "pipe")
+    with harness:
+        r = harness.call("sh", {"command": "ls"})
+    assert not r.is_error and "pipe" in r.text and asked == [] and agent.ops.journal.entries() == [], r.text
+
+
 def test_a_file_changed_before_the_apply_stops_all_of_it_and_the_same_call_runs_the_command_again(tmp_path):
     # the apply wrote a.txt, then stopped at b.txt, which the person had edited, and said "Run the command again";
     # the same call answered from the run already made, whose a.txt was now out of date, and failed the same way

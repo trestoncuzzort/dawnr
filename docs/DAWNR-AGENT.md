@@ -242,8 +242,11 @@ disk, the secret folders, a secret-named file in the folder itself and the Unix 
 out of reach. Bubblewrap mounts overlays from 0.11 on (it was first written here as 0.8, which was wrong; Ubuntu
 24.04 ships 0.9 and Debian 12 ships 0.8). With an older bubblewrap the folder is copied, the command runs with the
 copy bound in the folder's place, and the changes are the differences between the two: the same sandbox and the
-same question to the person, for folders of at most 256 MB and 20,000 files. Every test runs in both modes. A
-model driving it is measured in `locallm/PREDICT-2026-10-05-assistant.md`.
+same question to the person, for folders of at most 256 MB and 20,000 files. Every test runs in both modes. What
+cannot be copied as it is gets a stand-in with its name and permissions: a file the person cannot read, or a pipe,
+socket or device, becomes an empty file a command can neither read nor use, and a folder that cannot be listed
+becomes an empty folder. Before that, one such file or folder in the folder stopped every command, and a pipe had
+every command asked about. A model driving it is measured in `locallm/PREDICT-2026-10-05-assistant.md`.
 
 Three things a model driving it showed, each now a rule of the tool. What a program writes into its own cache as
 it runs (`__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`) is neither shown nor kept: `python3 test.py`

@@ -164,6 +164,35 @@ def _permissions_only(change: Change, data: bytes, real: str) -> Change:
                                            "permissions over only when they make a file executable")
 
 
+def _identity(st) -> tuple:
+    """Enough of a stat to tell a stand-in _copy made from anything a command put in its place or did to it."""
+    return st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns
+
+
+def _as_found(path, st) -> None:
+    """Give a stand-in the times and permissions the original has (the permissions last: they may close it)."""
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    os.chmod(path, stat.S_IMODE(st.st_mode))
+
+
+def _read_own(path: str, st) -> bytes | None:
+    """A file in the run's own scratch folder, or None. One a command made unreadable (chmod 000) is still read, its
+    owner's read permission given back first: what it holds decides whether it changed, and an open that failed
+    stopped every such command with PermissionError. The scratch folder is let go after the run."""
+    for attempt in (0, 1):
+        try:
+            with open(path, "rb") as f:
+                return f.read()
+        except PermissionError:
+            if attempt:
+                return None
+            try:
+                os.chmod(path, stat.S_IMODE(st.st_mode) | stat.S_IRUSR)
+            except OSError:
+                return None
+    return None
+
+
 def _xattr(path: str, name: str) -> bytes | None:
     for space in ("user", "trusted"):
         try:
@@ -305,15 +334,27 @@ class ShellTools:
                 a += ["--symlink", ".", os.path.join(r.path, r.name)]
         return a + ["--chdir", cwd, "--"] + command
 
-    def _copy(self, root, to: Path) -> None:
-        """The folder, copied for a command to run over: links as links, no secret, nothing that is not a file or a
-        folder. Refused over COPY_BYTES or COPY_FILES."""
+    def _copy(self, root, to: Path) -> dict:
+        """The folder, copied for a command to run over: links as links, no secret. Refused over COPY_BYTES or
+        COPY_FILES. Returns the stand-ins it made: their path in the copy, and how _copy left them (_identity).
+
+        What cannot be copied as it is gets a stand-in, so that a command finds its name there, as outside, and the
+        name is not taken for one the command removed: a file the person cannot read, and a pipe, socket or device,
+        become an empty file with the same permissions (one a command can neither read nor use); a folder that cannot
+        be listed becomes an empty folder with its permissions. A folder's permissions are set once all under it is
+        copied, the deepest first: set as each was copied, a read-only folder had no room for its own subfolders.
+        Each of these stopped every command in the folder (PermissionError, the run's scratch folder left behind), or,
+        for a pipe, had every command asked about (the locallm review of 2026-12-16, finding H-4)."""
         files, dirs = self._secrets()
         secret = set(files) | set(dirs)
         count = size = 0
-        for at, dnames, fnames in os.walk(root.path):
+        made: list = []                                         # (a folder, its copy): permissions and times set last
+        stand_ins: dict = {}
+        unlisted: list = []
+        for at, dnames, fnames in os.walk(root.path, onerror=unlisted.append):
             target = to / os.path.relpath(at, root.path)
             target.mkdir(parents=True, exist_ok=True)
+            made.append((at, target))
             for d in [d for d in dnames if os.path.join(at, d) in secret]:      # its place is kept, and says it is hidden
                 (target / d).mkdir(exist_ok=True)
                 (target / d / "hidden-by-dawnr").write_text(HIDDEN_FOLDER)
@@ -327,20 +368,49 @@ class ShellTools:
                 if path in secret:
                     (target / name).write_text(HIDDEN_FILE)
                     continue
-                st = os.lstat(path)
-                count += 1
+                try:
+                    st = os.lstat(path)
+                except OSError:
+                    continue                                    # gone since the folder was listed (or in one that can be
+                count += 1                                      # listed and not entered: not seen outside either)
                 if stat.S_ISLNK(st.st_mode):
                     os.symlink(os.readlink(path), target / name)
-                elif stat.S_ISREG(st.st_mode):
+                    continue
+                if stat.S_ISREG(st.st_mode):
                     size += st.st_size
                     if size > COPY_BYTES or count > COPY_FILES:
                         raise PathRefused(f"sh: this folder is over {COPY_BYTES >> 20} MB or {COPY_FILES} files, too large to run a "
                                           "command over a copy of it; with bubblewrap 0.11 or newer no copy is needed")
-                    shutil.copy2(path, target / name)
+                    try:
+                        shutil.copy2(path, target / name)
+                        continue
+                    except FileNotFoundError:
+                        continue
+                    except PermissionError:
+                        size -= st.st_size                      # not copied: a stand-in instead
+                (target / name).write_bytes(b"")
+                _as_found(target / name, st)
+                stand_ins[str(target / name)] = _identity(os.lstat(target / name))
+        folders = []
+        for e in unlisted:                                      # a folder os.walk could not list
+            if e.filename and os.path.realpath(e.filename) != os.path.realpath(root.path):
+                try:
+                    st = os.lstat(e.filename)
+                except OSError:
+                    continue
+                if stat.S_ISDIR(st.st_mode):
+                    target = to / os.path.relpath(e.filename, root.path)
+                    target.mkdir(parents=True, exist_ok=True)
+                    folders.append((target, st))
+        for at, target in reversed(made):                       # the deepest first
             try:
                 shutil.copystat(at, target)
             except OSError:
                 pass
+        for target, st in folders:
+            _as_found(target, st)
+            stand_ins[str(target)] = _identity(os.lstat(target))
+        return stand_ins
 
     def _new_scratch(self, key: str) -> Path:
         """_new_scratch: create an owner-only scratch folder for one run, one that no other run holds.
@@ -360,18 +430,19 @@ class ShellTools:
                 continue
             return path
 
-    def _layers(self, scratch: Path) -> dict:
-        layers = {}
+    def _layers(self, scratch: Path) -> tuple[dict, dict]:
+        """(each root's layers, the stand-ins a copy holds: see _copy)."""
+        layers, stand_ins = {}, {}
         for i, r in enumerate(self.roots):
             if self.mode == "copy":
-                self._copy(r, scratch / f"copy{i}")
+                stand_ins.update(self._copy(r, scratch / f"copy{i}"))
                 layers[r.path] = (str(scratch / f"copy{i}"), None)
                 continue
             upper, work = scratch / f"upper{i}", scratch / f"work{i}"
             upper.mkdir(parents=True)
             work.mkdir(parents=True)
             layers[r.path] = (str(upper), str(work))
-        return layers
+        return layers, stand_ins
 
     def _try(self) -> str | None:
         scratch = self.scratch / f"probe-{os.getpid()}"
@@ -425,7 +496,12 @@ class ShellTools:
             return                                              # made and removed within the run
         display = f"{root.name}/{rel}"
         if stat.S_ISDIR(st.st_mode):
-            for sub in sorted(os.listdir(real)):
+            try:
+                subs = sorted(os.listdir(real))
+            except OSError:                                     # what is in it cannot be known, nor kept for undo
+                out.append(Change("skip", display, why="it cannot be listed, so it is not removed"))
+                return
+            for sub in subs:
                 self._removed(root, f"{rel}/{sub}", out)
             out.append(Change("rmdir", display))
         elif stat.S_ISREG(st.st_mode):
@@ -479,8 +555,10 @@ class ShellTools:
                     if st.st_size > self.ops.limits.max_write_bytes:
                         out.append(Change("skip", display, why=f"over {self.ops.limits.max_write_bytes} bytes, too large to keep for undo"))
                         continue
-                    with open(path, "rb") as f:
-                        data = f.read()
+                    data = _read_own(path, st)
+                    if data is None:
+                        out.append(Change("skip", display, why="it cannot be read, so it is not applied"))
+                        continue
                     change = self._checked(Change("write", display, data=data, mode=stat.S_IMODE(st.st_mode)))
                     if change.kind == "write" and change.before == sha256(data):
                         try:
@@ -494,8 +572,10 @@ class ShellTools:
                     out.append(Change("skip", display, why="it is not a regular file"))
         return sorted(_kept(out), key=lambda c: (ORDER[c.kind], -c.path.count("/") if c.kind == "rmdir" else c.path.count("/"), c.path))
 
-    def _read_copy(self, root, copy: str) -> list:
-        """What a command changed, where it ran over a copy: the differences between the copy and the folder."""
+    def _read_copy(self, root, copy: str, stand_ins: dict | None = None) -> list:
+        """What a command changed, where it ran over a copy: the differences between the copy and the folder. A
+        stand-in _copy made, as _copy left it, is not a difference."""
+        stand_ins = stand_ins or {}
         out: list = []
         files, dirs = self._secrets()
         secret = set(files) | set(dirs)
@@ -510,6 +590,8 @@ class ShellTools:
                 if real in secret:
                     continue                                    # a secret's place in the copy is not the secret, changed
                 st = os.lstat(path)
+                if stand_ins.get(path) == _identity(st):
+                    continue                                    # what could not be copied, in its stand-in as it was
                 if stat.S_ISLNK(st.st_mode):
                     if rel == root.name and os.readlink(path) == ".":
                         continue                                # the sandbox's own name for the folder (_argv)
@@ -530,8 +612,10 @@ class ShellTools:
                         if not same:
                             out.append(Change("skip", display, why=f"over {self.ops.limits.max_write_bytes} bytes, too large to keep for undo"))
                         continue
-                    with open(path, "rb") as f:
-                        data = f.read()
+                    data = _read_own(path, st)
+                    if data is None:
+                        out.append(Change("skip", display, why="it cannot be read, so it is not applied"))
+                        continue
                     try:                                        # as it was: not a change, whatever the file (a protected
                         was = os.lstat(real)                    # one, which _checked would list as "not applied", too)
                         if (stat.S_ISREG(was.st_mode) and was.st_size == len(data) and stat.S_IMODE(was.st_mode) == stat.S_IMODE(st.st_mode)
@@ -596,31 +680,40 @@ class ShellTools:
                 return kept
             cwd, shown = self._cwd(args.get("cwd"))
             scratch = self._new_scratch(key)
-            layers = self._layers(scratch)
-            shell = shutil.which("bash", path=self.env["PATH"]) or "/bin/sh"
-            got = run_argv(self._argv([shell, "-c", command], cwd, layers), cwd=self.roots[0].path, env=self.env,
-                           timeout=self.timeout, max_output=KEPT_OUTPUT)
-            changes: list = []
-            for root in self.roots:
-                changes += (self._read_copy if self.mode == "copy" else self._read_upper)(root, layers[root.path][0])
-            # A repository's own folder is never written by the journal. `git status` refreshes .git/index there and
-            # means nothing by it: that is dropped. Anything else in .git (a commit's objects, a branch, a stash) cannot
-            # be carried out of the sandbox, and carrying out the rest without it would leave the two disagreeing (a
-            # stash that reverted the files and was not kept): none of such a run is made real
-            in_git = [c for c in changes if ".git" in c.path.split("/")[1:]]
-            refused = ""
-            if in_git and all(c.path.endswith("/.git/index") for c in in_git):
-                changes = [c for c in changes if c not in in_git]
-            elif in_git:
-                refused = ("sh: this command changes the repository itself (the .git folder), and that cannot be carried out "
-                           "of the sandbox it ran in; nothing it did was kept. "
-                           "Staging, committing, switching branches and stashing are not done from here.")
-            run = Run(key, command, shown, got["exit"], got["seconds"], got["timed_out"], got["stdout"], got["stderr"],
-                      changes, str(scratch), refused=refused)
-            self.runs[key] = run
-            for old in list(self.runs)[:-KEPT]:
-                _force_remove(self.runs.pop(old).scratch)
-            return run
+            try:
+                return self._run_in(key, command, cwd, shown, scratch)
+            except BaseException:                               # a run that is not kept leaves no scratch folder
+                _force_remove(str(scratch))
+                raise
+
+    def _run_in(self, key: str, command: str, cwd: str, shown: str, scratch: Path) -> Run:
+        """run(), once its scratch folder is made (and with self._lock held)."""
+        layers, stand_ins = self._layers(scratch)
+        shell = shutil.which("bash", path=self.env["PATH"]) or "/bin/sh"
+        got = run_argv(self._argv([shell, "-c", command], cwd, layers), cwd=self.roots[0].path, env=self.env,
+                       timeout=self.timeout, max_output=KEPT_OUTPUT)
+        changes: list = []
+        for root in self.roots:
+            upper = layers[root.path][0]
+            changes += self._read_copy(root, upper, stand_ins) if self.mode == "copy" else self._read_upper(root, upper)
+        # A repository's own folder is never written by the journal. `git status` refreshes .git/index there and
+        # means nothing by it: that is dropped. Anything else in .git (a commit's objects, a branch, a stash) cannot
+        # be carried out of the sandbox, and carrying out the rest without it would leave the two disagreeing (a
+        # stash that reverted the files and was not kept): none of such a run is made real
+        in_git = [c for c in changes if ".git" in c.path.split("/")[1:]]
+        refused = ""
+        if in_git and all(c.path.endswith("/.git/index") for c in in_git):
+            changes = [c for c in changes if c not in in_git]
+        elif in_git:
+            refused = ("sh: this command changes the repository itself (the .git folder), and that cannot be carried out "
+                       "of the sandbox it ran in; nothing it did was kept. "
+                       "Staging, committing, switching branches and stashing are not done from here.")
+        run = Run(key, command, shown, got["exit"], got["seconds"], got["timed_out"], got["stdout"], got["stderr"],
+                  changes, str(scratch), refused=refused)
+        self.runs[key] = run
+        for old in list(self.runs)[:-KEPT]:
+            _force_remove(self.runs.pop(old).scratch)
+        return run
 
     def decide(self, args: dict) -> tuple[str, str]:
         """allow when the run changed nothing; ask, with what it changed, when it did."""
