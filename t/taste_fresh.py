@@ -1359,25 +1359,51 @@ def step_flags(name: str, reads: str | None, tree: Path, file: str, runner, entr
     return flags
 
 
-def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: list | None = None, roots=None, stderr_of=None):
+def cached_runner(runner, cache: dict, tree: Path, step: str):
+    """RUNNER, except that the make dry run is run once for each (tree, step) kept in CACHE: a later call gives the first call's finished process, or raises the
+    first call's exception again. Any other command goes to RUNNER."""
+    def run(argv, cwd=None, timeout=None, env=None):
+        if list(argv[:2]) != ["make", "-n"]:
+            return runner(argv, cwd=cwd, timeout=timeout)
+        key = (str(tree), step, "make")
+        if key not in cache:
+            try:
+                cache[key] = (runner(argv, cwd=cwd, timeout=timeout), None)
+            except (subprocess.TimeoutExpired, OSError) as error:
+                cache[key] = (None, error)
+        done, error = cache[key]
+        if error is not None:
+            raise error
+        return done
+    return run
+
+
+def prepare_unit(tree: Path, file: str, function: str | None, runner=run_command, log: list | None = None, roots=None, stderr_of=None, cache: dict | None = None):
     """The first step of the prepare policy where the file preprocesses and the function is the file's own: (unit, step, includes, defines). The includes are
-    folders relative to the tree (or absolute, outside it); each step searches for headers it misses (`load_with_search`)."""
+    folders relative to the tree (or absolute, outside it); each step searches for headers it misses (`load_with_search`). With FUNCTION None the own-function check
+    is skipped: the step succeeds when the file preprocesses (whole-file scans).
+
+    With CACHE (a dict the caller keeps for one tree), the notes of a step's commands and the output of its make dry run are kept per (tree, step), so a second
+    file of the same tree does not configure or run make again. A step whose commands were kept does not clear the build folder again. Without CACHE nothing is kept."""
     tree, log = Path(tree), log if log is not None else []
     last, loaded_without = "no prepare step ran", False
     for step, commands, reads in policy_steps(tree):
         entry = {"step": step, "ok": False, "error": None, "prepare": None, "header_search": [], "defines": [], "ignored": [], "note": None, "borrowed_from": None,
                  "unparsed_lines": 0, "own_command": None}
         log.append(entry)
-        if step == "P1m":
+        kept = cache.get((str(tree), step)) if cache is not None else None
+        if step == "P1m" and kept is None:
             shutil.rmtree(tree / "_dawnr_build", ignore_errors=True)          # P1 may have left its own build folder
-        notes = [run_prepare(runner, argv, tree, PREPARE_SECONDS)[0] for argv in commands]
+        notes = kept if kept is not None else [run_prepare(runner, argv, tree, PREPARE_SECONDS)[0] for argv in commands]
+        if cache is not None:
+            cache[(str(tree), step)] = notes
         entry["prepare"] = notes[0] if len(notes) == 1 else "; ".join(f"{argv[0]}: {note}" for argv, note in zip(commands, notes)) or None
-        flags = step_flags(step, reads, tree, file, runner, entry)
+        flags = step_flags(step, reads, tree, file, cached_runner(runner, cache, tree, step) if cache is not None else runner, entry)
         entry["defines"], entry["ignored"] = flags["defines"], flags["ignored"]
         includes = list(dict.fromkeys([*flags["includes"], *(build_includes(tree) if reads == "compile_commands" else []), *p0_includes(tree, file)]))
         try:
             unit, added = load_with_search(tree, file, includes, flags["defines"], entry["header_search"], roots=roots, stderr_of=stderr_of)
-            if function not in unit["own"] or function not in unit["functions"]:
+            if function is not None and (function not in unit["own"] or function not in unit["functions"]):
                 loaded_without = True
                 raise ValueError(f"{function} is not a function {file} defines, after preprocessing")
         except Exception as error:      # noqa: BLE001  any failure of one step is that step's outcome, and the next step may work

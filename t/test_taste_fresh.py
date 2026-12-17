@@ -2421,3 +2421,56 @@ def test_the_funnel_command_prints_the_summary(tmp_path, capsys):
     _write(work / "a" / "dropped.json", {"status": "dropped", "reason": "not_one_function"})
     assert fresh.main(["funnel", "--work", str(work)]) == 0
     assert json.loads(capsys.readouterr().out)["fetch_drops"] == {"not_one_function": 1}
+
+
+# ----- prepare_unit with no function, and with a cache (whole-file scans, t/taste_marks.py) -----
+
+def test_prepare_unit_with_no_function_succeeds_when_the_file_preprocesses(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path) / "base"
+    Scripted(monkeypatch, loads=[{"own": set(), "functions": {}}])
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", None, Runner(lambda argv, cwd: ""), [])
+    assert step == "P0" and unit["own"] == set()
+    Scripted(monkeypatch, loads=[ValueError("fatal error: x.h: No such file or directory")] * 1)
+    with pytest.raises(fresh.Unprepared) as caught:
+        fresh.prepare_unit(tree, "src/f.c", None, Runner(lambda argv, cwd: ""), [])          # a file that does not preprocess still fails
+    assert "x.h" in str(caught.value) and not isinstance(caught.value, fresh.FunctionNotFound)
+
+
+def test_a_cache_keeps_the_configure_and_the_make_dry_run_of_a_tree_for_its_next_file(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path, configure=True) / "base"
+    touch(tree, "Makefile")
+    touch(tree, "src/g.c", "int g(int n) { return n; }\n")
+    runner = Runner(lambda argv, cwd: Done(dry_run(tree, "gcc -DFROM_MAKE -c src/g.c"), 0) if argv[0] == "make" else Done("", 0))
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok", ValueError("first"), "ok"])
+    cache: dict = {}
+    first = fresh.prepare_unit(tree, "src/f.c", None, runner, [], cache=cache)
+    log = []
+    second = fresh.prepare_unit(tree, "src/g.c", None, runner, log, cache=cache)
+    assert first[1] == second[1] == "P2" and second[3] == ["FROM_MAKE"]
+    assert runner.argvs() == [["sh", "./configure"], ["make", "-n", "-B", "-k", "-w"]]          # once, not twice
+    assert log[1]["prepare"] == "exit 0" and log[1]["make"] == "exit 0"          # the second file's log says what the kept run gave
+
+
+def test_without_a_cache_each_file_configures_and_runs_make_again(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path, configure=True) / "base"
+    touch(tree, "Makefile")
+    runner = Runner(lambda argv, cwd: Done("", 0))
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok", ValueError("first"), "ok"])
+    fresh.prepare_unit(tree, "src/f.c", "f", runner, [])
+    fresh.prepare_unit(tree, "src/f.c", "f", runner, [])
+    assert runner.argvs() == [["sh", "./configure"], ["make", "-n", "-B", "-k", "-w"]] * 2
+
+
+def test_a_cache_keeps_a_make_dry_run_that_timed_out(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path) / "base"
+    touch(tree, "Makefile")
+
+    def handler(argv, cwd):
+        return subprocess.TimeoutExpired(argv, 120, output=b"gcc -DPARTIAL -c src/f.c\nhalf a li")
+    runner = Runner(handler)
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok", ValueError("first"), "ok"])
+    cache: dict = {}
+    fresh.prepare_unit(tree, "src/f.c", None, runner, [], cache=cache)
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", None, runner, log, cache=cache)
+    assert len(runner.calls) == 1 and step == "P3" and defines == ["PARTIAL"] and "timeout after 120 seconds" in log[1]["make"]
