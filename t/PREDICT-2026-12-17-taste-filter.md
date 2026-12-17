@@ -63,3 +63,18 @@ What this thin test can and cannot show:
 - The model read each pull request's first text, which argues for the fix. The three not-useful pull requests in the tuning split were closed for reasons only the maintainers stated (a trusted peer, a misconfiguration, a change that only made the code stricter), which neither the card nor that text holds.
 
 Cost: 0.91 US dollars for 306 calls through the proxy (423,846 prompt and 29,444 completion tokens), plus 5 direct calls of a few tokens each while checking the reasoning model's timeouts. The figures for the 306 calls come from the proxy's own per-call log, written with `t/recipes/cohere_proxy.py --log`, summed over its `usd`, `prompt_tokens` and `completion_tokens` fields. The Cohere ledger's total stays far under the 15 US dollar stop.
+
+## Amendment (2026-12-17, after the result)
+
+This section was written after the result above was known. It re-scores the same recorded answers; it is not a new test.
+
+- What changed: the two findings the model held, zephyr #123506 (tuning split) and keepalived #2783 (test split), both had answers that named a real sender of the triggering value (C2 yes) and also said the callers rule the input out (C6 yes). `decide()` in `t/taste_check.py` checked the hold items first, so C6 won. The rules settle the same conflict the other way: R4, a real sender, outranks R1, the callers' belief. Since commit `76ee4a3e` the checklist does too: C6 yes no longer holds when C2 is yes and C1 names a real sender or a program. Nothing else in the decision changed, and the prompt did not change.
+- How it was re-scored: `taste_measure.py cards --replay` over both splits, from the recorded calls (no model was called), then `taste_measure.py score` with the same scan reports and fixtures. Every recorded call replayed.
+- The re-scored numbers: the model holds no finding in either split (0 of 49 useful in tuning, 0 of 36 useful in test).
+  - Test pool, no domain files, rules and the model: 7 of 43 shown findings unused (16.3%). Rules alone also give 7 of 43; showing everything gives 10 of 46.
+  - The 37 test pull request cards alone: 1 of 37 shown unused (2.7%), the same as showing everything.
+- The decision rule above, applied to the re-score: the model step holds no more useful findings (0) than not-useful ones (0), so `dawnr triage` runs the model whenever a provider is configured (commit `d53eca6f`). `--no-model` gives the rules alone.
+- What this does not change:
+  - The under-10% bar is still not reached on the test pool this prediction named in P6.
+  - The change was made after seeing both holds, one of them in the test split, so the re-score is not a held-out result.
+  - On these sets the model now changes no decision. It answers each finding no rule decided, and the finding is shown or marked unknown.
