@@ -17,7 +17,8 @@ and where the reason comes from. A held finding is hidden from the shown list an
 
 This page says what the filter does. It was measured on 2026-12-17 with `t/taste_measure.py score`, on the 37 pull
 request cards from 2026-12-01 on and 9 scan rows. With the rules alone, 7 of the 43 findings shown went unused; showing
-everything leaves 10 of 46 unused, and adding the model leaves 7 of 42, with 1 useful finding held by the model. The bar
+everything leaves 10 of 46 unused. Adding the model first left 7 of 42, with 1 useful finding held by the model. After
+the decision fix described below, the re-score of the recorded answers leaves 7 of 43, with none held by the model. The bar
 in Sadowski et al. 2018 is under 10%, so the filter does not reach it yet, and the test is thin: one not-useful pull
 request card, and the 9 scan rows shaped the idea ([the record](PREDICT-2026-12-17-taste-filter.md)). That one card,
 Subsurface #5209, is also the source named for rule R1 and checklist item C6 below, so it is not held out; the check
@@ -44,12 +45,14 @@ For each finding in the scan, in this order:
 2. **The domain gate.** Put what the domain file and the callers support in front of the case as assumptions and
    check the proof again.
 3. **The named rules** (below). If one fires it decides, and no later step overrules it.
-4. **The checklist.** Only for a finding no rule decided, and only when you give `--model`: a model answers six
-   questions and plain code turns the answers into show, hold or unknown.
+4. **The checklist.** Only for a finding no rule decided, and when a provider is configured and you did not give
+   `--no-model`: a model answers six questions and plain code turns the answers into show, hold or unknown.
 
-Without `--model`, a finding no rule decided is shown, with the reason "no rule applied; shown". The model is off by
-default because of the 2026-12-17 measurement: the model step held a useful finding, and the decision rule written
-before the run said that then the model ships off. The numbers are in [t/PREDICT-2026-12-17-taste-filter.md](PREDICT-2026-12-17-taste-filter.md).
+With `--no-model`, or with no provider, a finding no rule decided is shown, with the reason "no rule applied; shown".
+The model runs by default. The 2026-12-17 measurement first found the model step held a useful finding. Both of its
+holds came from a contradiction in the decision code, which C6 below now settles. The re-score of the recorded answers
+found it holds none, so the decision rule written before the run says the model runs. The numbers, and the amendment
+that re-scores them, are in [t/PREDICT-2026-12-17-taste-filter.md](PREDICT-2026-12-17-taste-filter.md).
 
 ## The domain file
 
@@ -179,7 +182,8 @@ always allowed:
 
 Code makes the decision from the answers alone:
 
-- **Hold**, in this order: C3 no; C4 yes; C5 yes; C6 yes; or the sender is a program and C2 is no.
+- **Hold**, in this order: C3 no; C4 yes; C5 yes; C6 yes, unless C2 is yes and C1 names a real sender or a program
+  (a named real sender outranks the callers, as R4 outranks R1); or the sender is a program and C2 is no.
 - **Show**: C3 yes, none of those hold cases true (an unknown C4, C5 or C6 does not make its hold case true), and a real
   sender: a person, a config file, a device file or a network peer, or a program when C2 is yes.
 - **Unknown** otherwise, naming the first item that blocks a decision.
@@ -202,8 +206,8 @@ What the model may not do, and what is kept:
   `taste/record.jsonl` under your data folder (`--record FILE` changes it). The recorder in
   `t/taste_record.py` can replay from that file with no model, so a number computed from it can be recomputed. The
   launcher has no replay option yet.
-- With `--model` and a provider connected, the prompt goes to that provider, as with every other command that asks a
-  model ([PRIVACY.md](../docs/PRIVACY.md)). Without `--model`, or with `--model` and no provider, no model is started.
+- With a provider connected and no `--no-model`, the prompt goes to that provider, as with every other command that
+  asks a model ([PRIVACY.md](../docs/PRIVACY.md)). With `--no-model`, or with no provider, no model is started.
 
 ## The report
 
@@ -239,8 +243,8 @@ finding was worth a maintainer's time. Triage does not read marks back.
 
 ## Options
 
-`dawnr help triage` lists them. Besides `--project`, `--domain`, `--model` (off unless given; `--no-model` is still
-accepted and, of the two, the last one wins), `--source`, `--json`, `--corpus`, `--record` and `--date` above: `-I DIR` and `-D MACRO` for the preprocessor, `--compiler`, `--machine ILP32|LP64`,
+`dawnr help triage` lists them. Besides `--project`, `--domain`, `--no-model` (the rules alone; the model runs by
+default when a provider is configured, `--model` is still accepted and, of the two, the last one wins), `--source`, `--json`, `--corpus`, `--record` and `--date` above: `-I DIR` and `-D MACRO` for the preprocessor, `--compiler`, `--machine ILP32|LP64`,
 `--cbmc`, `--timeout SECONDS` for each stage of each gate (default 60), `--memory-limit-mb`, `--solver` and `--out DIR`
 (where the gate works). Triage runs CBMC and the C compiler on this machine.
 

@@ -244,14 +244,18 @@ it. In this order, `triage`:
 3. applies named rules, and the first that fires decides (when rules disagree, showing wins). Most come from a
    maintainer's reply on a public pull request or from a paper; the rule that holds a draft the scan itself marked as a
    guess rests on that marking, and the rule that shows a domain file error rests on the engine's vacuity control;
-4. for a finding no rule decided, and only if you give `--model` and a provider is connected (`dawnr model connect`),
-   has a model answer a checklist of six questions. Code turns the answers into show, hold or unknown. The model never
+4. for a finding no rule decided, when a provider is connected (`dawnr model connect`) and you did not give
+   `--no-model`, has a model answer a checklist of six questions. Code turns the answers into show, hold or unknown. The model never
    touches a proof or a verdict, and it can answer unknown. Every call it makes is recorded in your data folder.
 
-The model is off by default, because the 2026-12-17 measurement found it held a useful finding
-([the record](../t/PREDICT-2026-12-17-taste-filter.md)). Without `--model` triage runs on its rules alone, and a
-finding no rule decided is shown with the reason "no rule applied; shown". `--no-model` is still accepted; if you give
-both options, the last one counts. With `--model` and no provider, triage says so and runs on its rules alone.
+The model runs whenever a provider is connected. The 2026-12-17 measurement first found it held a useful finding.
+The cause was a contradiction in the code that turns the answers into a decision. After the fix, re-scoring the
+recorded answers found it holds none, so the decision rule written before the run says it runs
+([the record](../t/PREDICT-2026-12-17-taste-filter.md), its amendment).
+
+With `--no-model`, or with no provider, triage runs on its rules alone, and a finding no rule decided is shown with the
+reason "no rule applied; shown". With no provider, triage says so. `--model` is still accepted; if you give both
+options, the last one counts.
 
 The caller counting handles C only, does not see calls through function pointers or macros the preprocessor did not
 expand, and counts rather than proves. Triage runs CBMC and the C compiler on your machine, which takes time on a long scan.
@@ -261,7 +265,8 @@ time. It needs no model and changes nothing else.
 
 The filter was measured on 2026-12-17 with `t/taste_measure.py score`, on the 37 pull request cards from 2026-12-01 on
 and 9 scan rows. With the rules alone, 7 of the 43 findings shown went unused; showing everything leaves 10 of 46
-unused, and adding the model leaves 7 of 42, with 1 useful finding held by the model. The bar in Sadowski et al. 2018 is
+unused. Adding the model first left 7 of 42, with 1 useful finding held by the model. After the decision fix, the
+re-score leaves 7 of 43, with none held by the model. The bar in Sadowski et al. 2018 is
 under 10%, so the filter does not reach it yet, and the test is thin: one not-useful pull request card, and the 9 scan
 rows shaped the idea ([the record](../t/PREDICT-2026-12-17-taste-filter.md)). The domain file's format, the rules, the checklist, the report and the sources are in [t/TASTE.md](../t/TASTE.md).
 
