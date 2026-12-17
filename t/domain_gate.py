@@ -41,7 +41,7 @@ DEFAULT_INPUT_DOMAIN = "every value of the declared inputs that satisfies the ha
 CAST = re.compile(r"\(\s*[A-Za-z_][\w\s]*\*+\s*(?:const\s*)?\)\s*")
 LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'')
 ASSIGNMENT = re.compile(r"(?<![=!<>])=(?!=)|<<=|>>=")
-NUMBER = r"(0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*"
+NUMBER = r"(0[xX][0-9a-fA-F]+|[0-9]+)[uUlL]*(?![\w.])"
 
 
 def harness_arguments(harness: str, function: str) -> list[str]:
@@ -182,28 +182,85 @@ def number(text: str) -> int:
     return int(text.rstrip("uUlL"), 16 if text[:2] in ("0x", "0X") else 10)
 
 
-def needed_lengths(assumptions: list[dict], inputs: list[dict]) -> dict[str, int]:
-    """For each array or string input, the length its assumptions need it to be able to reach: `n_len == 9` and `n_len >= 9` need 9, `n_len > 9` needs 10,
-    and `name[9]` needs 10. A bound from above (`<=`, `<`) needs nothing."""
-    needs: dict[str, int] = {}
+MIRRORED = {"==": "==", "!=": "!=", "<": ">", "<=": ">=", ">": "<", ">=": "<="}
+COMPARISON_OP = r"(==|!=|<=|>=|<|>)"
+CAST_PREFIX = r"(?:\(\s*[A-Za-z_][\w\s]*\)\s*)*"
+
+
+def stands_alone(line: str, start: int, end: int) -> bool:
+    """Whether a comparison found in `line[start:end]` is a whole condition of its own: what comes before it is the start of the line, an opening
+    parenthesis, `&&`, `||`, `?`, `:` or `,`, and what comes after is the end, a closing parenthesis, `&&`, `||`, `?`, `:` or `,`. So `n_len == 16 + 1`
+    and `2 * 8 == n_len` are not read as comparisons with a literal."""
+    before, after = line[:start].rstrip(), line[end:].lstrip()
+    return (not before or before[-1] in "(?:," or before.endswith(("&&", "||"))) and (not after or after[0] in ")?:," or after.startswith(("&&", "||")))
+
+
+def read_lengths(assumptions: list[dict], inputs: list[dict]) -> tuple[dict[str, dict], list[str]]:
+    """What the assumptions say about the length of each array or string input, and the lines that say something this does not read.
+
+    The forms read: a comparison of `NAME_len`, which may be cast and parenthesised, with an integer literal on either side, by any of `==`, `!=`, `<`, `<=`,
+    `>`, `>=`; and `NAME[K]` with a literal index. Any other mention of `NAME_len` or `NAME[` in a line (arithmetic, a mask, a modulo, a value that is not a
+    literal) is unread. Per input: `exact` (from `==`), `lower` (from `>=`, `>` and an index: `n_len > 9` is 10, `NAME[9]` is 10) and `upper` (from `<=` and
+    `<`). `!=` says nothing about how long an array must be."""
+    facts: dict[str, dict] = {}
+    unread: list[str] = []
     for item in inputs:
         if cases.shape_of(item) is None:
             continue
         name = re.escape(item["name"])
-        length = r"\(*\s*(?:\(\s*[A-Za-z_][\w\s]*\)\s*)*(?<![\w.])" + name + r"_len\b"
+        length = r"\(*\s*" + CAST_PREFIX + r"(?<![\w.])" + name + r"_len\b\s*\)*"
+        found = {"exact": [], "lower": [], "upper": []}
         for each in assumptions:
-            line = each["line"]
-            wanted = [(found.group(1), found.group(2)) for found in re.finditer(length + r"\s*\)*\s*(==|>=|>)\s*" + NUMBER, line)]
-            wanted += [({"==": "==", "<=": ">=", "<": ">"}[found.group(2)], found.group(1)) for found in re.finditer(NUMBER + r"\s*(==|<=|<)\s*" + length, line)]
-            wanted += [(">=", str(int(index) + 1)) for index in re.findall(r"(?<![\w.])" + name + r"\s*\[\s*(\d+)\s*\]", line)]
-            for op, digits in wanted:
-                needs[item["name"]] = max(needs.get(item["name"], 0), number(digits) + (op == ">"))
-    return needs
+            line, masked, read = each["line"], list(each["line"]), []
+            for match in re.finditer(length + r"\s*" + COMPARISON_OP + r"\s*" + NUMBER, line):
+                read.append((match.span(), match.group(1), match.group(2)))
+            for match in re.finditer(r"(?<![\w.])" + NUMBER + r"\s*" + COMPARISON_OP + r"\s*" + length, line):
+                read.append((match.span(), MIRRORED[match.group(2)], match.group(1)))
+            for span, op, digits in read:
+                if not stands_alone(line, *span):
+                    continue
+                masked[span[0]:span[1]] = " " * (span[1] - span[0])
+                value = number(digits)
+                if op == "==":
+                    found["exact"].append(value)
+                elif op == ">=" or op == ">":
+                    found["lower"].append(value + (op == ">"))
+                elif op == "<=" or op == "<":
+                    found["upper"].append(value - (op == "<"))
+            for index in re.finditer(r"(?<![\w.])" + name + r"\s*\[\s*(\d+)\s*\]", line):
+                masked[index.start():index.end()] = " " * (index.end() - index.start())
+                found["lower"].append(int(index.group(1)) + 1)
+            if re.search(r"(?<![\w.])" + name + r"_len\b|(?<![\w.])" + name + r"\s*\[", "".join(masked)) and each["line"] not in unread:
+                unread.append(each["line"])
+        facts[item["name"]] = found
+    return facts, unread
 
 
 def required_length(assumptions: list[dict], inputs: list[dict]) -> int:
-    """The longest array the assumptions need, 0 when they need none."""
-    return max(needed_lengths(assumptions, inputs).values(), default=0)
+    """The shortest array that can hold the longest length the assumptions name, 0 when they name none."""
+    facts, _ = read_lengths(assumptions, inputs)
+    return max((max(found["exact"] + found["lower"], default=0) for found in facts.values()), default=0)
+
+
+def window(found: dict, width: int) -> tuple[int, int]:
+    """(the longest length needed, the length to draw arrays up to) for one array's facts. Exact lengths draw up to the largest. A length bounded
+    only from below draws a window of the original draft's width above the bound, cut short by an upper bound, and never past MAX_REDRAFT."""
+    needed = max(found["exact"] + found["lower"])
+    if found["exact"]:
+        return needed, needed
+    top = min(needed + width, MAX_REDRAFT)
+    if found["upper"]:
+        top = max(needed, min(top, max(found["upper"])))
+    return needed, top
+
+
+def explored(found: dict, drawn: int) -> str:
+    """The lengths of one array a case drawn up to `drawn` explores under its assumptions, in words."""
+    if found["exact"] and not found["lower"]:
+        values = sorted(set(found["exact"]))
+        return f"length {values[0]}" if len(values) == 1 else f"lengths {', '.join(map(str, values))}"
+    low = max(found["exact"] + found["lower"])
+    return f"lengths {low} to {max(low, min(drawn, max(found['upper']))) if found['upper'] else drawn}"
 
 
 def refusal(line) -> str | None:
@@ -251,21 +308,29 @@ def judge(report: dict, case_dir: Path, assumptions: list[dict], out: Path, opti
             raise ValueError(f"the line {item['line']!r} is refused: {reason}")
     case, source = cases.load(case_dir), case_dir
     out.mkdir(parents=True, exist_ok=True)
-    needs = needed_lengths(assumptions, case["inputs"])
-    short = {name: need for name, need in needs.items() if need > cases.shape_of(next(item for item in case["inputs"] if item["name"] == name))["max"]}
+    facts, unread = read_lengths(assumptions, case["inputs"])
+    if unread:
+        report.update(outcome="unknown_at_bound", note="the assumptions " + "; ".join(repr(line) for line in unread)
+                      + " name the length of an array in a form this gate does not read, so it cannot say what lengths to draw")
+        return
+    widths = {item["name"]: cases.shape_of(item)["max"] for item in case["inputs"] if cases.shape_of(item) is not None}
+    needed = {name: window(found, widths[name]) for name, found in facts.items() if found["exact"] or found["lower"]}
+    short = {name: (need, top) for name, (need, top) in needed.items() if need > widths[name]}
+    drawn_to, windows = 0, []
     if short:
-        need = max(short.values())
+        need, drawn_to = max(need for need, _ in short.values()), max(top for _, top in short.values())
         if need > MAX_REDRAFT:
             report.update(outcome="unknown_at_bound", note=f"the assumptions need arrays of {need} elements, and a redraft never goes past {MAX_REDRAFT}")
             return
         if redraft is None:
             report.update(outcome="unknown_at_bound", note=f"the assumptions need arrays of {need} elements, the draft drew fewer, and there is no way to draft again")
             return
-        source = Path(redraft(need, max(case.get("unwind", 4), need + 2), out / "redraft"))
+        source = Path(redraft(drawn_to, max(case.get("unwind", 4), drawn_to + 2), out / "redraft"))
         case = cases.load(source)
-        if any(need > cases.shape_of(item)["max"] for item in case["inputs"] if item["name"] in short):
-            report.update(outcome="unknown_at_bound", note=f"the case drafted again at {need} elements still draws shorter arrays than the assumptions need")
+        if any(short[item["name"]][0] > cases.shape_of(item)["max"] for item in case["inputs"] if item["name"] in short):
+            report.update(outcome="unknown_at_bound", note=f"the case drafted again at {drawn_to} elements still draws shorter arrays than the assumptions need")
             return
+        windows = [f"{name}: {explored(facts[name], drawn_to)} explored" for name in short]
     working = out / "case"
     shutil.copytree(source, working)
     (working / "case.json").write_text(json.dumps(splice(case, assumptions), indent=1) + "\n", encoding="utf-8")
@@ -295,7 +360,7 @@ def judge(report: dict, case_dir: Path, assumptions: list[dict], out: Path, opti
             report.update(outcome="survives", note=f"CBMC and the sampler disagree: CBMC said complete under the assumptions, and the sampler found {drawn['status']} "
                           f"in a draw that meets them ({drawn.get('report') or drawn.get('failed_properties')})")
             return
-        note = "held under: " + listed(assumptions)
+        note = "held under: " + listed(assumptions) + "".join(f"; {each}" for each in windows)
         if accepted < FEW_DRAWS:
             note += f"; too few draws: the sampler kept {accepted} of {sample_count}"
         report.update(outcome="held_by_domain", note=note)

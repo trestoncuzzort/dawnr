@@ -467,3 +467,77 @@ def test_a_length_of_nine_is_drafted_again_and_held(tmp_path, last_case):
     result = real_gate(tmp_path, last_case, "buf_len == 9", redraft=redraft)
     assert result["outcome"] == "held_by_domain", result
     assert cases.load(Path(result["case"]))["inputs"][0]["array"]["max"] == 9
+
+
+# fix round 1: a lower bound draws a window of the original width, and a length the gate cannot read is never held
+
+def test_a_lower_bound_redrafts_a_window_as_wide_as_the_original_draw(tmp_path):
+    calls = []
+    result = run(tmp_path, [item("buf_len >= 9")], redraft=redrafted(calls))
+    assert calls == [(13, 15, tmp_path / "out" / "redraft")]
+    assert result["outcome"] == "held_by_domain" and "buf: lengths 9 to 13 explored" in result["note"]
+
+
+def test_a_strict_lower_bound_starts_one_higher(tmp_path):
+    calls = []
+    result = run(tmp_path, [item("buf_len > 9")], redraft=redrafted(calls))
+    assert calls[0][0] == 14 and "buf: lengths 10 to 14 explored" in result["note"]
+
+
+def test_a_window_never_goes_past_64_and_a_lower_bound_over_64_is_unknown(tmp_path):
+    calls = []
+    assert run(tmp_path, [item("buf_len >= 62")], redraft=redrafted(calls))["outcome"] == "held_by_domain"
+    assert calls[0][0] == 64
+    result = run(tmp_path / "over", [item("buf_len >= 65")], redraft=redrafted(calls))
+    assert result["outcome"] == "unknown_at_bound" and "64" in result["note"] and len(calls) == 1
+
+
+def test_an_upper_bound_beside_the_lower_one_ends_the_window(tmp_path):
+    calls = []
+    result = run(tmp_path, [item("buf_len >= 9 && buf_len <= 11")], redraft=redrafted(calls))
+    assert calls[0][0] == 11 and "buf: lengths 9 to 11 explored" in result["note"]
+
+
+def test_exact_lengths_redraft_at_the_largest_and_say_which(tmp_path):
+    calls = []
+    result = run(tmp_path, [item("buf_len == 16 || buf_len == 20")], redraft=redrafted(calls))
+    assert calls[0][0] == 20 and "buf: lengths 16, 20 explored" in result["note"]
+    assert "buf: length 9 explored" in run(tmp_path / "one", [item("buf_len == 9")], redraft=redrafted([]))["note"]
+
+
+@pytest.mark.parametrize("line", ["(buf_len & 3) == 0", "buf_len % 16 == 0 || buf_len == 2", "(buf_len + 1) == 16 || buf_len == 2", "buf_len == 16 + 1",
+                                  "buf_len << 1 == 8", "foo(buf_len) == 3", "buf[buf_len - 1] == 0", "2 * 8 == buf_len"])
+def test_a_length_in_a_form_the_gate_cannot_read_is_never_held(tmp_path, line):
+    calls = []
+    result = run(tmp_path, [item(line)], check=fake_check(calls=calls), sample=fake_sample(calls=calls), redraft=redrafted(calls))
+    assert result["outcome"] == "unknown_at_bound" and line in result["note"] and calls == []
+
+
+@pytest.mark.parametrize("line", ["buf_len != 0", "((unsigned long)buf_len) < 512", "buf_len <= 3", "0 != buf_len", "512 > buf_len && buf_len >= 1", "buf[0] == 1 && buf[2] == 3"])
+def test_the_six_comparisons_and_a_literal_index_are_read(tmp_path, line):
+    result = run(tmp_path, [item(line)])
+    assert result["outcome"] == "held_by_domain", result
+
+
+def test_a_lower_bound_that_the_draft_already_covers_is_not_redrafted(tmp_path):
+    calls = []
+    assert run(tmp_path, [item("buf_len >= 3")], redraft=redrafted(calls))["outcome"] == "held_by_domain" and calls == []
+
+
+LAST9 = "int last9(const unsigned char *buf, unsigned long n)\n{\n\treturn n == 11 ? buf[n] : 0;\n}\n"
+
+
+@real
+@needs_gcc
+def test_a_bug_inside_the_window_of_a_lower_bound_survives(tmp_path):
+    unit = scaffold.analyse(LAST9)
+
+    def draft_last9(length, unwind, root):
+        assert "refused" not in scaffold.draft(unit, "last9", root, "last9.c", max_length=length, unwind=unwind)
+        return root
+
+    scan = draft_last9(4, 6, tmp_path / "scan")
+    result = gate_module.gate(scan, "last9", [item("buf_len >= 9", "test")], tmp_path / "out", cbmc=CBMC, redraft=draft_last9)
+    assert result["outcome"] == "survives", result
+    assert result["receipt"]["verdict"] == "counterexample"
+    assert cases.load(Path(result["case"]))["inputs"][0]["array"]["max"] == 13
