@@ -12,7 +12,7 @@
 #   dawnr cite "QUESTION" FILE...    an answer from your files, every claim quoting one of their sentences
 #   dawnr calc "QUESTION WITH NUMBERS"    the number reasoned in words, shown when a working computed exactly gives it too
 #   dawnr tools TOOLS.json "REQUEST"    your tools offered to the model; a call is shown only when its values were said
-#   dawnr triage SCAN_DIR --project DIR    a finished scan, cut to the findings a maintainer would act on, each held one kept with its reason [--domain FILE] [--model]; the model is off unless --model
+#   dawnr triage SCAN_DIR --project DIR    a finished scan, cut to the findings a maintainer would act on, each held one kept with its reason [--domain FILE] [--no-model]; the model runs when a provider is configured
 #   dawnr check FILE      replay a certificate (ask or prove with --certificate FILE wrote it): no model, this machine's provers
 #   dawnr doctor          what is installed and what each part found
 #   dawnr version         the release this checkout is (the VERSION file)
@@ -132,26 +132,26 @@ HELP
     spec) printf '%s\n' 'Usage: dawnr spec "QUESTION" --test "assert f(x) == y" [--save SPEC.t]' 'Propose specifications for you to review before implementation.' ;;
     verify) printf '%s\n' 'Usage: dawnr verify FILE.py | FILE.rs [--fn NAME] [--test "assert f(x) == y" ...] [--edition YEAR] [--ask-again N]' 'Test an existing Python or Rust function against a proved t program and report the compared-input count.' 'With --ask-again N, when nothing was shown, each reply the parser or the well-formed check refused goes back to the model with what the check said of it, at most N times.' ;;
     triage) cat <<'HELP'
-Usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--model] [--source FILE] [--json OUT.json]
+Usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--no-model] [--source FILE] [--json OUT.json]
        dawnr triage --mark ID useful|not-useful [--why TEXT]
 
 Cut a finished native scan to the findings a maintainer would act on. Callers are counted, the proof is
-checked again under the facts in the domain file, and named rules decide what they can. The model is off
-unless you give --model; with it, a model answers a checklist for the rest, and never touches a proof.
+checked again under the facts in the domain file, and named rules decide what they can. When a model provider
+is configured (dawnr model connect), a model answers a checklist for the rest, and never touches a proof.
   dawnr triage scans/ --project ~/src/libcoap --domain libcoap.domain.json --json report.json
   dawnr triage --mark 'scan:x@y:f' useful --why "fixed in the next release"
 
   --project DIR  the project the scan ran on (its source files are found under it)
   --domain FILE  the project's domain file (t/TASTE.md: who sends the input, what an internal caller passes)
-  --model        ask a model about the rows no rule decided (needs a provider: dawnr model connect)
-  --no-model     rules only, which is the default; a row no rule decided is shown with the reason no rule applied
+  --model        ask a model about the rows no rule decided (accepted; this is the default when a provider is configured)
+  --no-model     rules only; a row no rule decided is shown with the reason no rule applied
   --source FILE  the file the scan ran on, when its name is not one file under the project
   --json OUT     also write the report as JSON
   --mark ID VALUE  say later whether a finding was useful; kept in your data folder, nothing else changes
 
 Every row is kept with its reason; a held row is hidden from the shown list, never deleted. With no model
-provider (dawnr model connect), --model says so and triage runs on its rules alone. The model is off by default
-because in the 2026-12-17 measurement (t/PREDICT-2026-12-17-taste-filter.md) the model step held a useful finding.
+provider (dawnr model connect), triage says so and runs on its rules alone. Of --model and --no-model the last one
+given wins. The model runs by default as the decision rule in t/PREDICT-2026-12-17-taste-filter.md says.
 More: docs/COMMANDS.md and t/TASTE.md.
 HELP
       ;;
@@ -374,11 +374,11 @@ case $cmd in
     ;;
   triage)
     # a finished native scan, cut to what a maintainer would act on (t/triage.py, t/TASTE.md). The rules decide first; a
-    # model answers the checklist only for a row no rule decided, and only when the person gives --model (the
-    # 2026-12-17 measurement, t/PREDICT-2026-12-17-taste-filter.md, decided that). Without it, and with --model but no
-    # provider, the gateway is not started and the run is rules alone. --no-model is still accepted; of the two flags the
+    # model answers the checklist only for a row no rule decided, and runs whenever providers.json exists unless the
+    # person gives --no-model (the decision rule in t/PREDICT-2026-12-17-taste-filter.md). With --no-model, and with no
+    # provider, the gateway is not started and the run is rules alone. --model is still accepted; of the two flags the
     # last one wins. --mark writes one word on a finding into the data folder and needs no model.
-    triage_usage='usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--model] [--source FILE] [--json OUT.json]
+    triage_usage='usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--no-model] [--source FILE] [--json OUT.json]
        dawnr triage --mark ID useful|not-useful [--why TEXT]'
     for arg in "$@"; do
       if [ "$arg" = --mark ]; then
@@ -387,7 +387,7 @@ case $cmd in
         exit $?
       fi
     done
-    SCAN=; PROJECT=; WITH_MODEL=0; ARGS=()
+    SCAN=; PROJECT=; WITH_MODEL=1; ARGS=()
     while [ $# -gt 0 ]; do
       case $1 in
         --project) [ $# -ge 2 ] || { echo "$triage_usage" >&2; exit 2; }

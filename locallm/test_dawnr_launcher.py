@@ -478,7 +478,8 @@ def test_forget_erases_a_state_folder_holding_the_lock_file_and_keeps_one_where_
 
 
 # `dawnr triage` puts t/triage.py behind the launcher. Findings go through caller counting, the domain gate and the
-# named rules first; a model is asked only about what no rule decided, and only when the person gives --model.
+# named rules first; a model is asked only about what no rule decided, and runs whenever a provider is configured
+# unless the person gives --no-model.
 
 @pytest.mark.parametrize('args', [['help', 'triage'], ['triage', '--help']])
 def test_the_help_for_triage_names_its_options_and_never_starts_the_gateway(tmp_path, args):
@@ -543,24 +544,31 @@ def triage_run(tmp_path, port, provider, *extra):
     return result, record.read_text().splitlines(), (data / 'run' / 'model-gateway.pid').exists()
 
 
-def test_triage_with_a_provider_but_no_model_option_runs_on_its_rules_alone_and_starts_nothing(tmp_path):
-    # t/PREDICT-2026-12-17-taste-filter.md: the model is off unless the person gives --model. Port 9 answers nothing,
-    # so a gateway start would fail the run.
-    result, argv, started = triage_run(tmp_path, 9, True, '--domain', 'proj.json', '--json', 'out/report.json')
+def test_triage_with_a_provider_and_no_option_asks_the_gateway_and_passes_the_model_and_the_student(tmp_path, gateway_health):
+    # t/PREDICT-2026-12-17-taste-filter.md, amendment: the model runs whenever a provider is configured.
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--domain', 'proj.json', '--json', 'out/report.json')
     assert argv[0] == 't/triage.py'
     assert argv[1:3] == [str(tmp_path / 'scans'), str(tmp_path / 'proj')], argv
     assert argv[argv.index('--domain') + 1] == str(tmp_path / 'proj.json')
     assert argv[argv.index('--json') + 1] == str(tmp_path / 'out' / 'report.json')
+    assert '--model' in argv and '--no-model' not in argv
+    assert argv[argv.index('--student') + 1] == f'127.0.0.1:{gateway_health}'
+    assert 'no model provider' not in result.stderr
+
+
+def test_triage_with_a_provider_and_no_model_runs_on_its_rules_alone_and_starts_nothing(tmp_path):
+    # Port 9 answers nothing, so a gateway start would fail the run.
+    result, argv, started = triage_run(tmp_path, 9, True, '--no-model')
     assert '--no-model' in argv and '--model' not in argv and '--student' not in argv
     assert 'no model provider' not in result.stderr
     assert not started
 
 
-def test_triage_with_model_and_a_provider_asks_the_gateway_and_passes_the_student(tmp_path, gateway_health):
-    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--model')
-    assert '--model' in argv and '--no-model' not in argv
-    assert argv[argv.index('--student') + 1] == f'127.0.0.1:{gateway_health}'
-    assert 'no model provider' not in result.stderr
+def test_triage_with_no_provider_and_no_option_says_so_and_runs_on_its_rules_alone(tmp_path):
+    result, argv, started = triage_run(tmp_path, 9, False)
+    assert 'dawnr: no model provider; triage runs on its rules alone\n' in result.stderr
+    assert '--no-model' in argv and '--model' not in argv and '--student' not in argv
+    assert not started
 
 
 def test_triage_with_model_and_no_provider_says_so_and_runs_on_its_rules_alone(tmp_path):
@@ -570,16 +578,16 @@ def test_triage_with_model_and_no_provider_says_so_and_runs_on_its_rules_alone(t
     assert not started
 
 
-def test_triage_with_no_provider_and_no_model_option_runs_on_its_rules_alone_without_a_word(tmp_path):
-    result, argv, started = triage_run(tmp_path, 9, False)
+def test_triage_with_no_model_and_no_provider_runs_on_its_rules_alone_without_a_word(tmp_path):
+    result, argv, started = triage_run(tmp_path, 9, False, '--no-model')
     assert 'no model provider' not in result.stderr
     assert '--no-model' in argv and '--student' not in argv
     assert not started
 
 
-def test_triage_takes_no_model_and_the_last_of_the_two_options_wins(tmp_path, gateway_health):
-    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--no-model')
-    assert '--no-model' in argv and '--student' not in argv
+def test_triage_takes_model_and_no_model_and_the_last_of_the_two_options_wins(tmp_path, gateway_health):
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--model')
+    assert '--model' in argv and '--student' in argv and '--no-model' not in argv
     result, argv, _ = triage_run(tmp_path, gateway_health, True, '--no-model', '--model')
     assert '--model' in argv and '--student' in argv and '--no-model' not in argv
     result, argv, _ = triage_run(tmp_path, gateway_health, True, '--model', '--no-model')
