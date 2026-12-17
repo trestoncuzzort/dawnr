@@ -372,11 +372,50 @@ The test was stopped before any pull request of its population was labelled, fet
 - **What it means.** The rate measured on the merged trial pull requests, at the upper end of its interval (2.25% rows per pull request), can be applied to the population's unmerged pull requests. With December's pass rate, and if half of those were labelled not useful, it gives about 4 not useful rows. With all of them not useful it gives about 7.6. The test needs 8. This is an estimate: the rate comes from merged pull requests of other months.
 - **What remains.** The script, the prepare policy and the package list (`t/recipes/taste_fresh_packages.txt`) stay. A draft that takes structs would make the test possible, with about a year of pull requests.
 
+## The blind-marks test
+
+`t/taste_marks.py` measures the filter the way Sadowski et al. define the bar: a finding counts against it when the person who saw it would not
+act on it. The person gives that answer for each finding without knowing what triage decided, so the answer cannot lean towards the filter (blind
+analysis, Klein and Roodman 2005; Sigweni and Shepperd 2015). The plan and its predictions were committed before any finding existed:
+[`PREDICT-2026-12-17-taste-marks.md`](PREDICT-2026-12-17-taste-marks.md).
+
+The steps, in WSL (everything that runs a project's code runs in the sandbox):
+
+```bash
+python3 t/taste_marks.py fetch --projects t/taste/marks-projects.json --work WORK
+python3 t/taste_marks.py pick --projects t/taste/marks-projects.json --work WORK --per-project 8 --seed taste-marks-1 --out WORK/picked.jsonl
+python3 t/taste_marks.py scan --picked WORK/picked.jsonl --work WORK --out WORK/scans --jobs 2 --resume
+python3 t/taste_marks.py rows --picked WORK/picked.jsonl --work WORK --scans WORK/scans --out WORK/rows.jsonl
+python3 t/taste_fresh.py triage-all --rows WORK/rows.jsonl --dawnr t --name run4 --out WORK/run4 --domains DOMAINS --model \
+    --student-port PORT --student-name command-a-03-2025 --record WORK/run4-calls.jsonl --corpus t/taste/corpus.jsonl
+python3 t/taste_marks.py seal --rows WORK/rows.jsonl --run WORK/run4 --out WORK/sealed.json
+python3 t/taste_marks.py sheet --rows WORK/rows.jsonl --seed taste-marks-1 --out SHEET
+python3 t/taste_marks.py score --sealed WORK/sealed.json --sha DIGEST --key SHEET/key.json --marks SHEET/marks.csv --out WORK/score.json
+python3 t/taste_marks.py counts --work WORK --scans WORK/scans
+```
+
+- **pick** takes each project's C files that git tracks, leaving out test, example, fuzz and vendored folders, in an order set by a hash of the seed,
+  the project and the path.
+- **scan** runs prepare policy v2 and the engine's whole-file scan, one sandbox per project.
+- **rows** makes one row of each candidate, with its own scan folder, so triage reads that finding alone.
+- **seal** writes the decisions of run 4 (the filter with blind domain files and the model) and of run 5 (the same decisions before the checklist) to one
+  file and prints its SHA-256. The digest is published before the sheet exists, and `score` refuses a file with another digest.
+- **sheet** writes one card for each finding, in an order set by a hash, with the project, the file, the function, a link to the code, the failure,
+  the input and the sanitizer's line. It holds nothing from triage. `marks.csv` takes yes, no or skip for each card, and only `key.json` links a
+  card to its row.
+- **score** joins the marks with the sealed decisions and gives round 2's measures and pass rule, with the counts of the sealed decisions over every row.
+- **counts** gives the funnel. Every number of the test comes from `counts` or `score`.
+
+The findings, the domain files, the decisions, the sheet and the marks are about other people's code, so they stay out of this repository.
+
 ## Sources
 
 Each was opened at its address and checked on 2026-12-17.
 
 - Sadowski et al., CACM 2018, "Lessons from Building Static Analysis Tools at Google", doi:10.1145/3188720: https://6826.csail.mit.edu/2020/papers/google-analysis-cacm.pdf
+- Klein and Roodman, Annual Review of Nuclear and Particle Science 2005, "Blind Analysis in Nuclear and Particle Physics": https://doi.org/10.1146/annurev.nucl.55.090704.151521
+- Sigweni and Shepperd, EASE 2015, "Using blind analysis for software engineering experiments": https://doi.org/10.1145/2745802.2745832
+- Schulz and Grimes, The Lancet 2002, "Blinding in randomised trials: hiding who got what", read in its abstract only: https://doi.org/10.1016/S0140-6736(02)07816-9
 - Sadowski et al., ICSE 2015, "Tricorder: Building a Program Analysis Ecosystem": https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/43322.pdf
 - Bessey et al., CACM 2010, "A Few Billion Lines of Code Later": https://www.cs.columbia.edu/~junfeng/17sp-e6121/papers/coverity.pdf
 - Ramos and Engler, USENIX Security 2015, "Under-Constrained Symbolic Execution": https://www.usenix.org/system/files/conference/usenixsecurity15/sec15-paper-ramos.pdf
