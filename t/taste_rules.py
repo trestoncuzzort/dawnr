@@ -31,7 +31,8 @@ and the callers were read (a failed caller count leaves the row to the later ste
 INVENTED: R8's reason text, and R2 becoming a note. Searched the Pulse-X paper: its manifest criterion says a bug that depends on the
 calling context is not reported, so deviance alone does not show that a real input reaches the function. The paper has no domain file or
 sender, so naming a domain file sender as the thing that supplies the input is this filter's own mapping.
-INVENTED: the order R7, R1, R6, R4, R3. Searched the Pulse-X paper: a bug that depends on the calling context is latent, so when the check is
+INVENTED: the order R7, R1, R6, R4, R3, and the sentence " Rule R4 would have shown it: " that a held row carries when R4 also fired, with R4's sources
+after the rule's own (so the report keeps the fact that a real sender was named). Searched the Pulse-X paper: a bug that depends on the calling context is latent, so when the check is
 complete under the callers' beliefs or the documented preconditions (R1) the failing value does not come through the callers, even if a real
 sender sends the input further up, and a behaviour the project lists as intended (R6) is held whoever sends the input. R4 beats R3 because R3's
 own reason says no domain fact supports the failing input, which is false when R4 fires. The paper gives no order between rules.

@@ -518,15 +518,18 @@ def test_a_row_the_callers_hold_is_held_by_r1_even_when_a_real_sender_sends_the_
 
 
 def test_every_row_has_also_and_it_is_empty_when_a_model_decided_or_the_row_failed(tmp_path):
-    folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first")])
+    # "last" has a doubt and no assumption, so R3 fires beside R4: R4's own `also` is ["R3"] before the checklist holds the row
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last", doubt="a guess"), scan_row("first")])
 
     def gater(case_dir, function, assumptions, out, **options):
         if function == "first":
             raise RuntimeError("cbmc went away")
-        return gate_result("survives")
+        return gate_result("no_assumption")
+    unchecked = run(tmp_path, folder, out=tmp_path / "w0", gater=gater, counter=person_sends("last"))
+    assert unchecked["rows"][0]["rule"] == "R4" and unchecked["rows"][0]["also"] == ["R3"]
     report = run(tmp_path, folder, gater=gater, use_model=True, decode_factory=lambda: model_saying(C3="no"), counter=person_sends("last"))
     by = {row["function"]: row for row in report["rows"]}
-    assert by["last"]["overruled"] == "R4" and by["last"]["also"] == []
+    assert by["last"]["overruled"] == "R4" and by["last"]["rule"] is None and by["last"]["also"] == []
     assert by["first"]["decision"] == "unknown" and by["first"]["also"] == []
     assert "also fired" not in triage.render(report)
 

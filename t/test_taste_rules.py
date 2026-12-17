@@ -181,6 +181,14 @@ def test_a_hold_that_beat_r4_says_so_in_its_reason_and_keeps_r4s_sources_after_i
     assert held["sources"] == [rules.JSON_C, "f.c:1", rules.PX4_REAL, rules.LIBCOAP]
 
 
+def test_a_source_the_deciding_rule_and_r4_share_appears_once_in_sources():
+    intended = {"function": "f", "what": "on purpose", "source": rules.PX4_REAL}
+    found = rules.decide(row(intended=intended, senders=[sender("person")]))
+    assert found["rule"] == "R6" and found["also"] == ["R4"]
+    assert found["sources"] == [rules.JSON_C, rules.PX4_REAL, rules.LIBCOAP]
+    assert found["reason"].endswith(f" Rule from: {rules.JSON_C}.")
+
+
 def test_a_hold_with_no_r4_has_no_r4_sentence_and_a_show_never_gets_one():
     assert "would have shown" not in rules.decide(row(gate=gate("held_by_domain", assumption())))["reason"]
     assert "would have shown" not in rules.decide(row(senders=[sender("person")], doubt="a guess"))["reason"]

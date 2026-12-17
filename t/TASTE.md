@@ -50,8 +50,8 @@ filter's own choices, not the paper's:
   `also` lists the other rules that fired.
 - When rules disagree, the holds that rest on stated facts (R1 and R6) beat a show by R4, because a finding that does not come
   through the callers, or that the project says is intended, is not worth a maintainer's time whoever sends the input
-  further up. The report keeps the fact that a sender was named: the held row's reason ends with "Rule R4 would have shown it" and R4's
-  reason, its sources include R4's, and its `also` field lists R4. Nothing is deleted, so a held row can be found and overruled.
+  further up. The report keeps the fact that a sender was named: the held row's reason carries the sentence "Rule R4 would have shown it: " followed by R4's
+  reason, before its "Rule from" line, its sources include R4's, and its `also` field lists R4. Nothing is deleted, so a held row can be found and overruled.
 
 ## How a finding is decided
 
