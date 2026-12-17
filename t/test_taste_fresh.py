@@ -194,6 +194,8 @@ def pr_handler(pulls=None, files=None, default_pull=None, default_files=None):
 
     def handle(argv, cwd):
         path = argv[-1]
+        if path == "rate_limit":
+            return RATE_LIMIT_BODY % (5000, 0)          # the check before the first pull request of a run: plenty left
         found = re.fullmatch(r"repos/([^/]+/[^/]+)/pulls/(\d+)(/files)?", path)
         assert found, argv
         key = (found.group(1), int(found.group(2)))
@@ -228,6 +230,8 @@ def test_quotas_fill_for_each_stratum_and_drops_are_skipped_in_walk_order(tmp_pa
 
     def handler(argv, cwd):
         path = argv[-1]
+        if path == "rate_limit":
+            return RATE_LIMIT_BODY % (5000, 0)
         found = re.fullmatch(r"repos/([^/]+/[^/]+)/pulls/(\d+)(/files)?", path)
         key = (found.group(1), int(found.group(2)))
         if found.group(3):
@@ -730,7 +734,7 @@ def test_table_has_one_row_for_each_kept_pair(tmp_path):
     rows = read_jsonl(tmp_path / "rows.jsonl")
     assert [row["id"] for row in rows] == ["o/m#1", "o/u#2"]
     assert rows[0] == {"id": "o/m#1", "repo": "o/m", "number": 1, "stratum": "merged", "function": "f", "file": "src/f.c", "label": "useful", "base_sha": "a" * 40,
-                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "defines": [], "step": "P1", "head_verdict": "complete"}
+                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "defines": [], "prepare_differs": False, "step": "P1", "head_verdict": "complete"}
     assert rows[1]["label"] == "not_useful"
 
 
@@ -1282,6 +1286,8 @@ def test_threads_writes_one_file_for_each_unmerged_pull_request_and_resumes(tmp_
 
     def handler(argv, cwd):
         path = argv[-1]
+        if path == "rate_limit":
+            return RATE_LIMIT_BODY % (5000, 0)
         if path == "repos/o/s/pulls/2":
             return json.dumps({"title": "T", "user": {"login": "a"}, "author_association": "NONE", "state": "closed", "merged": False, "body": "b"})
         return "[]"
@@ -1289,7 +1295,7 @@ def test_threads_writes_one_file_for_each_unmerged_pull_request_and_resumes(tmp_
     assert fresh.threads(tmp_path / "sample.jsonl", tmp_path / "out", runner=runner, sleep=Sleeps()) == {"written": 1, "skipped": 0, "stubs": 0}
     assert (tmp_path / "out" / "o__s__2.md").read_text().startswith("# T")
     paths = [argv[-1] for argv in runner.argvs()]
-    assert paths == ["repos/o/s/pulls/2", "repos/o/s/issues/2/comments", "repos/o/s/pulls/2/reviews", "repos/o/s/pulls/2/comments", "repos/o/s/issues/2/events"]
+    assert paths == ["rate_limit", "repos/o/s/pulls/2", "repos/o/s/issues/2/comments", "repos/o/s/pulls/2/reviews", "repos/o/s/pulls/2/comments", "repos/o/s/issues/2/events"]
     assert fresh.threads(tmp_path / "sample.jsonl", tmp_path / "out", runner=runner, sleep=Sleeps()) == {"written": 0, "skipped": 1, "stubs": 0}
 
 
@@ -1300,6 +1306,8 @@ def test_threads_writes_a_stub_for_a_missing_or_failing_conversation_and_goes_on
 
     def handler(argv, cwd):
         path = argv[-1]
+        if path == "rate_limit":
+            return RATE_LIMIT_BODY % (5000, 0)
         if path.startswith("repos/o/a/"):
             return Done("", 1, "gh: Not Found (HTTP 404)")
         if path.startswith("repos/o/b/"):
@@ -1533,6 +1541,7 @@ def test_a_451_is_a_gh_error_drop_at_once_and_a_5xx_waits_first(tmp_path):
     write_jsonl(frame, frame_rows(3, 0))
     sleeps = Sleeps()
     runner = Runner(lambda argv, cwd: Done("", 1, "gh: blocked (HTTP 451)") if "r0/" in argv[-1] else pr_handler(default_pull=pull_json(merged=True))(argv, cwd))
+    # the check before the first pull request reads the limit through the same handler
     fresh.sample(frame, 3, {"merged": 2, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps)
     bad = [record for record in read_jsonl(tmp_path / "out" / "checked.jsonl") if record["reason"] == "gh_error"]
     assert len(bad) <= 1 and sleeps.times == []
@@ -1803,7 +1812,8 @@ def test_compile_commands_arguments_and_command_give_the_same_flags(tmp_path):
     expected = {"includes": ["include", "src/x", Path("/opt/sys").as_posix() if os.path.isabs("/opt/sys") else "/opt/sys", "_dawnr_build/q"], "defines": ["PLAIN", "WITH=3", "NAME=a b"], "ignored": []}
     by_arguments = flags_database(tmp_path, [{"directory": str(build), "file": "../src/f.c", "arguments": arguments}])
     flags = fresh.database_flags(by_arguments, tree, "src/f.c")
-    assert flags["includes"][:2] == ["include", "src/x"] and flags["includes"][3] == "_dawnr_build/q" and flags["defines"] == expected["defines"] and flags["ignored"] == []
+    assert flags["includes"][:3] == ["_dawnr_build/q", "include", "src/x"] and len(flags["includes"]) == 4          # gcc's order: -iquote, -I, then -isystem
+    assert flags["includes"][3].endswith("/opt/sys") and flags["defines"] == expected["defines"] and flags["ignored"] == []
     command = " ".join(["/usr/bin/cc", "-I", "../include", "-I../src/x", "-isystem", "/opt/sys", "-iquote", "q", "-DPLAIN", "-D", "WITH=3", "'-DNAME=a b'", "-c", "-o", "f.o", "../src/f.c"])
     by_command = flags_database(tmp_path, [{"directory": str(build), "file": "../src/f.c", "command": command}])
     assert fresh.database_flags(by_command, tree, "src/f.c") == flags
@@ -1827,8 +1837,9 @@ def test_include_and_u_cannot_be_passed_and_are_logged_as_ignored(tmp_path):
 
 def test_no_entry_for_the_file_or_a_bad_database_gives_none(tmp_path):
     tree = tmp_path / "tree"
-    database = flags_database(tmp_path, [{"directory": str(tree), "file": "other.c", "arguments": ["gcc", "-DX", "other.c"]}, "junk", {"directory": "d"}])
-    assert fresh.database_flags(database, tree, "f.c") is None
+    database = flags_database(tmp_path, [{"directory": str(tree), "file": "other.cpp", "arguments": ["g++", "-DX", "other.cpp"]}, "junk", {"directory": "d"}])
+    assert fresh.database_flags(database, tree, "f.c") is None          # no entry, and no other .c file to borrow from
+    assert fresh.database_flags(flags_database(tmp_path, [{"directory": str(tree), "file": "other.c", "arguments": ["gcc", "-DX", "other.c"]}]), tree, "f.c", borrow=False) is None
     (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
     assert fresh.database_flags(tmp_path / "bad.json", tree, "f.c") is None and fresh.database_flags(tmp_path / "none.json", tree, "f.c") is None
 
@@ -1861,9 +1872,10 @@ def test_the_make_dry_run_takes_a_relative_path_a_cd_in_the_line_and_any_c_compi
 def test_the_make_dry_run_skips_a_line_for_another_file_and_gives_none_when_no_line_names_the_file(tmp_path):
     tree = tmp_path / "tree"
     output = dry_run(tree, "make: Entering directory 'TREE'", "gcc -DOTHER -c src/g.c", "gcc -DNOTHERE -c elsewhere/f.c", "gcc -c -DNO_SUCH_FILE src/ff.c")
-    assert fresh.make_flags(output, tree, "src/f.c") is None
+    assert fresh.make_flags(output, tree, "src/f.c", borrow=False) is None
     assert fresh.make_flags("", tree, "src/f.c") is None
-    assert fresh.make_flags("gcc -c 'unbalanced\ngcc -DOK -c src/f.c\n", tree, "src/f.c")["defines"] == ["OK"]
+    stats = {}
+    assert fresh.make_flags("gcc -c 'unbalanced\ngcc -DOK -c src/f.c\n", tree, "src/f.c", stats)["defines"] == ["OK"] and stats == {"unparsed": 1}
 
 
 def test_p1_reads_the_compile_command_and_puts_its_flags_before_the_build_folders_and_p0(tmp_path, monkeypatch):
@@ -2020,17 +2032,19 @@ def test_the_periodic_check_sleeps_only_when_fewer_than_400_calls_are_left(capsy
     runner = Runner(lambda argv, cwd: Done(RATE_LIMIT_BODY % (remaining["value"], 2000)))
     sleeps = Sleeps()
     watch = fresh.RateWatch(runner, sleeps, lambda: 1000)
-    for _ in range(100):
-        watch.before_next()
-    assert runner.calls == [] and sleeps.times == []          # none is read before the 100th is asked
-    watch.before_next()
+    watch.before_next()          # before the first of a run
     assert runner.argvs() == [["gh", "api", "rate_limit"]] and sleeps.times == [1010]
     assert "399 calls left" in capsys.readouterr().err
     remaining["value"] = 400
     for _ in range(99):
         watch.before_next()
-    watch.before_next()          # the 200th asked
-    assert len(runner.calls) == 2 and sleeps.times == [1010]
+    assert len(runner.calls) == 1          # none until 100 are asked
+    watch.before_next()          # before the 101st
+    assert len(runner.calls) == 2 and sleeps.times == [1010]          # 400 left: no sleep
+    remaining["value"] = 5
+    for _ in range(100):
+        watch.before_next()
+    assert len(runner.calls) == 3 and sleeps.times == [1010, 1010]
 
 
 def test_sample_reads_the_limit_every_hundred_and_threads_does_too(tmp_path, capsys):
@@ -2044,7 +2058,8 @@ def test_sample_reads_the_limit_every_hundred_and_threads_does_too(tmp_path, cap
         return inner(argv, cwd)
     sleeps, runner = Sleeps(), Runner(handler)
     fresh.sample(frame, 3, {"merged": 120, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps, clock=lambda: 2000)
-    assert [argv for argv in runner.argvs() if argv[-1] == "rate_limit"] == [["gh", "api", "rate_limit"]] and sleeps.times == [1010]
+    assert [argv for argv in runner.argvs() if argv[-1] == "rate_limit"] == [["gh", "api", "rate_limit"]] * 2          # before the first, and before the 101st
+    assert runner.argvs()[0] == ["gh", "api", "rate_limit"] and sleeps.times == [1010, 1010]
     rows = [{"id": f"o/r{n}#{n}", "repo": f"o/r{n}", "number": n, "stratum": "unmerged", "title": "t"} for n in range(102)]
     write_jsonl(tmp_path / "sample.jsonl", rows)
     seen = []
@@ -2056,7 +2071,7 @@ def test_sample_reads_the_limit_every_hundred_and_threads_does_too(tmp_path, cap
         return json.dumps(pull_json(merged=False)) if re.fullmatch(r"repos/[^/]+/[^/]+/pulls/\d+", argv[-1]) else "[]"
     sleeps = Sleeps()
     counts = fresh.threads(tmp_path / "sample.jsonl", tmp_path / "threads", runner=Runner(thread_handler), sleep=sleeps, clock=lambda: 4000)
-    assert counts["written"] == 102 and seen.count("rate_limit") == 1 and sleeps.times == [1010]
+    assert counts["written"] == 102 and seen[0] == "rate_limit" and seen.count("rate_limit") == 2 and sleeps.times == [1010, 1010]
 
 
 needs_gcc = pytest.mark.skipif(sys.platform != "linux" or not shutil.which("gcc"), reason="needs linux with gcc (WSL)")
@@ -2079,3 +2094,165 @@ def test_a_real_tree_preprocesses_with_a_header_found_by_the_search_and_a_define
     assert step == "P1" and defines == ["USE_IT=1"] and "deps/pkg" in includes and "f" in unit["own"]
     assert log[0]["ok"] is False and "error: #error" in log[0]["error"] and log[0]["header_search"] == [{"added": "deps/pkg", "for": "mylib.h"}]
     assert log[1]["ok"] is True and log[1]["header_search"] == [{"added": "deps/pkg", "for": "mylib.h"}]
+
+
+# ----- prepare policy v2, fix round 1 -----
+
+def test_a_dry_run_line_that_ends_in_a_backslash_is_joined_to_the_next_one(tmp_path):
+    tree = tmp_path / "tree"
+    automake = dry_run(tree, "make: Entering directory 'TREE'", "gcc -DHAVE_CONFIG_H -I. -c -o f.o src/f.c &&\\", "mv -f .deps/f.Tpo .deps/f.Po")
+    assert fresh.make_flags(automake, tree, "src/f.c", borrow=False) == {"includes": ["."], "defines": ["HAVE_CONFIG_H"], "ignored": []}
+    split_arguments = dry_run(tree, "make: Entering directory 'TREE'", "gcc -DX -I. \\", "  -c -o f.o src/f.c &&\\", "mv -f f.Tpo f.Po")
+    assert fresh.make_flags(split_arguments, tree, "src/f.c", borrow=False)["defines"] == ["X"]          # the file name is on the next line
+    assert fresh.make_flags("gcc -DEND -c src/f.c &&\\", tree, "src/f.c", borrow=False)["defines"] == ["END"]          # a backslash at the very end
+    assert fresh.make_flags("gcc -DCRLF \\\r\n -c src/f.c\r\n", tree, "src/f.c", borrow=False)["defines"] == ["CRLF"]
+    assert fresh.logical_lines("a \\\nb\nc") == ["a  b", "c"]
+    assert fresh.split_line("gcc -DX \\") == ["gcc", "-DX"] and fresh.split_line("gcc 'open") is None
+
+
+def test_a_dry_run_line_that_cannot_be_split_is_counted_in_the_step_entry(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path) / "base"
+    touch(tree, "Makefile")
+    output = "gcc -DBAD '-c src/f.c\ngcc -DBAD2 \"x\ngcc -DGOOD -c src/f.c\n"
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: Done(output, 0)), log)
+    assert defines == ["GOOD"] and log[1]["unparsed_lines"] == 2 and log[0]["unparsed_lines"] == 0
+
+
+def test_a_wrapper_before_the_compiler_is_taken_off(tmp_path):
+    tree = tmp_path / "tree"
+    cases = ["/bin/bash ../libtool --tag=CC --mode=compile gcc -DW -c -o f.lo src/f.c", "sh ./libtool --mode=compile --tag=CC gcc -DW -c src/f.c",
+             "libtool --tag=CC --mode=compile ccache gcc -DW -c src/f.c", "ccache gcc -DW -c src/f.c", "distcc /usr/bin/gcc -DW -c src/f.c",
+             "/bin/bash ../libtool --mode=compile gcc -DW -MT f.lo -MD -c src/f.c -fPIC && mv -f .deps/f.Tpo .deps/f.Plo"]
+    for line in cases:
+        assert fresh.make_flags(line + "\n", tree, "src/f.c", borrow=False)["defines"] == ["W"], line
+    for line in ("libtool --mode=link gcc -o x f.o src/f.c", "bash -c 'gcc -DNO -c src/f.c'", "sh configure gcc -c src/f.c", "ccache"):
+        assert fresh.make_flags(line + "\n", tree, "src/f.c", borrow=False) is None, line
+    assert fresh.compiler_words(["ccache", "gcc", "-c"]) == ["gcc", "-c"] and fresh.compiler_words([]) is None
+
+
+def test_includes_are_in_gccs_search_order(tmp_path):
+    tree = tmp_path / "tree"
+    flags = fresh.compile_flags(["gcc", "-isystem", "s1", "-I", "i1", "-iquote", "q1", "-Is2x", "-isystem", "s2", "-iquote", "q2", "-Ii2", "-c", "f.c"], tree, tree)
+    assert flags["includes"] == ["q1", "q2", "i1", "s2x", "i2", "s1", "s2"]
+
+
+def search_body(core_remaining, core_reset, search_remaining, search_reset):
+    return json.dumps({"resources": {"core": {"remaining": core_remaining, "reset": core_reset}, "search": {"remaining": search_remaining, "reset": search_reset}}})
+
+
+def test_a_search_call_waits_for_the_search_limits_reset_not_the_cores(capsys):
+    answers = [Done("", 1, "gh: API rate limit exceeded (HTTP 403)"), Done(search_body(4000, 1000 + 3000, 0, 1000 + 60)), Done('{"items": []}')]
+    runner, sleeps = Runner(lambda argv, cwd: answers.pop(0)), Sleeps()
+    assert fresh.gh_run(runner, ["-X", "GET", "search/issues", "-f", "q=x"], sleeps, lambda: 1000) == '{"items": []}'
+    assert sleeps.times == [70]          # the search reset plus 10 seconds, not the core's
+    answers = [Done("", 1, "gh: API rate limit exceeded (HTTP 403)"), Done(search_body(0, 1000 + 3000, 25, 1000 + 60)), Done("[1]")]
+    sleeps = Sleeps()
+    assert fresh.gh_run(Runner(lambda argv, cwd: answers.pop(0)), ["repos/o/r/pulls/1"], sleeps, lambda: 1000) == "[1]"
+    assert sleeps.times == [3010]          # a core call reads the core's reset
+    assert fresh.limit_resource(["--paginate", "search/issues"]) == "search" and fresh.limit_resource(["repos/o/search/issues"]) == "core"
+
+
+def test_the_words_with_calls_left_are_a_secondary_limit_and_keep_the_backoff(capsys):
+    answers = [Done("", 1, "gh: API rate limit exceeded (HTTP 403)"), Done(search_body(4000, 5000, 12, 1060)), Done("[4]")]
+    runner, sleeps = Runner(lambda argv, cwd: answers.pop(0)), Sleeps()
+    assert fresh.gh_run(runner, ["-X", "GET", "search/issues"], sleeps, lambda: 1000) == "[4]"
+    assert sleeps.times == [fresh.GH_BACKOFF] and "waiting" not in capsys.readouterr().err
+    answers = [Done("", 1, "gh: API rate limit exceeded (HTTP 403)"), Done(search_body(7, 5000, 30, 1060))] + [Done("", 1, "gh: API rate limit exceeded (HTTP 403)"), Done(search_body(7, 5000, 30, 1060))] * 3
+    sleeps = Sleeps()
+    with pytest.raises(fresh.GhError):
+        fresh.gh_run(Runner(lambda argv, cwd: answers.pop(0)), ["repos/o/r/pulls/1"], sleeps, lambda: 1000)
+    assert sleeps.times == [fresh.GH_BACKOFF, 2 * fresh.GH_BACKOFF, 3 * fresh.GH_BACKOFF]          # four tries, each with calls left: only the backoff
+
+
+def test_the_dry_run_is_cut_at_the_last_newline_before_8_mb_and_the_entry_says_so(tmp_path):
+    tree = tmp_path / "tree"
+    touch(tree, "Makefile")
+    junk = "y" * (fresh.MAKE_OUTPUT_BYTES + 10)
+    early = f"make: Entering directory '{tree.as_posix()}'\ngcc -DEARLY -c src/f.c\n"
+    entry = {}
+    flags = fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd: Done(early + junk + "\ngcc -DLATE -c src/g.c\ngcc -DLATE2 -c src/f.c\n", 0)), entry)
+    assert flags["defines"] == ["EARLY"] and entry["make"] == "exit 0; output cut at 8 MB"          # the line before the cut is read, the one after is not
+    entry = {}
+    flags = fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd: Done(junk + "\ngcc -DLATE -c src/f.c\n", 0)), entry)
+    assert flags["defines"] == [] and entry["note"] == "no compile command for the file" and "output cut at 8 MB" in entry["make"]
+    entry = {}
+    fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd: Done("gcc -DOK -c src/f.c\n", 0)), entry)
+    assert entry["make"] == "exit 0"
+
+
+def test_a_dry_run_that_times_out_gives_the_output_it_had_written(tmp_path):
+    tree = tmp_path / "tree"
+    touch(tree, "Makefile")
+    line = "gcc -DPARTIAL -c src/f.c\n"
+    for partial in (line.encode(), line):
+        entry = {}
+        flags = fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd, partial=partial: subprocess.TimeoutExpired(argv, 120, output=partial)), entry)
+        assert flags["defines"] == ["PARTIAL"] and entry["make"] == "timeout after 120 seconds, partial output used"
+    entry = {}
+    flags = fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd: subprocess.TimeoutExpired(argv, 120)), entry)
+    assert entry["make"] == "timeout after 120 seconds" and entry["note"] == "no compile command for the file"
+
+
+def test_the_head_step_includes_and_defines_are_kept_and_a_difference_is_flagged(tmp_path):
+    meta = {"id": "o/r#1", "function": "f", "file": "f.c"}
+    base = {**side_json("base", candidate=True), "step": "P1", "includes": [".", "src"], "defines": ["A"]}
+    same = {**side_json("head", candidate=False), "step": "P1", "includes": [".", "src"], "defines": ["A"]}
+    result = fresh.join_pair(meta, base, same)
+    assert result["status"] == "kept" and result["prepare_differs"] is False
+    assert (result["head_step"], result["head_includes"], result["head_defines"]) == ("P1", [".", "src"], ["A"])
+    for change in ({"step": "P0"}, {"includes": ["."]}, {"defines": ["B"]}):
+        result = fresh.join_pair(meta, base, {**same, **change})
+        assert result["prepare_differs"] is True and result["status"] == "kept"
+    assert fresh.join_pair(meta, base, None)["prepare_differs"] is False
+
+
+def test_table_copies_prepare_differs_into_the_row(tmp_path):
+    work = tmp_path / "work"
+    write_jsonl(tmp_path / "sample.jsonl", [{"id": "o/m#1", "repo": "o/m", "number": 1, "stratum": "merged"}])
+    write_jsonl(tmp_path / "labels.jsonl", [])
+    write_pair_result(work, "o/m#1", "kept")
+    result_file = work / "o__m__1" / "result.json"
+    result_file.write_text(json.dumps({**json.loads(result_file.read_text()), "prepare_differs": True}), encoding="utf-8")
+    fresh.table(tmp_path / "sample.jsonl", tmp_path / "labels.jsonl", work, tmp_path / "rows.jsonl")
+    assert read_jsonl(tmp_path / "rows.jsonl")[0]["prepare_differs"] is True
+
+
+def test_the_closest_command_is_chosen_by_shared_folders_then_stem_then_shortest_then_sorted():
+    def pick(file, *paths):
+        chosen = fresh.closest_command([(path, ["gcc"], "d") for path in paths], file)
+        return None if chosen is None else chosen[0]
+    assert pick("src/a/f.c", "src/b/y.c", "src/a/x.c", "lib/f.c") == "src/a/x.c"          # shares src/a
+    assert pick("src/a/f.c", "src/a/x.c", "src/a/sub/f.c") == "src/a/sub/f.c"          # the same name without its extension beats a shorter path
+    assert pick("src/a/f.c", "src/a/yy.c", "src/a/x.c") == "src/a/x.c"          # the shortest path
+    assert pick("src/a/f.c", "src/a/q.c", "src/a/p.c") == "src/a/p.c"          # the first in sorted order
+    assert pick("src/a/f.c", "src/a/f.cc", "src/a/f.h", "src/a/f.cpp", "elsewhere.c") == "elsewhere.c"          # only .c files
+    assert pick("src/a/f.c", "src/a/f.cc", "/abs/other.c") is None and pick("src/a/f.c") is None
+    assert pick("src/a/f.c", "src/a/f.c", "src/z.c") == "src/z.c"          # the file itself is not a candidate
+
+
+def test_the_compile_database_lends_the_closest_command_when_the_file_has_no_entry(tmp_path):
+    tree = tmp_path / "tree"
+    build = tree / "_dawnr_build"
+    database = flags_database(tmp_path, [{"directory": str(build), "file": "../src/modules/other/o.c", "arguments": ["gcc", "-I../src/core", "-DNEAR", "../src/modules/other/o.c"]},
+                                         {"directory": str(build), "file": "../src/core/c.c", "arguments": ["gcc", "-DFAR", "../src/core/c.c"]}])
+    flags = fresh.database_flags(database, tree, "src/modules/locks/f.c")
+    assert flags == {"includes": ["src/core"], "defines": ["NEAR"], "ignored": [], "borrowed_from": "src/modules/other/o.c"}
+    assert fresh.database_flags(database, tree, "src/modules/locks/f.c", borrow=False) is None
+    own = flags_database(tmp_path, [{"directory": str(tree), "file": "src/modules/locks/f.c", "arguments": ["gcc", "-DOWN", "src/modules/locks/f.c"]}])
+    assert fresh.database_flags(own, tree, "src/modules/locks/f.c") == {"includes": [], "defines": ["OWN"], "ignored": []}          # its own entry: nothing is borrowed
+
+
+def test_the_dry_run_lends_the_closest_command_and_the_step_logs_where_it_came_from(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path) / "base"
+    touch(tree, "Makefile")
+    output = dry_run(tree, "make: Entering directory 'TREE'", "gcc -DFAR -c lib/z.c", "make: Entering directory 'TREE/src'", "gcc -DNEAR -I../inc -c -o g.o g.c")
+    script = Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: Done(output, 0)), log)
+    assert step == "P3" and defines == ["NEAR"] and includes[0] == "inc" and log[1]["borrowed_from"] == "src/g.c" and log[1]["note"] is None and script.load_calls[1]["defines"] == ["NEAR"]
+    log = []
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: Done("echo nothing\n", 0)), log)
+    assert log[1]["borrowed_from"] is None and log[1]["note"] == "no compile command for the file"

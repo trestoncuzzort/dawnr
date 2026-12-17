@@ -43,7 +43,13 @@ https://cmake.org/cmake/help/v3.30/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html),
 `make -n -B -k -w`, whose output is read for the compile line of the file, as compiledb does (https://github.com/nickdiego/compiledb); make is read by running
 it because its evaluation is dynamic, which is why reading Makefiles statically is hard (Tamrawi et al., ICSE 2012,
 https://atamrawi.github.io/publications/symake-icse2012.pdf). Only `-I`, `-isystem` and `-iquote` folders and `-D` macros are taken from a compile command;
-`-include` and `-U` cannot be passed and are logged as ignored. Every command runs in the sandbox, which has no network, so a configure that wants to download
+`-include` and `-U` cannot be passed and are logged as ignored, and the includes are put in gcc's search order (`-iquote`, then `-I`, then `-isystem`). When the build has
+no command for the file, the command of the closest other `.c` file is borrowed, after LLVM's InterpolatingCompilationDatabase
+(https://github.com/llvm/llvm-project/blob/main/clang/lib/Tooling/InterpolatingCompilationDatabase.cpp): "We 'borrow' the compile command for the closest available
+file", because "even a random one from the project will tend to get important flags like -I and -x right"; a module that is not built by default has no entry, and
+without its `-D` flags the file stops at an `#error`. The step log says `borrowed_from`. A dry run line that ends in a backslash is joined to the next, a leading
+`ccache`, `distcc` or `libtool --mode=compile` is taken off before the compiler is looked for, and a dry run cut at 8 MB or ended by the timeout is read as far as it
+went (the log says so). Every command runs in the sandbox, which has no network, so a configure that wants to download
 fails and that is the step's outcome. The step log and the drop detail keep the first line of a message that holds `error:`.
 
 Prior work. D2A (Zheng et al., ICSE-SEIP 2021, https://arxiv.org/abs/2102.07995) labels a static analysis finding by whether a later fix commit makes it
@@ -55,7 +61,8 @@ from GitHub's search documentation (https://docs.github.com/en/rest/search/searc
 
 INVENTED: the day-split queries (one search per term, state and day, so each stays under the 1000-result cap), the prepare steps and their order (P0, P1, P1m, P2, P3, stopping at the first that
 preprocesses), the choice among several matches of a missing header (the folder sharing the most leading path parts with the including file's folder, then
-the shortest path, then the first in sorted order), the 64-folder cap, the 3700-second cap on a wait for the hourly limit and the check of the calls left every
+the shortest path, then the first in sorted order), the borrowed command's tie-breaks (the most leading folder parts shared with the file, then the same file name
+without its extension, then the shortest path, then the first in sorted order), the 64-folder cap, the 3700-second cap on a wait for the hourly limit and the check of the calls left every
 100 pull requests, the keep rule's exact form (a candidate at the base, and a head row that is not a candidate, has a
 verdict of complete or incomplete and a sampler status of no_failure), the estimate's three cells (merged-useful, unmerged-useful, unmerged-not-useful), and
 the head-complete subset kept as an exploratory view. The pass rate (k - 1) / (n - 1) of inverse binomial sampling is Haldane's (Haldane 1945, "On a method of
@@ -269,14 +276,20 @@ def retryable(code: int, said: str) -> bool:
     return code == 429 or (code == 403 and bool(re.search(r"rate limit|abuse|secondary", said, re.I)))
 
 
-def core_limit(runner) -> tuple[int | None, int | None]:
-    """(calls left, reset time in epoch seconds) of GitHub's primary hourly limit, from `gh api rate_limit` (which does not count against it), or (None, None)."""
+def resource_limit(runner, resource: str = "core") -> tuple[int | None, int | None]:
+    """(calls left, reset time in epoch seconds) of one of GitHub's limits (`core` or `search`), from `gh api rate_limit` (which does not count against any), or
+    (None, None)."""
     try:
         done = runner(["gh", "api", "rate_limit"], timeout=GH_SECONDS)
-        core = json.loads(done.stdout)["resources"]["core"] if done.returncode == 0 else {}
-        return int(core["remaining"]), int(core["reset"])
+        found = json.loads(done.stdout)["resources"][resource] if done.returncode == 0 else {}
+        return int(found["remaining"]), int(found["reset"])
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         return None, None
+
+
+def limit_resource(args: list[str]) -> str:
+    """The limit a call counts against: the search API has its own (`search`), every other call uses `core`."""
+    return "search" if any(str(item).startswith("search/") for item in args) else "core"
 
 
 def wait_for_reset(reset: int | None, sleep, clock, why: str) -> None:
@@ -289,8 +302,9 @@ def wait_for_reset(reset: int | None, sleep, clock, why: str) -> None:
 def gh_run(runner, args: list[str], sleep=time.sleep, clock=time.time) -> str:
     """The text a `gh api` call prints. A missing thing raises GhNotFound at once, and so does a 4xx that waiting cannot change (see `retryable`); any
     other failure (a 5xx, a timeout, a secondary limit) is tried again after a wait of 30, 60 and 90 seconds. A failure that says `API rate limit exceeded` is
-    the primary hourly limit: the call waits until the limit resets (`wait_for_reset`) and goes on, and such a wait does not count as a try; at most
-    GH_RATE_WAITS of them for one call."""
+    the primary hourly limit of the API the call used (`search` for a `search/` path, else `core`), when that API has no calls left: the call waits until the
+    limit resets (`wait_for_reset`) and goes on, and such a wait does not count as a try; at most GH_RATE_WAITS of them for one call. The same words with
+    calls left are a secondary limit and keep the backoff."""
     argv = ["gh", "api", *args]
     said, attempt, waits = "", 0, 0
     while True:
@@ -305,9 +319,11 @@ def gh_run(runner, args: list[str], sleep=time.sleep, clock=time.time) -> str:
             if NOT_FOUND.search(said):
                 raise GhNotFound(said)
             if PRIMARY_LIMIT.search(said) and waits < GH_RATE_WAITS:
-                waits += 1
-                wait_for_reset(core_limit(runner)[1], sleep, clock, f"{' '.join(args[:3])}: API rate limit exceeded")
-                continue
+                remaining, reset = resource_limit(runner, limit_resource(args))
+                if remaining is None or remaining == 0:          # calls left means a secondary limit, which keeps the backoff below
+                    waits += 1
+                    wait_for_reset(reset, sleep, clock, f"{' '.join(args[:3])}: API rate limit exceeded")
+                    continue
             status = re.search(r"HTTP (4\d\d)", said)
             if status and not retryable(int(status.group(1)), said):
                 raise GhError(f"gh api {' '.join(args[:3])} failed: {said}")
@@ -319,15 +335,15 @@ def gh_run(runner, args: list[str], sleep=time.sleep, clock=time.time) -> str:
 
 
 class RateWatch:
-    """After every RATE_CHECK_EVERY pull requests asked, and before the next one, read `gh api rate_limit`; when fewer than RATE_LOW calls are left, sleep
+    """Before the first pull request of a run, and again before the next after every RATE_CHECK_EVERY asked, read `gh api rate_limit`; when fewer than RATE_LOW calls are left, sleep
     until the reset."""
 
     def __init__(self, runner, sleep, clock=time.time):
         self.runner, self.sleep, self.clock, self.asked = runner, sleep, clock, 0
 
     def before_next(self) -> None:
-        if self.asked and self.asked % RATE_CHECK_EVERY == 0:
-            remaining, reset = core_limit(self.runner)
+        if self.asked % RATE_CHECK_EVERY == 0:
+            remaining, reset = resource_limit(self.runner)
             if remaining is not None and remaining < RATE_LOW:
                 wait_for_reset(reset, self.sleep, self.clock, f"{remaining} calls left")
         self.asked += 1
@@ -977,20 +993,21 @@ def load_with_search(tree, file: str, includes: list[str], defines: list[str], f
 
 def compile_flags(arguments: list[str], directory, tree) -> dict:
     """The flags of one compile command that dawnr can pass on: `-I`, `-isystem` and `-iquote` folders (a relative one is made absolute from DIRECTORY, and
-    written relative to the tree when inside it), and `-D` macros as NAME or NAME=VALUE. `-include FILE` and `-U NAME` cannot be passed and are listed as
-    ignored."""
-    includes, defines, ignored = [], [], []
+    written relative to the tree when inside it), and `-D` macros as NAME or NAME=VALUE. The includes are in gcc's search order: the `-iquote` folders, then the
+    `-I` folders, then the `-isystem` folders, each kind in its own order. `-include FILE` and `-U NAME` cannot be passed and are listed as ignored."""
+    kinds: dict[str, list[str]] = {"-iquote": [], "-I": [], "-isystem": []}
+    defines, ignored = [], []
 
     def folder(value: str) -> str:
         return tree_relative(os.path.join(str(directory), value), tree)
     arguments, index = [str(item) for item in arguments], 1
     while index < len(arguments):
         item, following = arguments[index], arguments[index + 1] if index + 1 < len(arguments) else None
-        if item in ("-I", "-isystem", "-iquote") and following is not None:
-            includes.append(folder(following))
+        if item in kinds and following is not None:
+            kinds[item].append(folder(following))
             index += 1
         elif item.startswith("-I") and len(item) > 2:
-            includes.append(folder(item[2:]))
+            kinds["-I"].append(folder(item[2:]))
         elif item == "-D" and following is not None:
             defines.append(following)
             index += 1
@@ -1002,38 +1019,106 @@ def compile_flags(arguments: list[str], directory, tree) -> dict:
         elif item.startswith("-U") and len(item) > 2:
             ignored.append(item)
         index += 1
-    return {"includes": includes, "defines": defines, "ignored": ignored}
+    return {"includes": [*kinds["-iquote"], *kinds["-I"], *kinds["-isystem"]], "defines": defines, "ignored": ignored}
 
 
-def database_flags(database, tree, file: str) -> dict | None:
-    """The flags of the compile command for FILE in a compile_commands.json, or None when it is missing, does not parse or has no entry for the file. An entry's
-    file is resolved against its `directory`; the command is its `arguments`, or its `command` split as a shell does."""
+def closest_command(candidates: list[tuple[str, list[str], object]], file: str):
+    """The candidate (path relative to the tree, arguments, directory) to borrow for FILE: only `.c` files; the most leading folder parts shared with FILE, then
+    the same file name without its extension, then the shortest path, then the first in sorted order. None when there is no `.c` candidate. After LLVM's
+    InterpolatingCompilationDatabase, which borrows "the compile command for the closest available file" because even a random one from the project tends
+    to get important flags like -I and -x right."""
+    wanted, stem = PurePosixPath(file).parent.parts, PurePosixPath(file).stem
+
+    def rank(item):
+        path = PurePosixPath(item[0])
+        shared = 0
+        for left, right in zip(path.parent.parts, wanted):
+            if left != right:
+                break
+            shared += 1
+        return (-shared, 0 if path.stem == stem else 1, len(item[0]), item[0])
+    pool = [item for item in candidates if item[0].endswith(".c") and item[0] != Path(file).as_posix() and not os.path.isabs(item[0]) and not item[0].startswith("/")]
+    return min(pool, key=rank) if pool else None
+
+
+def database_flags(database, tree, file: str, borrow: bool = True) -> dict | None:
+    """The flags of the compile command for FILE in a compile_commands.json, or None when it is missing, does not parse or has no command to use. An entry's
+    file is resolved against its `directory`; the command is its `arguments`, or its `command` split as a shell does. With no entry for FILE the command of
+    the closest other `.c` file is borrowed (`closest_command`), and the flags carry `borrowed_from`."""
     try:
         entries = json.loads(Path(database).read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
         return None
+    candidates = []
     for entry in entries if isinstance(entries, list) else []:
         if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
             continue
         directory = entry.get("directory") or str(tree)
-        if tree_relative(os.path.join(directory, entry["file"]), tree) != Path(file).as_posix():
-            continue
+        relative = tree_relative(os.path.join(directory, entry["file"]), tree)
         try:
             arguments = entry.get("arguments") or shlex.split(entry.get("command") or "")
         except ValueError:
-            return None
-        return compile_flags(arguments, directory, tree)
-    return None
+            continue
+        if relative == Path(file).as_posix():
+            return compile_flags(arguments, directory, tree)
+        candidates.append((relative, arguments, directory))
+    chosen = closest_command(candidates, file) if borrow else None
+    return None if chosen is None else {**compile_flags(chosen[1], chosen[2], tree), "borrowed_from": chosen[0]}
 
 
-def make_flags(output: str, tree, file: str) -> dict | None:
-    """The flags of the first line of a `make -n -B -k -w` dry run that runs a C compiler on FILE, or None. The folder a line runs in follows the
-    `Entering directory` and `Leaving directory` lines and a `cd` in the line itself; a compiler is a command whose last path part is cc, gcc or clang, or ends
-    in -gcc; the line names the file when one of its arguments, resolved against that folder, is the file."""
+def logical_lines(output: str) -> list[str]:
+    """The lines of a make dry run with each line that ends in a backslash joined to the next (make prints a recipe line as it was written)."""
+    return re.sub(r"\\\r?\n", " ", output).splitlines()
+
+
+def split_line(line: str) -> list[str] | None:
+    """A shell line split into words, with `&&`, `;`, `|` and the like as words of their own; a backslash left at its end is dropped. None when it cannot be split
+    (an unbalanced quote)."""
+    line = line.rstrip()
+    while line.endswith("\\"):
+        line = line[:-1].rstrip()
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        return list(lexer)
+    except ValueError:
+        return None
+
+
+def compiler_words(words: list[str]) -> list[str] | None:
+    """WORDS from the C compiler on, or None when the command is not a C compiler run. A leading shell that runs a libtool, `ccache`, `distcc`, and
+    `libtool` with its options up to and including `--mode=compile` (and a `--tag=...` after it) are taken off first; the compiler is a command whose last path
+    part is cc, gcc or clang, or ends in -gcc."""
+    words = list(words)
+    changed = True
+    while changed and words:
+        changed = False
+        first = posixpath.basename(words[0])
+        if first in ("sh", "bash") and len(words) > 1 and posixpath.basename(words[1]) == "libtool":
+            words, changed = words[1:], True
+        elif first in ("ccache", "distcc"):
+            words, changed = words[1:], True
+        elif first == "libtool" and "--mode=compile" in words:
+            words, changed = words[words.index("--mode=compile") + 1:], True
+            while words and words[0].startswith("--tag="):
+                words = words[1:]
+    if not words:
+        return None
+    name = posixpath.basename(words[0])
+    return words if name in C_COMPILERS or name.endswith("-gcc") else None
+
+
+def make_flags(output: str, tree, file: str, stats: dict | None = None, borrow: bool = True) -> dict | None:
+    """The flags of the first line of a `make -n -B -k -w` dry run that runs a C compiler on FILE, or None. A line that ends in a backslash is joined to the
+    next. The folder a line runs in follows the `Entering directory` and `Leaving directory` lines and a `cd` in the line itself; the line names the file when
+    one of its arguments, resolved against that folder, is the file. With no such line the command of the closest other `.c` file is borrowed
+    (`closest_command`), and the flags carry `borrowed_from`. STATS["unparsed"] counts the lines that look like a compile and could not be split."""
     tree = Path(os.path.abspath(str(tree)))
     target = os.path.normpath(str(tree / file))
-    stack = [str(tree)]
-    for line in output.splitlines():
+    stack, candidates = [str(tree)], []
+    stats = stats if stats is not None else {}
+    stats["unparsed"] = 0
+    for line in logical_lines(output):
         moved = MAKE_DIRECTORY.match(line)
         if moved:
             if moved.group(1) == "Entering":
@@ -1043,25 +1128,31 @@ def make_flags(output: str, tree, file: str) -> dict | None:
             continue
         if not any(name in line for name in ("cc", "gcc", "clang")):
             continue
-        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        try:
-            tokens = list(lexer)
-        except ValueError:
+        words = split_line(line)
+        if words is None:
+            stats["unparsed"] += 1
             continue
         current, segment = stack[-1], []
-        for token in [*tokens, ";"]:
-            if token not in (";", "&&", "||", "|", "&", "(", ")"):
-                segment.append(token)
+        for word in [*words, ";"]:
+            if word not in (";", "&&", "||", "|", "&", "(", ")"):
+                segment.append(word)
                 continue
             if segment and segment[0] == "cd" and len(segment) > 1:
                 current = os.path.normpath(os.path.join(current, segment[1]))
             elif segment:
-                name = posixpath.basename(segment[0])
-                if (name in C_COMPILERS or name.endswith("-gcc")) and any(os.path.normpath(os.path.join(current, item)) == target for item in segment[1:]):
-                    return compile_flags(segment, current, tree)
+                command = compiler_words(segment)
+                if command is not None:
+                    sources = [os.path.normpath(os.path.join(current, item)) for item in command[1:] if not item.startswith("-")]
+                    if target in sources:
+                        return compile_flags(command, current, tree)
+                    for source in sources:
+                        relative = tree_relative(source, tree)
+                        if relative.endswith(".c"):
+                            candidates.append((relative, command, current))
+                            break
             segment = []
-    return None
+    chosen = closest_command(candidates, file) if borrow else None
+    return None if chosen is None else {**compile_flags(chosen[1], chosen[2], tree), "borrowed_from": chosen[0]}
 
 
 def run_prepare(runner, argv: list[str], tree: Path, seconds: int) -> tuple[str, object]:
@@ -1093,8 +1184,31 @@ def policy_steps(tree: Path) -> list[tuple[str, list[list[str]], str | None]]:
     return steps
 
 
+def run_make(runner, tree: Path, entry: dict) -> str | None:
+    """The output of the make dry run, or None when it could not run. It is cut at the last newline before MAKE_OUTPUT_BYTES, and a dry run that timed out
+    gives the output it had written; the log entry says which happened."""
+    try:
+        done = runner(["make", "-n", "-B", "-k", "-w"], cwd=tree, timeout=MAKE_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        partial = error.stdout.decode("utf-8", "replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
+        entry["make"] = f"timeout after {MAKE_SECONDS} seconds" + (", partial output used" if partial else "")
+        text = partial
+    except OSError as error:
+        entry["make"] = f"{type(error).__name__}: {error}"
+        return None
+    else:
+        entry["make"] = f"exit {done.returncode}"
+        text = done.stdout or ""
+    if len(text) > MAKE_OUTPUT_BYTES:
+        text = text[:MAKE_OUTPUT_BYTES]
+        text = text[:text.rfind("\n") + 1]
+        entry["make"] += "; output cut at 8 MB"
+    return text
+
+
 def step_flags(name: str, reads: str | None, tree: Path, file: str, runner, entry: dict) -> dict:
-    """What a step reads from the build after its commands: the flags of the file's compile command, or none (with a note in the log entry)."""
+    """What a step reads from the build after its commands: the flags of the file's compile command (or, with none, of the closest other `.c` file's, logged as
+    `borrowed_from`), or none (with a note in the log entry)."""
     if reads is None:
         return {"includes": [], "defines": [], "ignored": []}
     if reads == "compile_commands":
@@ -1102,15 +1216,17 @@ def step_flags(name: str, reads: str | None, tree: Path, file: str, runner, entr
     else:
         flags = None
         if any((tree / item).is_file() for item in MAKEFILES):
-            note, done = run_prepare(runner, ["make", "-n", "-B", "-k", "-w"], tree, MAKE_SECONDS)
-            entry["make"] = note
-            if done is not None:
-                flags = make_flags((done.stdout or "")[:MAKE_OUTPUT_BYTES], tree, file)
+            text = run_make(runner, tree, entry)
+            if text is not None:
+                stats: dict = {}
+                flags = make_flags(text, tree, file, stats)
+                entry["unparsed_lines"] = stats["unparsed"]
         else:
             entry["make"] = "no makefile"
     if flags is None:
         entry["note"] = "no compile command for the file"
         return {"includes": [], "defines": [], "ignored": []}
+    entry["borrowed_from"] = flags.get("borrowed_from")
     return flags
 
 
@@ -1120,7 +1236,8 @@ def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: 
     tree, log = Path(tree), log if log is not None else []
     last, loaded_without = "no prepare step ran", False
     for step, commands, reads in policy_steps(tree):
-        entry = {"step": step, "ok": False, "error": None, "prepare": None, "header_search": [], "defines": [], "ignored": [], "note": None}
+        entry = {"step": step, "ok": False, "error": None, "prepare": None, "header_search": [], "defines": [], "ignored": [], "note": None, "borrowed_from": None,
+                 "unparsed_lines": 0}
         log.append(entry)
         if step == "P1m":
             shutil.rmtree(tree / "_dawnr_build", ignore_errors=True)          # P1 may have left its own build folder
@@ -1213,7 +1330,7 @@ def join_pair(meta: dict, base: dict, head: dict | None) -> dict:
     """The result of a pair from its two side results, which is where the keep rule is applied. `head` is None when the head side has not run: a base
     candidate then gives status `partial`, which is never final."""
     result = {"id": meta.get("id"), "function": meta.get("function"), "file": meta.get("file"), "includes": base.get("includes") or [], "defines": base.get("defines") or [], "base_step": base.get("step"),
-              "head_step": None, "base_row": base.get("row"), "head_row": None, "seconds": {**base.get("seconds", {}), **(head or {}).get("seconds", {})},
+              "head_step": None, "head_includes": None, "head_defines": None, "prepare_differs": False, "base_row": base.get("row"), "head_row": None, "seconds": {**base.get("seconds", {}), **(head or {}).get("seconds", {})},
               "prepare_log": {"base": base.get("prepare_log", []), "head": (head or {}).get("prepare_log", [])}}
 
     def done(status: str, reason: str, detail: str = "") -> dict:
@@ -1228,7 +1345,8 @@ def join_pair(meta: dict, base: dict, head: dict | None) -> dict:
         return done("partial", "head_scan_unfinished")
     if head.get("status") != "scanned":
         return done("dropped", "head_not_comparable", head.get("detail", ""))
-    result.update(head_step=head.get("step"), head_includes=head.get("includes"), head_row=head["row"])
+    result.update(head_step=head.get("step"), head_includes=head.get("includes"), head_defines=head.get("defines"), head_row=head["row"])
+    result["prepare_differs"] = (base.get("step"), base.get("includes") or [], base.get("defines") or []) != (head.get("step"), head.get("includes") or [], head.get("defines") or [])
     if head["row"]["candidate"]:
         return done("dropped", "still_fails_at_head")
     clean, why = head_clean(head["row"])
@@ -1281,7 +1399,7 @@ def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
             continue
         first_of[group] = row["id"]
         rows.append({"id": row["id"], "repo": row["repo"], "number": row["number"], "stratum": row["stratum"], "function": meta["function"], "file": meta["file"], "label": label,
-                     "base_sha": meta["base_sha"], "project": posix(folder / "base"), "scan": posix(folder / "base" / "_dawnr_scan"), "includes": result["includes"], "defines": result.get("defines") or [],
+                     "base_sha": meta["base_sha"], "project": posix(folder / "base"), "scan": posix(folder / "base" / "_dawnr_scan"), "includes": result["includes"], "defines": result.get("defines") or [], "prepare_differs": bool(result.get("prepare_differs")),
                      "step": result["base_step"], "head_verdict": (result.get("head_row") or {}).get("verdict")})
         counts["kept"] += 1
     write_jsonl(out, rows)

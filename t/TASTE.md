@@ -327,8 +327,14 @@ folders, and adds its folder; it gives up when the header is not found, the same
 P1 (`cmake`, reading `compile_commands.json`), P1m (`meson setup`, the same file), P2 (`autoreconf -fi` if there is no `configure`, `sh ./configure`, then a
 `make -n -B -k -w` dry run read for the file's compile line) and P3 (the dry run alone, when there is a Makefile and P2 did not run). From a compile command
 only the include folders and the `-D` macros are used; the macros are passed on to triage with the includes. A build that wants the network fails inside the
-sandbox, and that is the step's outcome. The first line with `error:` is kept in the step log and in the drop detail. When GitHub says the hourly limit is
-exceeded, a call waits for the reset and goes on, and `sample` and `threads` look at the calls left every 100 pull requests and wait when fewer than 400 remain.
+sandbox, and that is the step's outcome. When the build has no command for the file (a module that is not built by default has no entry), the command of the
+closest other `.c` file is borrowed, as LLVM's InterpolatingCompilationDatabase does for the same reason
+(https://github.com/llvm/llvm-project/blob/main/clang/lib/Tooling/InterpolatingCompilationDatabase.cpp): the most leading folders shared with the file, then the same
+file name without its extension, then the shortest path, then the first in sorted order; the step log says `borrowed_from`. Dry run lines that end in a backslash are
+joined, a leading `ccache`, `distcc` or `libtool --mode=compile` is taken off, and the includes follow gcc's search order. The base's and the head's prepare steps,
+includes and defines are both kept, and a row says `prepare_differs` when they differ. The first line with `error:` is kept in the step log and in the drop detail. When GitHub says the hourly limit is
+exceeded, a call waits for the reset and goes on, and `sample` and `threads` look at the calls left before the first pull request and then every 100 and wait when fewer than 400 remain. The search API's limit is its
+own, and a call to it waits for its reset, not the core's; the same words with calls left are a secondary limit and keep the backoff.
 
 `score` compares each run with two plain baselines (`show_all` and `hide_all`), states a pass or a fail only when there
 are enough useful and enough not useful rows, and gives a Wilson 95% interval beside each share. It refuses a run with a
