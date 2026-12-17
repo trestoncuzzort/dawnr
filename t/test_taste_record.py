@@ -65,3 +65,49 @@ def test_first_json():
     assert record.first_json('x {"a": {"b": 2}} {"c": 3}') == {"a": {"b": 2}}
     assert record.first_json("{broken} then {\"ok\": true}") == {"ok": True}
     assert record.first_json("[1, 2]") is None
+
+
+def test_line_separator_characters_survive_a_reload(tmp_path):
+    odd = "a\u2028b\u2029c\u0085d\x0be\x0cf\x1cg"
+    messages = [{"role": "user", "content": "q " + odd}]
+    path = tmp_path / "calls.jsonl"
+    record.Recorder(path, "m1").ask(messages, fake("r " + odd, []))
+    assert len(path.read_bytes().split(b"\n")) == 2
+    calls = []
+    assert record.Recorder(path, "m1", replay=True).ask(messages, fake("x", calls)) == "r " + odd
+    assert calls == []
+
+
+def test_append_after_a_file_with_no_final_newline(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    record.Recorder(path, "m1").ask(MESSAGES, fake("first", []))
+    path.write_bytes(path.read_bytes().rstrip(b"\n"))
+    second = [{"role": "user", "content": "two"}]
+    record.Recorder(path, "m1").ask(second, fake("second", []))
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    assert [r["reply"] for r in rows] == ["first", "second"]
+    rep = record.Recorder(path, "m1", replay=True)
+    assert rep.ask(MESSAGES, fake("x", [])) == "first"
+    assert rep.ask(second, fake("x", [])) == "second"
+
+
+def test_a_torn_last_line_is_skipped_and_the_next_row_starts_clean(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    record.Recorder(path, "m1").ask(MESSAGES, fake("first", []))
+    with path.open("ab") as handle:
+        handle.write(b'{"key": "abc", "mod')
+    second = [{"role": "user", "content": "two"}]
+    rec = record.Recorder(path, "m1")
+    assert rec.ask(MESSAGES, fake("x", [])) == "first"
+    rec.ask(second, fake("second", []))
+    assert record.Recorder(path, "m1", replay=True).ask(second, fake("x", [])) == "second"
+
+
+def test_a_reply_that_is_not_text_raises_before_anything_is_written(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    rec = record.Recorder(path, "model-x")
+    for bad in (None, 5, b"bytes"):
+        with pytest.raises(TypeError, match="model-x"):
+            rec.ask(MESSAGES, fake(bad, []))
+    assert not path.exists()
+    assert rec.ask(MESSAGES, fake("ok", [])) == "ok"
