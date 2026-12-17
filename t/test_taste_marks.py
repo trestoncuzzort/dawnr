@@ -225,7 +225,7 @@ def make_tree(tmp_path, files=("src/a.c", "src/b.c"), repo="o/r", extra=()):
 
 def test_scan_project_prepares_the_whole_file_scans_it_and_logs_each_outcome(tmp_path, monkeypatch):
     tree = make_tree(tmp_path, ("src/a.c", "src/b.c", "src/c.c"))
-    engine = Engine(monkeypatch, loads=["ok", ValueError("fatal error: gone.h: No such file or directory\nmore"), "ok", "ok"],
+    engine = Engine(monkeypatch, loads=["ok", ValueError("fatal error: gone.h: No such file or directory\nmore"), ValueError("fatal error: gone.h: No such file or directory\nmore"), "ok"],
                     scans=[([candidate("fill"), clean("other")], [{"function": "g", "refused": "a parameter's type is not a plain name"}]), RuntimeError("cbmc died\nlater")])
     out = tmp_path / "out"
     counts = marks.scan_project(tree, "o/r", REV, ["src/a.c", "src/b.c", "src/c.c"], out, Runner())
@@ -253,7 +253,7 @@ def test_scan_project_keeps_includes_outside_the_tree_as_they_are_and_makes_the_
     (system / "dir").mkdir(parents=True)
     (system / "dir" / "sys.h").write_text("", encoding="utf-8")
     (tree / "src" / "a.c").write_text('#include "sys.h"\nint fill(int n) { return n; }\n', encoding="utf-8")
-    engine = Engine(monkeypatch, loads=[ValueError("the preprocessor failed"), "ok"], scans=[[candidate()]])
+    engine = Engine(monkeypatch, loads=[ValueError("the preprocessor failed")] * 2 + ["ok"], scans=[[candidate()]])
 
     def stderr_of(source, includes, defines):
         return f"{source}:1:10: fatal error: sys.h: No such file or directory" if not any(str(system / "dir") in item for item in includes) else ""
@@ -350,7 +350,7 @@ class World:
         self.tmp = tmp_path
         self.tree = make_tree(tmp_path, ("src/a.c", "src/b.c", "src/c.c"))
         self.work, self.scans = tmp_path / "work", tmp_path / "scans"
-        self.engine = Engine(monkeypatch, loads=["ok", "ok", ValueError("no good")],
+        self.engine = Engine(monkeypatch, loads=["ok", "ok", ValueError("no good"), ValueError("no good")],
                              scans=[([candidate("fill"), candidate("other", witness=None, sanitizer=None), clean("quiet")], [{"function": "g", "refused": "reaches the operating system (open)"}]),
                                     ([candidate("fill", failing=[])], [{"function": "h", "refused": "reaches the operating system (read)"}, {"function": "i", "refused": "no loop bound"}])])
         write_jsonl(tmp_path / "picked.jsonl", [{"repo": "o/r", "revision": REV, "file": file, "position": number} for number, file in enumerate(("src/a.c", "src/b.c", "src/c.c"))])
@@ -599,3 +599,168 @@ def test_counts_gives_the_funnel_from_the_files_the_commands_wrote(tmp_path, mon
                 "sandbox_runs_failed": 1}
     assert marks.run_counts(world.work, world.scans) == expected
     assert world.counts["refused"] == 3 and world.counts["candidates"] == 3 and world.counts["functions"] == 7          # rows and counts agree
+
+
+# ----- fix round 1 -----
+
+def test_score_reports_the_sealed_decisions_over_every_sealed_row_marked_or_not(tmp_path, capsys):
+    entries = [("show", "show"), ("hold", "show"), ("hold", "hold"), ("unknown", "unknown"), ("show", "show"), ("hold", "show")]
+    sealed, sha, key = sealed_and_key(tmp_path, entries)
+    path = write_marks(tmp_path, ["1,yes", "2,skip", "3,no", "4,", "5,skip", "6,"])          # three of the six rows are skipped, two are empty
+    summary = marks.run_score(sealed, sha, key, path)
+    assert summary["counts"]["marked"] == 2
+    assert summary["sealed_decisions"] == {"n": 6, "run4_show": 2, "run4_unknown": 1, "run4_hold": 3, "run5_show": 4, "run5_unknown": 1, "run5_hold": 1, "checklist_held_after_r4": 2}
+    assert marks.main(["score", "--sealed", str(sealed), "--sha", sha, "--key", str(key), "--marks", str(path), "--out", str(tmp_path / "s.json")]) == 0
+    out = capsys.readouterr().out
+    assert '"checklist_held_after_r4": 2' in out and '"n": 6' in out
+    assert json.loads((tmp_path / "s.json").read_text())["sealed_decisions"]["run5_show"] == 4
+
+
+def test_the_sheet_will_not_write_over_marks_or_a_different_key(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch)
+    out = tmp_path / "sheet"
+    marks.run_sheet(world.rows_file, "seed one", out)
+    assert marks.run_sheet(world.rows_file, "seed one", out) == {"cards": 3}          # the same sheet again: nothing is lost
+    (out / "marks.csv").write_text("number,mark\n1,yes\n2,\n3,\n", encoding="utf-8")
+    before = (out / "sheet.md").read_bytes()
+    with pytest.raises(fresh.FreshError, match="marks.csv already holds marks"):
+        marks.run_sheet(world.rows_file, "seed one", out)
+    assert (out / "marks.csv").read_text(encoding="utf-8") == "number,mark\n1,yes\n2,\n3,\n" and (out / "sheet.md").read_bytes() == before
+    assert marks.main(["sheet", "--rows", str(world.rows_file), "--seed", "seed one", "--out", str(out)]) == 2
+    (out / "marks.csv").write_text("number,mark\n1,\n2,\n3,\n", encoding="utf-8")
+    with pytest.raises(fresh.FreshError, match="key.json is not the key"):
+        marks.run_sheet(world.rows_file, "another seed", out)          # a different seed is a different order: the key would change
+
+
+def test_the_sheet_and_the_key_are_byte_identical_whatever_the_triage_reports_say(tmp_path, monkeypatch):
+    import inspect
+    world = World(tmp_path, monkeypatch)
+    assert list(inspect.signature(marks.run_sheet).parameters) == ["rows_file", "seed", "out"]          # no run folder to read
+    outputs = []
+    for number, decisions in enumerate((decisions_of(world, ("show", "R4", None), ("hold", None, "R4"), ("hold", "R3", None)),
+                                        decisions_of(world, ("hold", "R8", None), ("show", "R7", None), ("unknown", None, None)))):
+        run = tmp_path / f"run{number}"
+        world.write_run(run, decisions)
+        marks.run_sheet(world.rows_file, "seed one", tmp_path / f"sheet{number}")
+        outputs.append([(tmp_path / f"sheet{number}" / name).read_bytes() for name in ("sheet.md", "marks.csv", "key.json")])
+    assert outputs[0] == outputs[1]
+
+
+def test_main_runs_scan_sheet_and_counts_with_fakes(tmp_path, monkeypatch, capsys):
+    world = World(tmp_path, monkeypatch)
+    make_tree(tmp_path, repo="p/q")
+    picked = write_picked(tmp_path / "other", {"p/q": ["src/a.c"]})
+    runner = Runner(lambda argv, cwd: Done("", 0))
+    assert marks.main(["scan", "--picked", str(picked), "--work", str(world.work), "--out", str(tmp_path / "scans2"), "--jobs", "2", "--seconds", "60", "--dawnr", str(tmp_path / "t"),
+                       "--resume"], runner=runner) == 0
+    assert json.loads(capsys.readouterr().out) == {"done": 1} and runner.argvs()[0][-1] == "--resume"
+    assert marks.main(["sheet", "--rows", str(world.rows_file), "--seed", "s", "--out", str(tmp_path / "sheet")]) == 0
+    assert json.loads(capsys.readouterr().out) == {"cards": 3}
+    assert marks.main(["counts", "--work", str(world.work), "--scans", str(world.scans)]) == 0
+    assert json.loads(capsys.readouterr().out)["candidates"] == 3
+
+
+def test_a_marks_file_saved_by_a_spreadsheet_is_read_and_one_with_semicolons_is_refused(tmp_path):
+    sealed, sha, key = sealed_and_key(tmp_path, [("show", "show"), ("hold", "hold")])
+    path = tmp_path / "marks.csv"
+    path.write_bytes(b"\xef\xbb\xbfnumber,mark\r\n1,Yes\r\n2,\r\n")          # a BOM and CRLF line ends
+    assert marks.run_score(sealed, sha, key, path)["counts"] == {"cards": 2, "useful": 1, "not_useful": 0, "skipped": 0, "empty": 1, "marked": 1}
+    path.write_text("number;mark\n1;yes\n2;no\n", encoding="utf-8")
+    with pytest.raises(fresh.FreshError, match="line 1: the header must be number,mark"):
+        marks.run_score(sealed, sha, key, path)
+    path.write_text("number,mark\n1;yes\n2,no\n", encoding="utf-8")
+    with pytest.raises(fresh.FreshError, match=re.escape("line 2: '1;yes' names a card that is not in the key")):
+        marks.run_score(sealed, sha, key, path)
+
+
+def test_counts_has_the_files_of_a_project_with_no_tree_and_agrees_with_rows_when_a_scan_json_is_gone(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch)
+    write_jsonl(tmp_path / "picked2.jsonl", [{"repo": "o/r", "revision": REV, "file": "src/a.c", "position": 0}, {"repo": "n/t", "revision": REV, "file": "x.c", "position": 0},
+                                              {"repo": "n/t", "revision": REV, "file": "y.c", "position": 1}])
+    assert marks.run_scan(tmp_path / "picked2.jsonl", world.work, world.scans, runner=Runner(lambda argv, cwd: Done("", 0))) == {"done": 1, "failed": 1}
+    assert marks.run_counts(world.work, world.scans)["files_picked"] == 3          # the project with no tree counts its files too (one for o/r, two for n/t)
+    (world.scans / "o__r" / "src__b.c" / "scan.json").unlink()
+    after = marks.run_rows(world.picked, world.work, world.scans, tmp_path / "rows3.jsonl")
+    counted = marks.run_counts(world.work, world.scans)
+    assert counted["files_scanned"] == after["files_scanned"] == 1 and counted["scan_json_missing"] == 1 and counted["files_preprocessed"] == 2
+
+
+def test_a_run_that_cannot_start_is_a_scan_runs_line_and_the_other_projects_go_on(tmp_path):
+    make_tree(tmp_path, repo="o/r")
+    make_tree(tmp_path, repo="p/q")
+    picked = write_picked(tmp_path, {"o/r": ["src/a.c"], "p/q": ["src/a.c"]})
+
+    def handler(argv, cwd):
+        return FileNotFoundError("bash") if "o/r" in argv else Done("", 0)
+    out = tmp_path / "scans"
+    assert marks.run_scan(picked, tmp_path / "work", out, jobs=1, runner=Runner(handler)) == {"failed": 1, "done": 1}
+    line = read_jsonl(out / "scan-runs.jsonl")[0]
+    assert line["repo"] == "o/r" and line["exit"] == "error" and "FileNotFoundError" in line["output_tail"]
+
+
+def test_two_ids_that_make_one_folder_are_refused_naming_both(tmp_path, monkeypatch):
+    tree = make_tree(tmp_path, ("a/b.c", "a__b.c"))
+    Engine(monkeypatch, scans=[[candidate("fill")], [candidate("fill")]])
+    marks.scan_project(tree, "o/r", REV, ["a/b.c", "a__b.c"], tmp_path / "scans" / "o__r")
+    write_jsonl(tmp_path / "picked.jsonl", [{"repo": "o/r", "revision": REV, "file": "a/b.c", "position": 0}, {"repo": "o/r", "revision": REV, "file": "a__b.c", "position": 1}])
+    with pytest.raises(fresh.FreshError) as caught:
+        marks.run_rows(tmp_path / "picked.jsonl", tmp_path / "work", tmp_path / "scans", tmp_path / "rows.jsonl")
+    assert "o/r#a/b.c@fill" in str(caught.value) and "o/r#a__b.c@fill" in str(caught.value)
+
+
+def test_rows_copy_a_link_as_a_link_and_never_follow_it(tmp_path, monkeypatch):
+    tree = make_tree(tmp_path, ("src/a.c",))
+    Engine(monkeypatch, scans=[[candidate("fill")]])
+    scans = tmp_path / "scans"
+    marks.scan_project(tree, "o/r", REV, ["src/a.c"], scans / "o__r")
+    secret = tmp_path / "secret.txt"
+    secret.write_text("host file", encoding="utf-8")
+    try:
+        (scans / "o__r" / "src__a.c" / "fill" / "link.txt").symlink_to(secret)
+    except OSError:
+        pytest.skip("this account cannot make symbolic links")
+    write_jsonl(tmp_path / "picked.jsonl", [{"repo": "o/r", "revision": REV, "file": "src/a.c", "position": 0}])
+    marks.run_rows(tmp_path / "picked.jsonl", tmp_path / "work", scans, tmp_path / "rows.jsonl")
+    copied = scans / "rows" / "o__r__src__a.c@fill" / "fill" / "link.txt"
+    assert copied.is_symlink()
+
+
+@pytest.mark.parametrize("source,expected", [
+    ("#define fill(x) ((x) + 1)\nint fill(int n)\n{\n return n;\n}\n", 2),                      # a macro of the same name
+    ("// fill (the old way)\nint fill(int n) { return n; }\n", 2),                              # a comment line
+    ("/* fill (a, b) does it\n * fill (c) too */\nint fill(int n) { return n; }\n", 3),         # a block comment
+    ("int fill(int a,\n         int b);\nint fill(int a, int b)\n{\n return a;\n}\n", 3),     # a prototype over two lines
+    ("int fill(int a,\n         int b)\n{\n return a;\n}\n", 1),                               # a definition over two lines
+    ("int x = fill(3);\nint fill(int n) { return n; }\n", 2),                                  # a call at the top level
+])
+def test_the_definition_line_skips_macros_comments_prototypes_and_calls(tmp_path, source, expected):
+    (tmp_path / "x.c").write_text(source, encoding="utf-8")
+    assert marks.definition_line(tmp_path, "x.c", "fill") == expected
+
+
+def test_resume_leaves_a_scanned_file_alone_keeps_its_log_line_and_scans_the_rest(tmp_path, monkeypatch):
+    tree = make_tree(tmp_path, ("src/a.c", "src/b.c", "src/c.c"))
+    engine = Engine(monkeypatch, loads=["ok", "ok", RuntimeError("never used"), RuntimeError("never used")], scans=[[candidate()], RuntimeError("cbmc died")])
+    out = tmp_path / "out"
+    marks.scan_project(tree, "o/r", REV, ["src/a.c", "src/b.c"], out)          # a is scanned, b is a scan_error
+    assert [entry["outcome"] for entry in read_jsonl(out / "scan-log.jsonl")] == ["scanned", "scan_error"]
+    engine.loads, engine.scans = ["ok", "ok"], [[candidate()], [candidate()]]
+    assert marks.scan_project(tree, "o/r", REV, ["src/a.c", "src/b.c", "src/c.c"], out, resume=True) == {"skipped": 1, "scanned": 2}
+    log = read_jsonl(out / "scan-log.jsonl")
+    assert [(entry["file"], entry["outcome"]) for entry in log] == [("src/a.c", "scanned"), ("src/b.c", "scan_error"), ("src/b.c", "scanned"), ("src/c.c", "scanned")]
+    assert marks.latest_log(out)["src/b.c"]["outcome"] == "scanned" and len(engine.scan_calls) == 4          # a was not scanned a second time
+    (out / "src__a.c" / "scan.json").unlink()          # a scanned file whose scan.json is gone is scanned again
+    engine.loads, engine.scans = ["ok"], [[candidate()]]
+    assert marks.scan_project(tree, "o/r", REV, ["src/a.c"], out, resume=True) == {"scanned": 1}
+    # without resume everything is scanned again and the log starts empty
+    engine.loads, engine.scans = ["ok", "ok", "ok"], [[candidate()]] * 3
+    assert marks.scan_project(tree, "o/r", REV, ["src/a.c", "src/b.c", "src/c.c"], out) == {"scanned": 3} and len(read_jsonl(out / "scan-log.jsonl")) == 3
+
+
+def test_the_scan_command_passes_resume_into_the_sandbox_only_when_asked(tmp_path):
+    make_tree(tmp_path)
+    picked = write_picked(tmp_path, {"o/r": ["src/a.c"]})
+    for resume in (False, True):
+        runner = Runner(lambda argv, cwd: Done("", 0))
+        marks.run_scan(picked, tmp_path / "work", tmp_path / f"scans{resume}", runner=runner, resume=resume)
+        assert ("--resume" in runner.argvs()[0]) is resume and runner.argvs()[0].index("scan-project") < len(runner.argvs()[0])

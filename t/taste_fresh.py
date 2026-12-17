@@ -40,10 +40,10 @@ Prepare policy. Code rarely compiles outside its own build: AnghaBench (da Silva
 https://homepages.dcc.ufmg.br/~fernando/publications/papers/FaustinoCGO21.pdf) found that 4.6% of 698,449 mined functions did, and its repair, type inference,
 changes the types of struct fields, which a bounds check cannot take. So the file is preprocessed with the project's real headers and the flags its build
 states. Each step searches for a header the preprocessor misses: in the tree (not `.git` or `_dawnr_scan`), then in the system roots, and adds the folder it
-finds, up to 64 folders. The steps run in this order and stop at the first where the file preprocesses and the function is the file's own: P0 (no build),
+finds, up to 64 folders. The steps run in this order and stop at the first where the file preprocesses and the function is the file's own: P0 (no build, headers searched in the tree only),
 P1 (`cmake` with CMAKE_EXPORT_COMPILE_COMMANDS, which writes "the exact compiler invocations for every translation unit" to compile_commands.json,
 https://cmake.org/cmake/help/v3.30/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html), P1m (`meson setup`, which writes the same file), P2 (`autoreconf -fi` when
-`configure` is missing, `sh ./configure`, then a make dry run) and P3 (the make dry run alone, when there is a Makefile and P2 did not run). The dry run is
+`configure` is missing, `sh ./configure`, then a make dry run) P3 (the make dry run alone, when there is a Makefile and P2 did not run) and last P0s (P0 with the system folders searched too, tried only after every build step; a header in a system folder, such as another package's `config.h`, must not stand in for the project's own generated one, which P1 to P3 find through the build's flags). The dry run is
 `make -n -B -k -w`, whose output is read for the compile line of the file, as compiledb does (https://github.com/nickdiego/compiledb); make is read by running
 it because its evaluation is dynamic, which is why reading Makefiles statically is hard (Tamrawi et al., ICSE 2012,
 https://atamrawi.github.io/publications/symake-icse2012.pdf). Only `-I`, `-isystem` and `-iquote` folders and `-D` macros are taken from a compile command;
@@ -1286,7 +1286,9 @@ def run_prepare(runner, argv: list[str], tree: Path, seconds: int) -> tuple[str,
 
 
 def policy_steps(tree: Path) -> list[tuple[str, list[list[str]], str | None]]:
-    """The prepare steps that apply to TREE, in order, each as (name, the commands to run, what to read after them: None, "compile_commands" or "make")."""
+    """The prepare steps that apply to TREE, in order, each as (name, the commands to run, what to read after them: None, "compile_commands" or "make"). P0 runs nothing and
+    looks for a missing header in the tree only; the build steps (P1, P1m, P2, P3) look in the tree and then in the system folders; the last step, P0s, is P0 with the
+    system folders, tried only after every build step has failed, so that a project with no build system keeps the coverage P0 once had."""
     tree = Path(tree)
 
     def has(name: str) -> bool:
@@ -1300,6 +1302,7 @@ def policy_steps(tree: Path) -> list[tuple[str, list[list[str]], str | None]]:
         steps.append(("P2", ([] if has("configure") else [["autoreconf", "-fi"]]) + [["sh", "./configure"]], "make"))
     elif any(has(name) for name in MAKEFILES):
         steps.append(("P3", [], "make"))
+    steps.append(("P0s", [], None))
     return steps
 
 
@@ -1381,10 +1384,12 @@ def cached_runner(runner, cache: dict, tree: Path, step: str):
 def prepare_unit(tree: Path, file: str, function: str | None, runner=run_command, log: list | None = None, roots=None, stderr_of=None, cache: dict | None = None):
     """The first step of the prepare policy where the file preprocesses and the function is the file's own: (unit, step, includes, defines). The includes are
     folders relative to the tree (or absolute, outside it); each step searches for headers it misses (`load_with_search`). With FUNCTION None the own-function check
-    is skipped: the step succeeds when the file preprocesses (whole-file scans).
+    is skipped: the step succeeds when the file preprocesses (whole-file scans). P0 searches only the tree for a header it misses (a header of another package in a
+    system folder, such as a `config.h`, must not stand in for the project's own generated one); the build steps and the last step P0s search the system folders too.
 
     With CACHE (a dict the caller keeps for one tree), the notes of a step's commands and the output of its make dry run are kept per (tree, step), so a second
-    file of the same tree does not configure or run make again. A step whose commands were kept does not clear the build folder again. Without CACHE nothing is kept."""
+    file of the same tree does not configure or run make again. A step whose commands were kept does not clear the build folder again. P1 and P1m share the folder `_dawnr_build`, so in a tree with both CMakeLists.txt
+    and meson.build a later file's kept P1 can read the compile_commands.json that meson wrote. Without CACHE nothing is kept."""
     tree, log = Path(tree), log if log is not None else []
     last, loaded_without = "no prepare step ran", False
     for step, commands, reads in policy_steps(tree):
@@ -1402,7 +1407,7 @@ def prepare_unit(tree: Path, file: str, function: str | None, runner=run_command
         entry["defines"], entry["ignored"] = flags["defines"], flags["ignored"]
         includes = list(dict.fromkeys([*flags["includes"], *(build_includes(tree) if reads == "compile_commands" else []), *p0_includes(tree, file)]))
         try:
-            unit, added = load_with_search(tree, file, includes, flags["defines"], entry["header_search"], roots=roots, stderr_of=stderr_of)
+            unit, added = load_with_search(tree, file, includes, flags["defines"], entry["header_search"], roots=() if step == "P0" else roots, stderr_of=stderr_of)
             if function is not None and (function not in unit["own"] or function not in unit["functions"]):
                 loaded_without = True
                 raise ValueError(f"{function} is not a function {file} defines, after preprocessing")

@@ -541,7 +541,7 @@ def test_the_policy_stops_at_the_first_step_that_works(tmp_path, monkeypatch):
 
 def test_a_function_not_in_own_does_not_count_as_prepared(tmp_path, monkeypatch):
     folder = make_pair(tmp_path)
-    Scripted(monkeypatch, loads=[{"own": set(), "functions": {"f": 0}}])
+    Scripted(monkeypatch, loads=[{"own": set(), "functions": {"f": 0}}] * 2)
     with pytest.raises(fresh.Unprepared) as caught:
         fresh.prepare_unit(folder / "base", "src/f.c", "f", Runner(lambda argv, cwd: ""), [])
     assert "f is not a function src/f.c defines" in str(caught.value)
@@ -549,10 +549,10 @@ def test_a_function_not_in_own_does_not_count_as_prepared(tmp_path, monkeypatch)
 
 def test_p1_and_p2_only_run_when_their_file_is_at_the_root(tmp_path, monkeypatch):
     folder = make_pair(tmp_path)
-    assert fresh.policy_steps(folder / "base") == [("P0", [], None)]
+    assert fresh.policy_steps(folder / "base") == [("P0", [], None), ("P0s", [], None)]
     for name in ("CMakeLists.txt", "configure", "meson.build", "Makefile", "configure.ac"):
         (folder / "base" / "src" / name).write_text("", encoding="utf-8")
-    assert fresh.policy_steps(folder / "base") == [("P0", [], None)]
+    assert fresh.policy_steps(folder / "base") == [("P0", [], None), ("P0s", [], None)]
 
 
 CMAKE_COMMAND = ["cmake", "-S", ".", "-B", "_dawnr_build", "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
@@ -568,17 +568,18 @@ def test_the_step_order_and_each_steps_condition(tmp_path):
         for name in names:
             (tree / name).write_text("", encoding="utf-8")
         return fresh.policy_steps(tree)
-    assert steps() == [("P0", [], None)]
-    assert steps("CMakeLists.txt") == [("P0", [], None), ("P1", [CMAKE_COMMAND], "compile_commands")]
-    assert steps("meson.build") == [("P0", [], None), ("P1m", [["meson", "setup", "_dawnr_build", "--buildtype=debug"]], "compile_commands")]
-    assert [step[0] for step in steps("CMakeLists.txt", "meson.build", "configure", "Makefile")] == ["P0", "P1", "P1m", "P2"]          # P3 is skipped after P2
-    assert steps("configure") == [("P0", [], None), ("P2", [["sh", "./configure"]], "make")]          # configure is there: no autoreconf
+    last = ("P0s", [], None)          # P0 with the system folders: always the last step
+    assert steps() == [("P0", [], None), last]
+    assert steps("CMakeLists.txt") == [("P0", [], None), ("P1", [CMAKE_COMMAND], "compile_commands"), last]
+    assert steps("meson.build") == [("P0", [], None), ("P1m", [["meson", "setup", "_dawnr_build", "--buildtype=debug"]], "compile_commands"), last]
+    assert [step[0] for step in steps("CMakeLists.txt", "meson.build", "configure", "Makefile")] == ["P0", "P1", "P1m", "P2", "P0s"]          # P3 is skipped after P2
+    assert steps("configure") == [("P0", [], None), ("P2", [["sh", "./configure"]], "make"), last]          # configure is there: no autoreconf
     assert steps("configure.ac")[1] == ("P2", [["autoreconf", "-fi"], ["sh", "./configure"]], "make")
     assert steps("configure.in")[1] == ("P2", [["autoreconf", "-fi"], ["sh", "./configure"]], "make")
     assert steps("configure", "configure.ac")[1] == ("P2", [["sh", "./configure"]], "make")
     for makefile in ("Makefile", "makefile", "GNUmakefile"):
-        assert steps(makefile) == [("P0", [], None), ("P3", [], "make")]
-    assert [step[0] for step in steps("meson.build", "Makefile")] == ["P0", "P1m", "P3"]
+        assert steps(makefile) == [("P0", [], None), ("P3", [], "make"), last]
+    assert [step[0] for step in steps("meson.build", "Makefile")] == ["P0", "P1m", "P3", "P0s"]
 
 
 def run_pair(folder, runner=None):
@@ -587,7 +588,7 @@ def run_pair(folder, runner=None):
 
 def test_scan_pair_drops_what_does_not_preprocess(tmp_path, monkeypatch):
     folder = make_pair(tmp_path)
-    Scripted(monkeypatch, loads=[ValueError("fatal error: x.h: No such file\nmore")])
+    Scripted(monkeypatch, loads=[ValueError("fatal error: x.h: No such file\nmore")] * 2)
     result = run_pair(folder)
     assert (result["status"], result["reason"], result["detail"]) == ("dropped", "does_not_preprocess", "ValueError: fatal error: x.h: No such file")
     assert json.loads((folder / "result.json").read_text())["reason"] == "does_not_preprocess"
@@ -614,7 +615,7 @@ def test_scan_pair_drops_no_finding_at_base_and_never_scans_the_head(tmp_path, m
 
 def test_scan_pair_drops_a_head_that_cannot_be_prepared_or_drafted(tmp_path, monkeypatch):
     folder = make_pair(tmp_path)
-    Scripted(monkeypatch, loads=["ok", ValueError("gone")], scans=[candidate_row(True)])
+    Scripted(monkeypatch, loads=["ok", ValueError("gone"), ValueError("gone")], scans=[candidate_row(True)])
     assert run_pair(folder)["reason"] == "head_not_comparable"
     folder = make_pair(tmp_path / "two")
     Scripted(monkeypatch, drafts=["ok", {"function": "f", "refused": "x"}], scans=[candidate_row(True)])
@@ -1790,10 +1791,10 @@ def test_a_system_header_is_added_by_its_absolute_folder_and_triage_gets_it_as_i
     tree = folder / "base"
     system = tmp_path / "usr"
     touch(system, "sub/sys_only.h")
-    Scripted(monkeypatch, loads=[preprocessor_failed(), "ok"])
+    Scripted(monkeypatch, loads=[preprocessor_failed(), preprocessor_failed(), "ok"])
     monkeypatch.setattr(fresh, "preprocess_stderr", lambda *a, **k: MISSING.format(path=tree / "src" / "f.c", name="sys_only.h"))
     unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: ""), [], roots=(str(system),))
-    assert includes[-1] == (system / "sub").as_posix()
+    assert step == "P0s" and includes[-1] == (system / "sub").as_posix()          # P0 looks in the tree only; P0s adds the system folder
     row = {**triage_row(tmp_path), "includes": ["src", "/usr/include/x86_64-linux-gnu"], "defines": ["A", "B=2"]}
     argv = fresh.triage_command(row, tmp_path / "t", tmp_path / "out")
     assert argv[argv.index("/dawnr/t/triage.py") + 3:argv.index("--source")] == ["-I", "/p/src", "-I", "/usr/include/x86_64-linux-gnu", "-D", "A", "-D", "B=2"]
@@ -1971,7 +1972,7 @@ def test_the_decisive_line_is_the_first_with_error_else_the_first_line():
 def test_the_step_log_and_the_drop_detail_keep_the_decisive_line(tmp_path, monkeypatch):
     folder = make_pair(tmp_path)
     message = "the preprocessor failed: In file included from f.c:2:\nlock_ops.h:298:2: error: #error \"no locking method selected\"\n"
-    Scripted(monkeypatch, loads=[ValueError(message)])
+    Scripted(monkeypatch, loads=[ValueError(message)] * 2)
     monkeypatch.setattr(fresh, "preprocess_stderr", lambda *a, **k: "")
     log = []
     with pytest.raises(fresh.Unprepared) as caught:
@@ -1979,7 +1980,7 @@ def test_the_step_log_and_the_drop_detail_keep_the_decisive_line(tmp_path, monke
     assert log[0]["error"] == caught.value.args[0]
     assert "error: #error" in log[0]["error"] and "In file included" not in log[0]["error"]
     folder = make_pair(tmp_path / "again")
-    Scripted(monkeypatch, loads=[ValueError(message)])
+    Scripted(monkeypatch, loads=[ValueError(message)] * 2)
     result = run_pair(folder)
     assert result["reason"] == "does_not_preprocess" and "error: #error" in result["detail"] and "In file included" not in result["detail"]
     Scripted(monkeypatch, drafts=[RuntimeError("Traceback noise\nreal error: the thing")])
@@ -2430,7 +2431,7 @@ def test_prepare_unit_with_no_function_succeeds_when_the_file_preprocesses(tmp_p
     Scripted(monkeypatch, loads=[{"own": set(), "functions": {}}])
     unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", None, Runner(lambda argv, cwd: ""), [])
     assert step == "P0" and unit["own"] == set()
-    Scripted(monkeypatch, loads=[ValueError("fatal error: x.h: No such file or directory")] * 1)
+    Scripted(monkeypatch, loads=[ValueError("fatal error: x.h: No such file or directory")] * 2)
     with pytest.raises(fresh.Unprepared) as caught:
         fresh.prepare_unit(tree, "src/f.c", None, Runner(lambda argv, cwd: ""), [])          # a file that does not preprocess still fails
     assert "x.h" in str(caught.value) and not isinstance(caught.value, fresh.FunctionNotFound)
@@ -2474,3 +2475,46 @@ def test_a_cache_keeps_a_make_dry_run_that_timed_out(tmp_path, monkeypatch):
     log = []
     unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", None, runner, log, cache=cache)
     assert len(runner.calls) == 1 and step == "P3" and defines == ["PARTIAL"] and "timeout after 120 seconds" in log[1]["make"]
+
+
+def fido_world(tmp_path, monkeypatch, *, makefile):
+    """A file whose header `config.h` is found only in a system root (another package's), as json-c's did in /usr/include/fido: the preprocessor fails until the
+    system folder is on the include path."""
+    tree = make_pair(tmp_path) / "base"
+    if makefile:
+        touch(tree, "Makefile")
+    system = tmp_path / "usr"
+    touch(system, "fido/config.h")
+    wanted = (system / "fido").as_posix()
+    calls = []
+
+    def load_unit(source, includes, defines, compiler="gcc", machine="LP64", timeout=120):
+        calls.append(list(includes))
+        if wanted not in [Path(item).as_posix() for item in includes]:
+            raise preprocessor_failed()
+        return {"own": {"f"}, "functions": {"f": 0}}
+    monkeypatch.setattr(scaffold, "load_unit", load_unit)
+    monkeypatch.setattr(fresh, "preprocess_stderr", lambda source, includes, defines, *a, **k: "" if wanted in [Path(item).as_posix() for item in includes]
+                        else MISSING.format(path=tree / "src" / "f.c", name="config.h"))
+    return tree, system, wanted
+
+
+def test_p0_does_not_take_a_header_of_another_package_from_a_system_folder_and_p0s_does_when_nothing_else_works(tmp_path, monkeypatch):
+    tree, system, wanted = fido_world(tmp_path, monkeypatch, makefile=False)
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: ""), log, roots=(str(system),))
+    assert step == "P0s" and includes[-1] == wanted          # no build system: the old coverage is kept, at the last step
+    assert [entry["step"] for entry in log] == ["P0", "P0s"] and log[0]["ok"] is False and log[0]["header_search"] == [] and log[1]["header_search"] == [{"added": wanted, "for": "config.h"}]
+
+
+def test_a_build_step_is_tried_before_the_system_folders_are_searched_by_p0s(tmp_path, monkeypatch):
+    tree, system, wanted = fido_world(tmp_path, monkeypatch, makefile=True)
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: Done("make: Nothing to be done\n", 0)), log, roots=(str(system),))
+    assert step == "P3" and [entry["step"] for entry in log] == ["P0", "P3"] and log[0]["ok"] is False and log[0]["header_search"] == []          # P0 did not take the system header
+    # with no root, a build step has no better luck, and P0s is the last step tried, with the same search as P0 has had
+    Scripted(monkeypatch, loads=[preprocessor_failed()] * 3)
+    log = []
+    with pytest.raises(fresh.Unprepared):
+        fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: Done("", 0)), log, roots=())
+    assert [entry["step"] for entry in log] == ["P0", "P3", "P0s"]

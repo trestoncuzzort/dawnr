@@ -3,8 +3,8 @@
 
     taste_marks.py fetch        --projects FILE --work DIR
     taste_marks.py pick         --projects FILE --work DIR --per-project K [--start S] --out FILE [--seed TEXT]
-    taste_marks.py scan         --picked FILE --work DIR --out DIR [--jobs 3] [--seconds 7200] [--dawnr T_DIR]
-    taste_marks.py scan-project --tree DIR --repo OWNER/NAME --revision SHA --files FILE --out DIR       (runs inside the sandbox)
+    taste_marks.py scan         --picked FILE --work DIR --out DIR [--jobs 3] [--seconds 7200] [--dawnr T_DIR] [--resume]
+    taste_marks.py scan-project --tree DIR --repo OWNER/NAME --revision SHA --files FILE --out DIR [--resume]       (runs inside the sandbox)
     taste_marks.py rows         --picked FILE --work DIR --scans DIR --out FILE
     taste_marks.py seal         --rows FILE --run DIR --out FILE
     taste_marks.py sheet        --rows FILE --seed TEXT --out DIR
@@ -20,10 +20,11 @@ The triage itself is not here: `taste_fresh.py triage-all` runs on the rows file
 2. `triage-all` runs the frozen filter on the rows. `seal` writes each row's decision to a file whose SHA-256 is published before any mark exists. It holds the
    decision of the run (the checklist's answer included) and the decision before the checklist (run 5: a row R4 showed counts as shown, whatever the checklist said).
 3. `sheet` writes the findings for one person to mark, shown and held together in a shuffled order and with nothing from triage on them: the project, file, function,
-   a link, what failed, the input and the sanitizer's line, all taken from the raw scan. `key.json` is the only file that links a card's number to a row.
+   a link, what failed, the input and the sanitizer's line, all taken from the raw scan. `key.json` is the only file that links a card's number to a row. `sheet` will
+   not write over a marks.csv that holds a mark or a key.json that differs from the new key.
 4. `score` joins the marks with the sealed decisions: `yes` is useful, `no` is not useful, `skip` and an empty mark are left out. It refuses when the sealed file is
    not the one whose SHA-256 was published. It reports each run, show everything and hold everything with the measures and the verdict of taste_fresh.py.
-   `counts` reads the files the commands wrote and gives the funnel of the test; every number of the test report comes from `counts` or `score`.
+   `score` also counts the sealed decisions over every sealed row, marked or not (`sealed_decisions`). `counts` reads the files the commands wrote and gives the funnel of the test; every number of the test report comes from `counts` or `score`.
 
 The measure is an "effective false positive", a finding developers "did not take positive action after seeing" (Sadowski et al. 2018, CACM 61(4):58-66,
 https://6826.csail.mit.edu/2020/papers/google-analysis-cacm.pdf). The marks are blind: the person marking does not know which result belongs to which treatment
@@ -219,11 +220,11 @@ def run_pick(projects_file: Path, work: Path, per_project: int, start: int, out:
 
 # ----- scan (outside the sandbox) -----
 
-def scan_command(tree: Path, files_json: Path, project_out: Path, repo: str, revision: str, t_dir: Path, seconds: int) -> list[str]:
+def scan_command(tree: Path, files_json: Path, project_out: Path, repo: str, revision: str, t_dir: Path, seconds: int, resume: bool = False) -> list[str]:
     """One project's sandbox: the t folder read only, its tree read-write, its file list read only and its own output folder."""
     absolute = [fresh.posix(os.path.abspath(path)) for path in (t_dir, tree, files_json, project_out)]          # bubblewrap wants absolute sources
     binds = [("ro", absolute[0], "/dawnr/t"), ("rw", absolute[1], "/w/tree"), ("ro", absolute[2], "/w/files.json"), ("rw", absolute[3], "/out")]
-    command = ["python3", "-B", "/dawnr/t/taste_marks.py", "scan-project", "--tree", "/w/tree", "--repo", repo, "--revision", revision, "--files", "/w/files.json", "--out", "/out"]
+    command = ["python3", "-B", "/dawnr/t/taste_marks.py", "scan-project", "--tree", "/w/tree", "--repo", repo, "--revision", revision, "--files", "/w/files.json", "--out", "/out", *(["--resume"] if resume else [])]
     return fresh.sandbox_command(binds, command, seconds=seconds)
 
 
@@ -239,8 +240,9 @@ def picked_by_project(picked_file: Path) -> list[tuple[str, str, list[str]]]:
     return [(repo, revision, files) for repo, (revision, files) in found.items()]
 
 
-def run_scan(picked_file: Path, work: Path, out: Path, jobs: int = 3, seconds: int = SCAN_SECONDS, t_dir: Path = HERE, runner=fresh.run_command) -> dict:
-    """One sandbox for each project, JOBS of them at a time. A sandbox that exits with anything but 0 is a line in `OUT/scan-runs.jsonl` with the tail of its output."""
+def run_scan(picked_file: Path, work: Path, out: Path, jobs: int = 3, seconds: int = SCAN_SECONDS, t_dir: Path = HERE, runner=fresh.run_command, resume: bool = False) -> dict:
+    """One sandbox for each project, JOBS of them at a time. A sandbox that exits with anything but 0, ends by the time limit, or cannot be started is a line in
+    `OUT/scan-runs.jsonl` with the tail of its output; it does not stop the other projects. RESUME is passed on to `scan-project`."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
@@ -251,17 +253,20 @@ def run_scan(picked_file: Path, work: Path, out: Path, jobs: int = 3, seconds: i
 
     def one(item: tuple[str, str, list[str]]) -> str:
         repo, revision, files = item
-        tree, project_out = tree_of(work, repo), out / tree_name(repo)
-        if not tree.is_dir():
-            log_run(repo, revision, "no tree", f"{tree} is not there; run fetch first")
-            return "failed"
-        project_out.mkdir(parents=True, exist_ok=True)
-        files_json = out / FILES_FOLDER / f"{tree_name(repo)}.json"
-        fresh.write_json(files_json, files)
         try:
-            done = runner(scan_command(tree, files_json, project_out, repo, revision, t_dir, seconds), timeout=seconds + 120)
+            tree, project_out = tree_of(work, repo), out / tree_name(repo)
+            files_json = out / FILES_FOLDER / f"{tree_name(repo)}.json"
+            fresh.write_json(files_json, files)          # before the tree check, so that `counts` has every picked file
+            if not tree.is_dir():
+                log_run(repo, revision, "no tree", f"{tree} is not there; run fetch first")
+                return "failed"
+            project_out.mkdir(parents=True, exist_ok=True)
+            done = runner(scan_command(tree, files_json, project_out, repo, revision, t_dir, seconds, resume), timeout=seconds + 120)
         except subprocess.TimeoutExpired:
             log_run(repo, revision, "timeout", "")
+            return "failed"
+        except OSError as error:
+            log_run(repo, revision, "error", f"{type(error).__name__}: {error}")
             return "failed"
         if done.returncode != 0:
             log_run(repo, revision, done.returncode, (done.stdout or "") + "\n" + (done.stderr or ""))
@@ -311,15 +316,21 @@ def scan_file(tree: Path, file: str, repo: str, revision: str, out: Path, runner
     return entry
 
 
-def scan_project(tree: Path, repo: str, revision: str, files: list[str], out: Path, runner=fresh.run_command) -> dict:
-    """Every file in order. Each file's line goes to `OUT/scan-log.jsonl` as the file ends; the log starts empty, since every file is scanned again."""
+def scan_project(tree: Path, repo: str, revision: str, files: list[str], out: Path, runner=fresh.run_command, resume: bool = False) -> dict:
+    """Every file in order. Each file's line goes to `OUT/scan-log.jsonl` as the file ends. The log starts empty, since every file is scanned again, unless RESUME: then a
+    file whose last log line says `scanned` and whose scan.json is there is left as it is (counted as `skipped`), and the earlier log lines stay."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     log = out / LOG_NAME
-    log.write_text("", encoding="utf-8")
+    earlier = latest_log(out) if resume else {}
+    if not resume:
+        log.write_text("", encoding="utf-8")
     cache: dict = {}
     counts: dict[str, int] = {}
     for file in files:
+        if earlier.get(file, {}).get("outcome") == "scanned" and (out / file_slug(file) / "scan.json").is_file():
+            counts["skipped"] = counts.get("skipped", 0) + 1
+            continue
         entry = scan_file(Path(tree), file, repo, revision, out, runner, cache)
         fresh.append_jsonl(log, entry)
         counts[entry["outcome"]] = counts.get(entry["outcome"], 0) + 1
@@ -339,7 +350,7 @@ def run_rows(picked_file: Path, work: Path, scans: Path, out: Path) -> dict:
     folders = scans / ROWS_FOLDER
     shutil.rmtree(folders, ignore_errors=True)          # derived from the scans: made again each time
     counts = collections.Counter()
-    rows, seen = [], set()
+    rows, seen = [], {}          # seen: the folder name of each row id
     for repo, revision, files in picked_by_project(picked_file):
         project_out = scans / tree_name(repo)
         logged = latest_log(project_out)
@@ -358,15 +369,18 @@ def run_rows(picked_file: Path, work: Path, scans: Path, out: Path) -> dict:
             counts["refused"] += len(report.get("refused") or [])
             for candidate in report.get("candidates") or []:
                 identity = row_id(repo, file, candidate["function"])
-                if identity in seen:
+                if identity in seen.values():
                     continue
-                seen.add(identity)
-                folder = folders / fresh.slug(identity)
+                name = fresh.slug(identity)
+                if name in seen:
+                    raise FreshError(f"{seen[name]} and {identity} would both be written to the folder {name}")
+                seen[name] = identity
+                folder = folders / name
                 folder.mkdir(parents=True)
                 for name in (candidate["function"], f"{candidate['function']}-gate", f"{candidate['function']}-sample"):
                     source = project_out / file_slug(file) / name
                     if source.is_dir():
-                        shutil.copytree(source, folder / name)
+                        shutil.copytree(source, folder / name, symlinks=True)          # a link written inside the sandbox is copied as a link, never followed
                 fresh.write_json(folder / "scan.json", fresh.scan_report(candidate, file, repo, revision))
                 rows.append({"id": identity, "repo": repo, "revision": revision, "file": file, "function": candidate["function"],
                              "project": fresh.posix(os.path.abspath(tree_of(work, repo))), "scan": fresh.posix(os.path.abspath(folder)),
@@ -404,15 +418,21 @@ def run_seal(rows_file: Path, run: Path, out: Path) -> str:
 # ----- sheet -----
 
 def definition_line(tree: Path, file: str, function: str) -> int | None:
-    """The line where FUNCTION is defined in FILE of the tree: the first that starts in column 0, holds `FUNCTION (` (the name may start the line) and does not end in `;` (a declaration)."""
+    """The line where FUNCTION is defined in FILE of the tree: the first that starts in column 0 (not a `#`, `//`, `/*` or `*` line), holds `FUNCTION (` (the name may
+    start the line) and is followed by a `{` before any `;` (a declaration or a call has a `;` first)."""
     try:
         text = (Path(tree) / file).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
     pattern = re.compile(r"^(?=\S).*\b" + re.escape(function) + r"\s*\(")          # a line that starts in column 0; the name may be its first word
-    for number, line in enumerate(text.splitlines(), 1):
-        if pattern.match(line) and not line.rstrip().endswith(";"):
-            return number
+    offset = 0
+    for number, line in enumerate(text.splitlines(keepends=True), 1):
+        found = None if line.startswith(("#", "//", "/*", "*")) else pattern.match(line.rstrip("\r\n"))
+        if found:
+            after = re.search(r"[{;]", text[offset + found.end():])
+            if after and after.group(0) == "{":
+                return number
+        offset += len(line)
     return None
 
 
@@ -469,14 +489,28 @@ def scan_row_of(row: dict) -> dict:
     return found[0]
 
 
+def refuse_to_overwrite(out: Path, key: dict[str, str]) -> None:
+    """A marks.csv with any mark in it, or a key.json that is not the new key, is not written over: marks cannot be made again."""
+    marked = Path(out) / "marks.csv"
+    if marked.is_file():
+        for line in marked.read_text(encoding="utf-8-sig").splitlines()[1:]:
+            if line.partition(",")[2].strip():
+                raise FreshError(f"{marked} already holds marks; the sheet will not write over them (use a new --out)")
+    keyed = Path(out) / "key.json"
+    if keyed.is_file() and fresh.read_result(keyed) != key:
+        raise FreshError(f"{keyed} is not the key of these rows and seed; the sheet will not write over it (use a new --out)")
+
+
 def run_sheet(rows_file: Path, seed: str, out: Path) -> dict:
     rows = sorted(fresh.read_jsonl(rows_file), key=lambda row: hashlib.sha256(f"{seed}:{row['id']}".encode("utf-8")).hexdigest())
     out = Path(out)
+    key = {str(number): row["id"] for number, row in enumerate(rows, 1)}
+    refuse_to_overwrite(out, key)
     out.mkdir(parents=True, exist_ok=True)
     cards = [card(number, row, scan_row_of(row)) for number, row in enumerate(rows, 1)]
     (out / "sheet.md").write_text("# Findings to mark\n\n" + QUESTION + "\n\n" + "\n".join(cards), encoding="utf-8", newline="\n")
     (out / "marks.csv").write_text("number,mark\n" + "".join(f"{number},\n" for number in range(1, len(rows) + 1)), encoding="utf-8", newline="\n")
-    fresh.write_json(out / "key.json", {str(number): row["id"] for number, row in enumerate(rows, 1)})
+    fresh.write_json(out / "key.json", key)
     return {"cards": len(rows)}
 
 
@@ -539,7 +573,11 @@ def run_score(sealed_file: Path, sha: str, key_file: Path, marks_file: Path) -> 
     for name, pairs in labelled.items():
         measures = fresh.metrics(pairs)
         runs[name] = {**measures, **fresh.verdict_of(measures)}
-    return {"sealed_sha256": actual, "counts": counts, "runs": runs, "baselines": fresh.baselines(counts["useful"], counts["not_useful"])}
+    every = list(sealed.values())
+    decisions = {"n": len(every), **{f"run4_{name}": sum(1 for item in every if item["run4"] == name) for name in ("show", "unknown", "hold")},
+                 **{f"run5_{name}": sum(1 for item in every if item["run5"] == name) for name in ("show", "unknown", "hold")},
+                 "checklist_held_after_r4": sum(1 for item in every if item["run5"] == "show" and item["run4"] == "hold")}
+    return {"sealed_sha256": actual, "counts": counts, "sealed_decisions": decisions, "runs": runs, "baselines": fresh.baselines(counts["useful"], counts["not_useful"])}
 
 
 def score_table(summary: dict) -> str:
@@ -551,7 +589,8 @@ def score_table(summary: dict) -> str:
                       fresh.fmt_ci(run["specificity"], run.get("specificity_ci")), fresh.verdict_text(run)))
     widths = [max(len(str(line[index])) for line in lines) for index in range(len(head))]
     text = "\n".join("  ".join(str(cell).ljust(widths[index]) for index, cell in enumerate(line)) for line in lines) + "\n"
-    return text + "counts: " + json.dumps(summary["counts"], sort_keys=True) + "\n"
+    return (text + "counts: " + json.dumps(summary["counts"], sort_keys=True) + "\n"
+            + "sealed decisions, every sealed row (marked or not): " + json.dumps(summary["sealed_decisions"], sort_keys=True) + "\n")
 
 
 # ----- counts -----
@@ -572,8 +611,9 @@ def run_counts(work: Path, scans: Path) -> dict:
                 continue
             report = fresh.read_result(project_out / file_slug(file) / "scan.json")
             if report is None:
-                totals["scan_json_missing"] += 1
+                totals["scan_json_missing"] += 1          # `rows` does not count such a file as scanned either
                 continue
+            totals["files_scanned"] += 1
             totals["functions"] += int(report.get("functions") or 0)
             totals["drafted"] += int(report.get("drafted") or 0)
             totals["candidates"] += len(report.get("candidates") or [])
@@ -582,7 +622,7 @@ def run_counts(work: Path, scans: Path) -> dict:
     runs = fresh.read_jsonl(scans / RUNS_NAME)
     return {"projects_fetched": fetches["fetched"] + fetches["skipped"], "projects_fetch_failed": fetches["failed"], "files_picked": picked,
             "files_preprocessed": outcomes["scanned"] + outcomes["scan_error"], "files_does_not_preprocess": outcomes["does_not_preprocess"], "files_scan_error": outcomes["scan_error"],
-            "files_scanned": outcomes["scanned"], "functions": totals["functions"], "drafted": totals["drafted"], "refused": sum(refusals.values()),
+            "files_scanned": totals["files_scanned"], "functions": totals["functions"], "drafted": totals["drafted"], "refused": sum(refusals.values()),
             "refused_by_reason": dict(refusals.most_common()), "candidates": totals["candidates"], "scan_json_missing": totals["scan_json_missing"], "sandbox_runs_failed": len(runs)}
 
 
@@ -608,12 +648,14 @@ def build_parser() -> argparse.ArgumentParser:
     item.add_argument("--jobs", type=int, default=3)
     item.add_argument("--seconds", type=int, default=SCAN_SECONDS)
     item.add_argument("--dawnr", type=Path, default=HERE, help="the t/ folder bound read only into each sandbox")
+    item.add_argument("--resume", action="store_true", help="in each sandbox, leave a file alone whose scan finished (see scan-project)")
     item = sub.add_parser("scan-project", help="inside the sandbox: prepare and scan each file of one project")
     item.add_argument("--tree", type=Path, required=True)
     item.add_argument("--repo", required=True)
     item.add_argument("--revision", required=True)
     item.add_argument("--files", type=Path, required=True)
     item.add_argument("--out", type=Path, required=True)
+    item.add_argument("--resume", action="store_true", help="skip a file whose log line says scanned and whose scan.json is there; keep the earlier log lines")
     item = sub.add_parser("rows", help="one row, with its own scan folder, for each candidate of the scans")
     item.add_argument("--picked", type=Path, required=True)
     item.add_argument("--work", type=Path, required=True)
@@ -654,9 +696,9 @@ def main(argv=None, runner=fresh.run_command) -> int:
                 sys.stdout.write(f"{item['repo']}: {item['available']} files available, {item['picked']} picked{', ' + item['note'] if item.get('note') else ''}\n")
             say({"picked": len(rows)})
         elif args.command == "scan":
-            say(run_scan(args.picked, args.work, args.out, args.jobs, args.seconds, args.dawnr, runner))
+            say(run_scan(args.picked, args.work, args.out, args.jobs, args.seconds, args.dawnr, runner, args.resume))
         elif args.command == "scan-project":
-            say(scan_project(args.tree, args.repo, args.revision, fresh.read_json(args.files), args.out, runner))
+            say(scan_project(args.tree, args.repo, args.revision, fresh.read_json(args.files), args.out, runner, args.resume))
         elif args.command == "rows":
             say(run_rows(args.picked, args.work, args.scans, args.out))
         elif args.command == "seal":
