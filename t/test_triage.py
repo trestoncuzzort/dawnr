@@ -686,6 +686,12 @@ def test_a_mark_with_another_value_or_no_finding_is_refused_and_writes_nothing(t
 
 # command line
 
+def test_the_default_home_with_no_dawnr_home_is_the_data_folder_the_launcher_and_privacy_md_name(tmp_path, monkeypatch):
+    monkeypatch.delenv("DAWNR_HOME", raising=False)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    assert triage.default_home() == tmp_path / ".local" / "share" / "dawnr"
+
+
 def test_the_command_line_marks_a_finding_into_the_home_it_is_given(tmp_path, capsys):
     assert triage.main(["--mark", "scan:a@b:f", "useful", "--why", "fixed", "--home", str(tmp_path / "home")]) == 0
     assert json.loads((tmp_path / "home" / "taste" / "marks.jsonl").read_text(encoding="utf-8"))["why"] == "fixed"

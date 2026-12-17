@@ -449,14 +449,14 @@ def mark(finding: str, value: str, why: str, home: Path) -> dict:
 
 
 def default_home() -> Path:
-    return Path(os.environ.get("DAWNR_HOME") or Path.home() / ".dawnr")
+    return Path(os.environ.get("DAWNR_HOME") or Path.home() / ".local/share/dawnr")
 
 
 def _mark_main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="triage --mark", description="Say whether a finding turned out useful.")
     parser.add_argument("--mark", nargs=2, metavar=("ID", "VALUE"), required=True, help="the finding's id, and useful or not-useful")
     parser.add_argument("--why", default="", help="a sentence on why")
-    parser.add_argument("--home", type=Path, default=None, help="where the marks are kept (default $DAWNR_HOME or ~/.dawnr)")
+    parser.add_argument("--home", type=Path, default=None, help="where the marks are kept (default $DAWNR_HOME or ~/.local/share/dawnr)")
     args = parser.parse_args(argv)
     try:
         line = mark(args.mark[0], args.mark[1], args.why, args.home or default_home())
