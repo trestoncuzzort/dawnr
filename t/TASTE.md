@@ -46,10 +46,12 @@ faith and ignore its results. The paper says nothing about hiding findings. The 
 filter's own choices, not the paper's:
 
 - It hides nothing for good. A held row is kept in the report with the rule that held it, so a person can overrule it
-  and a wrong rule can be found out.
+  and a wrong rule can be found out. When a hold beat a show by R4, the reason says that R4 would have shown it, and the row's
+  `also` lists the other rules that fired.
 - When rules disagree, the holds that rest on stated facts (R1 and R6) beat a show by R4, because a finding that does not come
   through the callers, or that the project says is intended, is not worth a maintainer's time whoever sends the input
-  further up. The row names the other rules that fired in `also`, and nothing is deleted, so a held row can be found and overruled.
+  further up. The report keeps the fact that a sender was named: the held row's reason ends with "Rule R4 would have shown it" and R4's
+  reason, its sources include R4's, and its `also` field lists R4. Nothing is deleted, so a held row can be found and overruled.
 
 ## How a finding is decided
 
@@ -140,7 +142,7 @@ seen, so it forms no belief either, and the parameter's note names the place. A 
 function counts as a call. A file that does not preprocess, for instance because a generated header is missing, is read
 as plain text, and its sites say so.
 
-The limits, which every report repeats:
+The limits, the first three of which every report repeats:
 
 - C only.
 - Calls through function pointers and macros the preprocessor did not expand are not seen.
@@ -203,7 +205,7 @@ names are the keys of the scan's witness, or else of the sampler's first draws w
 
 R4's second case rests on the same paper: a real caller passes the failing input. Its reason says the stated values still reach the
 failure "for the inputs it names", and its source is Pulse-X alone. The inputs no sender is named for are still dawnr's own draws, so
-the checklist (C1 and C2) is the check on them.
+when a model runs, the checklist (C1 and C2) is the check on them; without one, nothing is.
 
 R5 never decides on its own. When R1 holds a row because of a trusted sender's `real` expression, the reason says R5:
 the value is outside what real senders send.
@@ -225,8 +227,9 @@ always allowed:
 Code makes the decision from the answers alone:
 
 - **Hold**, in this order: C3 no; C4 yes; C5 yes; C6 yes, unless C2 is yes and C1 is a real sender or a program
-  (when the answers say a real sender sends that value, it outranks the callers inside the checklist, though among the rules R1 comes before R4; the code reads the
-  answers' labels and does not check that the reason names the sender); or the sender is a program and C2 is no.
+  (when the answers say a real sender sends that value, it outranks the callers inside the checklist, because a model's reading of the callers' code is weaker evidence than R1's
+  complete check under stated beliefs; among the rules a complete check under the callers' beliefs beats a named sender, so the two
+  layers differ on purpose; the code reads the answers' labels and does not check that the reason names the sender); or the sender is a program and C2 is no.
 - **Show**: C3 yes, none of those hold cases true (an unknown C4, C5 or C6 does not make its hold case true), and a real
   sender: a person, a config file, a device file or a network peer, or a program when C2 is yes.
 - **Unknown** otherwise, naming the first item that blocks a decision.
@@ -256,10 +259,10 @@ What the model may not do, and what is kept:
 
 On the terminal: a line of counts, then **Shown**, **Unknown, a person decides** and **Held, hidden from the shown
 list and kept here with the reason**. Each row is the function and its file, the rule that decided it if one did, its
-reason and its sources, and the report ends with its limits.
+reason, the other rules that fired when there are any (a line "also fired"), and its sources, and the report ends with its limits.
 
 With `--json OUT`, the same report in full, as `dawnr-triage/1`: for each row its id (`scan:REPOSITORY@REVISION:FUNCTION`),
-the scan's own row, the caller count, the gate's result, the rule, `overruled` (R4 when the checklist held a finding R4 had shown,
+the scan's own row, the caller count, the gate's result, the rule, `also` (the other rules that fired, R2 last; empty when a model decided), `overruled` (R4 when the checklist held a finding R4 had shown,
 otherwise null), `model_error` (the error when the checklist could not run on a finding R4 showed, otherwise null), the checklist's
 answers when a model was asked, the decision, the reason and the sources; also the counts, the model used and how many questions it was asked, and the
 limits.
