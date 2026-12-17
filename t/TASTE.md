@@ -24,6 +24,9 @@ request card, and the 9 scan rows shaped the idea ([the record](PREDICT-2026-12-
 Subsurface #5209, is also the source named for rule R1 and checklist item C6 below, so it is not held out; the check
 showed it anyway, so the score was not helped by this.
 
+These numbers are for the filter before R8, the rule that holds a raw finding no sender of the domain file supplies (see "The
+named rules"). The filter with R8 has not been measured yet.
+
 The same run says more about raw scan findings, the part the filter is for: it held 3 of the 9 scan rows, and all 6 it
 showed went unused. The 8 raw findings behind merged fixes went through caller counting and the gate only, and the gate
 held none of them; what the rules and the model would do with them was not measured. Neither set can show whether the bar is
@@ -53,11 +56,16 @@ For each finding in the scan, in this order:
 1. **Caller counting.** Find the calls to the function in the project and sort what each one passes.
 2. **The domain gate.** Put what the domain file and the callers support in front of the case as assumptions and
    check the proof again.
-3. **The named rules** (below). If one fires it decides, and no later step overrules it.
-4. **The checklist.** Only for a finding no rule decided, and when a provider is configured and you did not give
-   `--no-model`: a model answers six questions and plain code turns the answers into show, hold or unknown.
+3. **The named rules** (below). The rules decide every finding. A raw finding is shown only when R4 says a real sender
+   sends its input, or R7 says the domain file is in error. Every other finding is held, by R1, R3, R6 or R8, with a reason.
+4. **The checklist.** Only for a finding R4 showed, and when a provider is configured and you did not give
+   `--no-model`: a model answers six questions and plain code turns the answers into show, hold or unknown. If the
+   checklist holds the finding, the row is held and its `overruled` field says R4. If it shows the finding or cannot decide,
+   R4's show stands. A finding R7 showed is never sent to the model.
 
-With `--no-model`, or with no provider, a finding no rule decided is shown, with the reason "no rule applied; shown".
+With `--no-model`, or with no provider, R4's show stands with no check. No finding is left without a rule, so none is shown
+for lack of one: a finding no sender supplies is held by R8, and its reason says how to show it, which is to name who sends
+its inputs in the domain file.
 The model runs by default. The 2026-12-17 measurement first found the model step held a useful finding. Both of its
 holds came from a contradiction in the decision code, which C6 below now settles. The re-score of the recorded answers
 found it holds none, so the decision rule written before the run says the model runs. The numbers, and the amendment
@@ -156,28 +164,35 @@ as one nothing was wrong with.
 
 ## The named rules
 
-R1, R4 and R5 come from a maintainer's reply on a public pull request, R2 from a published paper, and R6 from a project's own
-comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's vacuity control
-([NATIVE-CASES.md](NATIVE-CASES.md)); neither has a reply or a paper behind it. A rule that fires decides.
-The order of precedence is R7, R4, R2 (show), then R1, R3, R6 (hold). The decision names the rule that decided and lists
-every other rule that fired.
+R1, R4 and R5 come from a maintainer's reply on a public pull request, R2 and R8 from published papers, and R6 from a
+project's own comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's
+vacuity control ([NATIVE-CASES.md](NATIVE-CASES.md)); neither has a reply or a paper behind it. A rule that fires decides.
+The order of precedence is R7 and R4 (show), then R1, R3 and R6 (hold). R8 holds what none of them decided, so every finding
+has a rule. The decision names the rule that decided and lists every other rule that fired, then R2 when it fired.
+
+R8 follows Pulse-X (Le et al., OOPSLA 2022), which reports a bug only when it is manifest, that is, when it does not
+depend on the calling context. A dawnr finding fails for inputs dawnr chose itself, so it is latent unless something real
+supplies the failing input, and in dawnr that is a sender the domain file names. R2 used to show a finding because some call
+sites guard an input and others do not. That is deviance, and it does not show that anything real sends the failing value,
+so R2 is now a note: it is listed in `also`, and R8's reason names the deviant sites.
 
 | rule | decision | the rule | where it comes from |
 |---|---|---|---|
 | R1 | hold | The domain file and the callers state assumptions that rule out the failing input, and the check under them is complete. | [subsurface #5209](https://github.com/subsurface/subsurface/pull/5209) |
-| R2 | show | Some call sites guard the input and others do not, and the sites that do not are the deviants. | [Engler et al. 2001](https://web.stanford.edu/~engler/deviant-sosp-01.pdf) |
+| R2 | note, never decides | Some call sites guard the input and others do not. It is listed in `also`, and R8's reason names the deviant sites. | [Engler et al. 2001](https://web.stanford.edu/~engler/deviant-sosp-01.pdf) |
 | R3 | hold | The scan marked its own draft as a guess, and no caller or domain fact supports the failing input. | the scan's own marking, [native_scaffold.py](native_scaffold.py) |
 | R4 | show | A person, a config file, a device file or an untrusted program or network sends the input, so any value is real. | [PX4 #29121](https://github.com/PX4/PX4-Autopilot/pull/29121), [libcoap #2230](https://github.com/obgm/libcoap/pull/2230) |
 | R5 | (the reason R1 gives) | A trusted program sends the input and the failing value is outside what that program records sending. | [PX4 #29134](https://github.com/PX4/PX4-Autopilot/pull/29134) |
 | R6 | hold | The domain file lists the behaviour as intended. | [json-c linkhash.c](https://github.com/json-c/json-c/blob/master/linkhash.c) |
 | R7 | show | The assumptions rule out every input, so the file or the callers' reading is wrong: shown as a domain file error. | [NATIVE-CASES.md](NATIVE-CASES.md) |
+| R8 | hold | Held as latent: the finding fails only for some values of its inputs, and no sender in the domain file sends them. | [Pulse-X, Le et al. 2022](https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf) |
 
 R5 never decides on its own. When R1 holds a row because of a trusted sender's `real` expression, the reason says R5:
 the value is outside what real senders send.
 
 ## The checklist, and what the model may and may not do
 
-For a finding no rule decided, a model answers six questions. Each answer comes from a fixed list, and `unknown` is
+For a finding R4 showed, a model answers six questions. Each answer comes from a fixed list, and `unknown` is
 always allowed:
 
 | item | question | answers | where it comes from |
@@ -226,8 +241,8 @@ list and kept here with the reason**. Each row is the function and its file, the
 reason and its sources, and the report ends with its limits.
 
 With `--json OUT`, the same report in full, as `dawnr-triage/1`: for each row its id (`scan:REPOSITORY@REVISION:FUNCTION`),
-the scan's own row, the caller count, the gate's result, the rule, the checklist's answers when a model was asked, the
-decision, the reason and the sources; also the counts, the model used and how many questions it was asked, and the
+the scan's own row, the caller count, the gate's result, the rule, `overruled` (R4 when the checklist held a finding R4 had shown,
+otherwise null), the checklist's answers when a model was asked, the decision, the reason and the sources; also the counts, the model used and how many questions it was asked, and the
 limits.
 
 Two things a person should know when reading it:
@@ -253,7 +268,7 @@ finding was worth a maintainer's time. Triage does not read marks back.
 
 ## Options
 
-`dawnr help triage` lists them. Besides `--project`, `--domain`, `--no-model` (the rules alone; the model runs by
+`dawnr help triage` lists them. Besides `--project`, `--domain`, `--no-model` (the rules alone, with R4's show unchecked; the model runs by
 default when a provider is configured, `--model` is still accepted and, of the two, the last one wins), `--source`, `--json`, `--corpus`, `--record` and `--date` above: `-I DIR` and `-D MACRO` for the preprocessor, `--compiler`, `--machine ILP32|LP64`,
 `--cbmc`, `--timeout SECONDS` for each stage of each gate (default 60), `--memory-limit-mb`, `--solver` and `--out DIR`
 (where the gate works). Triage runs CBMC and the C compiler on this machine.

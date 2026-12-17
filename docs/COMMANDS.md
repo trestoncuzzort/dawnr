@@ -241,21 +241,25 @@ it. In this order, `triage`:
 1. counts the callers of each function and what each passes;
 2. puts the domain file's facts and the callers' beliefs in front of the case and checks the proof again, which can
    hold a finding back only when the check under those facts is complete;
-3. applies named rules, and the first that fires decides (when rules disagree, showing wins). Most come from a
+3. applies named rules, and the first that fires decides (when rules disagree, showing wins). The rules decide every
+   finding: a raw finding is shown only when the domain file names a real sender of its failing input, or when the domain file
+   is in error, and every other finding is held, with a reason that says how to show it. Most rules come from a
    maintainer's reply on a public pull request or from a paper; the rule that holds a draft the scan itself marked as a
    guess rests on that marking, and the rule that shows a domain file error rests on the engine's vacuity control;
-4. for a finding no rule decided, when a provider is connected (`dawnr model connect`) and you did not give
-   `--no-model`, has a model answer a checklist of six questions. Code turns the answers into show, hold or unknown.
-   The model never touches a proof or a verdict, and it can answer unknown. Every call it makes is recorded in your
-   data folder.
+4. for a finding the rules showed because a real sender sends its input, when a provider is connected
+   (`dawnr model connect`) and you did not give `--no-model`, has a model answer a checklist of six questions. Code turns the
+   answers into show, hold or unknown. A hold from the checklist holds the finding, and the report says the rule
+   overruled; a show or unknown leaves the rules' show standing. The model never touches a proof or a verdict, and it can
+   answer unknown. Every call it makes is recorded in your data folder.
 
 The model runs whenever a provider is connected. The 2026-12-17 measurement first found it held a useful finding.
 The cause was a contradiction in the code that turns the answers into a decision. After the fix, re-scoring the
 recorded answers found it holds none, so the decision rule written before the run says it runs
 ([the record](../t/PREDICT-2026-12-17-taste-filter.md), its amendment).
 
-With `--no-model`, or with no provider, triage runs on its rules alone, and a finding no rule decided is shown with the
-reason "no rule applied; shown". With no provider, triage says so. `--model` is still accepted; if you give both
+With `--no-model`, or with no provider, triage runs on its rules alone, and the rules' show stands with no check. A finding
+no sender supplies is held, with a reason that says to name who sends its inputs in the domain file. With no provider,
+triage says so. `--model` is still accepted; if you give both
 options, the last one counts. If a provider is configured but dawnr's model gateway cannot start, triage stops; give
 `--no-model` to run on the rules alone.
 
@@ -273,7 +277,9 @@ under 10%, so the filter does not reach it yet, and the test is thin: one not-us
 rows shaped the idea ([the record](../t/PREDICT-2026-12-17-taste-filter.md)). On raw scan findings alone, all 6 it
 showed went unused. These sets cannot show whether the bar is reached, because the cards are almost all useful and the
 scan rows all unused; a real test needs raw findings with both outcomes, such as `--mark` given before looking at what
-triage decided. The domain file's format, the rules, the checklist, the report and the sources are in [t/TASTE.md](../t/TASTE.md).
+triage decided. These numbers are for the filter before R8, the rule that holds a raw finding no sender of the domain file
+supplies; the filter with R8 has not been measured yet. The domain file's format, the rules, the checklist, the report and
+the sources are in [t/TASTE.md](../t/TASTE.md).
 
 ## Documents: `cite` and `extract`
 

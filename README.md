@@ -199,13 +199,15 @@ To check your own function, [t/NATIVE-CASES.md](t/NATIVE-CASES.md) shows how to 
 
 A scan of a whole C file lists each function where it found a failing input, and a maintainer would not act on all of
 them. `dawnr triage SCAN_DIR --project DIR` sorts a finished scan into the findings worth showing, the ones a person has
-to decide and the ones held back, each with its reason. Held findings stay in the report. When a model provider is
-configured, a model answers a checklist for the findings no rule decided (`--no-model` for the rules alone), and it
-never touches a proof.
+to decide and the ones held back, each with its reason. A raw finding is shown only when the domain file names a real
+sender of its failing input (or the domain file is in error); everything else is held, with a reason that says how to
+show it. Held findings stay in the report. When a model provider is configured, a model checks the findings that are
+shown (`--no-model` for the rules alone), and it never touches a proof.
 It does not yet reach the under-10% bar for shown findings a maintainer would not use: measured on 2026-12-17 with
 `t/taste_measure.py score`, 7 of 43 shown findings went unused, with the rules alone and with the model, and on raw
 scan findings alone all 6 it showed went unused ([the record](t/PREDICT-2026-12-17-taste-filter.md)). What it does and
-what it needs are in [t/TASTE.md](t/TASTE.md).
+what it needs are in [t/TASTE.md](t/TASTE.md). Those numbers are for the filter before the rule that holds a raw finding no domain
+file sender supplies; the filter with that rule has not been measured yet.
 
 ## GitHub Actions
 
