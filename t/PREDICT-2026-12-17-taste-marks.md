@@ -134,3 +134,39 @@ Written before any finding exists. Each one is a range, so each can be checked.
   sheet stand in for the second person, and that is weaker.
 - **The marker's taste is the target by design.** The filter exists to show what this person would act on.
 - **The projects are ones the marker has sent fixes to.** That helps the marks and narrows the sample.
+
+## Amendment 1: the seal (2026-12-17)
+
+Written after triage and before the sheet existed. It gives no decision and no count of decisions: those are in the sealed file and come out with the score.
+
+- **The digest.** `taste_marks.py seal` wrote set 1's decisions file, whose SHA-256 is
+  `f2160ab01feca1a09b0486bbd58fc5d6424961ebb4ed03ff5a24117d8b76fcd0`. The file stays private, with the rows and the marks.
+- **The code.**
+  - fetch, pick, scan, rows and triage ran from a checkout pinned at `d1b498b1`.
+  - seal ran from `13c80842`, and sheet and score run from it too. That commit adds the final review's checks to those three steps:
+    - seal refuses a run that did not use the model or the domain files, a run that did not finish, and a run made at another commit;
+    - each sealed row keeps its gate's outcome;
+    - score can pool a second set.
+  - The filter's decisions are those of `62b346ab`. Since then, triage.py changed once (`7eb0b280`), in the words of R8's reason only. taste_rules.py,
+    taste_check.py, caller_count.py, domain_gate.py and domain_file.py have not changed.
+- **The funnel**, from `taste_marks.py counts`:
+  - 24 projects fetched and 192 files picked, 8 from each project.
+  - 133 files preprocessed and were scanned, 59 did not preprocess, 0 were not reached, and 0 scans failed.
+  - 2397 functions; the draft took 414 and refused 1983. 1382 of the refusals were for a pointer to a struct or union, and 280 for a struct or union
+    passed by value.
+  - 63 candidates, so 63 rows.
+- **P1:**
+  - 69% of the picked files preprocessed (predicted 40% to 80%): holds.
+  - 17% of their functions were drafted (predicted 15% to 35%): holds.
+  - 63 rows (predicted 20 to 60): misses, by 3.
+- **Where the rows come from.** 51 of the 63 rows are from one project, meta/zstd. The prediction set no cap on rows per project, so none was added
+  after the rows were seen. The intervals treat rows as independent, and rows from one project are not. The report will say so.
+- **Domain files.** Two helpers (Sonnet, high effort) wrote one domain file for each of the 8 projects with rows, as the section above says. Each
+  worked from a copy of the tree without the scan's and the build's folders, so it had the names of the functions to cover but no failure, input or
+  decision. Each file passes `domain_file.load_domain`. The files stay private with the rows.
+- **Triage.** Run 4 is the round 2 filter with the domain files and the checklist model (command-a-03-2025 through `t/recipes/cohere_proxy.py`,
+  `--think 0`).
+  - The 12 rows outside zstd were triaged first, while zstd's domain file was being written.
+  - The other 51 rows were triaged in a second call with the same options. That call skipped the 12 already done.
+  - triage-all reported 63 of 63 rows done and 0 failed.
+- **Next.** The sheet is made after this commit, with the seed `taste-marks-1`.
