@@ -324,7 +324,7 @@ empty record folder, and its calls are appended to the run's record file after t
 requests skips what it already wrote, so it can be run again after a stop.
 
 The prepare policy for a file that will not preprocess by itself
-has two parts. Inside every step the script looks for a header the preprocessor misses, first in the tree and then (except in P0) in the system
+has two parts. Inside every step the script looks for a header the preprocessor misses, first in the tree (not `.git`, `_dawnr_build` or `_dawnr_scan`) and then (except in P0) in the system
 folders, and adds its folder; it gives up when the header is not found, the same name comes back, or 64 folders are added. The steps are P0 (nothing run, the tree only),
 P1 (`cmake`, reading `compile_commands.json`), P1m (`meson setup`, the same file), P2 (`autoreconf -fi` if there is no `configure`, `sh ./configure`, then a
 `make -n -B -k -w` dry run read for the file's compile line) and P3 (the dry run alone, when there is a Makefile and P2 did not run), then P0s (P0 again with the system folders searched, tried only after every build step, so that another

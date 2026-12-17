@@ -1681,7 +1681,7 @@ def test_a_header_is_found_in_the_tree_and_its_folder_is_the_path_less_the_name(
     assert fresh.find_header(tree, "sys/queue.h", including, roots=()) == "compat"
     assert fresh.find_header(tree, "top.h", including, roots=()) == "."
     assert fresh.find_header(tree, "ignored.h", including, roots=()) is None and fresh.find_header(tree, "ignored2.h", including, roots=()) is None
-    assert fresh.find_header(tree, "generated.h", including, roots=()) == "_dawnr_build/gen"
+    assert fresh.find_header(tree, "generated.h", including, roots=()) is None          # a build folder is never searched: see the P0 test below
     assert fresh.find_header(tree, "queue.h", including, roots=()) == "compat/sys"
     assert fresh.find_header(tree, "ue.h", including, roots=()) is None          # a match is the whole name or ends with "/NAME", not a tail of a file name
     assert fresh.find_header(tree, "absent.h", including, roots=()) is None
@@ -2518,3 +2518,28 @@ def test_a_build_step_is_tried_before_the_system_folders_are_searched_by_p0s(tmp
     with pytest.raises(fresh.Unprepared):
         fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: Done("", 0)), log, roots=())
     assert [entry["step"] for entry in log] == ["P0", "P3", "P0s"]
+
+
+def test_a_header_left_in_the_build_folder_does_not_satisfy_p0_and_p1_keeps_its_defines(tmp_path, monkeypatch):
+    """json-c: the first file's P1 left `_dawnr_build/config.h`; for the next file P0 found it and succeeded with none of the build's defines."""
+    folder = make_pair(tmp_path, cmake=True)
+    tree = folder / "base"
+    touch(tree, "_dawnr_build/config.h")
+    assert fresh.find_header(tree, "config.h", str(tree / "src" / "f.c"), roots=()) is None
+    calls = []
+
+    def load_unit(source, includes, defines, compiler="gcc", machine="LP64", timeout=120):
+        calls.append((list(includes), list(defines)))
+        if not any(Path(item).name == "_dawnr_build" for item in includes):          # the leftover folder is what lets the file preprocess
+            raise preprocessor_failed()
+        return {"own": {"f"}, "functions": {"f": 0}}
+    monkeypatch.setattr(scaffold, "load_unit", load_unit)
+    monkeypatch.setattr(fresh, "preprocess_stderr", lambda source, includes, defines, *a, **k: MISSING.format(path=tree / "src" / "f.c", name="config.h"))
+
+    def handler(argv, cwd):
+        touch(tree, "_dawnr_build/compile_commands.json", json.dumps([{"directory": str(tree / "_dawnr_build"), "file": "../src/f.c", "arguments": ["cc", "-D_GNU_SOURCE", "-c", "../src/f.c"]}]))
+        return Done("", 0)
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(handler), log, roots=())
+    assert step == "P1" and defines == ["_GNU_SOURCE"] and "_dawnr_build" in includes          # not P0 with the leftover folder and no defines
+    assert log[0]["ok"] is False and log[0]["header_search"] == [] and log[1]["ok"] is True and log[1]["defines"] == ["_GNU_SOURCE"]

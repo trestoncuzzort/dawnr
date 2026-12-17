@@ -39,7 +39,7 @@ requests, labels and rows are private files, and only counts leave them.
 Prepare policy. Code rarely compiles outside its own build: AnghaBench (da Silva et al., CGO 2021, section VI,
 https://homepages.dcc.ufmg.br/~fernando/publications/papers/FaustinoCGO21.pdf) found that 4.6% of 698,449 mined functions did, and its repair, type inference,
 changes the types of struct fields, which a bounds check cannot take. So the file is preprocessed with the project's real headers and the flags its build
-states. Each step searches for a header the preprocessor misses: in the tree (not `.git` or `_dawnr_scan`), then in the system roots, and adds the folder it
+states. Each step searches for a header the preprocessor misses: in the tree (not `.git`, `_dawnr_build` or `_dawnr_scan`), then in the system roots, and adds the folder it
 finds, up to 64 folders. The steps run in this order and stop at the first where the file preprocesses and the function is the file's own: P0 (no build, headers searched in the tree only),
 P1 (`cmake` with CMAKE_EXPORT_COMPILE_COMMANDS, which writes "the exact compiler invocations for every translation unit" to compile_commands.json,
 https://cmake.org/cmake/help/v3.30/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html), P1m (`meson setup`, which writes the same file), P2 (`autoreconf -fi` when
@@ -1004,13 +1004,13 @@ def header_matches(root, name: str, prune: tuple[str, ...] = ()) -> list[str]:
 
 
 def find_header(tree, name: str, including: str, roots=SYSTEM_ROOTS) -> str | None:
-    """The folder to add to the includes so that `#include "NAME"` is found, or None. The tree is searched first (not `.git` or `_dawnr_scan`), and only when it
+    """The folder to add to the includes so that `#include "NAME"` is found, or None. The tree is searched first (not `.git`, `_dawnr_build` or `_dawnr_scan`: a build folder left by an earlier file's build step must not satisfy P0 with a generated header and no defines; P1 and P1m add its folders through `build_includes`, together with the build's defines), and only when it
     holds no match the ROOTS are. Of several matches the one whose folder shares the most leading path parts with the including file's folder wins, then the
     shortest path, then the first in sorted order. A match in the tree gives a folder relative to the tree, one in a root gives an absolute folder."""
     tree = Path(os.path.abspath(str(tree)))
     where = tree_relative(os.path.dirname(str(including)), tree)
     wanted = PurePosixPath(where).parts if where != "." else ()
-    candidates = [(relative, relative, tree_relative(tree / relative[:-len(name)].rstrip("/"), tree)) for relative in header_matches(tree, name, (".git", "_dawnr_scan"))]
+    candidates = [(relative, relative, tree_relative(tree / relative[:-len(name)].rstrip("/"), tree)) for relative in header_matches(tree, name, BORROW_SKIP)]
     if not candidates:
         for root in roots:
             if os.path.isdir(root):
