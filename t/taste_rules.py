@@ -1,20 +1,33 @@
 #!/usr/bin/env python3
-"""Named rules that decide show or hold for a finding before any model is asked.
+"""Named rules that decide show or hold for a finding. R8 decides every finding no other rule decided, so the rules decide every row.
 
 R1, R4 and R5 come from the pull request record: a maintainer closed, fixed or declined a report for that reason. R2 comes from a paper
 and R6 from a project's own comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's
-vacuity control (NATIVE-CASES.md); neither has a reply or a paper behind it. A rule decides, and later steps do not overrule it. When rules disagree, show wins, so a real bug is never hidden quietly: R7 first, then R4 and R2 (show), then
-R1, R3 and R6 (hold). The decision names the rule that decided and lists every other rule that fired in `also`.
+vacuity control (NATIVE-CASES.md); neither has a reply or a paper behind it. A rule decides, and later steps do not overrule it, except
+that the taste check may hold a row R4 showed (t/triage.py). When rules disagree, show wins, so a real bug is never hidden quietly: R7 and
+R4 show first, then R1, R3 and R6 hold, and R8 holds what none of them decided. The decision names the rule that decided and lists every
+other rule that fired in `also`, then R2 when it fired.
 
-    decide({"gate", "count", "doubt", "senders", "intended"}) -> {"decision", "rule", "reason", "sources", "also"} | None
+    decide({"gate", "count", "doubt", "senders", "intended", "inputs"}) -> {"decision", "rule", "reason", "sources", "also"}
 
 R5 never decides on its own. It is the reason R1 gives when a held assumption is a trusted sender's `real` expression, so the row is held
-because the value is outside what real senders send (https://github.com/PX4/PX4-Autopilot/pull/29134). A row no rule fires on gives None
-and goes on to the model checklist.
+because the value is outside what real senders send (https://github.com/PX4/PX4-Autopilot/pull/29134).
+
+R2 is a note and never decides. Some call sites guard the input and others do not: that is deviance, and it does not show that anything
+real sends the failing value. It is listed in `also`, and R8's reason names the deviant sites so a person can see who to ask.
+
+R8 holds a finding as latent. A dawnr finding fails for inputs dawnr chose itself, so it depends on the calling context unless something
+real supplies the failing input, and in dawnr that something is a sender the domain file names (R4). Pulse-X reports a bug only when it
+does not depend on the calling context: p. 7 defines a latent error as a bug that occurs only when the inputs satisfy certain conditions,
+and p. 3 says its policy is to report only bugs that are manifest.
 
 Prior art: Engler et al. 2001, "Bugs as Deviant Behavior" (https://web.stanford.edu/~engler/deviant-sosp-01.pdf), for R2.
+Le et al. 2022, Pulse-X, OOPSLA (https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf), for R8.
 INVENTED: the order of precedence between the rules, and R3 firing only when the gate found nothing at all to support the failing input
 and the callers were read (a failed caller count leaves the row to the later steps).
+INVENTED: R8's reason text, and R2 becoming a note. Searched the Pulse-X paper: its manifest criterion says a bug that depends on the
+calling context is not reported, so deviance alone does not show that a real input reaches the function. The paper has no domain file or
+sender, so naming a domain file sender as the thing that supplies the input is this filter's own mapping.
 """
 from __future__ import annotations
 
@@ -30,11 +43,12 @@ PX4_REAL = "https://github.com/PX4/PX4-Autopilot/pull/29121"
 LIBCOAP = "https://github.com/obgm/libcoap/pull/2230"
 PX4_PEER = "https://github.com/PX4/PX4-Autopilot/pull/29134"
 JSON_C = "https://github.com/json-c/json-c/blob/master/linkhash.c"
+PULSE_X = "https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf"
 
 RULES = [
     {"id": "R1", "sentence": "Held: the domain file and the callers state assumptions that rule out the failing input, and the check under them is complete.",
      "sources": [SUBSURFACE]},
-    {"id": "R2", "sentence": "Shown: some call sites guard the input and others do not, and the sites that do not are the deviants.",
+    {"id": "R2", "sentence": "Noted, never deciding: some call sites guard the input and others do not. It is listed in also, and R8's reason names the deviant sites.",
      "sources": [ENGLER]},
     {"id": "R3", "sentence": "Held: the scan marked its own draft as a guess, and no caller or domain fact supports the failing input.",
      "sources": ["t/native_scaffold.py"]},
@@ -46,10 +60,13 @@ RULES = [
      "sources": [JSON_C]},
     {"id": "R7", "sentence": "Shown as a domain file error: the assumptions rule out every input, so the file or the callers' reading is wrong.",
      "sources": ["t/NATIVE-CASES.md"]},
+    {"id": "R8", "sentence": "Held as latent: the finding fails only for some values of its inputs, and no sender in the domain file sends them.",
+     "sources": [PULSE_X]},
 ]
 BY_ID = {rule["id"]: rule for rule in RULES}
-# Show wins: this is the order the rules are checked, and the order `also` is listed in.
-ORDER = ("R7", "R4", "R2", "R1", "R3", "R6")
+# Show wins: this is the order the deciding rules are checked, and the order `also` is listed in. R2 is a note and is listed last.
+ORDER = ("R7", "R4", "R1", "R3", "R6")
+NOTES = ("R2",)
 
 
 def _lines(assumptions: list[dict]) -> str:
@@ -80,10 +97,15 @@ def _r4(row: dict):
     return "A sender can send any value, so a failing value is a real one: " + named + ".", [], []
 
 
-def _r2(row: dict):
+def _sites(row: dict) -> list[str]:
     sites = []
     for name, info in ((row.get("count") or {}).get("parameters") or {}).items():
         sites += [f"{name} at {site}" for site in info.get("deviant") or []]
+    return sites
+
+
+def _r2(row: dict):
+    sites = _sites(row)
     if not sites:
         return None
     return "Other call sites guard this input and these do not: " + ", ".join(sites) + ".", [], []
@@ -106,7 +128,7 @@ def _r3(row: dict):
     doubt = row.get("doubt")
     if not doubt or (row.get("gate") or {}).get("outcome") != "no_assumption":
         return None
-    # A count that failed read no caller, so "no caller supports the input" would be false: the row is left to the later steps.
+    # A count that failed read no caller, so "no caller supports the input" would be false: the row is left to R8.
     if (row.get("count") or {}).get("error"):
         return None
     return f"The scan marked its own draft as a guess ({doubt!r}) and no caller or domain fact supports the failing input.", [], []
@@ -119,19 +141,35 @@ def _r6(row: dict):
     return f"The project lists this behaviour as intended: {found['what']} (source: {found['source']}).", [found["source"]], []
 
 
-CHECKS = {"R7": _r7, "R4": _r4, "R2": _r2, "R1": _r1, "R3": _r3, "R6": _r6}
-DECISIONS = {"R7": "show", "R4": "show", "R2": "show", "R1": "hold", "R3": "hold", "R6": "hold"}
+def _r8(row: dict, noted: bool) -> dict:
+    """R8 holds what no rule in ORDER decided. `noted` is whether R2 fired: its sites go into the reason and its source into the sources."""
+    inputs = ", ".join(sorted(row.get("inputs") or [])) or "its inputs"
+    body = (f"Held as latent: it fails only for some values of {inputs}, and no sender in the domain file sends them, so it depends on what its "
+            "callers pass (Le et al. 2022 report a bug only when it does not depend on the calling context). "
+            f"To see it, name who sends {inputs} in the domain file.")
+    sources = list(BY_ID["R8"]["sources"])
+    if noted:
+        body += " These call sites do not guard the input, so check who sends their values: " + ", ".join(_sites(row)) + "."
+        sources += [source for source in BY_ID["R2"]["sources"] if source not in sources]
+    return {"decision": DECISIONS["R8"], "rule": "R8", "reason": body + " Rule from: " + ", ".join(sources) + ".", "sources": sources,
+            "also": ["R2"] if noted else []}
 
 
-def decide(row: dict) -> dict | None:
-    """The first rule that fires decides; every other rule that fired is in `also`. None when no rule fires."""
+CHECKS = {"R7": _r7, "R4": _r4, "R1": _r1, "R3": _r3, "R6": _r6, "R2": _r2}
+DECISIONS = {"R7": "show", "R4": "show", "R1": "hold", "R3": "hold", "R6": "hold", "R8": "hold"}
+
+
+def decide(row: dict) -> dict:
+    """The first rule in ORDER that fires decides; every other rule that fired is in `also`, then R2 when it fired. When none in ORDER
+    fired, R8 holds the row as latent."""
     fired = {}
     for rule in ORDER:
         found = CHECKS[rule](row)
         if found is not None:
             fired[rule] = found
+    noted = [rule for rule in NOTES if CHECKS[rule](row) is not None]
     if not fired:
-        return None
+        return _r8(row, "R2" in noted)
     rule = next(iter(fired))
     body, extra, cited = fired[rule]
     sources = list(BY_ID[rule]["sources"])
@@ -140,4 +178,4 @@ def decide(row: dict) -> dict | None:
             sources.append(source)
     rule_from = list(BY_ID[rule]["sources"]) + [source for source in cited if source not in BY_ID[rule]["sources"]]
     return {"decision": DECISIONS[rule], "rule": rule, "reason": body + " Rule from: " + ", ".join(rule_from) + ".",
-            "sources": sources, "also": [other for other in fired if other != rule]}
+            "sources": sources, "also": [other for other in fired if other != rule] + noted}
