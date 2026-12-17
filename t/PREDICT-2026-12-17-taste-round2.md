@@ -192,3 +192,30 @@ Written before any row exists. Each prediction is a range, so each one can be ch
   - if the model held more useful rows than not useful rows, it is turned off by default;
   - otherwise it stays on.
 - **Either way**, no change to either filter is tuned on these rows. From the moment they are scored they are seen data.
+
+## Amendment 1 (2026-12-17, before any label, fetch, rebuild or triage)
+
+The December sample ran as written. Its pass rates show the test could not reach its minimum:
+
+| Stratum | Frame | Checked | Passed | Quota |
+|---|---|---|---|---|
+| merged | 2230 | 470 | 80 | 80 |
+| unmerged | 442 | 442 | 121 | 200 |
+
+- The unmerged frame ran out at 121 pull requests, short of its quota.
+- With the rejected share and the yield predicted above (P1), those 121 would give about 2 to 6 not useful rows, fewer than the 8 needed. The extension rule cannot help, because that stratum's frame is spent.
+
+So, with nothing seen but these counts:
+- The window is widened to 2026-10-01..2026-12-17 for both strata: `taste_fresh.py collect --since 2026-10-01 --until 2026-12-17`.
+  - It is run into the same folder, so December's searches are reused.
+  - The new days are searched the same way.
+- The quotas become 150 merged and 400 unmerged: `taste_fresh.py sample --seed 20261217 --merged 150 --unmerged 400`, into a new folder.
+- Everything else stands:
+  - the terms, filters and codebook;
+  - the keep rule, the runs and the measures;
+  - the headline and the decision rule;
+  - the extension rule;
+  - the predictions P2 to P8.
+- P1's counts were for the first quotas. Its yield range (3% to 20%) stands.
+- The pull requests of October and November are other people's, as December's are. None of them was used to tune either filter, which was tuned on the account's own pull requests before 2026-12-01.
+- The December sample (`sample` with quotas 80 and 200) is kept as the record of these counts, and is not used further.
