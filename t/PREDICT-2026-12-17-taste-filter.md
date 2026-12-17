@@ -80,3 +80,16 @@ This section was written after the result above was known. It re-scores the same
   - On these sets the model now changes no decision. It answers each finding no rule decided, and the finding is shown or marked unknown.
   - C6 now holds nothing in the recorded data. Its two holds were these two, and Subsurface #5209, the card C6 cites, was answered C6 unknown. C6 has no measured support yet.
   - The model on by default has a cost and no measured gain here. With a provider configured, each finding no rule decided goes to that provider with the project's domain file and the example cards (`docs/PRIVACY.md`), and each call takes time and may cost money.
+
+### What these sets can and cannot show
+
+- On raw scan findings, the part of the test pool the filter exists for, it held 3 of the 9 scan rows, and all 6 it showed went unused (6 of 6). The 8 fixtures, raw findings that back merged fixes, were all shown, none held. These numbers come from the same `taste_measure.py score` run as the rest. So on raw findings the filter held a third of the unused ones and none of the useful ones, and what it showed was still unused.
+- Neither test set can show whether the bar is reached:
+  - In the December pull request cards, 36 of 37 were useful, so showing everything already leaves only 1 of 37 unused.
+  - In the pooled test, the source of a row almost decides its label: all 9 scan rows are unused and 36 of the 37 cards are useful. A filter that held every raw finding and showed every card would leave 1 of 37 shown findings unused, with no judgement at all.
+  - A test of the bar needs raw findings with both outcomes, each labelled by a real decision about that finding.
+- The model's answers on the tuning cards (`t/taste/answers-2026-12-17.jsonl`) do not separate merged from closed pull requests. For both, it said there is a wrong result a user would see (C3), that the finding is not reachable only by breaking a documented rule (C4), and that it is not intended behaviour (C5). A pull request's text argues for its fix, so a card built from it gives the model little to judge.
+- Where such a test can come from:
+  - Marks on the findings of new scans (`dawnr triage --mark`), given before anyone looks at what triage decided.
+  - Maintainers' answers to findings that were filed without the filter.
+  - The open pull requests will not do it alone, because they were filed after the campaign had already judged them.

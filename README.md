@@ -203,8 +203,9 @@ to decide and the ones held back, each with its reason. Held findings stay in th
 configured, a model answers a checklist for the findings no rule decided (`--no-model` for the rules alone), and it
 never touches a proof.
 It does not yet reach the under-10% bar for shown findings a maintainer would not use: measured on 2026-12-17 with
-`t/taste_measure.py score`, 7 of 43 shown findings went unused, with the rules alone and with the model
-([the record](t/PREDICT-2026-12-17-taste-filter.md)). What it does and what it needs are in [t/TASTE.md](t/TASTE.md).
+`t/taste_measure.py score`, 7 of 43 shown findings went unused, with the rules alone and with the model, and on raw
+scan findings alone all 6 it showed went unused ([the record](t/PREDICT-2026-12-17-taste-filter.md)). What it does and
+what it needs are in [t/TASTE.md](t/TASTE.md).
 
 ## GitHub Actions
 

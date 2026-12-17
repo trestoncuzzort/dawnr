@@ -270,7 +270,10 @@ and 9 scan rows. With the rules alone, 7 of the 43 findings shown went unused; s
 unused. Adding the model first left 7 of 42, with 1 useful finding held by the model. After the decision fix, the
 re-score leaves 7 of 43, with none held by the model. The bar in Sadowski et al. 2018 is
 under 10%, so the filter does not reach it yet, and the test is thin: one not-useful pull request card, and the 9 scan
-rows shaped the idea ([the record](../t/PREDICT-2026-12-17-taste-filter.md)). The domain file's format, the rules, the checklist, the report and the sources are in [t/TASTE.md](../t/TASTE.md).
+rows shaped the idea ([the record](../t/PREDICT-2026-12-17-taste-filter.md)). On raw scan findings alone, all 6 it
+showed went unused. These sets cannot show whether the bar is reached, because the cards are almost all useful and the
+scan rows all unused; a real test needs raw findings with both outcomes, such as `--mark` given before looking at what
+triage decided. The domain file's format, the rules, the checklist, the report and the sources are in [t/TASTE.md](../t/TASTE.md).
 
 ## Documents: `cite` and `extract`
 

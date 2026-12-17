@@ -24,6 +24,13 @@ request card, and the 9 scan rows shaped the idea ([the record](PREDICT-2026-12-
 Subsurface #5209, is also the source named for rule R1 and checklist item C6 below, so it is not held out; the check
 showed it anyway, so the score was not helped by this.
 
+The same run says more about raw scan findings, the part the filter is for: it held 3 of the 9 scan rows, and all 6 it
+showed went unused. It held none of the 8 raw findings behind merged fixes. Neither set can show whether the bar is
+reached: 36 of the 37 December cards were useful, so showing everything already leaves 1 of 37 unused; and since every
+scan row is unused, holding every raw finding would reach the same 1 of 37 with no judgement at all. A real test needs
+raw findings with both outcomes, each labelled by a decision about that finding, such as `--mark` given before looking at
+what triage decided. The prediction file's amendment says this in full.
+
 ## Why a filter, and what it must not do
 
 A static analysis tool is judged by whether its users act on what it says. Google's account of building such tools
