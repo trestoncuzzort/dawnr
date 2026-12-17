@@ -256,7 +256,7 @@ def _senders(count: dict) -> list[dict]:
 
 
 def _decision_from_rule(found: dict) -> dict:
-    return {"decision": found["decision"], "reason": found["reason"], "sources": list(found["sources"]), "rule": found["rule"]}
+    return {"decision": found["decision"], "reason": found["reason"], "sources": list(found["sources"]), "rule": found["rule"], "also": list(found["also"])}
 
 
 def _decision_from_check(result: dict) -> dict:
@@ -380,7 +380,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
         if count.get("error"):
             reason += ("" if reason.endswith(".") else ".") + f" The caller count failed ({count['error']}), so no caller was read for this row."
         return {"id": row_id(scan_row, report), "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate,
-                "rule": decided["rule"], "overruled": overruled, "model_error": model_error, "taste": taste, "decision": decided["decision"], "reason": reason, "sources": decided["sources"]}
+                "rule": decided["rule"], "also": decided.get("also", []), "overruled": overruled, "model_error": model_error, "taste": taste, "decision": decided["decision"], "reason": reason, "sources": decided["sources"]}
 
     def failed_row(scan_row, report, shown, stage, error):
         """The row a failure leaves: unknown, the error named in its reason. A failure before the rules or in the gate is a gate_error, so a
@@ -398,7 +398,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
             gate = {"outcome": "gate_error", "assumptions": [], "case": None, "receipt": None, "vacuous_control": None, "sample": None,
                     "note": f"triage failed before the gate finished: {what}"}
             reason = f"triage failed on this row before the gate finished ({what}), so no decision was made"
-        return {"id": identity, "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate, "rule": None, "overruled": None, "model_error": None, "taste": None,
+        return {"id": identity, "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate, "rule": None, "also": [], "overruled": None, "model_error": None, "taste": None,
                 "decision": "unknown", "reason": reason, "sources": []}
 
     dates_from_files = False
@@ -445,7 +445,7 @@ def _line(text) -> str:
 
 
 def render(report: dict) -> str:
-    """The rows as text: show, then unknown, then hold. A row is one line, then its reason and its sources indented."""
+    """The rows as text: show, then unknown, then hold. A row is one line, then its reason, the other rules that fired when there are any, and its sources, indented."""
     counts = report["counts"]
     lines = [f"{counts['show']} shown, {counts['unknown']} unknown, {counts['hold']} held"]
     titles = {"show": "Shown", "unknown": "Unknown, a person decides", "hold": "Held, hidden from the shown list and kept here with the reason"}
@@ -457,6 +457,8 @@ def render(report: dict) -> str:
         for row in group:
             lines.append(f"- {row['function']} ({row['source']})" + (f" [{row['rule']}]" if row.get("rule") else ""))
             lines.append("    " + _line(row["reason"]))
+            if row.get("also"):
+                lines.append("    also fired: " + ", ".join(row["also"]))
             if row["sources"]:
                 lines.append("    sources: " + ", ".join(row["sources"]))
     lines += ["", *[f"note: {_line(text)}" for text in report["limits"]]]

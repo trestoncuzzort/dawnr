@@ -169,6 +169,24 @@ def test_r1_beats_r4_and_lists_it():
     assert (found["decision"], found["rule"], found["also"]) == ("hold", "R1", ["R4"])
 
 
+def test_a_hold_that_beat_r4_says_so_in_its_reason_and_keeps_r4s_sources_after_its_own():
+    found = rules.decide(row(gate=gate("held_by_domain", assumption()), senders=[sender("person")]))
+    assert found["also"] == ["R4"]
+    assert " Rule R4 would have shown it: A sender can send any value, so a failing value is a real one: f(n) is sent by a person" in found["reason"]
+    assert found["reason"].endswith(f" Rule from: {rules.SUBSURFACE}.")
+    assert found["sources"] == [rules.SUBSURFACE, SOURCE, rules.PX4_REAL, rules.LIBCOAP]
+    intended = {"function": "f", "what": "on purpose", "source": "f.c:1"}
+    held = rules.decide(row(intended=intended, senders=[sender("person")]))
+    assert held["rule"] == "R6" and " Rule R4 would have shown it: " in held["reason"]
+    assert held["sources"] == [rules.JSON_C, "f.c:1", rules.PX4_REAL, rules.LIBCOAP]
+
+
+def test_a_hold_with_no_r4_has_no_r4_sentence_and_a_show_never_gets_one():
+    assert "would have shown" not in rules.decide(row(gate=gate("held_by_domain", assumption())))["reason"]
+    assert "would have shown" not in rules.decide(row(senders=[sender("person")], doubt="a guess"))["reason"]
+    assert "would have shown" not in rules.decide(row(gate=gate("vacuous_domain"), senders=[sender("person")]))["reason"]
+
+
 def test_r6_beats_r4_and_lists_it():
     intended = {"function": "f", "what": "on purpose", "source": "f.c:1"}
     found = rules.decide(row(intended=intended, senders=[sender("person")]))
@@ -239,6 +257,14 @@ def test_r4_joins_both_reasons_with_a_space_when_both_cases_hold():
     second = found["reason"].index(" The values the domain file says the sender really sends")
     assert first < second and "mode < 4" in found["reason"]
     assert "n >= 1" not in found["reason"]
+    assert found["sources"] == [rules.PX4_REAL, rules.LIBCOAP, rules.PULSE_X]
+    assert found["reason"].endswith(f" Rule from: {rules.PX4_REAL}, {rules.LIBCOAP}, {rules.PULSE_X}.")
+
+
+def test_r4s_first_case_alone_keeps_its_two_pull_request_sources_and_not_pulse_x():
+    found = rules.decide(row(senders=[sender("person")]))
+    assert found["rule"] == "R4" and found["sources"] == [rules.PX4_REAL, rules.LIBCOAP]
+    assert found["reason"].endswith(f" Rule from: {rules.PX4_REAL}, {rules.LIBCOAP}.")
 
 
 def test_a_trusted_senders_real_line_with_a_gate_that_held_is_still_held_by_r1_as_r5():

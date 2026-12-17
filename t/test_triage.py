@@ -311,7 +311,7 @@ def test_every_candidate_is_a_row_and_a_function_that_is_not_a_candidate_is_not(
 def test_a_row_has_exactly_the_documented_fields(tmp_path):
     report = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]))
     assert set(report) == {"format", "scans", "project", "domain", "model", "rows", "counts", "limits"}
-    assert set(report["rows"][0]) == {"id", "function", "source", "scan", "count", "gate", "rule", "overruled", "model_error", "taste", "decision", "reason", "sources"}
+    assert set(report["rows"][0]) == {"id", "function", "source", "scan", "count", "gate", "rule", "also", "overruled", "model_error", "taste", "decision", "reason", "sources"}
     assert report["rows"][0]["source"] == "src/util.c"
 
 
@@ -509,6 +509,26 @@ def test_a_row_the_callers_hold_is_held_by_r1_even_when_a_real_sender_sends_the_
     row = report["rows"][0]
     assert (row["decision"], row["rule"], row["overruled"], row["taste"]) == ("hold", "R1", None, None)
     assert report["model"]["asked"] == 0
+    # the held row keeps the fact that a real sender was named: in `also`, in the reason, in the sources and in the rendered report
+    assert row["also"] == ["R4"]
+    assert " Rule R4 would have shown it: A sender can send any value, so a failing value is a real one:" in row["reason"]
+    assert triage.taste_rules.PX4_REAL in row["sources"] and "src/util.c:30" in row["sources"]
+    assert row["sources"].index("src/util.c:30") < row["sources"].index(triage.taste_rules.PX4_REAL)
+    assert "    also fired: R4\n" in triage.render(report)
+
+
+def test_every_row_has_also_and_it_is_empty_when_a_model_decided_or_the_row_failed(tmp_path):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first")])
+
+    def gater(case_dir, function, assumptions, out, **options):
+        if function == "first":
+            raise RuntimeError("cbmc went away")
+        return gate_result("survives")
+    report = run(tmp_path, folder, gater=gater, use_model=True, decode_factory=lambda: model_saying(C3="no"), counter=person_sends("last"))
+    by = {row["function"]: row for row in report["rows"]}
+    assert by["last"]["overruled"] == "R4" and by["last"]["also"] == []
+    assert by["first"]["decision"] == "unknown" and by["first"]["also"] == []
+    assert "also fired" not in triage.render(report)
 
 
 def test_a_trusted_senders_real_values_that_still_fail_show_the_row_by_r4(tmp_path):

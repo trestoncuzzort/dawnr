@@ -37,7 +37,7 @@ sender sends the input further up, and a behaviour the project lists as intended
 own reason says no domain fact supports the failing input, which is false when R4 fires. The paper gives no order between rules.
 INVENTED: R4's second case, and the three clauses of R8's reason. Searched the same paper: a bug that a real caller passes the failing input to
 is manifest, and a trusted sender's `real` values are this filter's stand-in for what a real caller passes. Which clause R8 uses is read from
-whether a domain file was given and whether every sender it names for the row is trusted.
+whether a domain file was given and whether it names at least one sender for the row, none of them real (trusted, `internal` or `tests`).
 """
 from __future__ import annotations
 
@@ -196,13 +196,26 @@ def _r8(row: dict, noted: bool) -> dict:
             "also": ["R2"] if noted else []}
 
 
-CHECKS = {"R7": _r7, "R4": _r4, "R1": _r1, "R3": _r3, "R6": _r6, "R2": _r2}
-DECISIONS = {"R7": "show", "R4": "show", "R1": "hold", "R3": "hold", "R6": "hold", "R8": "hold"}
+# lookups, not an order: ORDER says which rule is checked first
+CHECKS = {"R7": _r7, "R1": _r1, "R6": _r6, "R4": _r4, "R3": _r3, "R2": _r2}
+DECISIONS = {"R7": "show", "R1": "hold", "R6": "hold", "R4": "show", "R3": "hold", "R8": "hold"}
+
+
+def _sources_of(rule: str, found: tuple) -> tuple[list[str], list[str]]:
+    """(sources, the sources `Rule from` names) of a rule that fired. The base is the rule's own list, or the one its check gave for the case it fired on."""
+    _, extra, cited, *own = found
+    base = own[0] if own else BY_ID[rule]["sources"]      # a rule that fired on one of its cases may rest on that case's sources alone
+    sources = list(base)
+    for source in extra + cited:
+        if source not in sources:
+            sources.append(source)
+    return sources, list(base) + [source for source in cited if source not in base]
 
 
 def decide(row: dict) -> dict:
-    """The first rule in ORDER that fires decides; every other rule that fired is in `also`, then R2 when it fired. When none in ORDER
-    fired, R8 holds the row as latent."""
+    """The first rule in ORDER that fires decides; every other rule that fired is in `also`, then R2 when it fired. When a hold decides and
+    R4 also fired, the reason says R4 would have shown it and R4's sources follow the rule's own. When none in ORDER fired, R8 holds the row
+    as latent."""
     fired = {}
     for rule in ORDER:
         found = CHECKS[rule](row)
@@ -212,12 +225,11 @@ def decide(row: dict) -> dict:
     if not fired:
         return _r8(row, "R2" in noted)
     rule = next(iter(fired))
-    body, extra, cited, *own = fired[rule]
-    base = own[0] if own else BY_ID[rule]["sources"]      # a rule that fired on one of its cases may rest on that case's sources alone
-    sources = list(base)
-    for source in extra + cited:
-        if source not in sources:
-            sources.append(source)
-    rule_from = list(base) + [source for source in cited if source not in base]
+    sources, rule_from = _sources_of(rule, fired[rule])
+    body = fired[rule][0]
+    if DECISIONS[rule] == "hold" and "R4" in fired:
+        # a held row says that a real sender was named, so a person can overrule it
+        body += " Rule R4 would have shown it: " + fired["R4"][0]
+        sources += [source for source in _sources_of("R4", fired["R4"])[0] if source not in sources]
     return {"decision": DECISIONS[rule], "rule": rule, "reason": body + " Rule from: " + ", ".join(rule_from) + ".",
             "sources": sources, "also": [other for other in fired if other != rule] + noted}

@@ -280,7 +280,7 @@ def run_scans(manifest: dict, *, scans: Path, work: Path, domains: Path, out: Pa
         failed_any += failed
         done.append({"scan": name, "variant": variant, "model": use_model, "report": str(path), "counts": report["counts"], "failed": failed})
     if replay and failed_any:
-        raise MeasureError(f"replay: {failed_any} row(s) had no recorded answer or failed another way; the reports are written, read the reasons in them")
+        raise MeasureError(f"replay: {failed_any} row(s) had no recorded answer, failed another way or could not be checked; the reports are written, read the reasons in them")
     return done
 
 
@@ -473,7 +473,7 @@ def _reports(paths: list[Path], variant: str, plans: list[dict], split: str) -> 
         plan = by_name[name]
         for row in json.loads(Path(path).read_text(encoding="utf-8"))["rows"]:
             if row_failed(row):
-                raise MeasureError(f"{Path(path).name}: the row {row.get('id')} failed or could not be checked ({str(row.get('reason'))[:200]}), so it has "
+                raise MeasureError(f"{Path(path).name}: the row {row.get('id')} failed or could not be checked ({row.get('model_error') or str(row.get('reason'))[:200]}), so it has "
                                    "no decision or an unchecked one and would be scored as if it were a real one; run that scan again")
             rows.append({"id": row["id"], "set": "scan", "split": "test" if plan["date"] >= split else "train", "label": plan["label"],
                          "decision": row["decision"], "decided_by": _decided_by(row)})

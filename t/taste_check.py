@@ -78,9 +78,9 @@ def _answer(answers: dict, item: str) -> str:
 def decide(answers: dict) -> tuple[str, str]:
     """(decision, item) from the answers. Hold, in this order: C3 no, C4 yes, C5 yes, C6 yes, program with C2 no (named C2).
     C6 yes yields when the answers say a real sender sends that value: when C2 is yes and C1 is a real sender or program,
-    the callers' belief does not hold the finding, because a real input makes the bug manifest whatever the callers do
-    (Le et al., OOPSLA 2022); the rules layer settles it the same way (R4 over R1). Only the answers' labels are read: the
-    code does not check that the reason names the sender, as C2 asks. C3 no, C4 yes and C5 yes never yield.
+    the model's reading of the callers' code does not hold the finding. That reading is weaker evidence than the rules' R1, a complete
+    check under stated beliefs, which comes before R4 among the rules; the two layers differ here on purpose. Only the answers' labels
+    are read: the code does not check that the reason names the sender, as C2 asks. C3 no, C4 yes and C5 yes never yield.
     Show: C3 yes, none of those five true (an unknown C4, C5 or C6 does not make its hold case true), and a real sender.
     Unknown otherwise, naming the first item that blocks a decision: C3, then C2 (program), then C1."""
     a = {item: _answer(answers, item) for item in _IDS}

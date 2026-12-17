@@ -1050,3 +1050,16 @@ def test_a_replay_that_meets_a_model_error_raises(tmp_path):
     fake = Scans(rows=[unchecked_row("u1")])
     with pytest.raises(measure.MeasureError, match="replay"):
         run_scans(tmp_path, fake, use_model=True, replay=True, student_name="qwen", corpus=corpus, record=tmp_path / "calls.jsonl")
+
+
+def test_the_score_refusal_prints_the_model_error_and_the_replay_message_says_could_not_be_checked(tmp_path):
+    row = unchecked_row("u1")
+    row["reason"] = "x" * 400 + " the end"
+    bad = write(tmp_path / "alpha-without.json", triage_report([row]))
+    good = write(tmp_path / "beta-without.json", triage_report([triage_row("b1")]))
+    with pytest.raises(measure.MeasureError, match=r"u1 failed or could not be checked \(ConnectionError: the model server went away\)"):
+        score_with(tmp_path, without=[bad, good])
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text("", encoding="utf-8")
+    with pytest.raises(measure.MeasureError, match="or could not be checked"):
+        run_scans(tmp_path, Scans(rows=[unchecked_row("u1")]), use_model=True, replay=True, student_name="qwen", corpus=corpus, record=tmp_path / "calls.jsonl")
