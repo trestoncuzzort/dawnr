@@ -459,32 +459,68 @@ def exit_guards(plain: str, masked: str, offset: int) -> list[tuple[str, int]]:
     return found
 
 
-def loops_around(masked: str, offset: int) -> list[tuple[int, int, str]]:
-    """(where the body opens, where it ends, the step of a `for`) for each loop body that holds the call. A change anywhere in one of
-    these reaches the call on the next turn."""
-    found = []
-    for brace in open_braces(masked[:offset]):
-        head = masked[statement_start(masked, brace):brace].strip()
-        step = None
-        if head == "do" or re.fullmatch(r"(?:else\s+)?while\s*\(.*\)", head, re.S):
-            step = ""
-        elif (opening := re.match(r"for\s*\(", head)) and closing_parenthesis(head, opening.end() - 1) == len(head) - 1:
-            parts = scaffold.split_top(head[opening.end():-1], ";")
-            step = parts[2] if len(parts) == 3 else ""
-        if step is not None:
-            end = matching_brace(masked, brace)
-            found.append((brace + 1, len(masked) if end < 0 else end, step))
-    return found
+def statement_end(masked: str, start: int) -> int:
+    """Where the statement that starts at `start` ends: a block, an `if` with its `else`, a loop with its body, or text up to its `;`."""
+    start += len(masked[start:]) - len(masked[start:].lstrip())
+    rest = masked[start:]
+    if rest.startswith("{"):
+        close = matching_brace(masked, start)
+        return len(masked) if close < 0 else close + 1
+    head = re.match(r"(?:(if|while|for|switch)\s*\(|(do)\b)", rest)
+    if head and head.group(1):
+        close = closing_parenthesis(masked, start + head.end() - 1)
+        if close < 0:
+            return len(masked)
+        end = statement_end(masked, close + 1)
+        other = re.compile(r"\s*else\b").match(masked, end) if head.group(1) == "if" else None
+        return statement_end(masked, other.end()) if other else end
+    if head:
+        end = statement_end(masked, start + head.end())
+        tail = re.compile(r"\s*while\s*\(").match(masked, end)
+        close = closing_parenthesis(masked, tail.end() - 1) if tail else -1
+        return end if close < 0 else (masked.find(";", close) + 1 or len(masked))
+    depth = 0
+    for index in range(start, len(masked)):
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(masked[index], 0)
+        if depth < 0:
+            return index
+        if depth == 0 and masked[index] == ";":
+            return index + 1
+    return len(masked)
+
+
+def loops_around(masked: str, offset: int) -> list[tuple[int, list[tuple[int, int]]]]:
+    """(where the loop starts, the stretches of text that run again with each turn) for every `while`, `for` and `do` loop that holds the
+    call, whatever stands before its head and with or without braces. The stretches are the body, a `while` or `for` condition, a `for`
+    step and a `do` condition; the part of a `for` that runs once is left out."""
+    loops, tails = [], set()
+    for found in re.finditer(r"\bdo\b", masked):
+        end = statement_end(masked, found.end())
+        tail = re.compile(r"\s*while\s*\(").match(masked, end)
+        close = closing_parenthesis(masked, tail.end() - 1) if tail else -1
+        if close >= 0:
+            tails.add(masked.index("while", end))
+            loops.append((found.start(), masked.find(";", close) + 1 or len(masked), [(found.end(), close)]))
+    for found in re.finditer(r"\b(while|for)\s*\(", masked):
+        close = closing_parenthesis(masked, found.end() - 1)
+        if found.start() in tails or close < 0:
+            continue
+        stretches = [(close + 1, statement_end(masked, close + 1))]
+        if found.group(1) == "while":
+            stretches.append((found.end(), close))
+        else:
+            parts = scaffold.split_top(masked[found.end():close], ";")
+            if len(parts) == 3:
+                stretches.append((found.end() + len(parts[0]) + 1, close))
+        loops.append((found.start(), stretches[0][1], stretches))
+    return [(start, stretches) for start, end, stretches in loops if start <= offset < end]
 
 
 def loop_changes(masked: str, offset: int, variable: str, after: int = -1) -> list[int]:
-    """Where the variable may change in the loops around the call that open after `after`: a place in the body, or -1 in a `for` step."""
-    found = []
-    for start, end, step in loops_around(masked, offset):
-        if start > after:
-            found += [start + change.start() for change in assignments(masked[start:end], variable)]
-            found += [-1] * len(assignments(step, variable))
-    return found
+    """Where the variable may change in the loops that hold the call and start at or after `after`: a change anywhere in such a loop
+    reaches the call on the next turn."""
+    return [start + change.start() for loop, stretches in loops_around(masked, offset) if loop >= after
+            for start, end in stretches for change in assignments(masked[start:end], variable)]
 
 
 def label_between(masked: str, start: int, end: int) -> bool:

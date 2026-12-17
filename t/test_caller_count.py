@@ -491,3 +491,29 @@ def test_a_reassigned_parameter_gets_no_real_value_but_its_sender_is_still_liste
     row = by_caller(report, "n")["use_e"]
     assert row["kind"] == "other" and row["constraint"] is None
     assert report["parameters"]["n"]["senders"] == [real]
+
+
+def test_a_loop_is_found_whatever_stands_before_its_head_and_whether_or_not_its_body_has_braces():
+    for body in ("{ if (m > 64) return -1; switch (k) { case 1: while (x) { f(p, m); m = 1000; } } }",
+                 "{ if (m > 64) return -1; if (y) { g(); } else for (;;) { f(p, m); m = 1000; } }",
+                 "{ if (m > 64) return -1; if (y) while (x) { f(p, m); m = 1000; } }",
+                 "{ if (m > 64) return -1; lbl: while (x) { f(p, m); m = 1000; } }",
+                 "{ if (m > 64) return -1; do { f(p, m); } while (m++ < 100); }",
+                 "{ if (m > 64) return -1; do f(p, m); while (m++ < 100); }",
+                 "{ if (m > 64) return -1; while (x) f(p, m), m = 1000; }",
+                 "{ if (m > 64) return -1; for (; x; m <<= 1) f(p, m); }",
+                 "{ if (m > 64) return -1; while (x) if (y) f(p, m); else m = 1000; }",
+                 "{ if (m > 64) return -1; while (x) for (;;) { f(p, m); m = 1000; } }",
+                 "{ if (m > 64) return -1; while (next(&m)) { f(p, m); } }"):
+        got = passes(body)
+        assert got["kind"] == "other" and got["constraint"] is None, body
+
+
+def test_a_loop_that_does_not_change_the_variable_keeps_the_bound_whatever_its_shape():
+    assert bound_of("{ if (m > 64) return -1; switch (k) { case 1: while (x) { f(p, m); q = 1000; } } }") == ("<=", 64)
+    assert bound_of("{ if (m > 64) return -1; while (x) f(p, m), q = 1000; }") == ("<=", 64)
+    assert bound_of("{ if (m > 64) return -1; for (; x; q <<= 1) f(p, m); }") == ("<=", 64)
+    assert bound_of("{ if (m > 64) return -1; do f(p, m); while (q++ < 100); }") == ("<=", 64)
+    assert bound_of("{ if (m > 64) return -1; while (x) { g(); } f(p, m); m = 1000; }") == ("<=", 64)
+    assert bound_of("{ if (m > 0) while (x) f(p, m); }") == (">", 0)
+    assert bound_of("{ for (; m > 0; ) f(p, m); }") == (">", 0)
