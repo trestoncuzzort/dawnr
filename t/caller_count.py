@@ -207,6 +207,8 @@ NAME = re.compile(r"[A-Za-z_]\w*")
 SIMPLE_ESCAPES = {"n": 10, "t": 9, "r": 13, "a": 7, "b": 8, "f": 12, "v": 11, "\\": 92, "'": 39, '"': 34, "?": 63}
 # A statement that leaves the code after it unreached.
 EXIT = re.compile(r"(?:return|goto|break|continue)\b|(?:abort|exit|_exit)\s*\(")
+# What may stand before an `if` that starts a statement: nothing, or labels (`case 1:`, `default:`, `out:`).
+LABELS_ONLY = re.compile(r"\s*(?:(?:case\b[^:;]*|default|[A-Za-z_]\w*)\s*:\s*)*")
 LIMITS = "C only; calls through function pointers and macros the preprocessor did not expand are not seen; it counts, it does not prove"
 
 
@@ -419,7 +421,8 @@ def enclosing_bounds(plain: str, masked: str, offset: int, variable: str) -> lis
     got = head_condition(plain[start:offset], masked[start:offset])
     if got:
         heads.append((got[0], offset))
-    return [(op, value, where) for condition, where in heads if not assignments(masked[where:offset], variable)
+    return [(op, value, where) for condition, where in heads
+            if not assignments(masked[where:offset], variable) and not loop_changes(masked, offset, variable, where)
             for op, value in true_bounds(condition, variable)]
 
 
@@ -427,7 +430,7 @@ def exit_guards(plain: str, masked: str, offset: int) -> list[tuple[str, int]]:
     """(condition, where it ends) for each `if (condition) <exit>` before the call that every path to the call has passed."""
     found, at_call = [], open_braces(masked[:offset])
     for match in re.finditer(r"\bif\s*\(", masked[:offset]):
-        if masked[statement_start(masked, match.start()):match.start()].strip():
+        if not LABELS_ONLY.fullmatch(masked[statement_start(masked, match.start()):match.start()]):
             continue
         opening = match.end() - 1
         closing = closing_parenthesis(masked, opening)
@@ -456,11 +459,53 @@ def exit_guards(plain: str, masked: str, offset: int) -> list[tuple[str, int]]:
     return found
 
 
+def loops_around(masked: str, offset: int) -> list[tuple[int, int, str]]:
+    """(where the body opens, where it ends, the step of a `for`) for each loop body that holds the call. A change anywhere in one of
+    these reaches the call on the next turn."""
+    found = []
+    for brace in open_braces(masked[:offset]):
+        head = masked[statement_start(masked, brace):brace].strip()
+        step = None
+        if head == "do" or re.fullmatch(r"(?:else\s+)?while\s*\(.*\)", head, re.S):
+            step = ""
+        elif (opening := re.match(r"for\s*\(", head)) and closing_parenthesis(head, opening.end() - 1) == len(head) - 1:
+            parts = scaffold.split_top(head[opening.end():-1], ";")
+            step = parts[2] if len(parts) == 3 else ""
+        if step is not None:
+            end = matching_brace(masked, brace)
+            found.append((brace + 1, len(masked) if end < 0 else end, step))
+    return found
+
+
+def loop_changes(masked: str, offset: int, variable: str, after: int = -1) -> list[int]:
+    """Where the variable may change in the loops around the call that open after `after`: a place in the body, or -1 in a `for` step."""
+    found = []
+    for start, end, step in loops_around(masked, offset):
+        if start > after:
+            found += [start + change.start() for change in assignments(masked[start:end], variable)]
+            found += [-1] * len(assignments(step, variable))
+    return found
+
+
+def label_between(masked: str, start: int, end: int) -> bool:
+    """Whether control can enter the text from outside it: a `case`, a `default` or a `name:` label that is not inside a `switch` the text
+    itself opens (a `switch` is entered at its top, after the guard)."""
+    region = masked[start:end]
+    labels = [start + found.start() for found in re.finditer(r"\bcase\b|\bdefault\s*:", region)]
+    labels += [start + found.start("label") for found in re.finditer(r"(?:^|[;{}])\s*(?P<label>[A-Za-z_]\w*)\s*:(?!:)", region)]
+    for label in labels:
+        inside = [brace for brace in open_braces(masked[start:label]) if brace >= 0]
+        if inside and re.search(r"\bswitch\s*\([^{};]*\)\s*$", masked[:start + inside[-1]]):
+            continue
+        return True
+    return False
+
+
 def bounded_by(plain: str, masked: str, offset: int, variable: str) -> tuple[str, int, str] | None:
     """The bound on the variable the caller establishes before the call, as (op, value, where it comes from), or None."""
     found = []
     for condition, end in exit_guards(plain, masked, offset):
-        if not assignments(masked[end:offset], variable):
+        if not assignments(masked[end:offset], variable) and not loop_changes(masked, offset, variable, end) and not label_between(masked, end, offset):
             found += [(op, value, end, "an early exit") for op, value in exit_bounds(condition, variable)]
     found += [(op, value, where, "an enclosing condition") for op, value, where in enclosing_bounds(plain, masked, offset, variable)]
     if not found:
@@ -474,6 +519,8 @@ def computed_by(masked: str, offset: int, variable: str) -> str | None:
     """The function the variable was last set from, when its last change before the call is `variable = name(...);`."""
     changes = assignments(masked[:offset], variable)
     if not changes or not is_plain_assignment(changes[-1]):
+        return None
+    if any(place != changes[-1].start() for place in loop_changes(masked, offset, variable)):
         return None
     after = changes[-1].end()
     match = re.compile(r"\s*([A-Za-z_]\w*)\s*\(").match(masked, after)
@@ -526,13 +573,16 @@ def classify(site: dict, position: int) -> dict:
         if source:
             return outcome("from_call", constraint("from_call", source, argument), f"{argument} was computed by {source}")
         if argument in site["caller_parameters"]:
+            if assignments(masked[:offset], argument) or loop_changes(masked, offset, argument):
+                return outcome("other", None, f"parameter {argument} of {site['caller']}, changed before the call")
             return outcome("passthrough", None, f"parameter {argument} of {site['caller']}")
     return outcome("other", None, f"the expression {argument}")
 
 
 def deviants(classified: list[dict]) -> list[str]:
-    """The sites that pass something readable with no bound, when at least two other sites have one: Engler's deviant behaviour."""
-    held = [row for row in classified if row["constraint"] and row["constraint"]["op"] != "from_call"]
+    """The sites that pass something readable with no constraint, when at least two other sites have one (a size another function computed
+    counts as one): Engler's deviant behaviour."""
+    held = [row for row in classified if row["constraint"]]
     if len(held) < 2:
         return []
     return [f"{row['file']}:{row['line']}" for row in classified if row["kind"] in ("passthrough", "other") and row["constraint"] is None]

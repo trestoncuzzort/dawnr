@@ -202,13 +202,17 @@ def test_an_early_exit_before_the_call_bounds_what_is_passed_on_the_safe_side():
 
 
 def test_the_exit_must_be_a_guard_that_reaches_the_call_with_the_variable_unchanged():
+    # The variable changes after the guard: no bound, and the parameter is no longer the caller's own, so the kind is `other`.
     for body in ("{ if (m == 0) return; m = m - 1; f(p, m); }",
                  "{ if (m == 0) return; m++; f(p, m); }",
                  "{ if (m == 0) return; g(&m); f(p, m); }",
-                 "{ if (m == 0 && p) return; f(p, m); }",
                  "{ if (m == 0) { m = 1; } f(p, m); }",
-                 "{ if (x) { if (m == 0) return; } f(p, m); }",
                  "{ if (m == 0) return; else m = 3; f(p, m); }"):
+        got = kind_of(body, ["p", "m"], 1, ["p", "m"])
+        assert got["kind"] == "other" and got["constraint"] is None, body
+    # The exit is not a guard of the call.
+    for body in ("{ if (m == 0 && p) return; f(p, m); }",
+                 "{ if (x) { if (m == 0) return; } f(p, m); }"):
         got = kind_of(body, ["p", "m"], 1, ["p", "m"])
         assert got["kind"] == "passthrough" and got["constraint"] is None, body
 
@@ -221,7 +225,7 @@ def test_an_enclosing_condition_bounds_what_is_passed():
     got = kind_of("{ if (m > 0 || x) { return f(p, m); } }", ["p", "m"], 1, ["p", "m"])
     assert got["kind"] == "passthrough"
     got = kind_of("{ if (m > 0) { m = 0; return f(p, m); } }", ["p", "m"], 1, ["p", "m"])
-    assert got["kind"] == "passthrough"
+    assert got["kind"] == "other" and got["constraint"] is None
     got = kind_of("{ if (m > 0) { g(); } return f(p, m); }", ["p", "m"], 1, ["p", "m"])
     assert got["kind"] == "passthrough"
 
@@ -412,3 +416,78 @@ def test_a_trusted_senders_real_value_replaces_the_constraint_only_where_the_val
     untrusted = sender("use_d", sender="program", trusted=False, real="m < 512")
     row = by_caller(counted(tmp_path, untrusted, extra={"src/d.c": use_d}), "n")["use_d"]
     assert row["constraint"] is None
+
+
+def passes(body):
+    return kind_of(body, ["p", "m"], 1, ["p", "m"])
+
+
+def test_a_change_after_the_call_inside_a_loop_reaches_the_next_call_so_no_bound_is_kept():
+    for body in ("{ if (m > 64) return -1; while (x) { f(p, m); m = 1000; } return 0; }",
+                 "{ if (m < 64) { while (x) { f(p, m); m = 1000; } } return 0; }",
+                 "{ if (m > 64) return -1; for (;;) { f(p, m); m -= 100; } }",
+                 "{ if (m > 64) return -1; for (i = 0; i < 9; m += 5) { f(p, m); } }",
+                 "{ if (m > 64) return -1; do { f(p, m); m = 1000; } while (x); }",
+                 "{ if (m > 64) return -1; while (x) { while (y) { f(p, m); } m = 1000; } }"):
+        got = passes(body)
+        assert got["kind"] != "bounded" and got["constraint"] is None, body
+
+
+def test_a_bound_set_inside_the_loop_or_by_the_loops_own_condition_is_rechecked_each_time():
+    assert bound_of("{ while (m > 0) { f(p, m); m--; } }") == (">", 0)
+    assert bound_of("{ while (x) { if (m > 64) return -1; f(p, m); m = 1000; } }") == ("<=", 64)
+    assert bound_of("{ while (x) { if (m > 0) { f(p, m); } m = 1000; } }") == (">", 0)
+    assert bound_of("{ if (m > 64) return -1; while (x) { f(p, m); q = 1000; } }") == ("<=", 64)
+
+
+def at_second_call(body):
+    """The classification of the last `f(p, m)` in the body."""
+    return callers.classify({**site(body, ["p", "m"], ["p", "m", "q"]), "offset": body.rindex("f(p, m)")}, 1)
+
+
+def test_a_label_between_the_guard_and_the_call_lets_a_path_skip_the_guard():
+    for body in ("{ switch (k) { case 1: g(); if (m == 0) return -1; return f(p, m); case 2: g(); return f(p, m); } return 0; }",
+                 "{ switch (k) { case 1: if (m == 0) return -1; g(); default: return f(p, m); } }",
+                 "{ if (m == 0) return -1; lbl: g(); return f(p, m); }",
+                 "{ if (m == 0) return -1; g(); { lbl: g(); } return f(p, m); }",
+                 "{ if (m == 0) return -1; g(); if (x) goto lbl; g(); lbl: return f(p, m); }"):
+        got = at_second_call(body)
+        assert got["kind"] == "passthrough" and got["constraint"] is None, body
+    # Only the later call is reached around the guard: the call before the label stays guarded.
+    body = "{ switch (k) { case 1: if (m == 0) return -1; return f(p, m); case 2: return f(q, m); } return 0; }"
+    first = callers.classify({**site(body, ["p", "m"], ["p", "m", "q"]), "offset": body.index("f(p, m)")}, 1)
+    assert first["kind"] == "bounded"
+
+
+def test_a_colon_that_is_not_a_label_and_a_switch_after_the_guard_leave_the_guard_in_place():
+    assert bound_of("{ if (m == 0) return -1; x = k ? 1 : 2; return f(p, m); }") == ("!=", 0)
+    assert bound_of("{ if (m == 0) return -1; switch (k) { case 1: return f(p, m); default: break; } return 0; }") == ("!=", 0)
+    assert bound_of("{ if (m == 0) return -1; g(k ? a : b); return f(p, m); }") == ("!=", 0)
+
+
+def test_a_site_sized_by_a_function_counts_as_holding_a_constraint_when_finding_deviants():
+    rows = [record("from_call", "from_call", "g", 1), record("from_call", "from_call", "g", 2), record("from_call", "from_call", "g", 3),
+            record("other", None, None, 9)]
+    got = callers.believe(rows, False)
+    assert got["belief"] is None and got["deviant"] == ["src/lib.c:9"]
+    assert got["note"] == "sized by g at 3 of 4 call sites, not assumed"
+    one = [record("from_call", "from_call", "g", 1), record("other", None, None, 9)]
+    assert callers.believe(one, False)["deviant"] == []
+
+
+def test_a_parameter_the_caller_changes_before_the_call_or_around_it_in_a_loop_is_not_passed_straight_on():
+    for body in ("{ m = m * 2; return f(p, m); }", "{ m++; return f(p, m); }", "{ g(&m); return f(p, m); }",
+                 "{ while (x) { f(p, m); m = 3; } }", "{ for (;; m++) { f(p, m); } }"):
+        got = passes(body)
+        assert got["kind"] == "other" and got["constraint"] is None, body
+    assert passes("{ g(m); return f(p, m); }")["kind"] == "passthrough"
+    assert passes("{ while (x) { f(p, m); q = 3; } }")["kind"] == "passthrough"
+
+
+def test_a_reassigned_parameter_gets_no_real_value_but_its_sender_is_still_listed(tmp_path):
+    use_e = '#include "lib.h"\nint use_e(const unsigned char *p, unsigned long m)\n{\n    m = m * 2;\n    return f(p, m);\n}\n'
+    real = sender("use_e", sender="program", trusted=True, real="m < 512")
+    report = counted(tmp_path, real, extra={"src/e.c": use_e})
+    row = by_caller(report, "n")["use_e"]
+    assert row["kind"] == "other" and row["constraint"] is None
+    assert report["parameters"]["n"]["senders"] == [real]
