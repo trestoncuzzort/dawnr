@@ -241,8 +241,9 @@ it. In this order, `triage`:
 1. counts the callers of each function and what each passes;
 2. puts the domain file's facts and the callers' beliefs in front of the case and checks the proof again, which can
    hold a finding back only when the check under those facts is complete;
-3. applies named rules, each from a maintainer's reply on a public pull request or from a paper, and the first
-   that fires decides (when rules disagree, showing wins);
+3. applies named rules, and the first that fires decides (when rules disagree, showing wins). Most come from a
+   maintainer's reply on a public pull request or from a paper; the rule that holds a draft the scan itself marked as a
+   guess rests on that marking, and the rule that shows a domain file error rests on the engine's vacuity control;
 4. for a finding no rule decided, and only if you give `--model` and a provider is connected (`dawnr model connect`),
    has a model answer a checklist of six questions. Code turns the answers into show, hold or unknown. The model never
    touches a proof or a verdict, and it can answer unknown. Every call it makes is recorded in your data folder.

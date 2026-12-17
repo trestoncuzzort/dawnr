@@ -53,10 +53,13 @@ What this thin test can and cannot show:
 
 - The test split holds one not-useful pull request card. The pooled share rests on 10 not-useful rows, and 9 of them are the scan rows that shaped the idea of caller counting, so they are not a clean held-out set. One row moves the share by about 2 points.
 - That one card, Subsurface #5209, was open when the history was fetched. Its label comes from the reason given on the pull request, not from a close. If it is merged later, `taste_corpus.py refresh` will relabel it, and the test split will have no not-useful pull request card at all.
+- Subsurface #5209, the one not-useful test card, is also the source `t/TASTE.md` and `t/taste_check.py` name for rule R1 and checklist item C6. It shaped those two, so it is not held out. The check showed it anyway (P5), so the score was not helped by this.
+- The 9 scan rows were labelled not useful as a block, per scan, in `t/taste/measure.json` (one label for each of the three scans), not row by row, so a row that was useful inside a not-useful scan would still count as not useful.
+- The nearest examples the model sees are chosen by the day each was created, not the day it closed (`t/taste_retrieve.py`). A card can therefore be shown an example created before it that closed after it, with an outcome that was not yet known on the card's date. The measured run used this rule and it is kept; the leak is small, and it makes the backtest a little easier than a live run.
 - The pull request cards have no domain file and no gate, so they measure only the model against showing everything.
 - No fixture was exercised (no caller belief formed), so the fixtures show that nothing was lost, not that the gate keeps real bugs.
 - The domain files were written after the outcomes were known, by the same author as these predictions.
 - One model on one day. The proxy does not pass a temperature, so Cohere's default applied. The record replays exactly.
 - The model read each pull request's first text, which argues for the fix. The three not-useful pull requests in the tuning split were closed for reasons only the maintainers stated (a trusted peer, a misconfiguration, a change that only made the code stricter), which neither the card nor that text holds.
 
-Cost: 0.91 US dollars for 306 calls through the proxy (423,846 prompt and 29,444 completion tokens, from the proxy log), plus 5 direct calls of a few tokens each while checking the reasoning model's timeouts. The Cohere ledger's total stays far under the 15 US dollar stop.
+Cost: 0.91 US dollars for 306 calls through the proxy (423,846 prompt and 29,444 completion tokens), plus 5 direct calls of a few tokens each while checking the reasoning model's timeouts. The figures for the 306 calls come from the proxy's own per-call log, written with `t/recipes/cohere_proxy.py --log`, summed over its `usd`, `prompt_tokens` and `completion_tokens` fields. The Cohere ledger's total stays far under the 15 US dollar stop.

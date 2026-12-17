@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Named rules that decide show or hold for a finding before any model is asked.
 
-Each rule comes from the pull request record: a maintainer closed, fixed or declined a report for that reason. A rule decides, and later
-steps do not overrule it. When rules disagree, show wins, so a real bug is never hidden quietly: R7 first, then R4 and R2 (show), then
+R1, R4 and R5 come from the pull request record: a maintainer closed, fixed or declined a report for that reason. R2 comes from a paper
+and R6 from a project's own comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's
+vacuity control (NATIVE-CASES.md); neither has a reply or a paper behind it. A rule decides, and later steps do not overrule it. When rules disagree, show wins, so a real bug is never hidden quietly: R7 first, then R4 and R2 (show), then
 R1, R3 and R6 (hold). The decision names the rule that decided and lists every other rule that fired in `also`.
 
     decide({"gate", "count", "doubt", "senders", "intended"}) -> {"decision", "rule", "reason", "sources", "also"} | None
@@ -12,7 +13,8 @@ because the value is outside what real senders send (https://github.com/PX4/PX4-
 and goes on to the model checklist.
 
 Prior art: Engler et al. 2001, "Bugs as Deviant Behavior" (https://web.stanford.edu/~engler/deviant-sosp-01.pdf), for R2.
-INVENTED: the order of precedence between the rules, and R3 firing only when the gate found nothing at all to support the failing input.
+INVENTED: the order of precedence between the rules, and R3 firing only when the gate found nothing at all to support the failing input
+and the callers were read (a failed caller count leaves the row to the later steps).
 """
 from __future__ import annotations
 

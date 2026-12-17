@@ -19,7 +19,9 @@ This page says what the filter does. It was measured on 2026-12-17 with `t/taste
 request cards from 2026-12-01 on and 9 scan rows. With the rules alone, 7 of the 43 findings shown went unused; showing
 everything leaves 10 of 46 unused, and adding the model leaves 7 of 42, with 1 useful finding held by the model. The bar
 in Sadowski et al. 2018 is under 10%, so the filter does not reach it yet, and the test is thin: one not-useful pull
-request card, and the 9 scan rows shaped the idea ([the record](PREDICT-2026-12-17-taste-filter.md)).
+request card, and the 9 scan rows shaped the idea ([the record](PREDICT-2026-12-17-taste-filter.md)). That one card,
+Subsurface #5209, is also the source named for rule R1 and checklist item C6 below, so it is not held out; the check
+showed it anyway, so the score was not helped by this.
 
 ## Why a filter, and what it must not do
 
@@ -140,7 +142,9 @@ as one nothing was wrong with.
 
 ## The named rules
 
-Each rule comes from a maintainer's reply on a public pull request or from a published paper. A rule that fires decides.
+R1, R4 and R5 come from a maintainer's reply on a public pull request, R2 from a published paper, and R6 from a project's own
+comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's vacuity control
+([NATIVE-CASES.md](NATIVE-CASES.md)); neither has a reply or a paper behind it. A rule that fires decides.
 The order of precedence is R7, R4, R2 (show), then R1, R3, R6 (hold). The decision names the rule that decided and lists
 every other rule that fired.
 
@@ -189,8 +193,9 @@ What the model may not do, and what is kept:
 - It sees the finding's card (where, input, sender, what is wrong, evidence, the caller count and the gate's outcome) and
   the domain file. With `--corpus FILE`, it also sees up to 5 earlier findings and how they came out, chosen by BM25
   word match (Robertson and Zaragoza 2009), as nearest examples are chosen for in-context use (Liu et al. 2022). Only
-  findings dated before this one are eligible, and findings in its own group of twins never are, so a later outcome
-  cannot leak into an earlier one (Kang et al., ICSE 2022).
+  findings created before this one's date are eligible, and findings in its own group of twins never are (Kang et al.,
+  ICSE 2022, on later text leaking labels). The filter is on the day an example was created, not the day it closed, so an
+  example created before this finding but closed after it can show an outcome that was not yet known on this finding's day.
 - Every model call is recorded, with its prompt and reply, by a hash of the model and the messages, in
   `taste/record.jsonl` under your data folder (`--record FILE` changes it). The recorder in
   `t/taste_record.py` can replay from that file with no model, so a number computed from it can be recomputed. The
