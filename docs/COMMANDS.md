@@ -258,8 +258,11 @@ expand, and counts rather than proves. Triage runs CBMC and the C compiler on yo
 `--mark ID useful|not-useful` records, in your data folder, whether a finding turned out to be worth a maintainer's
 time. It needs no model and changes nothing else.
 
-How often the filter agrees with maintainers has not been measured yet, and this page claims no number for it. The
-domain file's format, the rules, the checklist, the report and the sources are in [t/TASTE.md](../t/TASTE.md).
+The filter was measured on 2026-12-17 with `t/taste_measure.py score`, on the 37 pull request cards from 2026-12-01 on
+and 9 scan rows. With the rules alone, 7 of the 43 findings shown went unused; showing everything leaves 10 of 46
+unused, and adding the model leaves 7 of 42, with 1 useful finding held by the model. The bar in Sadowski et al. 2018 is
+under 10%, so the filter does not reach it yet, and the test is thin: one not-useful pull request card, and the 9 scan
+rows shaped the idea ([the record](../t/PREDICT-2026-12-17-taste-filter.md)). The domain file's format, the rules, the checklist, the report and the sources are in [t/TASTE.md](../t/TASTE.md).
 
 ## Documents: `cite` and `extract`
 

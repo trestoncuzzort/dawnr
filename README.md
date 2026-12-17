@@ -200,8 +200,8 @@ To check your own function, [t/NATIVE-CASES.md](t/NATIVE-CASES.md) shows how to 
 A scan of a whole C file lists each function where it found a failing input, and a maintainer would not act on all of
 them. `dawnr triage SCAN_DIR --project DIR` sorts a finished scan into the findings worth showing, the ones a person has
 to decide and the ones held back, each with its reason. Held findings stay in the report. A model answers a checklist
-for the rest only if you give `--model` (it is off by default, see [t/TASTE.md](t/TASTE.md)) and never touches a proof. It is new, and how often it agrees with maintainers has not
-been measured. What it does and what it needs are in [t/TASTE.md](t/TASTE.md).
+for the rest only if you give `--model` (it is off by default, see [t/TASTE.md](t/TASTE.md)) and never touches a proof.
+It does not yet reach the under-10% bar for shown findings a maintainer would not use: measured on 2026-12-17 with `t/taste_measure.py score`, 7 of 43 shown findings went unused with the rules alone ([the record](t/PREDICT-2026-12-17-taste-filter.md)). What it does and what it needs are in [t/TASTE.md](t/TASTE.md).
 
 ## GitHub Actions
 

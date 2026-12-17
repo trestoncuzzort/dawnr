@@ -15,8 +15,11 @@ dawnr triage SCAN_DIR --project PROJECT_DIR --domain PROJECT.domain.json
 What you get is a list: **shown** findings, **unknown** ones for you to decide, and **held** ones, each with the reason
 and where the reason comes from. A held finding is hidden from the shown list and stays in the report.
 
-This page says what the filter does. It does not say how often it agrees with maintainers: that has not been measured
-yet, and no number about the filter is claimed here.
+This page says what the filter does. It was measured on 2026-12-17 with `t/taste_measure.py score`, on the 37 pull
+request cards from 2026-12-01 on and 9 scan rows. With the rules alone, 7 of the 43 findings shown went unused; showing
+everything leaves 10 of 46 unused, and adding the model leaves 7 of 42, with 1 useful finding held by the model. The bar
+in Sadowski et al. 2018 is under 10%, so the filter does not reach it yet, and the test is thin: one not-useful pull
+request card, and the 9 scan rows shaped the idea ([the record](PREDICT-2026-12-17-taste-filter.md)).
 
 ## Why a filter, and what it must not do
 
