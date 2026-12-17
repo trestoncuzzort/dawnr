@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import caller_count as callers
+import domain_file
 
 needs_gcc = pytest.mark.skipif(shutil.which("gcc") is None or os.name != "posix", reason="needs a native compiler")
 
@@ -127,3 +128,287 @@ def test_lines_follow_the_original_file_through_macros_and_headers(tmp_path):
     found = callers.call_sites(tmp_path, "f", [], [])
     assert [(site["line"], site["arguments"]) for site in found] == [(7, ["(p)", "4"]), (7, ["&q", "1"])]
     assert "u8" in found[0]["byte_types"]
+
+
+# What a call passes, and the beliefs the callers share.
+
+BYTES = ("char", "unsigned char", "signed char")
+
+
+def site(body, arguments, caller_parameters=(), byte_types=BYTES):
+    return {"file": "src/a.c", "line": 3, "caller": "c", "caller_parameters": list(caller_parameters), "arguments": arguments, "body": body,
+            "expanded": True, "byte_types": list(byte_types)}
+
+
+def kind_of(body, arguments, position, caller_parameters=()):
+    return callers.classify(site(body, arguments, caller_parameters), position)
+
+
+def bound_of(body):
+    got = kind_of(body, ["p", "m"], 1, ["p", "m"])
+    assert got["kind"] == "bounded", got
+    return got["constraint"]["op"], got["constraint"]["value"]
+
+
+def test_integer_constants_in_every_spelling():
+    for text, value in (("16", 16), ("0x10u", 16), ("'A'", 65), ("010", 8), ("16UL", 16), ("(16)", 16), ("'\\n'", 10), ("'\\x41'", 65), ("-1", -1),
+                        ("(unsigned long)16", 16)):
+        got = kind_of("{ return f(k, %s); }" % text, ["k", text], 1)
+        assert got["kind"] == "constant", text
+        assert got["constraint"]["op"] == "==" and got["constraint"]["value"] == value, text
+    assert kind_of("{ return f(k, 08); }", ["k", "08"], 1)["kind"] == "other"
+
+
+def test_a_string_is_a_string_even_behind_a_cast():
+    got = kind_of('{ return f("~1", \'/\'); }', ['"~1"', "'/'"], 0)
+    assert got["kind"] == "string"
+    assert got["constraint"]["op"] == "string" and got["constraint"]["value"] == "~1"
+    assert kind_of("{ }", ['(const unsigned char *)"ab"', "2"], 0)["constraint"]["value"] == "ab"
+
+
+def test_sizeof_of_a_local_byte_array_is_its_length_and_of_anything_else_is_unknown():
+    for argument in ("sizeof(k)", "sizeof k", "sizeof ( k )"):
+        got = kind_of("{ unsigned char k[16]; return f(k, %s); }" % argument, ["k", argument], 1)
+        assert got["kind"] == "sizeof" and got["constraint"]["op"] == "==" and got["constraint"]["value"] == 16, argument
+    got = kind_of("{ struct s v; return f(&v, sizeof(v)); }", ["&v", "sizeof(v)"], 1)
+    assert got["kind"] == "sizeof" and got["constraint"] is None
+    got = kind_of("{ int k[16]; return f(k, sizeof(k)); }", ["k", "sizeof(k)"], 1)
+    assert got["kind"] == "sizeof" and got["constraint"] is None
+    got = kind_of("{ unsigned char k[16]; return f(k, sizeof(k)); }", ["k", "sizeof(k)"], 1)
+    assert got["constraint"]["value"] == 16
+    got = callers.classify(site("{ uint8_t k[8]; return f(k, sizeof(k)); }", ["k", "sizeof(k)"], byte_types=(*BYTES, "uint8_t")), 1)
+    assert got["constraint"]["value"] == 8
+    got = kind_of("{ unsigned char k[4][4]; return f(k, sizeof(k)); }", ["k", "sizeof(k)"], 1)
+    assert got["constraint"] is None
+
+
+def test_a_value_a_named_function_returned_is_from_that_function():
+    got = kind_of("{ size_t n = g(src); char *d = malloc(n); return f(src, d, n); }", ["src", "d", "n"], 2)
+    assert got["kind"] == "from_call"
+    assert got["constraint"]["op"] == "from_call" and got["constraint"]["value"] == "g"
+    got = kind_of("{ size_t n = g(src) + 1; return f(src, n); }", ["src", "n"], 1)
+    assert got["kind"] == "other"
+    got = kind_of("{ size_t n; n = g(src); n += 2; return f(src, n); }", ["src", "n"], 1)
+    assert got["kind"] == "other"
+
+
+def test_an_early_exit_before_the_call_bounds_what_is_passed_on_the_safe_side():
+    assert bound_of("{ if (m == 0) return -1; return f(p, m); }") == ("!=", 0)
+    assert bound_of("{ if (!m) return -1; return f(p, m); }") == ("!=", 0)
+    assert bound_of("{ if (m < 1) return -1; return f(p, m); }") == (">=", 1)
+    assert bound_of("{ if (m > 64) goto out; f(p, m); out: return 0; }") == ("<=", 64)
+    assert bound_of("{ if (64 < m) { err = 1; return -1; } return f(p, m); }") == ("<=", 64)
+    assert bound_of("{ if (m == 0 || p == NULL) return -1; return f(p, m); }") == ("!=", 0)
+
+
+def test_the_exit_must_be_a_guard_that_reaches_the_call_with_the_variable_unchanged():
+    for body in ("{ if (m == 0) return; m = m - 1; f(p, m); }",
+                 "{ if (m == 0) return; m++; f(p, m); }",
+                 "{ if (m == 0) return; g(&m); f(p, m); }",
+                 "{ if (m == 0 && p) return; f(p, m); }",
+                 "{ if (m == 0) { m = 1; } f(p, m); }",
+                 "{ if (x) { if (m == 0) return; } f(p, m); }",
+                 "{ if (m == 0) return; else m = 3; f(p, m); }"):
+        got = kind_of(body, ["p", "m"], 1, ["p", "m"])
+        assert got["kind"] == "passthrough" and got["constraint"] is None, body
+
+
+def test_an_enclosing_condition_bounds_what_is_passed():
+    assert bound_of("{ if (m > 0) { return f(p, m); } return 0; }") == (">", 0)
+    assert bound_of("{ while (m > 0) { f(p, m); m--; } }") == (">", 0)
+    assert bound_of("{ if (m > 0 && p != NULL) return f(p, m); return 0; }") == (">", 0)
+    assert bound_of("{ for (i = 0; m < 9; i++) { f(p, m); } }") == ("<", 9)
+    got = kind_of("{ if (m > 0 || x) { return f(p, m); } }", ["p", "m"], 1, ["p", "m"])
+    assert got["kind"] == "passthrough"
+    got = kind_of("{ if (m > 0) { m = 0; return f(p, m); } }", ["p", "m"], 1, ["p", "m"])
+    assert got["kind"] == "passthrough"
+    got = kind_of("{ if (m > 0) { g(); } return f(p, m); }", ["p", "m"], 1, ["p", "m"])
+    assert got["kind"] == "passthrough"
+
+
+def test_a_bound_is_only_taken_from_a_literal_and_for_the_variable_that_is_passed():
+    got = kind_of("{ if (m > MAX) return -1; return f(p, m); }", ["p", "m"], 1, ["p", "m"])
+    assert got["kind"] == "passthrough"
+    got = kind_of("{ if (m == 0) return -1; return f(p, m + 1); }", ["p", "m + 1"], 1, ["p", "m"])
+    assert got["kind"] == "other"
+
+
+def test_a_caller_parameter_passed_straight_on_is_a_passthrough_and_a_computed_value_is_other():
+    got = kind_of("{ return f(p, m); }", ["p", "m"], 1, ["p", "m"])
+    assert got["kind"] == "passthrough" and got["constraint"] is None and got["detail"] == "parameter m of c"
+    got = kind_of("{ int x = y * 2; return f(p, x); }", ["p", "x"], 1, ["p", "m"])
+    assert got["kind"] == "other" and got["constraint"] is None
+    assert kind_of("{ return f(p, (size_t)m); }", ["p", "(size_t)m"], 1, ["p", "m"])["kind"] == "other"
+
+
+def test_an_unreadable_call_is_unreadable():
+    for position in (0, 3):
+        got = callers.classify(site("{ return f(; }", None), position)
+        assert got["kind"] == "unreadable" and got["constraint"] is None
+    assert kind_of("{ return f(k); }", ["k"], 1)["kind"] == "unreadable"
+
+
+def test_a_site_is_read_where_it_stands_when_the_same_call_text_comes_twice(tmp_path):
+    put(tmp_path / "a.c", "int g(const unsigned char *p, unsigned long m)\n{\n    f(p, m);\n    if (m == 0) return -1;\n    return f(p, m);\n}\n")
+    first, second = callers.call_sites(tmp_path, "f", [], [])
+    assert callers.classify(first, 1)["kind"] == "passthrough"
+    got = callers.classify(second, 1)
+    assert got["kind"] == "bounded" and (got["constraint"]["op"], got["constraint"]["value"]) == ("!=", 0)
+
+
+def record(kind, op=None, value=None, line=1, file="src/lib.c", caller="c"):
+    constraint = None if op is None else {"op": op, "value": value, "parameter": ""}
+    return {"file": file, "line": line, "caller": caller, "kind": kind, "constraint": constraint, "detail": ""}
+
+
+def pairs(belief):
+    return [(item["op"], item["value"]) for item in belief]
+
+
+def test_a_belief_is_the_sorted_distinct_constraints_every_site_has():
+    got = callers.believe([record("constant", "==", 20, 1), record("constant", "==", 16, 2), record("constant", "==", 16, 3)], False)
+    assert pairs(got["belief"]) == [("==", 16), ("==", 20)]
+    assert got["deviant"] == []
+    got = callers.believe([record("bounded", "!=", 0), record("constant", "==", 4), record("bounded", ">=", 1)], False)
+    assert pairs(got["belief"]) == [("==", 4), ("!=", 0), (">=", 1)]
+
+
+def test_one_site_without_a_bound_stops_the_belief_and_is_named_as_deviant():
+    rows = [record("constant", "==", 16, 1), record("constant", "==", 20, 2), record("constant", "==", 4, 3), record("other", None, None, 9, "src/lib.c")]
+    got = callers.believe(rows, False)
+    assert got["belief"] is None
+    assert got["deviant"] == ["src/lib.c:9"]
+    assert "1 of 4" in got["note"]
+    rows = [record("constant", "==", 16, 1), record("passthrough", None, None, 7, "src/x.c")]
+    assert callers.believe(rows, False)["deviant"] == []
+    rows = [record("constant", "==", 16, 1), record("constant", "==", 20, 2), record("unreadable", None, None, 5), record("sizeof", None, None, 6)]
+    assert callers.believe(rows, False)["deviant"] == []
+
+
+def test_callers_that_only_pass_their_own_parameters_make_no_belief_and_no_deviants():
+    got = callers.believe([record("passthrough", None, None, 1), record("passthrough", None, None, 2)], False)
+    assert got["belief"] is None and got["deviant"] == []
+
+
+def test_a_size_a_function_computed_is_never_assumed():
+    rows = [record("from_call", "from_call", "g", 1), record("from_call", "from_call", "g", 2)]
+    got = callers.believe(rows, False)
+    assert got["belief"] is None
+    assert got["note"] == "sized by g at 2 of 2 call sites, not assumed"
+    got = callers.believe([record("constant", "==", 4, 1), record("from_call", "from_call", "g", 2)], False)
+    assert got["belief"] is None and got["note"] == "sized by g at 1 of 2 call sites, not assumed"
+
+
+def test_a_public_function_never_gets_a_belief_from_its_own_callers():
+    got = callers.believe([record("constant", "==", 16, 1), record("constant", "==", 20, 2)], True)
+    assert got["belief"] is None and "public" in got["note"]
+    assert callers.believe([], False) == {"belief": None, "deviant": [], "note": "no call sites found"}
+    assert callers.believe([], True)["note"] == "no call sites found"
+
+
+def test_a_trusted_senders_real_value_is_not_a_caller_belief():
+    got = callers.believe([record("passthrough", "real", "m < 512", 1), record("constant", "==", 4, 2)], False)
+    assert got["belief"] is None and "trusted sender" in got["note"]
+
+
+def sender(entry, **more):
+    return {"entry": entry, "input": "m", "sender": "person", "trusted": False, "source": "test", **more}
+
+
+def counted(tmp_path, *senders, extra=None):
+    project(tmp_path)
+    for name, text in (extra or {}).items():
+        put(tmp_path / name, text)
+    domain = domain_file.empty_domain()
+    domain["senders"] = list(senders)
+    return callers.count(tmp_path, "f", includes=[str(tmp_path / "src")], defines=[], domain=domain)
+
+
+def by_caller(report, parameter):
+    return {row["caller"]: row for row in report["parameters"][parameter]["sites"]}
+
+
+def test_count_reports_what_each_caller_passes_to_each_parameter(tmp_path):
+    report = counted(tmp_path)
+    assert report["function"] == "f" and report["public"] is False and report["static"] is False
+    assert report["definition"] == "src/lib.c:" + str(line_of(LIB_C, "int f(const"))
+    assert report["limits"] == ["C only; calls through function pointers and macros the preprocessor did not expand are not seen; it counts, it does not prove"]
+    assert list(report["parameters"]) == ["buf", "n"]
+    size = report["parameters"]["n"]
+    assert size["position"] == 1
+    rows = by_caller(report, "n")
+    assert set(rows) == {"use_a", "use_b", "use_c"}
+    assert (rows["use_a"]["kind"], rows["use_a"]["constraint"]["op"], rows["use_a"]["constraint"]["value"]) == ("sizeof", "==", 16)
+    assert (rows["use_b"]["kind"], rows["use_b"]["constraint"]["op"], rows["use_b"]["constraint"]["value"]) == ("bounded", "!=", 0)
+    assert (rows["use_c"]["kind"], rows["use_c"]["constraint"]["op"], rows["use_c"]["constraint"]["value"]) == ("constant", "==", 2)
+    assert (rows["use_a"]["file"], rows["use_a"]["line"]) == ("src/lib.c", line_of(LIB_C, "return f(k"))
+    assert size["counts"] == {"sizeof": 1, "bounded": 1, "constant": 1}
+    assert pairs(size["belief"]) == [("==", 2), ("==", 16), ("!=", 0)]
+    assert {item["parameter"] for item in size["belief"]} == {"n"}
+    assert size["deviant"] == [] and size["senders"] == []
+    pointer = report["parameters"]["buf"]
+    assert pointer["position"] == 0 and pointer["belief"] is None
+    assert pointer["counts"] == {"other": 1, "passthrough": 1, "string": 1}
+
+
+def test_a_static_function_is_found_with_its_definition_and_is_not_public(tmp_path):
+    put(tmp_path / "include" / "api.h", "int g(int x);\nint s(int x);\n")
+    put(tmp_path / "a.c", "static int s(int x)\n{\n    return x;\n}\nint g(int x)\n{\n    return s(3) + s(4);\n}\n")
+    domain = domain_file.empty_domain()
+    inner = callers.count(tmp_path, "s", includes=[], defines=[], domain=domain)
+    assert inner["static"] is True and inner["public"] is False and inner["definition"] == "a.c:1"
+    assert pairs(inner["parameters"]["x"]["belief"]) == [("==", 3), ("==", 4)]
+    outer = callers.count(tmp_path, "g", includes=[], defines=[], domain=domain)
+    assert outer["public"] is True and outer["static"] is False and outer["definition"] == "a.c:5"
+    assert outer["parameters"]["x"]["sites"] == [] and outer["parameters"]["x"]["note"] == "no call sites found"
+
+
+def test_a_public_function_keeps_its_counts_but_forms_no_belief(tmp_path):
+    put(tmp_path / "include" / "api.h", "int f(const unsigned char *buf, unsigned long n);\n")
+    report = counted(tmp_path)
+    assert report["public"] is True
+    size = report["parameters"]["n"]
+    assert size["belief"] is None and "public" in size["note"] and len(size["sites"]) == 3
+
+
+def test_a_function_with_no_definition_in_the_project_names_its_parameters_by_position(tmp_path):
+    put(tmp_path / "a.c", "int g(void)\n{\n    return ext(1, 2) + ext(3, 2);\n}\n")
+    report = callers.count(tmp_path, "ext", includes=[], defines=[], domain=domain_file.empty_domain())
+    assert report["definition"] is None and report["static"] is False
+    assert list(report["parameters"]) == ["arg0", "arg1"]
+    assert pairs(report["parameters"]["arg1"]["belief"]) == [("==", 2)]
+
+
+def test_a_parameter_with_no_name_is_skipped_and_the_others_keep_their_places(tmp_path):
+    put(tmp_path / "a.c", "int h(int, int n)\n{\n    return n;\n}\nint g(void)\n{\n    return h(1, 5);\n}\n")
+    report = callers.count(tmp_path, "h", includes=[], defines=[], domain=domain_file.empty_domain())
+    assert list(report["parameters"]) == ["n"] and report["parameters"]["n"]["position"] == 1
+    assert pairs(report["parameters"]["n"]["belief"]) == [("==", 5)]
+
+
+def test_a_sender_of_the_function_or_of_a_caller_that_passes_the_input_on_is_listed(tmp_path):
+    own = {"entry": "f", "input": "n", "sender": "network", "trusted": False, "source": "test"}
+    up = sender("use_b")
+    elsewhere = sender("use_a")
+    report = counted(tmp_path, own, up, elsewhere)
+    assert report["parameters"]["n"]["senders"] == [own, up]
+    assert report["parameters"]["buf"]["senders"] == []
+    again = counted(tmp_path, up, up)
+    assert again["parameters"]["n"]["senders"] == [up]
+
+
+def test_a_trusted_senders_real_value_replaces_the_constraint_only_where_the_value_is_passed_straight_on(tmp_path):
+    use_d = '#include "lib.h"\nint use_d(const unsigned char *p, unsigned long m)\n{\n    return f(p, m);\n}\n'
+    real = sender("use_d", sender="program", trusted=True, real="m < 512")
+    report = counted(tmp_path, real, extra={"src/d.c": use_d})
+    row = by_caller(report, "n")["use_d"]
+    assert row["kind"] == "passthrough"
+    assert row["constraint"] == {"op": "real", "value": "m < 512", "parameter": "m"}
+    assert report["parameters"]["n"]["belief"] is None and "trusted sender" in report["parameters"]["n"]["note"]
+    assert report["parameters"]["n"]["senders"] == [real]
+    same = counted(tmp_path, sender("use_b", sender="program", trusted=True, real="m < 512"))
+    row = by_caller(same, "n")["use_b"]
+    assert row["kind"] == "bounded" and (row["constraint"]["op"], row["constraint"]["value"]) == ("!=", 0)
+    untrusted = sender("use_d", sender="program", trusted=False, real="m < 512")
+    row = by_caller(counted(tmp_path, untrusted, extra={"src/d.c": use_d}), "n")["use_d"]
+    assert row["constraint"] is None
