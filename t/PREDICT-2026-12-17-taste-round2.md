@@ -1,5 +1,7 @@
 # Prediction: the taste filter on a fresh test (2026-12-17, round 2)
 
+Status, added with amendment 2: the test was stopped before any pull request of its population was labelled, fetched, rebuilt or triaged, so it has no score. The plan below is kept as it was committed.
+
 This file was written and committed before any pull request of this test was checked, labelled, fetched, rebuilt or triaged. The filters it measures were frozen first:
 
 - Round 1: `523e8004`.
@@ -222,7 +224,7 @@ So, with nothing seen but these counts:
 
 ## Amendment 2 (2026-12-17, before any label, fetch, rebuild or triage of the population): the test is stopped
 
-Before labelling, the rebuild was tried on merged pull requests outside the population. They were closed from 2026-08-15 to 2026-09-30, found by the same terms, and passed the same checks. The script was at `e6b1b599` and `5d1dfc4a`, and the counts come from `taste_fresh.py funnel`.
+Before labelling, the rebuild was tried on merged pull requests outside the population. They were closed from 2026-08-15 to 2026-09-30, found by the same terms, and passed the same checks. The rebuilds ran with the script at `f3d7c3ea`, `e6b1b599` and `5d1dfc4a`. The counts below were taken afterwards with `taste_fresh.py funnel`, which this amendment's commit adds, run on the three trial work folders and on the first test's scan folders (`taste_fresh.py funnel --work SMOKE1 --work SMOKE2 --work SMOKE3 --scans SCANS`). The folders are private, because they hold other people's pull requests.
 
 The first smoke test showed that the prepare policy found neither a project's own header folders nor its build's `-D` flags. So the policy was extended (prepare policy v2, `f3d7c3ea` to `5d1dfc4a`):
 - header search in the tree and the system include folders;
@@ -258,11 +260,17 @@ The funnel then was:
   - 1 was vacuous;
   - 1 was incomplete.
 - **Rows per pull request that passed the checks:** 0 of 167. The 95% upper bound is 2.25% (Wilson 1927).
-- **What the population could give:**
+- **What the population could give.** This is an estimate, not a bound. It rests on three things:
+  - the rate measured on merged trial pull requests, applied to unmerged ones;
+  - December's pass rate, applied to the wider window;
+  - a guess at the share labelled not useful.
+
+  The figures:
   - The unmerged stratum of the population has 1225 pull requests (2026-10-01 to 2026-12-17). At December's pass rate (121 of 442), about 336 of them would pass the checks.
-  - Even if half of those were labelled not useful, the upper bound gives at most about 4 not useful rows, and the point estimate is 0.
+  - At the upper end of the rate's interval (2.25%), if half of those were labelled not useful, they would give about 4 not useful rows.
+  - Even if every one of them were labelled not useful, the same estimate gives about 7.6. At the measured rate (0 of 167) it gives none.
   - The test needs 8 of each label. Doubling the quotas cannot help, because the stratum would be spent.
-  - A whole year of pull requests would give at most about 18 at the upper bound, still most likely none.
+  - A whole year of pull requests would give about 18 at the upper end with half labelled not useful, and most likely none.
 
 So the test is stopped here. No pull request of the population was:
 - labelled;

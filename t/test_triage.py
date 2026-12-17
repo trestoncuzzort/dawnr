@@ -460,13 +460,16 @@ def test_a_witness_that_is_not_a_dict_gives_no_inputs_and_r8_says_its_inputs(tmp
 
 
 def test_the_sampler_draws_name_the_inputs_when_there_is_no_witness_dict(tmp_path):
+    # the sampler's lines, as native_sample.py's dawnr_show_input prints them after "native-sample: input draw "
     row = scan_row("last")
     row["witness"] = None
-    row["sample"] = {"status": "sanitizer_report", "first_inputs": {"len": "3", "buf": "00"}}
+    row["sample"] = {"status": "sanitizer_report", "first_inputs": ["12: len=3 buf=0", "40: len=7 buf=1 extra=2"]}
     reason = run(tmp_path, make_scan(tmp_path / "scan-a", [row]))["rows"][0]["reason"]
     assert "values of buf, len," in reason
-    row["sample"] = {"status": "sanitizer_report", "first_inputs": ["buf=00"]}
+    row["sample"] = {"status": "sanitizer_report", "first_inputs": ["12:"]}
     assert "values of its inputs," in run(tmp_path, make_scan(tmp_path / "scan-b", [row]))["rows"][0]["reason"]
+    row["sample"] = {"status": "sanitizer_report", "first_inputs": {"len": "3"}}
+    assert "values of its inputs," in run(tmp_path, make_scan(tmp_path / "scan-c", [row]))["rows"][0]["reason"]
 
 
 def test_a_domain_file_that_names_no_sender_for_the_row_gives_r8_the_old_clause(tmp_path):

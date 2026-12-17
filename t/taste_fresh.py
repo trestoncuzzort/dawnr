@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """A fresh test of the taste filter (`dawnr triage`), on other people's closed C pull requests that fix bounds defects.
 
+Status: the first run was stopped before it labelled or scored anything, because the engine's draft refuses most functions such fixes change (amendment 2
+of t/PREDICT-2026-12-17-taste-round2.md, and `funnel` below).
+
     taste_fresh.py collect   --since DAY --until DAY --out DIR [--exclude-corpus FILE] [--exclude-manifest FILE] [--exclude-repo OWNER/NAME]...
     taste_fresh.py sample    --frame FILE --seed N --merged N --unmerged N --out DIR
     taste_fresh.py threads   --sample FILE --out DIR

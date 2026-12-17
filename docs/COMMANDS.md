@@ -281,8 +281,8 @@ showed went unused. These sets cannot show whether the bar is reached, because t
 scan rows all unused; a real test needs raw findings with both outcomes, such as `--mark` given before looking at what
 triage decided. These numbers are for the filter before R8, the rule that holds a raw finding no sender of the domain file
 supplies; the filter with R8 has not been measured yet. A fresh test on other people's closed pull requests was
-stopped before it scored anything: of 167 that passed its checks, the rebuild kept none, mostly because the draft does not
-take a function with a struct parameter. The domain file's format, the rules, the checklist, the report and
+stopped before it scored anything: a trial rebuild of 167 merged pull requests from other months kept none, and of the
+49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct. The domain file's format, the rules, the checklist, the report and
 the sources are in [t/TASTE.md](../t/TASTE.md).
 
 ## Documents: `cite` and `extract`

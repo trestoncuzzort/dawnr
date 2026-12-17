@@ -171,7 +171,7 @@ as one nothing was wrong with.
 
 R1, R4 and R5 come from a maintainer's reply on a public pull request, R2 and R8 from published papers, and R6 from a
 project's own comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's
-vacuity control ([NATIVE-CASES.md](NATIVE-CASES.md)); neither has a reply or a paper behind it. A rule that fires decides.
+vacuity control ([NATIVE-CASES.md](NATIVE-CASES.md)); neither has a reply or a paper behind it. A rule that fires decides, except that the checklist may hold a row R4 showed.
 The order of precedence is R7 (show), then R1 and R6 (hold), then R4 (show), then R3 (hold). R8 holds what none of them decided,
 so every finding has a rule. R1 and R6 come before R4 because Pulse-X counts a bug as latent when it depends on the calling
 context: when the check is complete under the callers' beliefs or the documented preconditions (R1), the failing value does not
@@ -190,7 +190,7 @@ domain file that names senders for the row but none of them real (all trusted, `
 senders that are not real for them and does not show that they send a failing value. Otherwise it says no sender in the domain file sends them. When the gate's outcome is `gate_error` or `unknown_at_bound`,
 it adds that the check under the domain file did not finish, so the file's assumptions were not tested on this finding (with no domain
 file, that the check did not finish, so the callers' beliefs were not tested). The inputs it
-names are the keys of the scan's witness, or else of the sampler's first draws when those are a dict.
+names are the keys of the scan's witness, or else the names in the sampler's first draw (a line `N: name=hex ...`).
 
 | rule | decision | the rule | where it comes from |
 |---|---|---|---|
@@ -301,6 +301,8 @@ default when a provider is configured, `--model` is still accepted and, of the t
 
 ## The fresh test
 
+The test described here was stopped before it labelled or scored anything; see "What happened when it ran" below.
+
 `t/taste_fresh.py` is the script for a test of the filter on real outcomes, built because the first measurement could not
 test it (every raw finding was unused and almost every pull request card was useful, so the source decided the label). It
 takes other people's closed C pull requests that change exactly one non-test `.c` file and fix a bounds defect, rebuilds
@@ -366,7 +368,7 @@ The test was stopped before any pull request of its population was labelled, fet
   - 1 gave a candidate at the base;
   - none was kept.
 - **Why.** The engine's draft does not take a function whose parameters include a struct, a pointer to a struct, a pointer to a pointer or a function pointer. Functions that fix bounds defects mostly take a context struct: 33 of the 49 were refused for a pointer to a struct alone.
-- **What it means.** At the upper end of the interval (2.25% rows per pull request), the population's unmerged pull requests would give at most about 4 not useful rows, and the test needs 8.
+- **What it means.** The rate measured on the merged trial pull requests, at the upper end of its interval (2.25% rows per pull request), can be applied to the population's unmerged pull requests. With December's pass rate, and if half of those were labelled not useful, it gives about 4 not useful rows. With all of them not useful it gives about 7.6. The test needs 8. This is an estimate: the rate comes from merged pull requests of other months.
 - **What remains.** The script, the prepare policy and the package list (`t/recipes/taste_fresh_packages.txt`) stay. A draft that takes structs would make the test possible, with about a year of pull requests.
 
 ## Sources

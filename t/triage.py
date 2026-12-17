@@ -188,13 +188,17 @@ def _evidence(row: dict) -> str:
 
 
 def _inputs(scan_row: dict) -> list[str]:
-    """The names of the inputs the failure used: the witness's, else the sampler's first draws when they are a dict, else none."""
+    """The names of the inputs the failure used: the witness's, else the names in the sampler's first draw, else none. The sampler keeps its draws as text
+    lines, `N: name=hex name=hex ...` (native_sample.py, `dawnr_show_input`), and every line it keeps is a draw that failed, died or stopped."""
     witness = scan_row.get("witness")
     if isinstance(witness, dict):
         return sorted(witness.keys())
     sample = scan_row.get("sample")
     draws = sample.get("first_inputs") if isinstance(sample, dict) else None
-    return sorted(draws.keys()) if isinstance(draws, dict) else []
+    if not isinstance(draws, list) or not draws:
+        return []
+    _, _, values = str(draws[0]).partition(":")
+    return sorted(set(re.findall(r"([^\s=]+)=", values)))
 
 
 def _callers(count: dict) -> str:
@@ -371,6 +375,8 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
                     decided = {"decision": "hold", "reason": held["reason"] + " Rule R4 had shown it: " + fired["reason"],
                                "sources": held["sources"] + [source for source in fired["sources"] if source not in held["sources"]], "rule": None}
                     overruled = "R4"
+        # The two branches below cannot run while taste_rules.decide answers every row (R8 decides what no other rule does). They are kept so that a
+        # rules table without R8 still gives every row a decision.
         elif use_model:
             taste = _ask(scan_row, report, count, gate, senders)
             decided = _decision_from_check(taste)
