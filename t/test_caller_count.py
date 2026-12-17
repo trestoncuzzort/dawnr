@@ -15,7 +15,6 @@ needs_gcc = pytest.mark.skipif(shutil.which("gcc") is None or os.name != "posix"
 LIB_H = "int f(const unsigned char *buf, unsigned long n);\n"
 LIB_C = """#include "lib.h"
 /* f(comment, 1) */
-static int (*fp)(const unsigned char *, unsigned long) = f;
 int f(const unsigned char *buf, unsigned long n)
 {
     return buf[0] + (int)n;
@@ -74,6 +73,7 @@ def test_every_call_is_found_with_its_caller_and_arguments(tmp_path):
 
 
 def test_the_definition_a_declaration_a_comment_and_a_function_pointer_are_not_calls(tmp_path):
+    put(tmp_path / "src" / "ptr.c", "static int (*fp)(const unsigned char *, unsigned long) = f;\n")
     assert len(sites(tmp_path)) == 3
 
 
@@ -517,3 +517,109 @@ def test_a_loop_that_does_not_change_the_variable_keeps_the_bound_whatever_its_s
     assert bound_of("{ if (m > 64) return -1; while (x) { g(); } f(p, m); m = 1000; }") == ("<=", 64)
     assert bound_of("{ if (m > 0) while (x) f(p, m); }") == (">", 0)
     assert bound_of("{ for (; m > 0; ) f(p, m); }") == (">", 0)
+
+
+# A function used as a value is reachable through calls that are not seen, so the callers seen form no belief.
+
+TABLE = """static int f(char *buf, int n)
+{
+    return buf[n];
+}
+typedef int (*cb)(char *, int);
+static cb table[] = { f };
+int g(void)
+{
+    char k[16];
+    return f(k, 8) + f(k, 4);
+}
+"""
+
+
+def counted_text(tmp_path, text, name="a.c"):
+    put(tmp_path / name, text)
+    return callers.count(tmp_path, "f", includes=[], defines=[], domain=domain_file.empty_domain())
+
+
+def test_a_function_only_called_directly_keeps_its_belief(tmp_path):
+    report = counted_text(tmp_path, TABLE.replace("static cb table[] = { f };\n", ""))
+    assert pairs(report["parameters"]["n"]["belief"]) == [("==", 4), ("==", 8)]
+    assert report["limits"] == [callers.LIMITS]
+
+
+def test_a_function_in_an_initializer_table_forms_no_belief_and_the_note_names_the_place(tmp_path):
+    report = counted_text(tmp_path, TABLE)
+    place = "a.c:" + str(line_of(TABLE, "table[]"))
+    for name in ("buf", "n"):
+        found = report["parameters"][name]
+        assert found["belief"] is None
+        assert "address is taken at " + place in found["note"] and "calls through it are not seen" in found["note"]
+        assert len(found["sites"]) == 2
+    assert any(place in line and "calls through" in line for line in report["limits"])
+
+
+def test_a_function_used_as_a_value_in_any_other_place_forms_no_belief(tmp_path):
+    uses = {"an assignment": "p = f;", "an argument": "reg(f);", "the address operator": "reg(&f);", "a comparison": "p = (cb)(f != 0);", "a cast": "p = (cb)f;"}
+    for number, (what, statement) in enumerate(uses.items()):
+        text = ("static int f(char *buf, int n)\n{\n    return buf[n];\n}\ntypedef int (*cb)(char *, int);\nint g(void)\n{\n    cb p;\n    char k[16];\n"
+                "    f(k, 8);\n    f(k, 4);\n    " + statement + "\n    return 0;\n}\n")
+        report = counted_text(tmp_path / f"case{number}", text)
+        assert report["parameters"]["n"]["belief"] is None, what
+        assert "a.c:" + str(line_of(text, statement)) in report["parameters"]["n"]["note"], what
+
+
+def test_a_function_returned_as_a_value_forms_no_belief(tmp_path):
+    text = "static int f(char *buf, int n)\n{\n    return buf[n];\n}\nint (*pick(void))(char *, int)\n{\n    return f;\n}\nint g(void)\n{\n    char k[4];\n    return f(k, 2);\n}\n"
+    report = counted_text(tmp_path, text)
+    assert report["parameters"]["n"]["belief"] is None and "a.c:7" in report["parameters"]["n"]["note"]
+
+
+def test_the_name_inside_a_longer_name_a_comment_a_string_a_member_and_the_declarations_are_not_uses(tmp_path):
+    text = """int f(char *buf, int n);
+static int f_other(char *buf, int n) { return n; }
+int xf(void);
+int f(char *buf, int n)
+{
+    return buf[n];
+}
+/* f is only called */
+static const char *name = "f";
+struct s;
+int g(struct s *p, struct s q)
+{
+    char k[16];
+    f_other(k, 1);
+    return f(k, 8) + p->f + q.f + (int)sizeof("f");
+}
+"""
+    report = counted_text(tmp_path, text)
+    assert pairs(report["parameters"]["n"]["belief"]) == [("==", 8)]
+    assert report["limits"] == [callers.LIMITS]
+
+
+def test_a_file_the_preprocessor_cannot_read_is_read_as_text_for_uses_too(tmp_path):
+    text = '#include "missing_generated.h"\n' + TABLE
+    report = counted_text(tmp_path, text)
+    assert report["parameters"]["n"]["belief"] is None
+    assert "a.c:" + str(line_of(text, "table[]")) in report["parameters"]["n"]["note"]
+
+
+@needs_gcc
+def test_a_use_behind_a_macro_is_found_in_the_preprocessed_text(tmp_path):
+    text = "#define ENTRY f\n" + TABLE.replace("{ f }", "{ ENTRY }")
+    report = counted_text(tmp_path, text)
+    assert report["parameters"]["n"]["belief"] is None
+    assert "a.c:" + str(line_of(text, "table[]")) in report["parameters"]["n"]["note"]
+
+
+def test_a_use_in_another_file_stops_the_belief_and_is_named_with_its_file(tmp_path):
+    put(tmp_path / "other.c", "extern int f(char *, int);\nint (*saved)(char *, int) = f;\n")
+    report = counted_text(tmp_path, TABLE.replace("static cb table[] = { f };\n", ""))
+    assert report["parameters"]["n"]["belief"] is None and "other.c:2" in report["parameters"]["n"]["note"]
+
+
+def test_believe_with_places_taken_forms_none_and_says_why():
+    rows = [record("constant", "==", 4, 1), record("constant", "==", 8, 2)]
+    got = callers.believe(rows, False, ["a.c:6"])
+    assert got["belief"] is None and "a.c:6" in got["note"] and "address is taken" in got["note"]
+    assert callers.believe(rows, False, [])["belief"] is not None
+

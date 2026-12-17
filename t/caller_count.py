@@ -148,7 +148,8 @@ def function_spans(plain: str, unit: dict) -> list[tuple[int, int, int, tuple[st
     return spans
 
 
-def sites_in(path: Path, project: Path, function: str, includes: list[str], defines: list[str], compiler: str, machine: str) -> list[dict]:
+def sites_in(path: Path, project: Path, function: str, includes: list[str], defines: list[str], compiler: str, machine: str,
+             uses: list[str] | None = None) -> list[dict]:
     text, numbers, expanded, types_from = read_file(path, includes, defines, compiler, machine)
     plain, masked = blank(text)
     unit = scaffold.analyse(plain, types_from)
@@ -156,6 +157,14 @@ def sites_in(path: Path, project: Path, function: str, includes: list[str], defi
     spans = [span[1:] for span in function_spans(plain, unit)]
     starts = [span[0] for span in spans]
     line_starts = [0] + [match.end() for match in re.finditer("\n", plain)]
+    if uses is not None:
+        # The name where it is not a call, a declaration or a definition (each of those is followed by an opening parenthesis), and not a
+        # member of a struct: an initializer, an assignment, an argument, a return, `&f`. Calls through such a value are never seen.
+        for match in re.finditer(r"\b" + re.escape(function) + r"\b", masked):
+            if re.match(r"\s*\(", masked[match.end():]) or re.search(r"(?:\.|->)\s*$", masked[:match.start()]):
+                continue
+            line_index = bisect_right(line_starts, match.start()) - 1
+            uses.append(f"{path.relative_to(project).as_posix()}:{numbers[line_index] if line_index < len(numbers) else line_index + 1}")
     found = []
     for match in re.finditer(r"\b" + re.escape(function) + r"\s*\(", masked):
         place = bisect_right(starts, match.start()) - 1
@@ -173,20 +182,25 @@ def sites_in(path: Path, project: Path, function: str, includes: list[str], defi
     return found
 
 
-def call_sites(project: Path, function: str, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64") -> list[dict]:
+def call_sites(project: Path, function: str, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64",
+               uses: list[str] | None = None) -> list[dict]:
     """Every call of `function` in the `.c` files under the project, outside `.git`, in file and line order.
 
     Each site has the file (posix, relative to the project), the line in that file, the calling function with its parameter names and
     body, the argument texts (None when the closing parenthesis is missing), where the call starts in that body, whether the file was
-    preprocessed, and the type names that are one byte in that file."""
+    preprocessed, and the type names that are one byte in that file.
+
+    When `uses` is a list, the places where the function's name stands as a value (not a call, not a declaration, not a definition, not a
+    member) are appended to it as `file:line`, read from the same text the call sites are read from. A function used as a value can be
+    called through that value, and those calls are not sites."""
     project = Path(project)
-    call = re.compile(r"\b" + re.escape(function) + r"\s*\(")
+    call = re.compile(r"\b" + re.escape(function) + (r"\b" if uses is not None else r"\s*\("))
     found = []
     for path in sorted(project.rglob("*.c")):
         if ".git" in path.relative_to(project).parts or not path.is_file():
             continue
         if call.search(path.read_text(encoding="utf-8", errors="replace")):
-            found += sites_in(path, project, function, includes, defines, compiler, machine)
+            found += sites_in(path, project, function, includes, defines, compiler, machine, uses)
     return found
 
 
@@ -624,14 +638,17 @@ def deviants(classified: list[dict]) -> list[str]:
     return [f"{row['file']}:{row['line']}" for row in classified if row["kind"] in ("passthrough", "other") and row["constraint"] is None]
 
 
-def believe(classified: list[dict], public: bool = False) -> dict:
+def believe(classified: list[dict], public: bool = False, taken: list[str] | None = None) -> dict:
     """What every caller holds: {"belief", "deviant", "note"}.
 
     `classified` is one record per call site: `classify`'s answer with the site's `file`, `line` and `caller`. A belief is the sorted,
     distinct constraints of the sites, and it forms only when there is at least one site, every site has a constraint, none of them is a
     size another function computed or a trusted sender's `real` value, and the function is not public (callers outside the project
-    exist, so the callers seen here prove nothing). Each caller satisfies at least one of the constraints."""
+    exist, so the callers seen here prove nothing) and its name is not used as a value (`taken` lists `file:line` of each use: calls through
+    it are not seen, so the callers seen here prove nothing either). Each caller satisfies at least one of the constraints."""
     total, deviant = len(classified), deviants(classified)
+    if taken:
+        return {"belief": None, "deviant": deviant, "note": address_taken(taken)}
     if not total:
         return {"belief": None, "deviant": [], "note": "no call sites found"}
     if public:
@@ -650,6 +667,11 @@ def believe(classified: list[dict], public: bool = False) -> dict:
         belief = [distinct[key] for key in sorted(distinct, key=lambda key: (LISTED.index(key[0]), isinstance(key[1], str), key[1]))]
         return {"belief": belief, "deviant": deviant, "note": f"all {total} call sites pass a value the belief covers"}
     return {"belief": None, "deviant": deviant, "note": note}
+
+
+def address_taken(places: list[str]) -> str:
+    shown = ", ".join(places[:3]) + (f" and {len(places) - 3} more" if len(places) > 3 else "")
+    return f"the function's address is taken at {shown}, so calls through it are not seen and nothing is assumed from the callers"
 
 
 def find_definition(project: Path, function: str, includes: list[str], defines: list[str], compiler: str, machine: str) -> dict | None:
@@ -684,7 +706,8 @@ def count(project: Path, function: str, *, includes: list[str], defines: list[st
     parameters straight to it. A trusted sender's `real` expression replaces the constraint at a site that passes its parameter straight on."""
     project = Path(project)
     definition = find_definition(project, function, includes, defines, compiler, machine)
-    sites = call_sites(project, function, includes, defines, compiler, machine)
+    taken: list[str] = []
+    sites = call_sites(project, function, includes, defines, compiler, machine, taken)
     static = bool(definition and definition["static"])
     public = domain_file.is_public(function, project, domain, static)
     if definition:
@@ -708,7 +731,7 @@ def count(project: Path, function: str, *, includes: list[str], defines: list[st
                 if real and record["kind"] == "passthrough":
                     record["constraint"] = constraint("real", real, argument)
             records.append(record)
-        found = believe(records, public)
+        found = believe(records, public, taken)
         if found["belief"]:
             found["belief"] = [{**item, "parameter": name} for item in found["belief"]]
         kinds = [record["kind"] for record in records]
@@ -716,4 +739,4 @@ def count(project: Path, function: str, *, includes: list[str], defines: list[st
                             "belief": found["belief"], "deviant": found["deviant"], "senders": senders,
                             "note": found["note"]}
     return {"function": function, "public": public, "static": static, "definition": f"{definition['file']}:{definition['line']}" if definition else None,
-            "parameters": parameters, "limits": [LIMITS]}
+            "parameters": parameters, "limits": [LIMITS] + ([f"{function}: {address_taken(taken)}; no belief was formed"] if taken else [])}
