@@ -365,6 +365,10 @@ def test_forget_leaves_nothing_of_what_dawnr_kept_in_any_place_it_keeps_it(tmp_p
     (job / 'files').mkdir(parents=True)
     (job / 'files' / 'invoice.txt').write_text('Total due: 120\n')
     (job / 'stdout.txt').write_text('the answer\n')
+    # triage's record of every model call, and the marks given with `dawnr triage --mark` (t/triage.py)
+    (data / 'taste').mkdir()
+    (data / 'taste' / 'record.jsonl').write_text('{"prompt": "the finding card", "reply": "{}"}\n')
+    (data / 'taste' / 'marks.jsonl').write_text('{"id": "scan:x", "value": "useful"}\n')
     # the run folder: a gateway log, the API's token, and the file that opens the page; no process id
     (data / 'run').mkdir(exist_ok=True)
     for name in ('model-gateway.log', 'api.token', 'open.html'):
@@ -383,6 +387,23 @@ def test_forget_leaves_nothing_of_what_dawnr_kept_in_any_place_it_keeps_it(tmp_p
     left = [str(p) for p in (default, given) if os.path.lexists(p)] + sorted(p.name for p in data.iterdir())
     assert left == ([] if args else sorted({rel.split('/')[0] for rel in installed} | {'env'})), f'left: {left}\n{got.stdout}'
     assert 'PRIVACY.md (What leaves this machine)' in got.stdout.splitlines()[-1]
+
+
+def test_forget_erases_triages_record_and_marks_by_name(tmp_path):
+    _home, data, env, _default = forget_place(tmp_path)
+    (data / 'taste').mkdir()
+    (data / 'taste' / 'record.jsonl').write_text('a model call\n')
+    (data / 'taste' / 'marks.jsonl').write_text('a mark\n')
+    got = forget(env)
+    assert got.returncode == 0, got.stderr
+    assert f'erased {data / "taste"}' in got.stdout.splitlines(), got.stdout
+    assert not os.path.lexists(data / 'taste') and (data / 'env').is_file()
+
+
+def test_the_forget_help_and_the_summary_line_name_what_triage_keeps():
+    help_line = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'forget', '--help'], capture_output=True, text=True, timeout=60).stdout
+    summary = next(line for line in (ROOT/'bin/dawnr').read_text().splitlines() if line.startswith('#   dawnr forget'))
+    assert 'triage' in help_line and 'triage' in summary
 
 
 def test_forget_keeps_a_recorded_folder_that_is_not_a_dawnr_state_folder(tmp_path):

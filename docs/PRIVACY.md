@@ -35,6 +35,9 @@ limited to things you choose:
 | the assistant's journal: every change it made to a file, and the bytes it replaced; its plan log (`plans.jsonl`): for each plan, the tool and arguments of every call, except that a text longer than 200 characters (a file's contents, an edit's texts) is kept only as its length and SHA-256, and only the newest 200 plans are kept, the oldest being dropped as each new one is added; and an empty `.lock` file, which two sessions sharing the folder use to take turns writing | the state folder: `~/.local/state/dawnr-agent` on Linux, `~/Library/Application Support/dawnr-agent` on macOS, `%LOCALAPPDATA%\dawnr-agent` on Windows, or the folder given with `--state` | so that each change can be undone, and a run that went wrong can be followed afterwards ([DAWNR-AGENT.md](DAWNR-AGENT.md)) | `dawnr forget`; a folder given with `--state` while it holds nothing else (see Erasing) |
 | the folders given with `--state` | `DAWNR_HOME/state-folders`, one path a line, written when the assistant starts with `--state` and `DAWNR_HOME` is set, as the `dawnr` command sets it | so that `dawnr forget` can find a folder it does not know by name | `dawnr forget` |
 | the page's and the API's jobs: the text and files you gave, what the model wrote, the certificate | `DAWNR_HOME/jobs`; the newest 200 finished jobs are kept and the oldest erased first; `DELETE /v1/jobs/ID` erases one now | so that the page can show the result and you can replay it | `dawnr forget`, or `DELETE` |
+| triage's record of every model call, written only when `dawnr triage --model` asks a model: the prompt (the checklist, the project's domain file, the example findings and the finding's card) and the reply | `DAWNR_HOME/taste/record.jsonl`, or the file given with `--record` | so that a run can be replayed without asking the model again, and a wrong decision can be traced to what the model read | `dawnr forget` for the default file; a file given with `--record` by deleting it |
+| the marks you give with `dawnr triage --mark`: the finding's id, `useful` or `not-useful`, the sentence given with `--why`, and the time | `DAWNR_HOME/taste/marks.jsonl` | so that you have a record of whether a finding was worth a maintainer's time; triage does not read it back | `dawnr forget`, or deleting the file |
+| triage's work folder: copies of the cases and the prover's output for each finding | `dawnr-triage-XXXXXXXX` in the system's temporary folder (`$TMPDIR`, else `/tmp`), made when a run gives no `--out`, and removed when the run ends, whether it succeeds or raises; a run that is killed (SIGKILL) cannot clean up, so its folder stays | so that the gate can work on copies and not on your files | deleting it; with `--out DIR` the folder is yours, stays, and is not touched by `dawnr forget` |
 | the page's session token | your browser's session storage for that tab; gone when the tab closes | so that the page can talk to the API | closing the tab |
 | copies of a program being checked, which the provers and the sandbox are handed | a folder of its own, `dawnr-checks-<uid>`, in the system's temporary folder (`$TMPDIR`, else `/tmp`), mode 0700, each copy removed when its check ends, whether the check succeeds, fails or raises; a check that is killed (SIGKILL) cannot clean up, so its copy stays until the next check that runs from dawnr starts and removes it (it removes only a folder in that parent whose owner process is gone, and never follows a link or touches anything outside it) | so that a prover reads a private copy, not a file that can change while it reads | deleting them; not `dawnr forget`, which cannot tell them from the same files of another run of the provers |
 
@@ -71,7 +74,7 @@ Whoever installs it on a shared machine controls the folders above.
 
 ## Erasing
 
-`dawnr forget` erases the default state folder, the jobs, the run folder, and each folder recorded in
+`dawnr forget` erases the default state folder, the jobs, triage's folder `DAWNR_HOME/taste` (its record and marks), the run folder, and each folder recorded in
 `DAWNR_HOME/state-folders`, then that record. A folder given with `--state` is recorded there when the assistant
 starts with it from the `dawnr` command, before anything is written into it; one given to `locallm/dawnr_cli.py` run
 by hand, without `DAWNR_HOME`, is not recorded. A recorded folder is erased only while it is a real folder at that
@@ -85,7 +88,7 @@ as `kept PATH: it does not look like a dawnr state folder`: a folder you also ke
 journal too, so erase those names in it yourself. `dawnr forget --all` also erases provider profiles and everything
 `install.sh` fetched, with what an install that stopped part way left; it does not erase model files or provider
 accounts, which Dawnr does not manage. Run `install.sh` again to use Dawnr after `--all`. Neither erases the
-`dawnr` command, the copies a killed check leaves, or the window's records; each is
+`dawnr` command, the copies a killed check leaves, a triage work folder a killed run leaves, a `--out` folder or a `--record` file you chose, or the window's records; each is
 listed above with what erases it. The project holds
 nothing about you that could be erased on request: there is no account or record on the project's side. If you
 believe otherwise, write through the route in [SECURITY.md](../SECURITY.md).

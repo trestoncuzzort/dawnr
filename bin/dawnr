@@ -16,7 +16,7 @@
 #   dawnr check FILE      replay a certificate (ask or prove with --certificate FILE wrote it): no model, this machine's provers
 #   dawnr doctor          what is installed and what each part found
 #   dawnr version         the release this checkout is (the VERSION file)
-#   dawnr forget          erase what dawnr kept about your work here: the journal, the jobs, the run folder (docs/PRIVACY.md) [--all]
+#   dawnr forget          erase what dawnr kept about your work here: the journal, the jobs, triage's record and marks, the run folder (docs/PRIVACY.md) [--all]
 #   dawnr model           add, select, test, or remove a model provider
 #   dawnr serve start     keep the local model gateway ready; serve stop / serve status
 #   dawnr ui              all of the above as a page, opened in your browser (this machine only; no terminal needed after this)
@@ -162,7 +162,7 @@ HELP
     tools) printf '%s\n' 'Usage: dawnr tools TOOLS.json "REQUEST" [--json OUT.json]' 'Use tools that you supply in a tool-definition file.' ;;
     ui) printf '%s\n' 'Usage: dawnr ui' 'Open the local browser interface.' ;;
     mcp) printf '%s\n' 'Usage: dawnr mcp' 'Expose Dawnr checks to an MCP client over standard input and output.' ;;
-    forget) printf '%s\n' 'Usage: dawnr forget [--all]' 'Erase saved journals, jobs, and run files. --all also removes provider settings and installed tools.' ;;
+    forget) printf '%s\n' 'Usage: dawnr forget [--all]' 'Erase saved journals, jobs, triage records and marks, and run files. --all also removes provider settings and installed tools.' ;;
     *) printf 'dawnr: unknown command: %s\nTry: dawnr --help\n' "$1" >&2; return 2 ;;
   esac
 }
@@ -504,7 +504,8 @@ case $cmd in
   forget)
     # Everything dawnr kept about the person's work on this machine (docs/PRIVACY.md lists it): the agent's journal and
     # state, in the default state folder and in each folder given with --state, the API's jobs (the text and files
-    # given to the page), the run folder (logs, pids, the page's token).
+    # given to the page), triage's folder (every model call it made, and the marks given with `triage --mark`), the run
+    # folder (logs, pids, the page's token).
     # --all also erases provider configuration and installed tools; model files and provider accounts are not Dawnr-managed.
     [ $# -eq 0 ] || [ "${1:-}" = --all ] || { echo 'usage: dawnr forget [--all]' >&2; exit 2; }
     stop_all 2>/dev/null || true
@@ -513,7 +514,7 @@ case $cmd in
       *) STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dawnr-agent";;
     esac
     gone=0
-    for d in "$STATE" "$DAWNR_HOME/jobs" "$DAWNR_HOME/run"; do
+    for d in "$STATE" "$DAWNR_HOME/jobs" "$DAWNR_HOME/taste" "$DAWNR_HOME/run"; do
       [ -e "$d" ] || continue
       rm -rf -- "$d" && echo "erased $d" && gone=$((gone + 1))
     done

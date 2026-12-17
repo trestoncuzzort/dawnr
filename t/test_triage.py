@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -418,6 +419,38 @@ def test_a_model_run_and_a_run_without_one_leave_scan_and_gate_alone(tmp_path):
     for a, b in zip(plain["rows"], yes["rows"]):
         assert json.dumps(a["scan"], sort_keys=True) == json.dumps(b["scan"], sort_keys=True)
         assert json.dumps(a["gate"], sort_keys=True) == json.dumps(b["gate"], sort_keys=True)
+
+
+def test_a_run_with_no_out_leaves_no_work_folder_behind_and_says_so(tmp_path, monkeypatch):
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    gater = gate_by({})
+    report = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), out=None, gater=gater)
+    assert Path(gater.calls[0]["out"]).is_relative_to(temp) and Path(gater.calls[0]["out"]).parent.parent.name.startswith("dawnr-triage-")
+    assert list(temp.iterdir()) == []
+    assert any("work folder" in line and "--out" in line for line in report["limits"])
+
+
+def test_a_run_that_fails_with_no_out_leaves_no_work_folder_behind(tmp_path, monkeypatch):
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+
+    def broken(*args, **options):
+        raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), out=None, gater=broken)
+    assert list(temp.iterdir()) == []
+
+
+def test_a_run_with_out_keeps_the_folder_it_was_given_and_makes_no_other(tmp_path, monkeypatch):
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    report = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]))
+    assert (tmp_path / "work").is_dir() and list(temp.iterdir()) == []
+    assert not any("work folder" in line for line in report["limits"])
 
 
 def test_each_row_gets_its_own_fresh_gate_folder(tmp_path):

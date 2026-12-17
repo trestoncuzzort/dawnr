@@ -28,6 +28,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -254,9 +255,23 @@ def _decision_from_check(result: dict) -> dict:
     return {"decision": result["decision"], "reason": reason, "sources": list(item["from"]), "rule": None}
 
 
-def triage(scan: Path, project: Path, *, includes=None, defines=None, compiler: str = "gcc", machine: str = "LP64", domain_path: Path | None = None,
+def triage(scan: Path, project: Path, *, out: Path | None = None, **options) -> dict:
+    """Every candidate of a scan (see `_triage`). With no `out` the gate works in a new folder of the system's temporary folder, which is
+    removed when the run ends, whether it succeeds or raises; the report says so. With `out`, the folder is the person's and stays."""
+    if out is not None:
+        return _triage(scan, project, out=out, **options)
+    work = Path(tempfile.mkdtemp(prefix="dawnr-triage-"))
+    try:
+        report = _triage(scan, project, out=work, **options)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    report["limits"].insert(len(report["limits"]) - 1, "the work folder (the case copies and the prover's output) was removed when the run ended; give --out DIR to keep it")
+    return report
+
+
+def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler: str = "gcc", machine: str = "LP64", domain_path: Path | None = None,
            use_model: bool = MODEL_BY_DEFAULT, student: str | None = None, student_name: str = "student", corpus: Path | None = None,
-           record: Path | None = None, out: Path | None = None, source: Path | None = None, cbmc: str = "cbmc", timeout: float = 60.0,
+           record: Path | None = None, out: Path, source: Path | None = None, cbmc: str = "cbmc", timeout: float = 60.0,
            memory_limit_mb: int = 2048, solver: str = "cadical", counter=caller_count.count, gater=domain_gate.gate, decode_factory=None,
            date: str | None = None) -> dict:
     """Every candidate of a scan, each with its count, its gate, the rule or the check that decided it, its decision and the reason."""
@@ -270,7 +285,7 @@ def triage(scan: Path, project: Path, *, includes=None, defines=None, compiler: 
     scans = load_scan(Path(scan))
     domain = domain_file.load_domain(domain_path)
     examples_from = load_corpus(corpus)
-    out = Path(out) if out is not None else Path(tempfile.mkdtemp(prefix="dawnr-triage-"))
+    out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     options = {"includes": includes, "defines": defines, "compiler": compiler, "machine": machine, "domain": domain}
     gate_options = {"cbmc": cbmc, "timeout": timeout, "compiler": compiler, "memory_limit_mb": memory_limit_mb, "solver": solver}
