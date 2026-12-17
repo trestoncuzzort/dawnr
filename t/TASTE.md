@@ -353,7 +353,21 @@ It also estimates the unused share at the mix of all pull requests in the frame,
 ones on purpose. The script's inputs and per-row outputs (the pull requests, the labels, the rows) are private and stay out
 of the repository; only counts leave them. A check that GitHub would not answer (`gh_error`, `unavailable`) is left out of
 a stratum's pass rate and counted beside it, and the unbiased form of the rate (Haldane 1945) is used only where the
-stratum's passes equal its quota. This section has no results: they come from running the script.
+stratum's passes equal its quota.
+
+### What happened when it ran (2026-12-17)
+
+The test was stopped before any pull request of its population was labelled, fetched, rebuilt or triaged, so it has no score. The reasons are in amendment 2 of [`PREDICT-2026-12-17-taste-round2.md`](PREDICT-2026-12-17-taste-round2.md).
+
+- **The funnel.** The rebuild was first tried on 167 merged pull requests outside the population that passed the checks (`taste_fresh.py funnel` counts each stage):
+  - 83 changed one function with a linear history;
+  - 49 of those preprocessed with prepare policy v2;
+  - 7 were drafted;
+  - 1 gave a candidate at the base;
+  - none was kept.
+- **Why.** The engine's draft does not take a function whose parameters include a struct, a pointer to a struct, a pointer to a pointer or a function pointer. Functions that fix bounds defects mostly take a context struct: 33 of the 49 were refused for a pointer to a struct alone.
+- **What it means.** At the upper end of the interval (2.25% rows per pull request), the population's unmerged pull requests would give at most about 4 not useful rows, and the test needs 8.
+- **What remains.** The script, the prepare policy and the package list (`t/recipes/taste_fresh_packages.txt`) stay. A draft that takes structs would make the test possible, with about a year of pull requests.
 
 ## Sources
 

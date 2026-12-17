@@ -10,6 +10,7 @@
     taste_fresh.py table     --sample FILE --labels FILE --work DIR --out FILE
     taste_fresh.py triage-all --rows FILE --dawnr T_DIR --name NAME --out DIR [--domains DIR] (--no-model | --model --student-port PORT ...)
     taste_fresh.py score     --rows FILE --run NAME=DIR... --checked FILE --frame FILE --labels FILE --work DIR --out FILE
+    taste_fresh.py funnel    --work DIR... [--scans DIR...]
 
 The first measurement of the filter could not test it: every raw scan finding was unused and almost every pull request card was useful, so the
 source decided the label. This script builds a test with real outcomes. It takes closed pull requests that change exactly one non-test C file,
@@ -75,6 +76,7 @@ none (t/taste_measure.py fetches one revision and scans nothing).
 from __future__ import annotations
 
 import argparse
+import collections
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
@@ -804,6 +806,77 @@ def rebuild_command(work: Path, t_dir: Path, pr_slug: str, side: str, seconds: i
     return sandbox_command([("ro", posix(t_dir), "/dawnr/t"), ("rw", posix(folder / side), f"/w/{side}"), ("ro", posix(folder / "meta.json"), "/w/meta.json"),
                             ("rw", posix(folder / f"out-{side}"), "/out")],
                            ["python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--side", side, "--meta", "/w/meta.json", "--out", "/out/result.json"], seconds=seconds)
+
+
+PREPARE_DROPS = ("does_not_preprocess", "changed_function_not_found")
+
+
+def funnel(works: list[Path], scans: list[Path] | None = None) -> dict:
+    """How many pairs got through each stage, from the files `fetch` and `rebuild` wrote. It reads files only.
+
+    The stages are:
+    - dropped at fetch, by reason;
+    - fetched, and not rebuilt yet;
+    - not prepared, by reason;
+    - a sandbox that left no usable result;
+    - preprocessed;
+    - refused by the draft, by the words before the refusal's parenthesis;
+    - drafted, with the base verdicts;
+    - a candidate at base;
+    - kept;
+    - a candidate not kept, by reason.
+
+    With `scans`, it also sums the functions, drafted and refused counts of every `dawnr-native-scan` report (`scan.json`) under those folders. That is the
+    engine's draft rate over whole files."""
+    stages, fetch_drops, prepare_drops, refusals, verdicts, not_kept = (collections.Counter() for _ in range(6))
+    for work in works:
+        for folder in sorted(path for path in Path(work).iterdir() if path.is_dir()):
+            if not (folder / "meta.json").is_file():
+                dropped = read_result(folder / "dropped.json")
+                if dropped is not None:
+                    fetch_drops[str(dropped.get("reason") or "unknown")] += 1
+                continue
+            stages["fetched"] += 1
+            result = read_result(folder / "result.json")
+            if result is None:
+                stages["not_rebuilt"] += 1
+                continue
+            reason = str(result.get("reason") or "")
+            if reason in PREPARE_DROPS:
+                prepare_drops[reason] += 1
+                continue
+            if reason == "scan_pair_error" or reason.startswith("sandbox:"):
+                stages["sandbox_error"] += 1
+                continue
+            stages["preprocessed"] += 1
+            if reason == "draft_refused":
+                refusals[str(result.get("detail") or "").split("(")[0].strip()] += 1
+                continue
+            base = result.get("base_row") or {}
+            stages["drafted"] += 1
+            verdicts[str(base.get("verdict"))] += 1
+            if not base.get("candidate"):
+                continue
+            stages["base_candidate"] += 1
+            if result.get("status") == "kept":
+                stages["kept"] += 1
+            else:
+                not_kept[reason] += 1
+    whole_files = collections.Counter()
+    for root in scans or []:
+        for path in sorted(Path(root).rglob("scan.json")):
+            report = read_result(path)
+            if report is None or report.get("format") != "dawnr-native-scan":
+                continue
+            whole_files["reports"] += 1
+            whole_files["functions"] += int(report.get("functions") or 0)
+            whole_files["drafted"] += int(report.get("drafted") or 0)
+            whole_files["refused"] += len(report.get("refused") or [])
+    summary = {"stages": dict(sorted(stages.items())), "fetch_drops": dict(sorted(fetch_drops.items())), "prepare_drops": dict(sorted(prepare_drops.items())),
+               "draft_refusals": dict(refusals.most_common()), "base_verdicts": dict(sorted(verdicts.items())), "candidate_not_kept": dict(sorted(not_kept.items()))}
+    if scans:
+        summary["whole_files"] = dict(sorted(whole_files.items()))
+    return summary
 
 
 def drop_rebuild(folder: Path, reason: str, output: str = "", partial: dict | None = None) -> None:
@@ -1909,6 +1982,9 @@ def build_parser() -> argparse.ArgumentParser:
     item.add_argument("--student-name", default=None)
     item.add_argument("--record", type=Path, default=None)
     item.add_argument("--corpus", type=Path, default=None)
+    item = sub.add_parser("funnel", help="count how many pairs got through each stage of fetch and rebuild (reads files only)")
+    item.add_argument("--work", type=Path, action="append", required=True)
+    item.add_argument("--scans", type=Path, action="append", default=[], help="also sum the draft counts of the dawnr-native-scan reports under this folder")
     item = sub.add_parser("score", help="score each run against the labels, with the baselines and the all-pull-request estimate")
     item.add_argument("--rows", type=Path, required=True)
     item.add_argument("--run", action="append", required=True, metavar="NAME=DIR")
@@ -1964,6 +2040,8 @@ def main(argv=None, runner=run_command, sleep=time.sleep) -> int:
                     parser.error("--model needs --student-port, --student-name, --record and --corpus")
                 model = {"port": args.student_port, "name": args.student_name, "record": args.record, "corpus": args.corpus}
             say(triage_all(args.rows, args.dawnr, args.name, args.out, domains=args.domains, model=model, seconds=args.seconds, head=args.head, runner=runner))
+        elif args.command == "funnel":
+            sys.stdout.write(json.dumps(funnel(args.work, args.scans), indent=1) + "\n")
         elif args.command == "score":
             runs = {}
             for text in args.run:

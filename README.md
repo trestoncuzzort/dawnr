@@ -208,7 +208,9 @@ It does not yet reach the under-10% bar for shown findings a maintainer would no
 `t/taste_measure.py score`, 7 of 43 shown findings went unused, with the rules alone and with the model, and on raw
 scan findings alone all 6 it showed went unused ([the record](t/PREDICT-2026-12-17-taste-filter.md)). What it does and
 what it needs are in [t/TASTE.md](t/TASTE.md). Those numbers are for the filter before the rule that holds a raw finding no domain
-file sender supplies; the filter with that rule has not been measured yet.
+file sender supplies; the filter with that rule has not been measured yet. A fresh test on other people's pull requests
+could not get enough rows, because dawnr's draft does not yet take a function with a struct parameter, and most functions that
+such fixes change have one ([t/TASTE.md](t/TASTE.md), "The fresh test").
 
 ## GitHub Actions
 

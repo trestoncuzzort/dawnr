@@ -280,7 +280,9 @@ rows shaped the idea ([the record](../t/PREDICT-2026-12-17-taste-filter.md)). On
 showed went unused. These sets cannot show whether the bar is reached, because the cards are almost all useful and the
 scan rows all unused; a real test needs raw findings with both outcomes, such as `--mark` given before looking at what
 triage decided. These numbers are for the filter before R8, the rule that holds a raw finding no sender of the domain file
-supplies; the filter with R8 has not been measured yet. The domain file's format, the rules, the checklist, the report and
+supplies; the filter with R8 has not been measured yet. A fresh test on other people's closed pull requests was
+stopped before it scored anything: of 167 that passed its checks, the rebuild kept none, mostly because the draft does not
+take a function with a struct parameter. The domain file's format, the rules, the checklist, the report and
 the sources are in [t/TASTE.md](../t/TASTE.md).
 
 ## Documents: `cite` and `extract`

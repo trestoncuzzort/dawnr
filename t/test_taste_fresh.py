@@ -2373,3 +2373,51 @@ def test_table_copies_the_borrowed_from_of_the_base_sides_chosen_step(tmp_path):
     fresh.table(tmp_path / "sample.jsonl", tmp_path / "labels.jsonl", work, tmp_path / "rows.jsonl")
     rows = read_jsonl(tmp_path / "rows.jsonl")
     assert [row["borrowed_from"] for row in rows] == ["src/g.c", None]
+
+
+def _write(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_funnel_counts_each_stage_from_the_files_fetch_and_rebuild_wrote(tmp_path):
+    work = tmp_path / "work"
+    _write(work / "a" / "dropped.json", {"status": "dropped", "reason": "not_one_function", "stage": "fetch"})
+    _write(work / "b" / "dropped.json", {"status": "dropped", "reason": "not_linear", "stage": "fetch"})
+    for name in "cdefghi":
+        _write(work / name / "meta.json", {"id": name})
+    _write(work / "c" / "result.json", {"status": "dropped", "reason": "does_not_preprocess"})
+    _write(work / "d" / "result.json", {"status": "dropped", "reason": "draft_refused", "detail": "takes a pointer to an aggregate (dev: struct nvm)"})
+    _write(work / "e" / "result.json", {"status": "dropped", "reason": "no_finding_at_base", "base_row": {"verdict": "complete", "candidate": False}})
+    _write(work / "f" / "result.json", {"status": "kept", "reason": "kept", "base_row": {"verdict": "counterexample", "candidate": True}})
+    _write(work / "g" / "result.json", {"status": "dropped", "reason": "still_fails_at_head", "base_row": {"verdict": "counterexample", "candidate": True}})
+    _write(work / "h" / "result.json", {"status": "dropped", "reason": "sandbox: exit 124 (base)"})
+    summary = fresh.funnel([work])
+    assert summary["fetch_drops"] == {"not_linear": 1, "not_one_function": 1}
+    assert summary["stages"] == {"base_candidate": 2, "drafted": 3, "fetched": 7, "kept": 1, "not_rebuilt": 1, "preprocessed": 4, "sandbox_error": 1}
+    assert summary["prepare_drops"] == {"does_not_preprocess": 1}
+    assert summary["draft_refusals"] == {"takes a pointer to an aggregate": 1}
+    assert summary["base_verdicts"] == {"complete": 1, "counterexample": 2}
+    assert summary["candidate_not_kept"] == {"still_fails_at_head": 1}
+    assert "whole_files" not in summary
+
+
+def test_funnel_sums_the_draft_counts_of_scan_reports_and_skips_other_json(tmp_path):
+    scans = tmp_path / "scans"
+    _write(scans / "p" / "out" / "scan-a_c" / "scan.json", {"format": "dawnr-native-scan", "functions": 5, "drafted": 2, "refused": [{"function": "x"}] * 3})
+    _write(scans / "q" / "scan.json", {"format": "dawnr-native-scan", "functions": 4, "drafted": 1, "refused": [{"function": "y"}] * 3})
+    _write(scans / "q" / "other" / "scan.json", {"format": "something-else", "functions": 99})
+    (scans / "r").mkdir()
+    (scans / "r" / "scan.json").write_text("not json", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    summary = fresh.funnel([work], [scans])
+    assert summary["whole_files"] == {"drafted": 3, "functions": 9, "refused": 6, "reports": 2}
+    assert summary["stages"] == {}
+
+
+def test_the_funnel_command_prints_the_summary(tmp_path, capsys):
+    work = tmp_path / "work"
+    _write(work / "a" / "dropped.json", {"status": "dropped", "reason": "not_one_function"})
+    assert fresh.main(["funnel", "--work", str(work)]) == 0
+    assert json.loads(capsys.readouterr().out)["fetch_drops"] == {"not_one_function": 1}

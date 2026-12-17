@@ -219,3 +219,57 @@ So, with nothing seen but these counts:
 - P1's counts were for the first quotas. Its yield range (3% to 20%) stands.
 - The pull requests of October and November are other people's, as December's are. None of them was used to tune either filter, which was tuned on the account's own pull requests before 2026-12-01.
 - The December sample (`sample` with quotas 80 and 200) is kept as the record of these counts, and is not used further.
+
+## Amendment 2 (2026-12-17, before any label, fetch, rebuild or triage of the population): the test is stopped
+
+Before labelling, the rebuild was tried on merged pull requests outside the population. They were closed from 2026-08-15 to 2026-09-30, found by the same terms, and passed the same checks. The script was at `e6b1b599` and `5d1dfc4a`, and the counts come from `taste_fresh.py funnel`.
+
+The first smoke test showed that the prepare policy found neither a project's own header folders nor its build's `-D` flags. So the policy was extended (prepare policy v2, `f3d7c3ea` to `5d1dfc4a`):
+- header search in the tree and the system include folders;
+- flags from `compile_commands.json` (cmake, meson);
+- flags from a make dry run, after autotools when the project uses them;
+- the closest file's command when the file has none, after LLVM's InterpolatingCompilationDatabase.
+
+A fixed list of library header packages was also installed in WSL (`t/recipes/taste_fresh_packages.txt`).
+
+The funnel then was:
+
+| Stage | Pull requests |
+|---|---|
+| passed the checks | 167 |
+| fetched: one function changed, and a linear history | 83 |
+| the file preprocessed and defines the function | 49 |
+| drafted by the engine | 7 |
+| a candidate at the base | 1 |
+| kept: the head scan ran clean | 0 |
+
+- **The draft is where the rows are lost.** 42 of the 49 preprocessed functions were refused by the engine's draft (`native_scaffold.draft`):
+  - 33 take a pointer to a struct ("takes a pointer to an aggregate");
+  - 5 take a struct by value;
+  - 2 take a pointer to a pointer;
+  - 1 takes a function pointer;
+  - 1 reaches the operating system.
+
+  Functions that fix bounds defects mostly take a context struct. Over whole files the engine drafts more: 139 of the 578 functions in the first test's scans (24%).
+- **Of the 7 drafted functions:**
+  - 1 gave a candidate, and it still failed at the head;
+  - 3 ran out of memory;
+  - 1 was a tool error;
+  - 1 was vacuous;
+  - 1 was incomplete.
+- **Rows per pull request that passed the checks:** 0 of 167. The 95% upper bound is 2.25% (Wilson 1927).
+- **What the population could give:**
+  - The unmerged stratum of the population has 1225 pull requests (2026-10-01 to 2026-12-17). At December's pass rate (121 of 442), about 336 of them would pass the checks.
+  - Even if half of those were labelled not useful, the upper bound gives at most about 4 not useful rows, and the point estimate is 0.
+  - The test needs 8 of each label. Doubling the quotas cannot help, because the stratum would be spent.
+  - A whole year of pull requests would give at most about 18 at the upper bound, still most likely none.
+
+So the test is stopped here. No pull request of the population was:
+- labelled;
+- fetched;
+- rebuilt;
+- triaged.
+
+No score exists, and P2 to P8 cannot be checked. P1 said 3% to 20% of fetched pull requests become rows; 0 of 83 fetched (95% interval 0% to 4.4%) does not refute it, but neither end of that range would give 8 rows of each label from this population.
+
+What would let a test of this kind run is a draft that takes structs: the engine refuses 33 of the 49 preprocessed fix functions for that alone. Even then, the arithmetic above asks for about a year of pull requests. The filter can still be tested on outcomes of findings that dawnr shows: marks on findings as they are used (`t/TASTE.md`, "Marks"), or new pull request outcomes.
