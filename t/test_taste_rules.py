@@ -202,3 +202,71 @@ def test_every_reason_is_plain_and_free_of_em_dashes():
         found = rules.decide(one)
         assert "\u2014" not in found["reason"]
         assert found["sources"]
+
+
+# fix round 1: R4's second case, and what R8's reason says
+
+def real_line() -> dict:
+    return assumption(kind="real", line="mode < 4", source="docs/p.md", parameter="mode")
+
+
+def test_r4_shows_a_trusted_senders_stated_values_that_still_reach_the_failure():
+    found = rules.decide(row(senders=[sender("program", trusted=True)], gate=gate("survives", real_line())))
+    assert (found["decision"], found["rule"], found["also"]) == ("show", "R4", [])
+    assert found["reason"].startswith("The values the domain file says the sender really sends still reach the failure: mode < 4 (source: docs/p.md).")
+    assert "A sender can send any value" not in found["reason"]
+    assert rules.PULSE_X in found["sources"] and rules.PX4_REAL in found["sources"]
+    assert found["reason"].endswith(f"{rules.PX4_REAL}, {rules.LIBCOAP}, {rules.PULSE_X}.")
+
+
+def test_r4_joins_both_reasons_with_a_space_when_both_cases_hold():
+    found = rules.decide(row(senders=[sender("person"), sender("program", trusted=True)], gate=gate("survives", real_line(), assumption())))
+    assert found["rule"] == "R4"
+    first = found["reason"].index("A sender can send any value")
+    second = found["reason"].index(" The values the domain file says the sender really sends")
+    assert first < second and "mode < 4" in found["reason"]
+    assert "n >= 1" not in found["reason"]
+
+
+def test_a_trusted_senders_real_line_with_a_gate_that_held_is_still_held_by_r1_as_r5():
+    found = rules.decide(row(senders=[sender("program", trusted=True)], gate=gate("held_by_domain", real_line())))
+    assert (found["decision"], found["rule"]) == ("hold", "R1")
+    assert found["reason"].startswith("R5 peer-out-of-range:")
+
+
+def test_a_trusted_senders_real_line_with_no_assumption_does_not_fire_r4():
+    found = rules.decide(row(senders=[sender("program", trusted=True)], gate=gate("no_assumption", real_line())))
+    assert found["rule"] == "R8"
+
+
+def test_a_survives_gate_with_no_real_assumption_does_not_fire_r4():
+    assert rules.decide(row(senders=[sender("program", trusted=True)], gate=gate("survives", assumption())))["rule"] == "R8"
+
+
+def test_r8_says_there_is_no_domain_file_when_none_was_given():
+    found = rules.decide(row(domain=False, senders=[sender("program", trusted=True)]))
+    assert "and there is no domain file to say who sends them, so it depends" in found["reason"]
+    assert "no sender in the domain file" not in found["reason"]
+
+
+def test_r8_says_the_domain_file_names_only_trusted_senders_when_all_of_them_are_trusted():
+    found = rules.decide(row(domain=True, senders=[sender("program", trusted=True), sender("internal", trusted=True)]))
+    assert ("and the domain file names only trusted senders for them and does not show that they send a failing value, so it depends"
+            in found["reason"])
+
+
+def test_r8_keeps_the_old_clause_when_a_domain_file_names_no_sender_or_an_untrusted_one_that_is_not_real():
+    for senders in ([], [sender("tests", trusted=False)], [sender("program", trusted=True), sender("internal", trusted=False)]):
+        found = rules.decide(row(domain=True, senders=senders))
+        assert "and no sender in the domain file sends them, so it depends" in found["reason"], senders
+
+
+def test_r8_says_the_check_did_not_finish_for_a_gate_error_or_an_unknown_at_bound_and_before_the_r2_sentence():
+    count = {"public": False, "parameters": {"n": {"deviant": ["src/a.c:9"]}}}
+    for outcome in ("gate_error", "unknown_at_bound"):
+        found = rules.decide(row(gate=gate(outcome), count=count))
+        tail = f" The check under the domain file did not finish ({outcome}), so its assumptions were not tested on this finding."
+        assert tail in found["reason"] and found["rule"] == "R8"
+        assert found["reason"].index(tail) < found["reason"].index(" These call sites do not guard the input")
+    for outcome in ("survives", "no_assumption"):
+        assert "did not finish" not in rules.decide(row(gate=gate(outcome)))["reason"]

@@ -8,7 +8,10 @@ that the taste check may hold a row R4 showed (t/triage.py). When rules disagree
 R4 show first, then R1, R3 and R6 hold, and R8 holds what none of them decided. The decision names the rule that decided and lists every
 other rule that fired in `also`, then R2 when it fired.
 
-    decide({"gate", "count", "doubt", "senders", "intended", "inputs"}) -> {"decision", "rule", "reason", "sources", "also"}
+    decide({"gate", "count", "doubt", "senders", "intended", "inputs", "domain"}) -> {"decision", "rule", "reason", "sources", "also"}
+
+R4 also fires when the gate outcome is `survives` and a trusted sender's `real` assumption was in force: the domain file says what that
+sender really sends, and the failure is still there within those values, so a real caller passes the failing input (Pulse-X's manifest case).
 
 R5 never decides on its own. It is the reason R1 gives when a held assumption is a trusted sender's `real` expression, so the row is held
 because the value is outside what real senders send (https://github.com/PX4/PX4-Autopilot/pull/29134).
@@ -28,6 +31,9 @@ and the callers were read (a failed caller count leaves the row to the later ste
 INVENTED: R8's reason text, and R2 becoming a note. Searched the Pulse-X paper: its manifest criterion says a bug that depends on the
 calling context is not reported, so deviance alone does not show that a real input reaches the function. The paper has no domain file or
 sender, so naming a domain file sender as the thing that supplies the input is this filter's own mapping.
+INVENTED: R4's second case, and the three clauses of R8's reason. Searched the same paper: a bug that a real caller passes the failing input to
+is manifest, and a trusted sender's `real` values are this filter's stand-in for what a real caller passes. Which clause R8 uses is read from
+whether a domain file was given and whether every sender it names for the row is trusted.
 """
 from __future__ import annotations
 
@@ -52,7 +58,8 @@ RULES = [
      "sources": [ENGLER]},
     {"id": "R3", "sentence": "Held: the scan marked its own draft as a guess, and no caller or domain fact supports the failing input.",
      "sources": ["t/native_scaffold.py"]},
-    {"id": "R4", "sentence": "Shown: a person, a config file, a device file or an untrusted program or network sends the input, so any value is real.",
+    {"id": "R4", "sentence": ("Shown: a person, a config file, a device file or an untrusted program or network sends the input, so any value is real; "
+                              "or the values the domain file says a trusted sender really sends still reach the failure."),
      "sources": [PX4_REAL, LIBCOAP]},
     {"id": "R5", "sentence": "Held: a trusted program sends the input and the failing value is outside what that program records sending.",
      "sources": [PX4_PEER]},
@@ -89,12 +96,22 @@ def _real_sender(one: dict) -> bool:
 
 
 def _r4(row: dict):
+    """Two cases. A sender that can send any value is named, so a failing value is a real one. Or the gate found the failure still there under
+    a trusted sender's stated `real` values, so what the domain file says that sender really sends still reaches it (Pulse-X: manifest)."""
     found = [one for one in row.get("senders") or [] if _real_sender(one)]
-    if not found:
+    gate = row.get("gate") or {}
+    real = [one for one in gate.get("assumptions") or [] if one.get("kind") == "real"] if gate.get("outcome") == "survives" else []
+    if not found and not real:
         return None
-    named = "; ".join(f"{one['entry']}({one['input']}) is sent by a {one['sender']}"
-                      + ("" if one["sender"] in domain_file.REAL_SENDERS else ", not trusted") + f" (source: {one['source']})" for one in found)
-    return "A sender can send any value, so a failing value is a real one: " + named + ".", [], []
+    reasons, cited = [], []
+    if found:
+        named = "; ".join(f"{one['entry']}({one['input']}) is sent by a {one['sender']}"
+                          + ("" if one["sender"] in domain_file.REAL_SENDERS else ", not trusted") + f" (source: {one['source']})" for one in found)
+        reasons.append("A sender can send any value, so a failing value is a real one: " + named + ".")
+    if real:
+        reasons.append("The values the domain file says the sender really sends still reach the failure: " + _lines(real) + ".")
+        cited.append(PULSE_X)
+    return " ".join(reasons), [], cited
 
 
 def _sites(row: dict) -> list[str]:
@@ -141,12 +158,25 @@ def _r6(row: dict):
     return f"The project lists this behaviour as intended: {found['what']} (source: {found['source']}).", [found["source"]], []
 
 
+def _r8_clause(row: dict) -> str:
+    """What the reason says about senders. A row with no `domain` key is read as having a domain file."""
+    if not row.get("domain", True):
+        return "there is no domain file to say who sends them"
+    senders = row.get("senders") or []
+    if senders and all(one.get("trusted") for one in senders):
+        return "the domain file names only trusted senders for them and does not show that they send a failing value"
+    return "no sender in the domain file sends them"
+
+
 def _r8(row: dict, noted: bool) -> dict:
     """R8 holds what no rule in ORDER decided. `noted` is whether R2 fired: its sites go into the reason and its source into the sources."""
     inputs = ", ".join(sorted(row.get("inputs") or [])) or "its inputs"
-    body = (f"Held as latent: it fails only for some values of {inputs}, and no sender in the domain file sends them, so it depends on what its "
+    body = (f"Held as latent: it fails only for some values of {inputs}, and {_r8_clause(row)}, so it depends on what its "
             "callers pass (Le et al. 2022 report a bug only when it does not depend on the calling context). "
             f"To see it, name who sends {inputs} in the domain file.")
+    outcome = (row.get("gate") or {}).get("outcome")
+    if outcome in ("gate_error", "unknown_at_bound"):
+        body += f" The check under the domain file did not finish ({outcome}), so its assumptions were not tested on this finding."
     sources = list(BY_ID["R8"]["sources"])
     if noted:
         body += " These call sites do not guard the input, so check who sends their values: " + ", ".join(_sites(row)) + "."

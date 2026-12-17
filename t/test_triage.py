@@ -233,12 +233,13 @@ def test_a_gate_that_raises_on_one_row_of_three_leaves_the_other_two_and_names_t
     assert by["last"]["gate"]["outcome"] == "survives" and by["last"]["decision"] == "hold" and by["last"]["rule"] == "R8"
     assert by["third"]["gate"]["outcome"] == "held_by_domain" and by["third"]["decision"] == "hold"
     assert by["first"]["gate"]["outcome"] == "gate_error" and by["first"]["decision"] == "unknown"
+    assert by["first"]["model_error"] is None and by["first"]["overruled"] is None
     assert "cbmc went away" in by["first"]["reason"] and "RuntimeError" in by["first"]["reason"]
     assert by["first"]["scan"]["function"] == "first"
     assert report["counts"] == {"show": 0, "hold": 2, "unknown": 1}
 
 
-def test_a_check_that_raises_on_one_row_leaves_the_gate_and_makes_the_row_unknown(tmp_path):
+def test_a_check_that_raises_on_an_r4_row_leaves_the_gate_and_r4s_show_and_says_so(tmp_path):
     folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first")])
     good = model_saying()
 
@@ -248,9 +249,22 @@ def test_a_check_that_raises_on_one_row_leaves_the_gate_and_makes_the_row_unknow
         return good(batch, *rest)
     report = run(tmp_path, folder, use_model=True, decode_factory=lambda: decode, gater=gate_by({"last": "survives"}), counter=person_sends("last"))
     by = {row["function"]: row for row in report["rows"]}
-    assert by["last"]["decision"] == "unknown" and by["last"]["gate"]["outcome"] == "survives" and by["last"]["taste"] is None
-    assert "the model server went away" in by["last"]["reason"]
-    assert by["first"]["decision"] == "hold" and by["first"]["rule"] == "R8"
+    last = by["last"]
+    assert (last["decision"], last["rule"], last["overruled"]) == ("show", "R4", None) and last["gate"]["outcome"] == "survives" and last["taste"] is None
+    assert last["reason"].startswith("A sender can send any value")
+    assert last["reason"].endswith(" The checklist could not run (ConnectionError: the model server went away), so R4's show stands unchecked.")
+    assert last["model_error"] == "ConnectionError: the model server went away"
+    assert last["sources"] == [triage.taste_rules.PX4_REAL, triage.taste_rules.LIBCOAP]
+    assert any("the checklist could not run for last" in line and "the model server went away" in line for line in report["limits"])
+    assert by["first"]["decision"] == "hold" and by["first"]["rule"] == "R8" and by["first"]["model_error"] is None
+    assert report["counts"] == {"show": 1, "hold": 1, "unknown": 0}
+
+
+def test_the_error_text_of_a_model_that_fails_is_cut_to_200_characters(tmp_path):
+    def decode(batch, *rest):
+        raise ConnectionError("x" * 500)
+    row = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), use_model=True, decode_factory=lambda: decode, counter=person_sends())["rows"][0]
+    assert row["model_error"] == "ConnectionError: " + "x" * 200 and row["decision"] == "show"
 
 
 def test_a_row_that_cannot_be_read_is_kept_with_the_error_and_the_others_go_on(tmp_path):
@@ -297,7 +311,7 @@ def test_every_candidate_is_a_row_and_a_function_that_is_not_a_candidate_is_not(
 def test_a_row_has_exactly_the_documented_fields(tmp_path):
     report = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]))
     assert set(report) == {"format", "scans", "project", "domain", "model", "rows", "counts", "limits"}
-    assert set(report["rows"][0]) == {"id", "function", "source", "scan", "count", "gate", "rule", "overruled", "taste", "decision", "reason", "sources"}
+    assert set(report["rows"][0]) == {"id", "function", "source", "scan", "count", "gate", "rule", "overruled", "model_error", "taste", "decision", "reason", "sources"}
     assert report["rows"][0]["source"] == "src/util.c"
 
 
@@ -353,6 +367,7 @@ def test_a_row_no_rule_decides_is_held_by_r8_and_the_model_is_not_asked(tmp_path
         row = report["rows"][0]
         assert (row["decision"], row["rule"], row["overruled"], row["taste"]) == ("hold", "R8", None, None)
         assert "buf, n" in row["reason"] and "name who sends buf, n in the domain file" in row["reason"]
+        assert "there is no domain file to say who sends them" in row["reason"]
         assert row["sources"] == [triage.taste_rules.PULSE_X]
         assert report["model"]["asked"] == 0
 
@@ -442,6 +457,55 @@ def test_a_witness_that_is_not_a_dict_gives_no_inputs_and_r8_says_its_inputs(tmp
     row["witness"] = ["buf", "n"]
     report = run(tmp_path, make_scan(tmp_path / "scan-a", [row]))
     assert report["rows"][0]["rule"] == "R8" and "values of its inputs," in report["rows"][0]["reason"]
+
+
+def test_the_sampler_draws_name_the_inputs_when_there_is_no_witness_dict(tmp_path):
+    row = scan_row("last")
+    row["witness"] = None
+    row["sample"] = {"status": "sanitizer_report", "first_inputs": {"len": "3", "buf": "00"}}
+    reason = run(tmp_path, make_scan(tmp_path / "scan-a", [row]))["rows"][0]["reason"]
+    assert "values of buf, len," in reason
+    row["sample"] = {"status": "sanitizer_report", "first_inputs": ["buf=00"]}
+    assert "values of its inputs," in run(tmp_path, make_scan(tmp_path / "scan-b", [row]))["rows"][0]["reason"]
+
+
+def test_a_domain_file_that_names_no_sender_for_the_row_gives_r8_the_old_clause(tmp_path):
+    domain = tmp_path / "domain.json"
+    domain.write_text(json.dumps({"format": "dawnr-domain/1", "project": "example/project", "revision": "r", "public_headers": ["include"], "senders": [], "assume": [],
+                                  "intended": []}), encoding="utf-8")
+    row = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), domain_path=domain)["rows"][0]
+    assert row["rule"] == "R8" and "and no sender in the domain file sends them, so it depends" in row["reason"]
+
+
+def test_only_trusted_senders_named_in_the_domain_file_give_r8_the_trusted_clause(tmp_path):
+    domain = tmp_path / "domain.json"
+    domain.write_text(json.dumps({"format": "dawnr-domain/1", "project": "example/project", "revision": "r", "public_headers": ["include"], "senders": [], "assume": [],
+                                  "intended": []}), encoding="utf-8")
+    trusted = [{"entry": "last", "input": "buf", "sender": "program", "trusted": True, "source": "https://example.org/a"}]
+    row = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), domain_path=domain,
+              counter=lambda project, function, **options: counted(function, senders=trusted))["rows"][0]
+    assert row["rule"] == "R8" and "names only trusted senders for them and does not show that they send a failing value" in row["reason"]
+
+
+def test_a_gate_that_did_not_finish_says_so_in_the_r8_reason(tmp_path):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first")])
+    report = run(tmp_path, folder, gater=gate_by({"last": "unknown_at_bound"}))
+    by = {row["function"]: row for row in report["rows"]}
+    assert by["last"]["rule"] == "R8" and "The check under the domain file did not finish (unknown_at_bound)" in by["last"]["reason"]
+    assert "did not finish" not in by["first"]["reason"]
+
+
+def test_a_trusted_senders_real_values_that_still_fail_show_the_row_by_r4(tmp_path):
+    real = [{"line": "mode < 4", "source": "docs/p.md", "kind": "real", "parameter": "mode"}]
+
+    def gater(case_dir, function, assumptions, out, **options):
+        return gate_result("survives", assumptions=real)
+    trusted = [{"entry": "last", "input": "buf", "sender": "program", "trusted": True, "source": "https://example.org/a"}]
+    decode = model_saying()
+    report = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), gater=gater, use_model=True, decode_factory=lambda: decode,
+                 counter=lambda project, function, **options: counted(function, senders=trusted))
+    row = report["rows"][0]
+    assert (row["decision"], row["rule"]) == ("show", "R4") and "mode < 4" in row["reason"] and report["model"]["asked"] == 1
 
 
 def test_r4_stands_unchecked_when_no_model_is_used(tmp_path):
@@ -544,7 +608,8 @@ def test_the_rules_row_carries_the_gate_the_count_the_doubt_the_senders_and_the_
     finally:
         triage.taste_rules.decide = original
     row = seen[0]
-    assert set(row) == {"gate", "count", "doubt", "senders", "intended", "inputs"}
+    assert set(row) == {"gate", "count", "doubt", "senders", "intended", "inputs", "domain"}
+    assert row["domain"] is True
     assert row["doubt"] == "a guess" and row["senders"] == senders and row["intended"]["what"] == "reads whole words"
     assert row["inputs"] == ["buf", "n"]
     assert row["gate"]["outcome"] == "no_assumption" and row["count"]["function"] == "last"
@@ -703,13 +768,13 @@ def test_the_loaded_scan_is_not_given_a_date(tmp_path):
 
 def test_render_lists_show_then_unknown_then_hold_with_reason_and_sources_under_each(tmp_path):
     folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first"), scan_row("third")])
-    shown = model_saying()
+    inner = gate_by({"last": "held_by_domain"})
 
-    def fake_model(batch, *rest):
-        if "first in src/util.c" in json.dumps(batch):
-            raise ConnectionError("the model server went away")
-        return shown(batch, *rest)
-    report = run(tmp_path, folder, use_model=True, decode_factory=lambda: fake_model, gater=gate_by({"last": "held_by_domain"}), counter=person_sends("first", "third"))
+    def gater(case_dir, function, assumptions, out, **options):
+        if function == "first":
+            raise RuntimeError("cbmc went away")
+        return inner(case_dir, function, assumptions, out, **options)
+    report = run(tmp_path, folder, use_model=True, decode_factory=model_saying, gater=gater, counter=person_sends("first", "third"))
     text = triage.render(report)
     assert text.index("third (src/util.c)") < text.index("first (src/util.c)") < text.index("last (src/util.c)")
     held = text[text.index("last (src/util.c)"):]

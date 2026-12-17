@@ -59,6 +59,7 @@ CHECKLIST = {item["id"]: item for item in taste_check.CHECKLIST}
 FAILING_SHOWN = 3
 INPUT_WIDTH = 200
 VALUE_WIDTH = 60
+ERROR_WIDTH = 200
 
 
 def load_scan(path: Path) -> list[tuple[Path, dict]]:
@@ -184,6 +185,16 @@ def _evidence(row: dict) -> str:
     if (row.get("sample") or {}).get("status") == "sanitizer_report":
         return "The native sampler found a sanitizer report."
     return f"The scan's verdict is {row.get('verdict')}."
+
+
+def _inputs(scan_row: dict) -> list[str]:
+    """The names of the inputs the failure used: the witness's, else the sampler's first draws when they are a dict, else none."""
+    witness = scan_row.get("witness")
+    if isinstance(witness, dict):
+        return sorted(witness.keys())
+    sample = scan_row.get("sample")
+    draws = sample.get("first_inputs") if isinstance(sample, dict) else None
+    return sorted(draws.keys()) if isinstance(draws, dict) else []
 
 
 def _callers(count: dict) -> str:
@@ -342,17 +353,20 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
                 number += 1
             gate = gater(case_folder, function, assumptions, here, redraft=redraft, **gate_options)
         stage["gate"], stage["after_gate"] = gate, True
-        witness = scan_row.get("witness")
-        inputs = sorted(witness.keys()) if isinstance(witness, dict) else []
         fired = taste_rules.decide({"gate": gate, "count": count, "doubt": scan_row.get("doubt"), "senders": senders,
-                                    "intended": domain_file.intended_for(domain, function), "inputs": inputs})
-        taste, overruled = None, None
+                                    "intended": domain_file.intended_for(domain, function), "inputs": _inputs(scan_row), "domain": domain_path is not None})
+        taste, overruled, model_error = None, None, None
         if fired is not None:
             decided = _decision_from_rule(fired)
             if fired["rule"] == "R4" and use_model:
                 # R4 shows a finding because a real sender sends the input; the checklist may still hold it (a wrong result nobody would see, intended behaviour)
-                taste = _ask(scan_row, report, count, gate, senders)
-                if taste["decision"] == "hold":
+                try:
+                    taste = _ask(scan_row, report, count, gate, senders)
+                except Exception as error:      # noqa: BLE001  a model that is down is not a hold: R4's show stands, and the row says the check did not run
+                    model_error = f"{type(error).__name__}: {str(error)[:ERROR_WIDTH]}"
+                    decided["reason"] += f" The checklist could not run ({model_error}), so R4's show stands unchecked."
+                    limits.append(f"the checklist could not run for {function} ({model_error}), so R4's show stands unchecked for that row")
+                if taste is not None and taste["decision"] == "hold":
                     held = _decision_from_check(taste)
                     decided = {"decision": "hold", "reason": held["reason"] + " Rule R4 had shown it: " + fired["reason"],
                                "sources": held["sources"] + [source for source in fired["sources"] if source not in held["sources"]], "rule": None}
@@ -366,7 +380,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
         if count.get("error"):
             reason += ("" if reason.endswith(".") else ".") + f" The caller count failed ({count['error']}), so no caller was read for this row."
         return {"id": row_id(scan_row, report), "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate,
-                "rule": decided["rule"], "overruled": overruled, "taste": taste, "decision": decided["decision"], "reason": reason, "sources": decided["sources"]}
+                "rule": decided["rule"], "overruled": overruled, "model_error": model_error, "taste": taste, "decision": decided["decision"], "reason": reason, "sources": decided["sources"]}
 
     def failed_row(scan_row, report, shown, stage, error):
         """The row a failure leaves: unknown, the error named in its reason. A failure before the rules or in the gate is a gate_error, so a
@@ -384,7 +398,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
             gate = {"outcome": "gate_error", "assumptions": [], "case": None, "receipt": None, "vacuous_control": None, "sample": None,
                     "note": f"triage failed before the gate finished: {what}"}
             reason = f"triage failed on this row before the gate finished ({what}), so no decision was made"
-        return {"id": identity, "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate, "rule": None, "overruled": None, "taste": None,
+        return {"id": identity, "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate, "rule": None, "overruled": None, "model_error": None, "taste": None,
                 "decision": "unknown", "reason": reason, "sources": []}
 
     dates_from_files = False
