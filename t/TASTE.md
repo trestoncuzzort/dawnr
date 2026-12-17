@@ -299,6 +299,30 @@ default when a provider is configured, `--model` is still accepted and, of the t
 `--cbmc`, `--timeout SECONDS` for each stage of each gate (default 60), `--memory-limit-mb`, `--solver` and `--out DIR`
 (where the gate works). Triage runs CBMC and the C compiler on this machine.
 
+## The fresh test
+
+`t/taste_fresh.py` is the script for a test of the filter on real outcomes, built because the first measurement could not
+test it (every raw finding was unused and almost every pull request card was useful, so the source decided the label). It
+takes other people's closed C pull requests that change exactly one non-test `.c` file and fix a bounds defect, rebuilds
+dawnr's raw finding for the changed function at the commit before the change, and labels the finding by what the
+maintainers did: merged is useful, and closed by a maintainer saying the change is not needed is not useful. The closed
+ones are labelled by a person reading the thread (`threads` writes it), never by the script. It keeps a finding only when
+the function is a candidate at the base and not a candidate at the head, then runs `dawnr triage` on the kept findings
+and scores it.
+
+The steps are `collect`, `sample`, `threads`, `fetch`, `rebuild`, `table`, `triage-all` and `score`. The three that ask
+GitHub (`collect`, `sample`, `threads`) run where `gh` is signed in. `fetch` runs git in WSL and runs no project code.
+Everything that runs a project's own build steps or functions runs in bubblewrap through `t/recipes/taste_sandbox.sh`: no
+network, a read-only system, a cleared environment, and only the folders it is given. A model server is reached through
+one socket and nothing else, and its key stays outside. Every step that loops over pull requests skips what it already
+wrote, so it can be run again after a stop.
+
+`score` compares each run with two plain baselines (`show_all` and `hide_all`), states a pass or a fail only when there
+are enough useful and enough not useful rows, and refuses a run with a missing report, a failed triage row or a model error.
+It also estimates the unused share at the mix of all pull requests in the frame, because the sample holds more unmerged
+ones on purpose. The script's inputs and per-row outputs (the pull requests, the labels, the rows) are private and stay out
+of the repository; only counts leave them. This section has no results: they come from running the script.
+
 ## Sources
 
 Each was opened at its address and checked on 2026-12-17.
