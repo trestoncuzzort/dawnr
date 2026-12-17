@@ -52,6 +52,7 @@ Decision rule: the model step held more useful findings (1) than not-useful ones
 What this thin test can and cannot show:
 
 - The test split holds one not-useful pull request card. The pooled share rests on 10 not-useful rows, and 9 of them are the scan rows that shaped the idea of caller counting, so they are not a clean held-out set. One row moves the share by about 2 points.
+- That one card, Subsurface #5209, was open when the history was fetched. Its label comes from the reason given on the pull request, not from a close. If it is merged later, `taste_corpus.py refresh` will relabel it, and the test split will have no not-useful pull request card at all.
 - The pull request cards have no domain file and no gate, so they measure only the model against showing everything.
 - No fixture was exercised (no caller belief formed), so the fixtures show that nothing was lost, not that the gate keeps real bugs.
 - The domain files were written after the outcomes were known, by the same author as these predictions.
