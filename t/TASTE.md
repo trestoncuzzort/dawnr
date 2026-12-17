@@ -1,0 +1,268 @@
+# Findings worth a maintainer's time: `dawnr triage`
+
+A scan of a C file lists a function as a candidate when a counterexample CBMC found is confirmed by a compiled run, or
+when the native sampler gets a sanitizer report ([NATIVE-CASES.md](NATIVE-CASES.md), "Drafting a case"). A candidate is
+a real failure of the function as drafted, and can still be a poor thing to hand to a maintainer: the input may be one
+no caller in the project ever sends, or the behaviour may be on purpose. `dawnr triage`
+takes a finished scan and sorts it into what a maintainer would act on, what to hold back, and what only a person can
+decide. Nothing is deleted, and no model decides a proof.
+
+```bash
+python3 t/native_scaffold.py SOURCE.c --scan --out SCAN_DIR -I include/ --cbmc cbmc
+dawnr triage SCAN_DIR --project PROJECT_DIR --domain PROJECT.domain.json
+```
+
+What you get is a list: **shown** findings, **unknown** ones for you to decide, and **held** ones, each with the reason
+and where the reason comes from. A held finding is hidden from the shown list and stays in the report.
+
+This page says what the filter does. It does not say how often it agrees with maintainers: that has not been measured
+yet, and no number about the filter is claimed here.
+
+## Why a filter, and what it must not do
+
+A static analysis tool is judged by whether its users act on what it says. Google's account of building such tools
+sets a bar of no more than 10% effective false positives, and says a tool that hides findings loses its users' trust
+when it hides the wrong ones (Sadowski et al., CACM 2018). So this filter has two rules of its own:
+
+- It hides nothing for good. A held row is kept in the report with the rule that held it, so a person can overrule it
+  and a wrong rule can be found out.
+- When rules disagree, showing wins. A real bug is never hidden quietly.
+
+## How a finding is decided
+
+For each finding in the scan, in this order:
+
+1. **Caller counting.** Find the calls to the function in the project and sort what each one passes.
+2. **The domain gate.** Put what the domain file and the callers support in front of the case as assumptions and
+   check the proof again.
+3. **The named rules** (below). If one fires it decides, and no later step overrules it.
+4. **The checklist.** Only for a finding no rule decided, and only when a model is used: a model answers six questions
+   and plain code turns the answers into show, hold or unknown.
+
+Without a model, a finding no rule decided is shown, with the reason "no rule applied; shown".
+
+## The domain file
+
+A domain file is a JSON document that states what the code does not hold: who sends each input, what a function's
+callers promise, and what the project says is intended. Each line carries its source. Reading the file never runs
+anything. It is checked when it is read: a file with an unknown key, a missing field or an assumption that is not one
+plain C condition is refused with the field named. A byte-order mark and Windows line endings are accepted.
+
+This example is **illustrative**: the names are real libcoap functions; the line numbers and the callers' values are
+illustrative, not checked.
+
+```json
+{
+  "format": "dawnr-domain/1",
+  "project": "obgm/libcoap",
+  "revision": "dbe1ca0",
+  "public_headers": ["include/coap3"],
+  "senders": [
+    {"entry": "coap_pdu_parse", "input": "data", "sender": "network", "trusted": false,
+     "source": "https://datatracker.ietf.org/doc/html/rfc7252"}
+  ],
+  "assume": [
+    {"function": "coap_base64_encode_buffer", "line": "src_len == 16 || src_len == 20",
+     "why": "internal; its two callers pass 16 and 20 bytes", "source": "src/coap_oscore.c:123"}
+  ],
+  "intended": [
+    {"function": "hashlittle", "what": "reads whole words past the key end; a separate path exists for memory checkers",
+     "source": "lookup3.c comment"}
+  ]
+}
+```
+
+- **`senders`**: who sends one input of one entry function. `sender` is one of `person`, `config_file`,
+  `device_file`, `program`, `network`, `internal` or `tests`.
+  - `person`: someone types it, such as a flag, a config key or a mission plan.
+  - `device_file`: a file written by a device, such as a dive log.
+  - `program`: another program, over a protocol.
+  - `trusted` matters for `program` and `network`. An untrusted network peer can send any value, as in
+    [libcoap #2230](https://github.com/obgm/libcoap/pull/2230), an option delta above 65535, which was merged. A trusted
+    program peer sends only what real senders send, as in
+    [PX4 #29134](https://github.com/PX4/PX4-Autopilot/pull/29134), which was closed.
+  - A trusted sender may carry `real`, a C expression for what real senders send. A person, a config file, a device
+    file or an untrusted sender never gets `real`: every value from them is real, so there is nothing to narrow, and
+    the file is refused if it says otherwise.
+- **`assume`**: a C condition over the case's input names, for one function. The gate checks it. It is never taken on
+  trust.
+- **`intended`**: behaviour the project says is on purpose.
+- **`public_headers`**: directories whose headers make a function public, besides `include/`. A function is public when
+  it is not `static` and a header under `include/`, or under a listed directory, declares it.
+
+Without `--domain`, nothing is stated except that `include/` is public.
+
+## Caller counting, and its limits
+
+A function's callers show what its users believe about it: a caller that checks a length before the call and one that
+does not are two beliefs about the same input. The idea comes from Engler et al., SOSP 2001, which reads such beliefs
+off the code, and the sites that break a belief most callers hold are the ones to look at (Kremenek and Engler, SAS
+2003). For each parameter the count lists the call sites, what each passes, the belief every caller holds, and the
+deviant sites.
+
+A belief forms only when there is at least one call site, every site passes something with a known bound, and the
+function is not public. A public function has callers outside the project, so the callers seen here prove nothing about
+it and make no assumption for the gate. A file with a call is run through the C preprocessor, so a macro that calls the
+function counts as a call. A file that does not preprocess, for instance because a generated header is missing, is read
+as plain text, and its sites say so.
+
+The limits, which every report repeats:
+
+- C only.
+- Calls through function pointers and macros the preprocessor did not expand are not seen.
+- It counts. It does not prove. The gate and the proof tools decide what is proved.
+
+## The gate's outcomes
+
+The gate copies the case, adds the assumptions to the top of its harness, and runs the engine's check on the copy and
+on its `vacuous` control. A sampler then takes a second look. The outcome is one of:
+
+| outcome | meaning |
+|---|---|
+| `held_by_domain` | the check is complete under the assumptions, and the control that contradicts them says vacuous |
+| `survives` | a counterexample remains, or the sampler finds a sanitizer report in a draw that meets the assumptions |
+| `vacuous_domain` | the assumptions rule out every input: a domain file error |
+| `unknown_at_bound` | incomplete, a timeout, or arrays the assumptions need are longer than a redraft may go: never held |
+| `no_assumption` | nothing applies |
+| `gate_error` | a line the gate refuses, or a case or tool that did not run |
+
+Only `held_by_domain` lets a rule hold a finding on the gate's account, and `unknown_at_bound` is never held. If triage
+stops on a row, the row is kept as unknown with the error named in its reason, so a row nobody could gate is never read
+as one nothing was wrong with.
+
+## The named rules
+
+Each rule comes from a maintainer's reply on a public pull request or from a published paper. A rule that fires decides.
+The order of precedence is R7, R4, R2 (show), then R1, R3, R6 (hold). The decision names the rule that decided and lists
+every other rule that fired.
+
+| rule | decision | the rule | where it comes from |
+|---|---|---|---|
+| R1 | hold | The domain file and the callers state assumptions that rule out the failing input, and the check under them is complete. | [subsurface #5209](https://github.com/subsurface/subsurface/pull/5209) |
+| R2 | show | Some call sites guard the input and others do not, and the sites that do not are the deviants. | [Engler et al. 2001](https://web.stanford.edu/~engler/deviant-sosp-01.pdf) |
+| R3 | hold | The scan marked its own draft as a guess, and no caller or domain fact supports the failing input. | the scan's own marking, [native_scaffold.py](native_scaffold.py) |
+| R4 | show | A person, a config file, a device file or an untrusted program or network sends the input, so any value is real. | [PX4 #29121](https://github.com/PX4/PX4-Autopilot/pull/29121), [libcoap #2230](https://github.com/obgm/libcoap/pull/2230) |
+| R5 | (the reason R1 gives) | A trusted program sends the input and the failing value is outside what that program records sending. | [PX4 #29134](https://github.com/PX4/PX4-Autopilot/pull/29134) |
+| R6 | hold | The domain file lists the behaviour as intended. | [json-c linkhash.c](https://github.com/json-c/json-c/blob/master/linkhash.c) |
+| R7 | show | The assumptions rule out every input, so the file or the callers' reading is wrong: shown as a domain file error. | [NATIVE-CASES.md](NATIVE-CASES.md) |
+
+R5 never decides on its own. When R1 holds a row because of a trusted sender's `real` expression, the reason says R5:
+the value is outside what real senders send.
+
+## The checklist, and what the model may and may not do
+
+For a finding no rule decided, a model answers six questions. Each answer comes from a fixed list, and `unknown` is
+always allowed:
+
+| item | question | answers | where it comes from |
+|---|---|---|---|
+| C1 | Who sends the input that triggers it? | person, config_file, device_file, program, network, internal, tests, unknown | [PX4 #29134](https://github.com/PX4/PX4-Autopilot/pull/29134) |
+| C2 | Does a real sender send that value? | yes, no, unknown | [PX4 #29134](https://github.com/PX4/PX4-Autopilot/pull/29134) |
+| C3 | Is there an exact wrong result a user would see, not "could be stricter"? | yes, no, unknown | [PX4 #29128](https://github.com/PX4/PX4-Autopilot/pull/29128) |
+| C4 | Is it reachable only by breaking a documented rule, such as misconfiguration or misuse of the API? | yes, no, unknown | [PX4 #29661](https://github.com/PX4/PX4-Autopilot/pull/29661) |
+| C5 | Is it documented or intended behaviour? | yes, no, unknown | [json-c linkhash.c](https://github.com/json-c/json-c/blob/master/linkhash.c) |
+| C6 | Do the callers already rule the input out? The caller counting is given as text. | yes, no, unknown | [subsurface #5209](https://github.com/subsurface/subsurface/pull/5209), [Engler et al. 2001](https://web.stanford.edu/~engler/deviant-sosp-01.pdf) |
+
+Code makes the decision from the answers alone:
+
+- **Hold**, in this order: C3 no; C4 yes; C5 yes; C6 yes; or the sender is a program and C2 is no.
+- **Show**: C3 yes, none of those hold cases true (an unknown C4, C5 or C6 does not make its hold case true), and a real
+  sender: a person, a config file, a device file or a network peer, or a program when C2 is yes.
+- **Unknown** otherwise, naming the first item that blocks a decision.
+
+What the model may not do, and what is kept:
+
+- The model never touches a proof or a verdict. The prompt states the proof result as a fact, and the reply has no field
+  a verdict could travel in.
+- It can always answer unknown, which is how it abstains when unsure (Geifman and El-Yaniv, NeurIPS 2017). An answer
+  outside an item's list counts as unknown.
+- A reply with prose around the JSON is read from its first JSON object. When there is none, it is asked once more, and
+  then the finding is unknown.
+- It sees the finding's card (where, input, sender, what is wrong, evidence, the caller count and the gate's outcome) and
+  the domain file. With `--corpus FILE`, it also sees up to 5 earlier findings and how they came out, chosen by BM25
+  word match (Robertson and Zaragoza 2009), as nearest examples are chosen for in-context use (Liu et al. 2022). Only
+  findings dated before this one are eligible, and findings in its own group of twins never are, so a later outcome
+  cannot leak into an earlier one (Kang et al., ICSE 2022).
+- Every model call is recorded, with its prompt and reply, by a hash of the model and the messages, in
+  `taste/record.jsonl` under your data folder (`--record FILE` changes it). The recorder in
+  `t/taste_record.py` can replay from that file with no model, so a number computed from it can be recomputed. The
+  launcher has no replay option yet.
+- With a provider connected, the prompt goes to that provider, as with every other command that asks a model
+  ([PRIVACY.md](../docs/PRIVACY.md)). With none, or with `--no-model`, no model is started.
+
+## The report
+
+On the terminal: a line of counts, then **Shown**, **Unknown, a person decides** and **Held, hidden from the shown
+list and kept here with the reason**. Each row is the function and its file, the rule that decided it if one did, its
+reason and its sources, and the report ends with its limits.
+
+With `--json OUT`, the same report in full, as `dawnr-triage/1`: for each row its id (`scan:REPOSITORY@REVISION:FUNCTION`),
+the scan's own row, the caller count, the gate's result, the rule, the checklist's answers when a model was asked, the
+decision, the reason and the sources; also the counts, the model used and how many questions it was asked, and the
+limits.
+
+Two things a person should know when reading it:
+
+- The day a scan ran decides which earlier findings a model may see. It is `--date YYYY-MM-DD`, or else the day
+  `scan.json` was last modified, in UTC, so give `--date` for a scan you downloaded.
+- Two files in the project with the scanned file's name, such as two `util.c`, are refused with both named. Give
+  `--source FILE` to say which one the scan ran on.
+
+A scan folder made on another machine works: each case is found by function name beside `scan.json`. A folder of
+`scan-*` folders is triaged as a whole.
+
+## Marks: what turned out useful
+
+```bash
+dawnr triage --mark 'scan:obgm/libcoap@dbe1ca0:coap_pdu_parse' useful --why "fixed upstream"
+dawnr triage --mark 'scan:obgm/libcoap@dbe1ca0:coap_pdu_parse' not-useful --why "no real sender sends it"
+```
+
+A mark adds one line (`dawnr-taste-mark/1`: the id, `useful` or `not-useful`, your sentence and the time) to
+`taste/marks.jsonl` under your data folder. It needs no model and changes no report. It is your record of whether a
+finding was worth a maintainer's time. Triage does not read marks back.
+
+## Options
+
+`dawnr help triage` lists them. Besides `--project`, `--domain`, `--no-model`, `--source`, `--json`, `--corpus`,
+`--record` and `--date` above: `-I DIR` and `-D MACRO` for the preprocessor, `--compiler`, `--machine ILP32|LP64`,
+`--cbmc`, `--timeout SECONDS` for each stage of each gate (default 60), `--memory-limit-mb`, `--solver` and `--out DIR`
+(where the gate works). Triage runs CBMC and the C compiler on this machine.
+
+## Sources
+
+Each was opened at its address and checked on 2026-12-17.
+
+- Sadowski et al., CACM 2018, "Lessons from Building Static Analysis Tools at Google": https://6826.csail.mit.edu/2020/papers/google-analysis-cacm.pdf
+- Sadowski et al., ICSE 2015, "Tricorder: Building a Program Analysis Ecosystem": https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/43322.pdf
+- Bessey et al., CACM 2010, "A Few Billion Lines of Code Later": https://www.cs.columbia.edu/~junfeng/17sp-e6121/papers/coverity.pdf
+- Ramos and Engler, USENIX Security 2015, "Under-Constrained Symbolic Execution": https://www.usenix.org/system/files/conference/usenixsecurity15/sec15-paper-ramos.pdf
+- Engler et al., SOSP 2001, "Bugs as Deviant Behavior": https://web.stanford.edu/~engler/deviant-sosp-01.pdf
+- Kremenek and Engler, SAS 2003, "Z-Ranking": https://web.stanford.edu/~engler/sas-camera-ready.pdf
+- Kim and Ernst, FSE 2007, "Which Warnings Should I Fix First?": https://homes.cs.washington.edu/~mernst/pubs/prioritize-warnings-fse2007.pdf
+- Ruthruff et al., ICSE 2008, "Predicting Accurate and Actionable Static Analysis Warnings": https://web.archive.org/web/2022if_/https://digitalcommons.unl.edu/cgi/viewcontent.cgi?article=1127&context=cseconfwork
+- Petrović et al., TSE 2022, "Practical Mutation Testing at Scale": https://arxiv.org/abs/2102.11378
+- Ernst et al., TSE 2001, Daikon: https://homes.cs.washington.edu/~mernst/pubs/invariants-tse2001.pdf
+- LLM4SA, TKDD 2024, a model that triages checker reports: https://wcventure.github.io/pdf/TKDD2024_LLM4SA.pdf
+- IRIS, a model that triages checker reports: https://arxiv.org/abs/2405.17238
+- LLift, a model that triages checker reports: https://arxiv.org/abs/2308.00245
+- Du et al. 2026, a model that triages checker reports: https://arxiv.org/abs/2601.18844
+- Gousios et al., ICSE 2014, "An Exploratory Study of the Pull-based Software Development Model": https://pure.tudelft.nl/ws/portalfiles/portal/7416754/TUD_SERG_2014_005.pdf
+- Gousios et al., ICSE 2015, the integrator's view of pull-based development: https://repository.tudelft.nl/file/File_656204d3-25e9-4d4b-a4ec-094d3928e60d
+- Watanabe et al. 2025, agentic pull requests on GitHub: https://arxiv.org/abs/2509.14745
+- Kang et al., ICSE 2022, "Detecting False Alarms from Automatic Static Analysis Tools: How Far are We?": https://arxiv.org/abs/2202.05982
+- Le et al., OOPSLA 2022, "Finding Real Bugs in Big Programs with Incorrectness Logic": https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf
+- O'Hearn, POPL 2020, "Incorrectness Logic": https://discovery.ucl.ac.uk/10095439/1/IL.pdf
+- Liu et al. 2022, "What Makes Good In-Context Examples for GPT-3?": https://arxiv.org/abs/2101.06804
+- Geifman and El-Yaniv, NeurIPS 2017, "Selective Classification for Deep Neural Networks": https://arxiv.org/abs/1705.08500
+- Pendlebury et al., USENIX Security 2019, "TESSERACT": https://arxiv.org/abs/1807.07838
+- Chong et al., ICSE-SEIP 2020, "Code-Level Model Checking in the Software Development Workflow": https://angelhof.github.io/files/papers/model-checking-2020-icse-seip.pdf
+- Robertson and Zaragoza 2009, "The Probabilistic Relevance Framework: BM25 and Beyond": https://staff.city.ac.uk/~sbrp622/papers/foundations_bm25_review.pdf
+- Christakis and Bird, ASE 2016, "What Developers Want and Need from Program Analysis": https://www.microsoft.com/en-us/research/wp-content/uploads/2016/07/ase-2016.pdf
+- Johnson et al., ICSE 2013, "Why Don't Software Developers Use Static Analysis Tools to Find Bugs?": https://web.archive.org/web/2020/http://people.engr.ncsu.edu/ermurph3/papers/icse13b.pdf
+
+The rules' pull requests, each public: [subsurface #5209](https://github.com/subsurface/subsurface/pull/5209),
+[PX4 #29121](https://github.com/PX4/PX4-Autopilot/pull/29121), [PX4 #29128](https://github.com/PX4/PX4-Autopilot/pull/29128),
+[PX4 #29134](https://github.com/PX4/PX4-Autopilot/pull/29134), [PX4 #29661](https://github.com/PX4/PX4-Autopilot/pull/29661),
+[libcoap #2230](https://github.com/obgm/libcoap/pull/2230), and
+[json-c's linkhash.c](https://github.com/json-c/json-c/blob/master/linkhash.c).

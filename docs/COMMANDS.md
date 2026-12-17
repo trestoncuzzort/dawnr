@@ -219,6 +219,45 @@ run does not show that handing back the check's words finds more twins than
 asking afresh would
 ([the record](../t/PREDICT-2026-12-14-rust-ask-again.md)).
 
+## Findings worth a maintainer's time: `triage`
+
+A scan of a C file (`python3 t/native_scaffold.py SOURCE.c --scan --out SCAN_DIR`, see
+[NATIVE-CASES.md](../t/NATIVE-CASES.md)) lists each function where it found a failing input. Some of those inputs no
+caller in the project sends, and some behaviour is on purpose. `triage` takes the finished scan and sorts it:
+
+```bash
+dawnr triage SCAN_DIR --project PROJECT_DIR --domain PROJECT.domain.json --json report.json
+dawnr triage --mark 'scan:ID' useful --why "fixed in the next release"
+```
+
+What you give it is the scan folder (or a folder of `scan-*` folders), the project the scan ran on, and, if you have
+one, the project's domain file: a JSON file that says who sends each input, what an internal function's callers
+promise, and what the project says is intended. Each line in it carries its source.
+
+What you get is three lists, **shown**, **unknown, a person decides** and **held**, and for each finding the reason and
+where the reason comes from. A held finding is hidden from the shown list and kept in the report, so you can overrule
+it. In this order, `triage`:
+
+1. counts the callers of each function and what each passes;
+2. puts the domain file's facts and the callers' beliefs in front of the case and checks the proof again, which can
+   hold a finding back only when the check under those facts is complete;
+3. applies named rules, each from a maintainer's reply on a public pull request or from a paper, and the first
+   that fires decides (when rules disagree, showing wins);
+4. for a finding no rule decided, and only if a model is connected, has a model answer a checklist of six questions.
+   Code turns the answers into show, hold or unknown. The model never touches a proof or a verdict, and it can answer
+   unknown. Every call it makes is recorded in your data folder.
+
+With no model provider (`dawnr model connect`), or with `--no-model`, triage runs on its rules alone and says so, and a
+finding no rule decided is shown with the reason "no rule applied; shown". The caller counting handles C only, does not
+see calls through function pointers or macros the preprocessor did not expand, and counts rather than proves. Triage
+runs CBMC and the C compiler on your machine, which takes time on a long scan.
+
+`--mark ID useful|not-useful` records, in your data folder, whether a finding turned out to be worth a maintainer's
+time. It needs no model and changes nothing else.
+
+How often the filter agrees with maintainers has not been measured yet, and this page claims no number for it. The
+domain file's format, the rules, the checklist, the report and the sources are in [t/TASTE.md](../t/TASTE.md).
+
 ## Documents: `cite` and `extract`
 
 And for documents rather than code, two commands answer only from your own

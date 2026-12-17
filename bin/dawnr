@@ -12,6 +12,7 @@
 #   dawnr cite "QUESTION" FILE...    an answer from your files, every claim quoting one of their sentences
 #   dawnr calc "QUESTION WITH NUMBERS"    the number reasoned in words, shown when a working computed exactly gives it too
 #   dawnr tools TOOLS.json "REQUEST"    your tools offered to the model; a call is shown only when its values were said
+#   dawnr triage SCAN_DIR --project DIR    a finished scan, cut to the findings a maintainer would act on, each held one kept with its reason [--domain FILE] [--no-model]
 #   dawnr check FILE      replay a certificate (ask or prove with --certificate FILE wrote it): no model, this machine's provers
 #   dawnr doctor          what is installed and what each part found
 #   dawnr version         the release this checkout is (the VERSION file)
@@ -64,7 +65,7 @@ Generate and check code:
   dawnr check CERTIFICATE.json        Replay a saved check without a model
 
 More commands:
-  spec, cite, extract, calc, tools, ui, mcp, serve, forget
+  spec, triage, cite, extract, calc, tools, ui, mcp, serve, forget
 
 Run dawnr help COMMAND for examples and options.
 First installation: run ./install.sh from the Dawnr checkout, then configure a model with
@@ -130,6 +131,27 @@ HELP
     prove) printf '%s\n' 'Usage: dawnr prove SPEC.t [--test "assert f(x) == y" ...] [--save-python FILE] [--certificate FILE]' 'Implement the supplied specification and check the result.' ;;
     spec) printf '%s\n' 'Usage: dawnr spec "QUESTION" --test "assert f(x) == y" [--save SPEC.t]' 'Propose specifications for you to review before implementation.' ;;
     verify) printf '%s\n' 'Usage: dawnr verify FILE.py | FILE.rs [--fn NAME] [--test "assert f(x) == y" ...] [--edition YEAR] [--ask-again N]' 'Test an existing Python or Rust function against a proved t program and report the compared-input count.' 'With --ask-again N, when nothing was shown, each reply the parser or the well-formed check refused goes back to the model with what the check said of it, at most N times.' ;;
+    triage) cat <<'HELP'
+Usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--no-model] [--source FILE] [--json OUT.json]
+       dawnr triage --mark ID useful|not-useful [--why TEXT]
+
+Cut a finished native scan to the findings a maintainer would act on. Callers are counted, the proof is
+checked again under the facts in the domain file, and named rules decide what they can; a model answers a
+checklist only for the rest, and never touches a proof.
+  dawnr triage scans/ --project ~/src/libcoap --domain libcoap.domain.json --json report.json
+  dawnr triage --mark 'scan:x@y:f' useful --why "fixed in the next release"
+
+  --project DIR  the project the scan ran on (its source files are found under it)
+  --domain FILE  the project's domain file (t/TASTE.md: who sends the input, what an internal caller passes)
+  --no-model     rules only; a row no rule decided is shown with the reason no rule applied
+  --source FILE  the file the scan ran on, when its name is not one file under the project
+  --json OUT     also write the report as JSON
+  --mark ID VALUE  say later whether a finding was useful; kept in your data folder, nothing else changes
+
+Every row is kept with its reason; a held row is hidden from the shown list, never deleted. With no model
+provider (dawnr model connect), triage runs on its rules alone. More: docs/COMMANDS.md and t/TASTE.md.
+HELP
+      ;;
     check) printf '%s\n' 'Usage: dawnr check CERTIFICATE.json [--spec SPEC.t] [--json REPORT.json]' 'Replay the recorded checks using local proof tools; no model is needed.' ;;
     cite) printf '%s\n' 'Usage: dawnr cite "QUESTION" FILE [FILE ...]' 'Answer a question using quotations from the supplied documents.' ;;
     extract) printf '%s\n' 'Usage: dawnr extract FILE [FILE ...] --field "name: description" [--json OUT.json]' 'Extract fields with the source sentence for each value.' ;;
@@ -148,7 +170,7 @@ case ${1:-} in
   version|--version) v=$(cat "$(dirname "$(readlink -f "$0")")/../VERSION" 2>/dev/null) || v=unknown
     printf 'dawnr %s\n' "$v"; exit 0;;
   "") if ! [ -t 0 ]; then show_help; exit 0; fi;;
-  assistant|do|ask|prove|spec|verify|check|cite|extract|calc|tools|model|doctor|serve|ui|mcp|forget|--read-only|--root|--online|--yes) ;;
+  assistant|do|ask|prove|spec|verify|triage|check|cite|extract|calc|tools|model|doctor|serve|ui|mcp|forget|--read-only|--root|--online|--yes) ;;
   *) printf 'dawnr: unknown command: %s\nTry: dawnr --help\n' "$1" >&2; exit 2;;
 esac
 for arg in "$@"; do
@@ -346,6 +368,49 @@ case $cmd in
     student_up
     cd "$DAWNR_REPO"
     T_MIN_KERNELS=${T_MIN_KERNELS:-1} "$DAWNR_PYTHON" t/verify_py.py --student "$STUDENT_AT" ${WRITER[@]+"${WRITER[@]}"} --file "$FILE" ${ARGS[@]+"${ARGS[@]}"}
+    ;;
+  triage)
+    # a finished native scan, cut to what a maintainer would act on (t/triage.py, t/TASTE.md). The rules decide first; a
+    # model answers the checklist only for a row no rule decided, so with no provider (or --no-model) the gateway is not
+    # started and the run is rules alone. --mark writes one word on a finding into the data folder and needs no model.
+    triage_usage='usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--no-model] [--source FILE] [--json OUT.json]
+       dawnr triage --mark ID useful|not-useful [--why TEXT]'
+    for arg in "$@"; do
+      if [ "$arg" = --mark ]; then
+        cd "$DAWNR_REPO"
+        "$DAWNR_PYTHON" t/triage.py --home "$DAWNR_HOME" "$@"
+        exit $?
+      fi
+    done
+    SCAN=; PROJECT=; NO_MODEL=0; ARGS=()
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --project) [ $# -ge 2 ] || { echo "$triage_usage" >&2; exit 2; }
+          PROJECT=$(abspath "$2"); shift 2;;
+        --domain|--json|--corpus|--record|--out|--source|-I) [ $# -ge 2 ] || { echo "dawnr: $1 needs a value" >&2; exit 2; }
+          ARGS+=("$1" "$(abspath "$2")"); shift 2;;
+        -I?*) ARGS+=("-I$(abspath "${1#-I}")"); shift;;
+        -D|--compiler|--machine|--student-name|--cbmc|--timeout|--memory-limit-mb|--solver|--date) [ $# -ge 2 ] || { echo "dawnr: $1 needs a value" >&2; exit 2; }
+          ARGS+=("$1" "$2"); shift 2;;
+        --no-model) NO_MODEL=1; shift;;
+        --model) shift;;
+        -*) ARGS+=("$1"); shift;;
+        *) [ -z "$SCAN" ] || { echo "$triage_usage" >&2; exit 2; }
+          SCAN=$(abspath "$1"); shift;;
+      esac
+    done
+    [ -n "$SCAN" ] && [ -n "$PROJECT" ] || { echo "$triage_usage" >&2; exit 2; }
+    if [ "$NO_MODEL" = 0 ] && [ ! -f "$DAWNR_HOME/providers.json" ]; then
+      echo 'dawnr: no model provider; triage runs on its rules alone' >&2
+      NO_MODEL=1
+    fi
+    MODEL_ARGS=(--no-model)
+    if [ "$NO_MODEL" = 0 ]; then
+      both_up
+      MODEL_ARGS=(--model --student "$STUDENT_AT")
+    fi
+    cd "$DAWNR_REPO"
+    "$DAWNR_PYTHON" t/triage.py "$SCAN" "$PROJECT" "${MODEL_ARGS[@]}" ${ARGS[@]+"${ARGS[@]}"}
     ;;
   calc)
     # a question with numbers: the model reasons its way to a number in words, writes the working separately, the

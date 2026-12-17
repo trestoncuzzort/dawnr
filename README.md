@@ -197,6 +197,12 @@ To check your own function, [t/NATIVE-CASES.md](t/NATIVE-CASES.md) shows how to 
 `t/native_scaffold.py` drafts one. To make a `complete` verdict independent of the SAT solver, give `--cadical` and
 `--lrat-check`: CaDiCaL writes a proof, and a small separate checker checks it.
 
+A scan of a whole C file lists each function where it found a failing input, and a maintainer would not act on all of
+them. `dawnr triage SCAN_DIR --project DIR` sorts a finished scan into the findings worth showing, the ones a person has
+to decide and the ones held back, each with its reason. Held findings stay in the report, and a model, if you connect
+one, only answers a checklist and never touches a proof. It is new, and how often it agrees with maintainers has not
+been measured. What it does and what it needs are in [t/TASTE.md](t/TASTE.md).
+
 ## GitHub Actions
 
 Both recipes run in this repository whenever this README, the examples or the code they use change
