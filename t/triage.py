@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Triage: a finished scan goes through caller counting, the domain gate, the named rules and, for what no rule decided, the taste check.
+"""Triage: a finished scan goes through caller counting, the domain gate, the named rules and, for what R4 showed, the taste check.
 
     load_scan(path) -> [(folder, scan.json as loaded)]       one scan folder, or a parent of scan-* folders
     case_dir(folder, row) -> Path                            a row's case, found beside its scan.json by function name
@@ -13,7 +13,9 @@ Every row is kept. A held row is hidden from the shown list and stays in the rep
 comes from, so the person reading can overrule it and a filter that was wrong can be found out. That is this filter's own choice, not the
 paper's: Sadowski et al. 2018, "Lessons from Building Static Analysis Tools at Google", says that a tool wasting developer time on false
 positives and low-priority issues loses their faith, and counts a finding as an effective false positive when developers took no action.
-The order is fixed: count, gate, rules, then the taste check, which only reads a row no rule decided and only when a model is used.
+The order is fixed: count, gate, rules, then the taste check, which only reads a row R4 showed and only when a model is used. R8 holds every
+raw finding no other rule decided, so no row is left to the model. When the check holds a row R4 showed, the row is held, `overruled` is "R4"
+and the reason keeps R4's words; when it shows or cannot decide, R4's show stands. R7 rows never go to the model.
 The model runs unless the command line gives --no-model (the prediction's decision rule, t/PREDICT-2026-12-17-taste-filter.md).
 Nothing here changes the scan's row or the gate's result: the model never reaches either.
 
@@ -299,6 +301,13 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
             state["recorder"] = Recorder(Path(record), student_name)
         return state["recorder"], state["decode"]
 
+    def _ask(scan_row, report, count, gate, senders):
+        card = scan_card(scan_row, report, count, gate, senders)
+        examples = taste_retrieve.nearest(card, examples_from, NEAREST) if examples_from is not None else []
+        recorder, decode = model()
+        state["asked"] += 1
+        return taste_check.check(card, examples, domain, recorder, decode)
+
     def one_row(scan_row, folder, data, report, path, shown, stage):
         function = scan_row["function"]
         stage["function"] = function
@@ -333,17 +342,23 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
                 number += 1
             gate = gater(case_folder, function, assumptions, here, redraft=redraft, **gate_options)
         stage["gate"], stage["after_gate"] = gate, True
+        witness = scan_row.get("witness")
+        inputs = sorted(witness.keys()) if isinstance(witness, dict) else []
         fired = taste_rules.decide({"gate": gate, "count": count, "doubt": scan_row.get("doubt"), "senders": senders,
-                                    "intended": domain_file.intended_for(domain, function)})
-        taste = None
+                                    "intended": domain_file.intended_for(domain, function), "inputs": inputs})
+        taste, overruled = None, None
         if fired is not None:
             decided = _decision_from_rule(fired)
+            if fired["rule"] == "R4" and use_model:
+                # R4 shows a finding because a real sender sends the input; the checklist may still hold it (a wrong result nobody would see, intended behaviour)
+                taste = _ask(scan_row, report, count, gate, senders)
+                if taste["decision"] == "hold":
+                    held = _decision_from_check(taste)
+                    decided = {"decision": "hold", "reason": held["reason"] + " Rule R4 had shown it: " + fired["reason"],
+                               "sources": held["sources"] + [source for source in fired["sources"] if source not in held["sources"]], "rule": None}
+                    overruled = "R4"
         elif use_model:
-            card = scan_card(scan_row, report, count, gate, senders)
-            examples = taste_retrieve.nearest(card, examples_from, NEAREST) if examples_from is not None else []
-            recorder, decode = model()
-            state["asked"] += 1
-            taste = taste_check.check(card, examples, domain, recorder, decode)
+            taste = _ask(scan_row, report, count, gate, senders)
             decided = _decision_from_check(taste)
         else:
             decided = {"decision": "show", "reason": NOT_RULED, "sources": [], "rule": None}
@@ -351,7 +366,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
         if count.get("error"):
             reason += ("" if reason.endswith(".") else ".") + f" The caller count failed ({count['error']}), so no caller was read for this row."
         return {"id": row_id(scan_row, report), "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate,
-                "rule": decided["rule"], "taste": taste, "decision": decided["decision"], "reason": reason, "sources": decided["sources"]}
+                "rule": decided["rule"], "overruled": overruled, "taste": taste, "decision": decided["decision"], "reason": reason, "sources": decided["sources"]}
 
     def failed_row(scan_row, report, shown, stage, error):
         """The row a failure leaves: unknown, the error named in its reason. A failure before the rules or in the gate is a gate_error, so a
@@ -369,7 +384,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
             gate = {"outcome": "gate_error", "assumptions": [], "case": None, "receipt": None, "vacuous_control": None, "sample": None,
                     "note": f"triage failed before the gate finished: {what}"}
             reason = f"triage failed on this row before the gate finished ({what}), so no decision was made"
-        return {"id": identity, "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate, "rule": None, "taste": None,
+        return {"id": identity, "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate, "rule": None, "overruled": None, "taste": None,
                 "decision": "unknown", "reason": reason, "sources": []}
 
     dates_from_files = False
@@ -472,7 +487,7 @@ def main(argv=None) -> int:
     if "--mark" in argv:
         return _mark_main(argv)
     parser = argparse.ArgumentParser(prog="triage", description="Triage a finished scan: count callers, apply the domain gate and the rules, then the taste check "
-                                     "for what no rule decided. Every row is kept with its reason; held rows are hidden from the shown list, never deleted. "
+                                     "for what R4 showed. Every row is kept with its reason; held rows are hidden from the shown list, never deleted. "
                                      "To record how a finding turned out: triage --mark ID VALUE [--why TEXT] [--home DIR].")
     parser.add_argument("scan", type=Path, help="a scan folder with scan.json, or a folder of scan-* folders")
     parser.add_argument("project", type=Path, help="the project the scan ran on")
@@ -482,8 +497,8 @@ def main(argv=None) -> int:
     parser.add_argument("--machine", choices=sorted(cases.MACHINES), default="LP64")
     parser.add_argument("--domain", type=Path, default=None, help="the project's domain file")
     parser.add_argument("--model", action=argparse.BooleanOptionalAction, default=MODEL_BY_DEFAULT,
-                        help="ask a model about rows no rule decided (the default, as t/PREDICT-2026-12-17-taste-filter.md decided); "
-                        "--no-model shows them with the reason no rule applied")
+                        help="ask a model about rows R4 showed (the default, as t/PREDICT-2026-12-17-taste-filter.md decided); "
+                        "--no-model leaves R4's show standing unchecked")
     parser.add_argument("--student", default=None, help="the model server, host:port or a base URL (needed unless --no-model)")
     parser.add_argument("--student-name", default="student", help="the model's name, as the server knows it")
     parser.add_argument("--corpus", type=Path, default=None, help="a JSONL of corpus rows to take the nearest past findings from")

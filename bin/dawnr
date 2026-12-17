@@ -136,15 +136,16 @@ Usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--no-model] [--sourc
        dawnr triage --mark ID useful|not-useful [--why TEXT]
 
 Cut a finished native scan to the findings a maintainer would act on. Callers are counted, the proof is
-checked again under the facts in the domain file, and named rules decide what they can. When a model provider
-is configured (dawnr model connect), a model answers a checklist for the rest, and never touches a proof.
+checked again under the facts in the domain file, and named rules decide every finding. A finding is shown only when the domain file
+names who sends its failing input; the rest are held with a reason. When a model provider is configured (dawnr model connect), a
+model answers a checklist for the findings that are shown, and never touches a proof.
   dawnr triage scans/ --project ~/src/libcoap --domain libcoap.domain.json --json report.json
   dawnr triage --mark 'scan:x@y:f' useful --why "fixed in the next release"
 
   --project DIR  the project the scan ran on (its source files are found under it)
   --domain FILE  the project's domain file (t/TASTE.md: who sends the input, what an internal caller passes)
-  --model        ask a model about the rows no rule decided (accepted; this is the default when a provider is configured)
-  --no-model     rules only; a row no rule decided is shown with the reason no rule applied
+  --model        ask a model about the findings R4 showed (accepted; this is the default when a provider is configured)
+  --no-model     rules only; R4's show stands unchecked
   --source FILE  the file the scan ran on, when its name is not one file under the project
   --json OUT     also write the report as JSON
   --mark ID VALUE  say later whether a finding was useful; kept in your data folder, nothing else changes
@@ -374,7 +375,7 @@ case $cmd in
     ;;
   triage)
     # a finished native scan, cut to what a maintainer would act on (t/triage.py, t/TASTE.md). The rules decide first; a
-    # model answers the checklist only for a row no rule decided, and runs whenever providers.json exists unless the
+    # model answers the checklist only for a row R4 showed, and runs whenever providers.json exists unless the
     # person gives --no-model (the decision rule in t/PREDICT-2026-12-17-taste-filter.md). With --no-model, and with no
     # provider, the gateway is not started and the run is rules alone. --model is still accepted; of the two flags the
     # last one wins. --mark writes one word on a finding into the data folder and needs no model.

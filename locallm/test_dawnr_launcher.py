@@ -478,7 +478,7 @@ def test_forget_erases_a_state_folder_holding_the_lock_file_and_keeps_one_where_
 
 
 # `dawnr triage` puts t/triage.py behind the launcher. Findings go through caller counting, the domain gate and the
-# named rules first; a model is asked only about what no rule decided, and runs whenever a provider is configured
+# named rules first; a model is asked only about what R4 showed, and runs whenever a provider is configured
 # unless the person gives --no-model.
 
 @pytest.mark.parametrize('args', [['help', 'triage'], ['triage', '--help']])
