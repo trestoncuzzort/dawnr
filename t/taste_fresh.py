@@ -19,7 +19,10 @@ a merged pull request is useful, and one a maintainer closed as not needed is no
 `threads` output and given back as a JSONL of `id` and `label`; this script never labels. Then it runs the filter's triage on those findings and scores it.
 
 Everything that runs a project's code (its build steps and its functions, natively) runs in bubblewrap, in WSL, through
-t/recipes/taste_sandbox.sh: no network, a read-only system, and the model's key outside. The subcommands that reach GitHub run on Windows where `gh`
+t/recipes/taste_sandbox.sh: no network, a read-only system, and the model's key outside. The base and the head of a pair are scanned in two separate
+sandboxes (`scan-pair --side base`, then `--side head` only when the base gave a candidate), each holding only its own tree and its own result folder; the
+parts of a pair are joined, and the keep rule applied, by this script outside any sandbox. A triage run with the model gives each row its own empty record
+folder, and the row's calls are appended to the run's record file afterwards. The subcommands that reach GitHub run on Windows where `gh`
 is signed in (collect, sample, threads); `fetch` runs git with network in WSL and runs no project code. `fetch` writes each tree from a separate index
 (`GIT_INDEX_FILE=... git read-tree SHA`, then `git checkout-index -a --prefix=DIR/`), not from `git archive | tar -x`: the tree's own `export-ignore` does not take
 files out, and no setuid bit is written. A pull request GitHub will not give after the retries (451, 409, a persistent 5xx) is dropped as `gh_error` and not
@@ -30,14 +33,16 @@ requests, labels and rows are private files, and only counts leave them.
 Prior work. D2A (Zheng et al., ICSE-SEIP 2021, https://arxiv.org/abs/2102.07995) labels a static analysis finding by whether a later fix commit makes it
 go away, which is the label taken here from the fix: the finding at the commit before, and gone at the commit after. Kang, Aw and Lo (ICSE 2022,
 https://arxiv.org/abs/2202.05982) show that labels of that kind need a check, and that a filter has to be compared with plain baselines: this script
-scores `show_all` and `hide_all` beside the filter, and keeps the finding only when the head scan shows it gone. The estimate for all pull requests is
+scores `show_all` and `hide_all` beside the filter, and keeps the finding only when the head scan ran clean and shows it gone. The estimate for all pull requests is
 stratified sampling with known stratum sizes (Cochran, Sampling Techniques, 3rd ed., 1977, chapter 5). The search windows and the 1000-result cap are
 from GitHub's search documentation (https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests).
 
 INVENTED: the day-split queries (one search per term, state and day, so each stays under the 1000-result cap), the prepare policy (P0, P1 and P2, in
 that order, stopping at the first that preprocesses), the keep rule's exact form (a candidate at the base, and a head row that is not a candidate, has a
 verdict of complete or incomplete and a sampler status of no_failure), the estimate's three cells (merged-useful, unmerged-useful, unmerged-not-useful), and
-the pass rate (k - 1) / (n - 1) used for a stratum whose walk stopped at its quota. The 95% intervals are Wilson's (Wilson 1927,
+the head-complete subset kept as an exploratory view. The pass rate (k - 1) / (n - 1) of inverse binomial sampling is Haldane's (Haldane 1945, "On a method of
+estimating frequencies", Biometrika 33:222-225, https://doi.org/10.1093/biomet/33.3.222); using it only where a stratum's passes equal its quota is this script's
+condition. The 95% intervals are Wilson's (Wilson 1927,
 https://doi.org/10.1080/01621459.1927.10502953). Searched t/ for a script that rebuilds a finding at a pull request's base:
 none (t/taste_measure.py fetches one revision and scans nothing).
 """
@@ -91,6 +96,7 @@ SANDBOX_SCRIPT = HERE / "recipes" / "taste_sandbox.sh"
 DEFAULT_CORPUS = HERE / "taste" / "corpus.jsonl"
 DEFAULT_MANIFEST = HERE / "taste" / "measure.json"
 CLEAN_VERDICTS = ("complete", "incomplete")
+UNANSWERED = ("gh_error", "unavailable")
 USEFUL, NOT_USEFUL = "useful", "not_useful"
 LABELLED = (USEFUL, NOT_USEFUL)
 CELLS = ("merged_useful", "unmerged_useful", "unmerged_not_useful")
@@ -121,6 +127,10 @@ class GhNotFound(GhError):
 
 class Unprepared(Exception):
     """No prepare step let the file be read and the function be found."""
+
+
+class FunctionNotFound(Unprepared):
+    """The file preprocessed at some step, but the changed function is not one the file defines (a name the diff's hunk header gave wrongly)."""
 
 
 class Refused(Exception):
@@ -164,8 +174,21 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
 
 
 def write_json(path: Path, data) -> None:
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    """Write through a temporary file in the same folder, then `os.replace`, so a stop in the middle leaves no half file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.tmp{os.getpid()}")
+    temporary.write_text(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    os.replace(temporary, path)
+
+
+def read_result(path: Path) -> dict | None:
+    """A result file a sandbox left, or None when it is absent or does not parse as a JSON object (project code can write into the folder)."""
+    try:
+        data = read_json(path)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def read_json(path: Path):
@@ -206,8 +229,14 @@ def load_labels(path: Path) -> dict[str, str]:
 
 # ----- GitHub, through `gh api` -----
 
+def retryable(code: int, said: str) -> bool:
+    """A 4xx that waiting can change: 429, and a 403 that says it is a rate limit. Any other 4xx (451, 422, 409) is final."""
+    return code == 429 or (code == 403 and bool(re.search(r"rate limit|abuse|secondary", said, re.I)))
+
+
 def gh_run(runner, args: list[str], sleep=time.sleep) -> str:
-    """The text a `gh api` call prints. A missing thing raises GhNotFound at once; any other failure is tried again after a wait."""
+    """The text a `gh api` call prints. A missing thing raises GhNotFound at once, and so does a 4xx that waiting cannot change (see `retryable`); any
+    other failure (a 5xx, a timeout, a rate limit) is tried again after a wait."""
     argv = ["gh", "api", *args]
     said = ""
     for attempt in range(GH_TRIES):
@@ -221,6 +250,9 @@ def gh_run(runner, args: list[str], sleep=time.sleep) -> str:
             said = " ".join(((done.stderr or "") + " " + (done.stdout or "")).split())[-400:]
             if NOT_FOUND.search(said):
                 raise GhNotFound(said)
+            status = re.search(r"HTTP (4\d\d)", said)
+            if status and not retryable(int(status.group(1)), said):
+                raise GhError(f"gh api {' '.join(args[:3])} failed: {said}")
         if attempt + 1 < GH_TRIES:
             sleep(GH_BACKOFF * (attempt + 1))
     raise GhError(f"gh api {' '.join(args[:3])} failed {GH_TRIES} times: {said}")
@@ -367,6 +399,7 @@ def collect(since: str, until: str, out: Path, *, exclude_corpus: Path | None = 
     out.mkdir(parents=True, exist_ok=True)
     excluded = excluded_repositories(exclude_corpus, exclude_manifest, list(exclude_repos or []))
     done = {(row["term"], row["state"], row["day"]) for row in read_jsonl(out / "queries.jsonl")}
+    written = {(row["term"], row["stratum"], row["day"], row["html_url"]) for row in read_jsonl(out / "hits.jsonl")}          # a stop in the middle of a query leaves its hits
     pacer = Pacer(sleep)
     asked = 0
     for day in days_between(since, until):
@@ -377,8 +410,9 @@ def collect(since: str, until: str, out: Path, *, exclude_corpus: Path | None = 
                 total, items, pages, incomplete = search_all(runner, search_query(term, state, day), pacer, sleep)
                 for item in items:
                     hit = hit_of(item, term, state, day)
-                    if hit is not None:
+                    if hit is not None and (term, state, day, hit["html_url"]) not in written:
                         append_jsonl(out / "hits.jsonl", hit)
+                        written.add((term, state, day, hit["html_url"]))
                 append_jsonl(out / "queries.jsonl", {"term": term, "state": state, "day": day, "total_count": total, "items": len(items), "pages": pages,
                                                      "truncated": total > SEARCH_CAP, "incomplete": incomplete})
                 asked += 1
@@ -468,7 +502,7 @@ def sample(frame: Path, seed, quotas: dict[str, int], out: Path, *, runner=run_c
                 break
             record = known.get(pr_id)
             if record is None:
-                record = check_pr(runner, by_id[pr_id], seed, order, sleep)
+                record = {**check_pr(runner, by_id[pr_id], seed, order, sleep), "quota": quotas[stratum]}
                 append_jsonl(out / "checked.jsonl", record)
                 known[pr_id] = record
                 checked_now += 1
@@ -665,40 +699,56 @@ def sandbox_command(binds: list[tuple[str, str, str]], command: list[str], *, se
     return [*argv, "--", *command]
 
 
-def rebuild_command(work: Path, t_dir: Path, pr_slug: str, seconds: int = REBUILD_SECONDS) -> list[str]:
-    """The base and the head are bound separately and read-write, meta.json read-only, and the result goes to a third folder, so the project's code at one side
-    cannot touch the other side, the meta file or the result of any other pair."""
+def rebuild_command(work: Path, t_dir: Path, pr_slug: str, side: str, seconds: int = REBUILD_SECONDS) -> list[str]:
+    """One side of one pair in its own sandbox: that side's tree read-write, meta.json read-only, and its own result folder. The project's code at the base
+    cannot reach the head tree or the head's result, nor any other pair's files."""
     folder = Path(work) / pr_slug
-    return sandbox_command([("ro", posix(t_dir), "/dawnr/t"), ("rw", posix(folder / "base"), "/w/base"), ("rw", posix(folder / "head"), "/w/head"),
-                            ("ro", posix(folder / "meta.json"), "/w/meta.json"), ("rw", posix(folder / "out"), "/out")],
-                           ["python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--meta", "/w/meta.json", "--out", "/out/result.json"], seconds=seconds)
+    return sandbox_command([("ro", posix(t_dir), "/dawnr/t"), ("rw", posix(folder / side), f"/w/{side}"), ("ro", posix(folder / "meta.json"), "/w/meta.json"),
+                            ("rw", posix(folder / f"out-{side}"), "/out")],
+                           ["python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--side", side, "--meta", "/w/meta.json", "--out", "/out/result.json"], seconds=seconds)
 
 
-def drop_rebuild(folder: Path, reason: str, output: str = "") -> None:
-    """A result for a pair whose sandbox ended without one. A partial result the scan left (its base row) is kept inside."""
-    partial = Path(folder) / "out" / "result.json"
-    kept = read_json(partial) if partial.is_file() else {}
-    write_json(Path(folder) / "result.json", {**kept, "status": "dropped", "reason": reason, "output_tail": tail(output)})
+def drop_rebuild(folder: Path, reason: str, output: str = "", partial: dict | None = None) -> None:
+    """A result for a pair whose sandbox ended without a usable one. What the other side gave (the base result) is kept inside."""
+    write_json(Path(folder) / "result.json", {**(partial or {}), "status": "dropped", "reason": reason, "output_tail": tail(output)})
 
 
-def rebuild_one(work: Path, t_dir: Path, pr_slug: str, runner=run_command, seconds: int = REBUILD_SECONDS) -> str:
-    folder = Path(work) / pr_slug
-    if (folder / "result.json").exists():
-        return "skipped"
-    (folder / "out").mkdir(exist_ok=True)
-    (folder / "out" / "result.json").unlink(missing_ok=True)
+def run_side(work: Path, t_dir: Path, pr_slug: str, side: str, runner, seconds: int) -> tuple[dict | None, object, str]:
+    """Run one side's sandbox: its result (None when it left none, or one that does not parse or is not this side's), the exit code and the output."""
+    out = Path(work) / pr_slug / f"out-{side}"
+    out.mkdir(exist_ok=True)
+    (out / "result.json").unlink(missing_ok=True)
     code, output = None, ""
     try:
-        done = runner(rebuild_command(work, t_dir, pr_slug, seconds), timeout=seconds + 120)
+        done = runner(rebuild_command(work, t_dir, pr_slug, side, seconds), timeout=seconds + 120)
         code, output = done.returncode, (done.stdout or "") + "\n" + (done.stderr or "")
     except subprocess.TimeoutExpired:
         code = "timeout"
-    produced = folder / "out" / "result.json"
-    if produced.is_file() and read_json(produced).get("status") != "partial":
-        shutil.move(str(produced), str(folder / "result.json"))
-        return "done"
-    drop_rebuild(folder, f"sandbox: exit {code}", output)
-    return "dropped"
+    result = read_result(out / "result.json")
+    if result is not None and (result.get("side") != side or result.get("status") not in ("scanned", "dropped")):
+        result = None
+    return result, code, output
+
+
+def rebuild_one(work: Path, t_dir: Path, pr_slug: str, runner=run_command, seconds: int = REBUILD_SECONDS) -> str:
+    """Scan a pair: the base in one sandbox, and, only when the base gave a candidate, the head in another; then join them here and apply the keep rule."""
+    folder = Path(work) / pr_slug
+    if (folder / "result.json").exists():
+        return "skipped"
+    meta = read_result(folder / "meta.json") or {}
+    base, code, output = run_side(work, t_dir, pr_slug, "base", runner, seconds)
+    if base is None:
+        drop_rebuild(folder, f"sandbox: exit {code} (base)", output)
+        return "dropped"
+    result = join_pair(meta, base, None)
+    if result["status"] == "partial":
+        head, code, output = run_side(work, t_dir, pr_slug, "head", runner, seconds)
+        if head is None:
+            drop_rebuild(folder, f"sandbox: exit {code} (head)", output, result)
+            return "dropped"
+        result = join_pair(meta, base, head)
+    write_json(folder / "result.json", result)
+    return "done"
 
 
 def run_rebuild(work: Path, t_dir: Path, jobs: int = 3, only: str | None = None, runner=run_command, seconds: int = REBUILD_SECONDS) -> dict:
@@ -755,7 +805,7 @@ def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: 
     """The first step of the prepare policy where the file preprocesses and the function is the file's own: (unit, step, relative includes)."""
     import native_scaffold as scaffold
     tree, log = Path(tree), log if log is not None else []
-    last = "no prepare step ran"
+    last, loaded_without = "no prepare step ran", False
     for step, command in policy_steps(tree):
         note = None
         if command is not None:
@@ -769,6 +819,7 @@ def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: 
         try:
             unit = scaffold.load_unit(tree / file, [str(tree / item) for item in includes], [], SCAN_SETTINGS["compiler"], SCAN_SETTINGS["machine"], 120)
             if function not in unit["own"] or function not in unit["functions"]:
+                loaded_without = True
                 raise ValueError(f"{function} is not a function {file} defines, after preprocessing")
         except Exception as error:      # noqa: BLE001  any failure of one step is that step's outcome, and the next step may work
             last = first_line(f"{type(error).__name__}: {error}")
@@ -776,7 +827,7 @@ def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: 
             continue
         log.append({"step": step, "ok": True, "error": None, "prepare": note})
         return unit, step, includes
-    raise Unprepared(last)
+    raise (FunctionNotFound if loaded_without else Unprepared)(last)
 
 
 def scan_arguments() -> SimpleNamespace:
@@ -826,43 +877,66 @@ def head_clean(row: dict) -> tuple[bool, str]:
     return clean, f"head verdict {verdict}, sample status {status}"
 
 
-def scan_pair(meta_file: Path, out: Path, runner=run_command) -> dict:
-    """Scan the changed function at the base and, when it is a candidate there, at the head. Writes `out` and returns it. The base row is written (status
-    `partial`) before the head side starts."""
-    meta = read_json(meta_file)
-    folder = Path(meta_file).parent
+def side_result(tree: Path, meta: dict, side: str, runner=run_command) -> dict:
+    """One side of a pair (`base` or `head`) scanned: its row, its step and its includes, or why it could not be scanned (`does_not_preprocess`,
+    `changed_function_not_found` or `draft_refused`). This is all that runs inside a sandbox, and the sandbox holds only that side's tree."""
     seconds: dict[str, float] = {}
-    log: dict[str, list] = {"base": [], "head": []}
-    result = {"id": meta["id"], "function": meta["function"], "file": meta["file"], "includes": [], "defines": [], "base_step": None, "head_step": None, "base_row": None,
-              "head_row": None, "seconds": seconds, "prepare_log": log}
+    log: list = []
+    result = {"side": side, "status": "scanned", "reason": None, "detail": "", "step": None, "includes": [], "row": None, "seconds": seconds, "prepare_log": log}
+    try:
+        row, result["step"], result["includes"] = scan_side(tree, meta, meta[f"{side}_sha"], runner, log, seconds, side)
+    except FunctionNotFound as error:
+        result.update(status="dropped", reason="changed_function_not_found", detail=str(error))
+    except Unprepared as error:
+        result.update(status="dropped", reason="does_not_preprocess", detail=str(error))
+    except Refused as error:
+        result.update(status="dropped", reason="draft_refused", detail=str(error))
+    else:
+        result["row"] = row
+    return result
 
-    def finish(status: str, reason: str, detail: str = "") -> dict:
+
+def join_pair(meta: dict, base: dict, head: dict | None) -> dict:
+    """The result of a pair from its two side results, which is where the keep rule is applied. `head` is None when the head side has not run: a base
+    candidate then gives status `partial`, which is never final."""
+    result = {"id": meta.get("id"), "function": meta.get("function"), "file": meta.get("file"), "includes": base.get("includes") or [], "defines": [], "base_step": base.get("step"),
+              "head_step": None, "base_row": base.get("row"), "head_row": None, "seconds": {**base.get("seconds", {}), **(head or {}).get("seconds", {})},
+              "prepare_log": {"base": base.get("prepare_log", []), "head": (head or {}).get("prepare_log", [])}}
+
+    def done(status: str, reason: str, detail: str = "") -> dict:
         result.update(status=status, reason=reason, detail=detail)
-        write_json(out, result)
         return result
 
-    try:
-        base_row, result["base_step"], result["includes"] = scan_side(folder / "base", meta, meta["base_sha"], runner, log["base"], seconds, "base")
-    except Unprepared as error:
-        return finish("dropped", "does_not_preprocess", str(error))
-    except Refused as error:
-        return finish("dropped", "draft_refused", str(error))
-    result["base_row"] = base_row
-    if not base_row["candidate"]:
-        return finish("dropped", "no_finding_at_base")
-    # the base row is written before the head side starts, so a crash or a timeout there does not lose it
-    finish("partial", "head_scan_unfinished")
-    try:
-        head_row, result["head_step"], result["head_includes"] = scan_side(folder / "head", meta, meta["head_sha"], runner, log["head"], seconds, "head")
-    except (Unprepared, Refused) as error:
-        return finish("dropped", "head_not_comparable", str(error))
-    result["head_row"] = head_row
-    if head_row["candidate"]:
-        return finish("dropped", "still_fails_at_head")
-    clean, why = head_clean(head_row)
+    if base.get("status") != "scanned":
+        return done("dropped", base.get("reason") or "scan_pair_error", base.get("detail", ""))
+    if not base["row"]["candidate"]:
+        return done("dropped", "no_finding_at_base")
+    if head is None:
+        return done("partial", "head_scan_unfinished")
+    if head.get("status") != "scanned":
+        return done("dropped", "head_not_comparable", head.get("detail", ""))
+    result.update(head_step=head.get("step"), head_includes=head.get("includes"), head_row=head["row"])
+    if head["row"]["candidate"]:
+        return done("dropped", "still_fails_at_head")
+    clean, why = head_clean(head["row"])
     if not clean:
-        return finish("dropped", "head_not_clean", why)
-    return finish("kept", "candidate_at_base_clean_at_head")
+        return done("dropped", "head_not_clean", why)
+    return done("kept", "candidate_at_base_clean_at_head")
+
+
+def scan_pair(meta_file: Path, out: Path, runner=run_command) -> dict:
+    """Both sides of a pair in one process: the base, then, when it is a candidate, the head. Writes `out` and returns it. The base result is written (status
+    `partial`) before the head side starts. The rebuild does not use this: it runs each side in its own sandbox (`side_result`) and joins them itself."""
+    meta = read_json(meta_file)
+    folder = Path(meta_file).parent
+    base = side_result(folder / "base", meta, "base", runner)
+    result = join_pair(meta, base, None)
+    write_json(out, result)
+    if result["status"] != "partial":
+        return result
+    result = join_pair(meta, base, side_result(folder / "head", meta, "head", runner))
+    write_json(out, result)
+    return result
 
 
 # ----- table -----
@@ -906,7 +980,8 @@ def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
 
 def triage_command(row: dict, t_dir: Path, out: Path, *, domains: Path | None = None, model: dict | None = None, seconds: int | None = None) -> list[str]:
     """The sandbox line that runs one row's triage with the checkout in T_DIR. `model` is None for --no-model, else
-    {"port", "name", "record", "corpus"}. `out` is this row's own output folder, bound at /o."""
+    {"port", "name", "record", "corpus"}. `out` is this row's own output folder, bound at /o; its `r` folder, bound at /r, holds this row's model calls, which
+    `triage_all` appends to the run's record file afterwards."""
     name = slug(row["id"])
     binds = [("ro", posix(t_dir), "/dawnr/t"), ("ro", row["project"], "/p"), ("ro", row["scan"], "/s"), ("rw", posix(out), "/o")]
     domain = Path(domains) / f"{name}.json" if domains is not None else None
@@ -915,7 +990,7 @@ def triage_command(row: dict, t_dir: Path, out: Path, *, domains: Path | None = 
         binds.append(("ro", posix(domain), "/d.json"))
     proxy = None
     if model is not None:
-        binds += [("rw", posix(Path(model["record"]).parent), "/r"), ("ro", posix(model["corpus"]), "/c.jsonl")]
+        binds += [("rw", posix(Path(out) / "r"), "/r"), ("ro", posix(model["corpus"]), "/c.jsonl")]          # an empty record folder for this row alone
         proxy = int(model["port"])
     command = ["python3", "-B", "/dawnr/t/triage.py", "/s", "/p"]
     for include in row["includes"]:
@@ -939,6 +1014,16 @@ def git_head(runner, folder: Path) -> str | None:
     return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
 
 
+def append_record(source: Path, record: Path) -> None:
+    """Add one row's model calls to the run's record file, outside the sandbox."""
+    if not source.is_file() or not source.stat().st_size:
+        return
+    text = source.read_text(encoding="utf-8")
+    record.parent.mkdir(parents=True, exist_ok=True)
+    with open(record, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write(text if text.endswith("\n") else text + "\n")
+
+
 def triage_all(rows_file: Path, t_dir: Path, name: str, out: Path, *, domains: Path | None = None, model: dict | None = None, seconds: int | None = None,
                head: str | None = None, runner=run_command, now=lambda: dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")) -> dict:
     """Run the triage of one filter's checkout on each row, one sandbox after another. A row with a report is skipped; one whose sandbox fails gets an .error.txt."""
@@ -948,9 +1033,10 @@ def triage_all(rows_file: Path, t_dir: Path, name: str, out: Path, *, domains: P
     options = {"model": model is not None, "student_port": model["port"] if model else None, "student_name": model["name"] if model else None,
                "record": posix(model["record"]) if model else None, "corpus": posix(model["corpus"]) if model else None, "domains": posix(domains) if domains else None,
                "date": TRIAGE_DATE, "seconds": seconds or SANDBOX_SECONDS}
-    if previous and (previous.get("options") != options or previous.get("t_dir") != posix(t_dir)):
-        raise FreshError(f"{out} holds a run with other options or another --dawnr (its run.json); old and new reports must not mix, so use a new --out")
     run = {"name": name, "t_dir": posix(t_dir), "git_head": head or git_head(runner, t_dir), "options": options, "started": previous.get("started") or now(), "ended": None}
+    moved = bool(previous.get("git_head") and run["git_head"] and previous["git_head"] != run["git_head"])          # the same path, another commit
+    if previous and (previous.get("options") != options or previous.get("t_dir") != posix(t_dir) or moved):
+        raise FreshError(f"{out} holds a run with other options, another --dawnr or another commit of it (its run.json); old and new reports must not mix, so use a new --out")
     write_json(out / "run.json", run)
     counts = {"done": 0, "skipped": 0, "failed": 0}
     for row in read_jsonl(rows_file):
@@ -962,12 +1048,16 @@ def triage_all(rows_file: Path, t_dir: Path, name: str, out: Path, *, domains: P
         folder = out / f"{key}.out"          # this row's own output folder: one row's code cannot reach another row's files
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
+        if model is not None:
+            (folder / "r").mkdir()
         argv = triage_command(row, t_dir, folder, domains=domains, model=model, seconds=seconds)
         try:
             done = runner(argv, timeout=(seconds or SANDBOX_SECONDS) + 120)
             code, output = done.returncode, (done.stdout or "")[-600:] + "\n" + (done.stderr or "")
         except subprocess.TimeoutExpired:
             code, output = "timeout", ""
+        if model is not None:
+            append_record(folder / "r" / Path(model["record"]).name, Path(model["record"]))
         if code == 0 and (folder / f"{key}.json").is_file():
             shutil.move(str(folder / f"{key}.json"), str(out / f"{key}.json"))
         if code != 0 or not (out / f"{key}.json").is_file():
@@ -1039,18 +1129,20 @@ def cell_of(row: dict) -> str | None:
 
 
 def pass_rates(checked: list[dict]) -> dict:
-    """The share of a stratum's checks that passed, plain and as (k - 1) / (n - 1). The walk stops at the first pass that fills the quota, which is
-    negative binomial sampling, and k / n is biased upward under it; the second form is the unbiased one, and it is the one the estimate uses when the walk's
-    last check passed (so the quota stopped it). Otherwise the walk ended with the frame, and the plain share is used."""
+    """The share of a stratum's checks that passed. A check that GitHub would not answer (`gh_error`, `unavailable`) says nothing about whether the pull request
+    would have passed, so it is left out of n and counted beside the rate. The walk stops at the check that fills the quota, which is inverse binomial sampling
+    (Haldane 1945, https://doi.org/10.1093/biomet/33.3.222), under which k / n is biased upward and (k - 1) / (n - 1) is unbiased: it is used when the stratum's
+    passes equal its quota (written in each record), and the plain share otherwise."""
     out = {}
     for stratum in STATES:
         records = [record for record in checked if record["stratum"] == stratum]
-        passed = sum(1 for record in records if record["reason"] == "ok")
-        plain = shares(passed, len(records))
-        stopped_on_pass = bool(records) and records[-1]["reason"] == "ok" and len(records) > 1
-        unbiased = (passed - 1) / (len(records) - 1) if stopped_on_pass else None
-        out[stratum] = {"passed": passed, "checked": len(records), "plain": plain, "unbiased": unbiased, "used": unbiased if unbiased is not None else plain,
-                        "basis": "(k-1)/(n-1)" if unbiased is not None else "k/n"}
+        counted = [record for record in records if record["reason"] not in UNANSWERED]
+        passed = sum(1 for record in counted if record["reason"] == "ok")
+        quota = records[-1].get("quota") if records else None
+        plain = shares(passed, len(counted))
+        unbiased = (passed - 1) / (len(counted) - 1) if quota is not None and passed == quota and passed > 1 and len(counted) > 1 else None
+        out[stratum] = {"passed": passed, "checked": len(counted), "unanswered": len(records) - len(counted), "quota": quota, "plain": plain, "unbiased": unbiased,
+                        "used": unbiased if unbiased is not None else plain, "basis": "(k-1)/(n-1)" if unbiased is not None else "k/n"}
     return out
 
 
@@ -1062,7 +1154,7 @@ def label_counts(sampled: dict, labels: dict[str, str]) -> dict:
     return counts
 
 
-def estimate_inputs(rows: list[dict], frame: list[dict], checked: list[dict], labels: dict[str, str], work: Path) -> dict:
+def estimate_inputs(rows: list[dict], frame: list[dict], checked: list[dict], labels: dict[str, str], work: Path, duplicates: set[str] | None = None) -> dict:
     """Everything the all-pull-requests estimate takes from outside a run: for each cell, W = frame count * pass rate * label share * yield. The pass rate is the
     unbiased one where the walk stopped at its quota (M10); every input is written beside the estimate."""
     frame_count = {stratum: sum(1 for row in frame if row["stratum"] == stratum) for stratum in STATES}
@@ -1074,6 +1166,8 @@ def estimate_inputs(rows: list[dict], frame: list[dict], checked: list[dict], la
         label_share[f"unmerged_{label}"] = shares(sum(1 for row in unmerged_labelled if labels[row["id"]] == label), len(unmerged_labelled))
 
     def folder_fetched(row):
+        if row["id"] in (duplicates or set()):          # a second copy of a fix was fetched but is not a row: it is not a try at a new one
+            return False
         folder = Path(work) / slug(row["id"])
         return (folder / "meta.json").exists() or (folder / "dropped.json").exists()
 
@@ -1087,7 +1181,7 @@ def estimate_inputs(rows: list[dict], frame: list[dict], checked: list[dict], la
         yield_ = shares(kept, fetched)
         parts = (frame_count[stratum], rates[stratum]["used"], label_share[cell], yield_)
         weight = None if any(part is None for part in parts) else parts[0] * parts[1] * parts[2] * parts[3]
-        out[cell] = {"frame_count": frame_count[stratum], "pass_rate": rates[stratum]["used"], "pass_rate_plain": rates[stratum]["plain"], "pass_rate_basis": rates[stratum]["basis"],
+        out[cell] = {"frame_count": frame_count[stratum], "pass_rate": rates[stratum]["used"], "pass_rate_plain": rates[stratum]["plain"], "pass_rate_basis": rates[stratum]["basis"], "unanswered_checks": rates[stratum]["unanswered"],
                      "label_share": label_share[cell], "sampled": len(members), "fetched": fetched, "kept": kept, "yield": yield_, "weight": weight,
                      "frame_weight_without_fetched_rows": bool(frame_count[stratum] and not fetched)}
     return out
@@ -1189,8 +1283,9 @@ def score(rows_file: Path, runs: dict[str, Path], checked_file: Path, frame_file
         problems += found
     if problems:
         raise ScoreRefused(problems)
-    inputs = estimate_inputs(rows, frame, checked, labels, work)
-    summary = {"runs": {}, "rows": len(rows), "estimate_inputs": inputs, "drops": drop_counts(frame_file, checked, work), "labels": inputs["_labels"],
+    duplicates = {row["id"] for row in read_jsonl(Path(rows_file).with_name(Path(rows_file).stem + ".duplicates.jsonl"))}
+    inputs = estimate_inputs(rows, frame, checked, labels, work, duplicates)
+    summary = {"runs": {}, "rows": len(rows), "duplicates": len(duplicates), "estimate_inputs": inputs, "drops": drop_counts(frame_file, checked, work), "labels": inputs["_labels"],
                "kept_by_head_verdict": {}, "accepted_unparsed": {}}
     for row in rows:
         verdict = row.get("head_verdict") or "unknown"
@@ -1204,9 +1299,10 @@ def score(rows_file: Path, runs: dict[str, Path], checked_file: Path, frame_file
             shown_share[cell] = shares(sum(1 for item in members if item["decision"] in SHOWN), len(members))
         complete = [item for item in scored if item["head_verdict"] == "complete"]
         complete_measures = metrics([(item["label"], item["decision"]) for item in complete])
+        complete_base = baselines(complete_measures["useful"], complete_measures["not_useful"])
         summary["runs"][name] = {**measures, **verdict_of(measures), "estimate": estimate(inputs, shown_share),
                                  "model_used": any(item["model_used"] for item in scored), "gate_errors": sum(1 for item in scored if item["gate_error"]),
-                                 "head_complete": {**complete_measures, **verdict_of(complete_measures)},
+                                 "head_complete": {**complete_measures, "baselines": {key: {name: value[name] for name in ("unused_among_shown", "sensitivity", "specificity")} for key, value in complete_base.items()}},
                                  "decisions": {item["id"]: {"label": item["label"], "decision": item["decision"], "rule": item["rule"], "overruled": item["overruled"],
                                                             "head_verdict": item["head_verdict"], "gate_error": item["gate_error"]} for item in scored}}
         summary["accepted_unparsed"][name] = [item["id"] for item in scored if item["accepted_unparsed"]]
@@ -1229,21 +1325,32 @@ def fmt_ci(share, interval) -> str:
     return fmt(share) if interval is None else f"{fmt(share)} [{interval[0]:.2f},{interval[1]:.2f}]"
 
 
+def verdict_text(run: dict) -> str:
+    """The verdict with the upper end of the unused share's interval, which is the number a pass has to be read with."""
+    interval = run.get("unused_among_shown_ci")
+    return run["verdict"] if interval is None else f"{run['verdict']} (unused upper bound {interval[1]:.2f})"
+
+
 def summary_table(summary: dict) -> str:
     head = ("name", "n", "useful", "not_useful", "shown", "held", "unused_shown [95% Wilson]", "sens [95%]", "spec [95%]", "verdict", "all_PR_est", "gate_errors")
     lines = [head]
     for name, run in [*summary["runs"].items(), *summary["baselines"].items()]:
         lines.append((name, fmt(run["n"]), fmt(run["useful"]), fmt(run["not_useful"]), fmt(run["shown"]), fmt(run["held"]), fmt_ci(run["unused_among_shown"], run.get("unused_among_shown_ci")),
-                      fmt_ci(run["sensitivity"], run.get("sensitivity_ci")), fmt_ci(run["specificity"], run.get("specificity_ci")), run["verdict"], fmt(run["estimate"]["value"]),
+                      fmt_ci(run["sensitivity"], run.get("sensitivity_ci")), fmt_ci(run["specificity"], run.get("specificity_ci")), verdict_text(run), fmt(run["estimate"]["value"]),
                       fmt(run.get("gate_errors"))))
     widths = [max(len(str(line[index])) for line in lines) for index in range(len(head))]
     text = "\n".join("  ".join(str(cell).ljust(widths[index]) for index, cell in enumerate(line)) for line in lines) + "\n"
-    text += "labels: " + json.dumps(summary["labels"], sort_keys=True) + "\n"
+    text += "labels: " + json.dumps(summary["labels"], sort_keys=True) + f"; duplicates left out of the rows: {summary['duplicates']}\n"
+    rates = {cell: summary["estimate_inputs"][cell] for cell in CELLS}
+    text += "estimate pass rates: " + "; ".join(f"{cell} {fmt(item['pass_rate'])} by {item['pass_rate_basis']} (plain {fmt(item['pass_rate_plain'])}, {item['unanswered_checks']} checks unanswered)"
+                                               for cell, item in rates.items()) + "\n"
     text += "kept by head verdict: " + json.dumps(summary["kept_by_head_verdict"], sort_keys=True) + "\n"
     for name, run in summary["runs"].items():
         complete = run["head_complete"]
-        text += f"{name}, rows whose head verdict is complete: n={complete['n']} useful={complete['useful']} not_useful={complete['not_useful']} unused_shown={fmt(complete['unused_among_shown'])} " \
-                f"sens={fmt(complete['sensitivity'])} spec={fmt(complete['specificity'])} verdict={complete['verdict']}\n"
+        shown_all = complete["baselines"]["show_all"]["unused_among_shown"]
+        text += f"{name}, rows whose head verdict is complete (exploratory; the verdict above governs): n={complete['n']} useful={complete['useful']} not_useful={complete['not_useful']} " \
+                f"unused_shown={fmt(complete['unused_among_shown'])} sens={fmt(complete['sensitivity'])} spec={fmt(complete['specificity'])}; show_all unused={fmt(shown_all)}, " \
+                f"hide_all sens={fmt(complete['baselines']['hide_all']['sensitivity'])} spec={fmt(complete['baselines']['hide_all']['specificity'])}\n"
         if summary["accepted_unparsed"].get(name):
             text += f"{name}: scored with an unparsed model reply, accepted by hand: {', '.join(summary['accepted_unparsed'][name])}\n"
     if summary.get("accepted_unparsed_not_used"):
@@ -1284,7 +1391,8 @@ def build_parser() -> argparse.ArgumentParser:
     item.add_argument("--dawnr", type=Path, required=True, help="the t/ folder whose taste_fresh.py runs inside the sandbox")
     item.add_argument("--jobs", type=int, default=3)
     item.add_argument("--only", default=None)
-    item = sub.add_parser("scan-pair", help="inside the sandbox: scan one pair")
+    item = sub.add_parser("scan-pair", help="inside the sandbox: scan one side of a pair, or both sides in one process")
+    item.add_argument("--side", choices=("base", "head", "both"), default="both")
     item.add_argument("--meta", type=Path, required=True)
     item.add_argument("--out", type=Path, required=True)
     item = sub.add_parser("table", help="one row for each pair the rebuild kept")
@@ -1338,6 +1446,13 @@ def main(argv=None, runner=run_command, sleep=time.sleep) -> int:
             say(run_fetch(args.sample, args.labels, args.work, runner))
         elif args.command == "rebuild":
             say(run_rebuild(args.work, args.dawnr, args.jobs, args.only, runner))
+        elif args.command == "scan-pair" and args.side != "both":
+            try:
+                result = side_result(Path(args.meta).parent / args.side, read_json(args.meta), args.side)
+            except Exception as error:      # noqa: BLE001  a crash of the scan is that side's outcome
+                result = {"side": args.side, "status": "dropped", "reason": "scan_pair_error", "detail": first_line(f"{type(error).__name__}: {error}")}
+            write_json(args.out, result)
+            say({"side": args.side, "status": result["status"], "reason": result["reason"]})
         elif args.command == "scan-pair":
             try:
                 result = scan_pair(args.meta, args.out)

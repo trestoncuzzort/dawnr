@@ -314,9 +314,12 @@ about the fix, so that pair is dropped as `head_not_clean`. Then it runs `dawnr 
 The steps are `collect`, `sample`, `threads`, `fetch`, `rebuild`, `table`, `triage-all` and `score`. The three that ask
 GitHub (`collect`, `sample`, `threads`) run where `gh` is signed in. `fetch` runs git in WSL and runs no project code.
 Everything that runs a project's own build steps or functions runs in bubblewrap through `t/recipes/taste_sandbox.sh`: no
-network, a read-only system, a cleared environment, and only the folders it is given. A model server is reached through
-one socket and nothing else, and its key stays outside. Every step that loops over pull requests skips what it already
-wrote, so it can be run again after a stop.
+network, a read-only system, a cleared environment, and only the folders it is given. The base and the head of a pair are
+scanned in two separate sandboxes, each holding only its own tree and its own result folder, and the head runs only when the
+base gave a candidate; the script joins the two results outside any sandbox and applies the keep rule there. A model server
+is reached through one socket and nothing else, and its key stays outside; in a run with the model each row has its own
+empty record folder, and its calls are appended to the run's record file after the row. Every step that loops over pull
+requests skips what it already wrote, so it can be run again after a stop.
 
 `score` compares each run with two plain baselines (`show_all` and `hide_all`), states a pass or a fail only when there
 are enough useful and enough not useful rows, and gives a Wilson 95% interval beside each share. It refuses a run with a
@@ -324,10 +327,16 @@ missing report, a failed triage row, or, in a run that used the model, a row who
 got no JSON object (`taste.parsed` false: a failed request is an empty reply, and an unreachable model server would
 otherwise score as showing everything). A row the model answered, but not in JSON, that was read by hand in the record can
 be given to `--accept-unparsed`; it scores as triage decided it, and the output lists it. The summary also counts the rows
-whose gate gave `gate_error`, and the kept rows by head verdict.
+whose gate gave `gate_error`, and the kept rows by head verdict. A fix that appears twice in the sample is one row, and
+the extra copies are counted and left out of the estimate's fetched counts. A subset of the rows whose head verdict is
+complete is printed with its own baselines as an exploratory view only; the verdict above it governs. Each verdict is
+printed with the upper end of the unused share's interval. That interval ignores the clustering of pull requests by
+repository and the stratified weighting, and the all-pull-request estimate has no interval at all.
 It also estimates the unused share at the mix of all pull requests in the frame, because the sample holds more unmerged
 ones on purpose. The script's inputs and per-row outputs (the pull requests, the labels, the rows) are private and stay out
-of the repository; only counts leave them. This section has no results: they come from running the script.
+of the repository; only counts leave them. A check that GitHub would not answer (`gh_error`, `unavailable`) is left out of
+a stratum's pass rate and counted beside it, and the unbiased form of the rate (Haldane 1945) is used only where the
+stratum's passes equal its quota. This section has no results: they come from running the script.
 
 ## Sources
 

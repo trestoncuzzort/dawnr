@@ -1,5 +1,6 @@
 """Controls for the fresh test of the taste filter (t/taste_fresh.py): fakes only, no network and no `gh`, except one test that runs in WSL with cbmc and bwrap."""
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -727,51 +728,126 @@ def test_table_keeps_one_row_for_a_fix_in_the_sample_twice_and_copies_the_head_v
 
 def test_the_rebuild_command_line(tmp_path):
     work, t_dir = tmp_path / "work", tmp_path / "wt" / "t"
-    argv = fresh.rebuild_command(work, t_dir, "o__r__7")
     folder = work / "o__r__7"
-    assert argv[0] == "bash" and argv[1].endswith("recipes/taste_sandbox.sh")
-    assert argv[2:] == ["--ro", t_dir.as_posix(), "/dawnr/t", "--rw", (folder / "base").as_posix(), "/w/base", "--rw", (folder / "head").as_posix(), "/w/head",
-                        "--ro", (folder / "meta.json").as_posix(), "/w/meta.json", "--rw", (folder / "out").as_posix(), "/out", "--seconds", "2400", "--",
-                        "python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--meta", "/w/meta.json", "--out", "/out/result.json"]
+    for side in ("base", "head"):          # each side has a sandbox that holds only its own tree and its own result folder
+        argv = fresh.rebuild_command(work, t_dir, "o__r__7", side)
+        assert argv[0] == "bash" and argv[1].endswith("recipes/taste_sandbox.sh")
+        assert argv[2:] == ["--ro", t_dir.as_posix(), "/dawnr/t", "--rw", (folder / side).as_posix(), f"/w/{side}", "--ro", (folder / "meta.json").as_posix(), "/w/meta.json",
+                            "--rw", (folder / f"out-{side}").as_posix(), "/out", "--seconds", "2400", "--",
+                            "python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--side", side, "--meta", "/w/meta.json", "--out", "/out/result.json"]
+        other = "head" if side == "base" else "base"
+        assert (folder / other).as_posix() not in argv and (folder / f"out-{other}").as_posix() not in argv
     assert fresh.REBUILD_SECONDS == 2400
 
 
-def test_rebuild_runs_the_folders_with_meta_and_no_result_and_fills_a_missing_result(tmp_path):
+def side_json(side, candidate=None, status="scanned", reason=None, head_sample="no_failure", verdict="complete"):
+    """What one side's sandbox writes."""
+    if status != "scanned":
+        return {"side": side, "status": status, "reason": reason, "detail": "why", "step": None, "includes": [], "row": None, "seconds": {}, "prepare_log": []}
+    row = {"candidate": bool(candidate), "verdict": verdict, "sample": {"status": "no_failure" if head_sample is None else head_sample}}
+    return {"side": side, "status": "scanned", "reason": None, "detail": "", "step": "P0", "includes": ["."], "row": row, "seconds": {f"{side}_scan": 1.0}, "prepare_log": []}
+
+
+def test_rebuild_runs_the_two_sides_in_two_sandboxes_and_joins_them_here(tmp_path):
     work, t_dir = tmp_path / "work", tmp_path / "t"
-    for name in ("a__a__1", "b__b__2", "c__c__3", "d__d__4", "e__e__5", "g__g__7"):
+    names = ("a__a__1", "b__b__2", "c__c__3", "d__d__4", "e__e__5", "g__g__7", "h__h__8", "i__i__9", "j__j__10", "k__k__11")
+    for name in names:
         (work / name).mkdir(parents=True)
-        (work / name / "meta.json").write_text("{}", encoding="utf-8")
+        (work / name / "meta.json").write_text(json.dumps({"id": name, "function": "fn", "file": "f.c"}), encoding="utf-8")
     (work / "e__e__5" / "result.json").write_text(json.dumps({"status": "kept"}), encoding="utf-8")
     (work / "f__f__6").mkdir()          # fetched but dropped: no meta.json, never run
+    seen = []
 
     def handler(argv, cwd):
+        side = "head" if "/w/head" in argv else "base"
         folder = Path(argv[argv.index("/w/meta.json") - 1]).parent
         name = folder.name
-        assert argv[argv.index("/out") - 1] == (folder / "out").as_posix() and (folder / "out").is_dir()
-        if name == "a__a__1":
-            (folder / "out" / "result.json").write_text(json.dumps({"status": "dropped", "reason": "no_finding_at_base"}), encoding="utf-8")
+        seen.append((name, side))
+        assert argv[argv.index("/out") - 1] == (folder / f"out-{side}").as_posix() and (folder / f"out-{side}").is_dir()
+        assert (folder / side).as_posix() in argv and (folder / ("head" if side == "base" else "base")).as_posix() not in argv
+        out = folder / f"out-{side}" / "result.json"
+        if name == "a__a__1":          # no finding at the base: the head side never runs
+            assert side == "base"
+            out.write_text(json.dumps(side_json("base", candidate=False)), encoding="utf-8")
             return Done("", 0, "")
         if name == "b__b__2":
             return Done("line1\nline2\nboom", 3, "bwrap: error")
         if name == "c__c__3":
             return subprocess.TimeoutExpired(argv, 1)
-        if name == "g__g__7":          # killed after the base side: only the partial result is there
-            (folder / "out" / "result.json").write_text(json.dumps({"status": "partial", "reason": "head_scan_unfinished", "base_row": {"candidate": True}}), encoding="utf-8")
+        if name == "g__g__7":          # the base is a candidate, the head sandbox is killed
+            if side == "base":
+                out.write_text(json.dumps(side_json("base", candidate=True)), encoding="utf-8")
+                return Done("", 0, "")
             return Done("", 124, "")
-        (folder / "out" / "result.json").write_text(json.dumps({"status": "kept"}), encoding="utf-8")
+        if name == "h__h__8":          # the head sandbox leaves a half-written result
+            if side == "base":
+                out.write_text(json.dumps(side_json("base", candidate=True)), encoding="utf-8")
+                return Done("", 0, "")
+            out.write_text('{"side": "head", "stat', encoding="utf-8")
+            return Done("", 0, "")
+        if name == "i__i__9":          # the base's project code wrote another side's name into its own result: not accepted
+            out.write_text(json.dumps(side_json("head", candidate=True)), encoding="utf-8")
+            return Done("", 0, "")
+        if name == "j__j__10":          # head still a candidate
+            out.write_text(json.dumps(side_json(side, candidate=True)), encoding="utf-8")
+            return Done("", 0, "")
+        out.write_text(json.dumps(side_json(side, candidate=side == "base")), encoding="utf-8")          # d and k: candidate at the base, clean at the head
         return Done("", 1, "exit code is ignored when the result exists")
     runner = Runner(handler)
     counts = fresh.run_rebuild(work, t_dir, jobs=3, runner=runner)
-    assert len(runner.calls) == 5 and counts == {"dropped": 3, "done": 2, "skipped": 1}
-    assert json.loads((work / "a__a__1" / "result.json").read_text())["reason"] == "no_finding_at_base" and not (work / "a__a__1" / "out" / "result.json").exists()
-    assert json.loads((work / "b__b__2" / "result.json").read_text()) == {"status": "dropped", "reason": "sandbox: exit 3", "output_tail": "line1\nline2\nboom\nbwrap: error"}
-    assert json.loads((work / "c__c__3" / "result.json").read_text())["reason"] == "sandbox: exit timeout"
-    assert json.loads((work / "d__d__4" / "result.json").read_text())["status"] == "kept"
-    partial = json.loads((work / "g__g__7" / "result.json").read_text())
-    assert (partial["status"], partial["reason"], partial["base_row"]) == ("dropped", "sandbox: exit 124", {"candidate": True})
+    assert counts == {"dropped": 5, "done": 4, "skipped": 1}
+    assert ("a__a__1", "head") not in seen and ("b__b__2", "head") not in seen and ("c__c__3", "head") not in seen and ("i__i__9", "head") not in seen
+    assert len(runner.calls) == len(seen) == 14
+    result = json.loads((work / "a__a__1" / "result.json").read_text())
+    assert (result["status"], result["reason"]) == ("dropped", "no_finding_at_base")
+    assert json.loads((work / "b__b__2" / "result.json").read_text()) == {"status": "dropped", "reason": "sandbox: exit 3 (base)", "output_tail": "line1\nline2\nboom\nbwrap: error"}
+    assert json.loads((work / "c__c__3" / "result.json").read_text())["reason"] == "sandbox: exit timeout (base)"
+    kept = json.loads((work / "d__d__4" / "result.json").read_text())
+    assert (kept["status"], kept["reason"], kept["id"]) == ("kept", "candidate_at_base_clean_at_head", "d__d__4") and kept["base_row"]["candidate"] and kept["head_row"]["candidate"] is False
+    killed = json.loads((work / "g__g__7" / "result.json").read_text())
+    assert (killed["status"], killed["reason"], killed["base_row"]["candidate"]) == ("dropped", "sandbox: exit 124 (head)", True)
+    half = json.loads((work / "h__h__8" / "result.json").read_text())
+    assert (half["status"], half["reason"], half["base_row"]["candidate"]) == ("dropped", "sandbox: exit 0 (head)", True)          # a result that does not parse is absent
+    assert json.loads((work / "i__i__9" / "result.json").read_text())["reason"] == "sandbox: exit 0 (base)"
+    assert json.loads((work / "j__j__10" / "result.json").read_text())["reason"] == "still_fails_at_head"
     only = Runner(handler)
     assert fresh.run_rebuild(work, t_dir, only="a/a#1", runner=only) == {"skipped": 1}          # a stopped run is resumed: that one already has its result
     assert only.calls == []
+
+
+def test_join_pair_applies_the_keep_rule_and_names_a_function_not_found():
+    meta = {"id": "o/r#1", "function": "fn", "file": "f.c"}
+    base = side_json("base", candidate=True)
+    assert fresh.join_pair(meta, base, None)["status"] == "partial"
+    assert fresh.join_pair(meta, side_json("base", candidate=False), None)["reason"] == "no_finding_at_base"
+    assert fresh.join_pair(meta, side_json("base", status="dropped", reason="does_not_preprocess"), None)["reason"] == "does_not_preprocess"
+    assert fresh.join_pair(meta, side_json("base", status="dropped", reason="changed_function_not_found"), None)["reason"] == "changed_function_not_found"
+    assert fresh.join_pair(meta, base, side_json("head", status="dropped", reason="does_not_preprocess"))["reason"] == "head_not_comparable"
+    assert fresh.join_pair(meta, base, side_json("head", candidate=True))["reason"] == "still_fails_at_head"
+    timeout = fresh.join_pair(meta, base, side_json("head", candidate=False, verdict="timeout"))
+    assert (timeout["reason"], timeout["detail"]) == ("head_not_clean", "head verdict timeout, sample status no_failure")
+    odd = fresh.join_pair(meta, base, side_json("head", candidate=False, head_sample="not_run"))
+    assert odd["reason"] == "head_not_clean"
+    assert fresh.join_pair(meta, base, side_json("head", candidate=False))["status"] == "kept"
+
+
+def test_a_result_that_does_not_parse_is_absent(tmp_path):
+    (tmp_path / "ok.json").write_text('{"a": 1}', encoding="utf-8")
+    (tmp_path / "half.json").write_text('{"a": ', encoding="utf-8")
+    (tmp_path / "list.json").write_text("[1]", encoding="utf-8")
+    assert fresh.read_result(tmp_path / "ok.json") == {"a": 1}
+    assert fresh.read_result(tmp_path / "half.json") is None and fresh.read_result(tmp_path / "list.json") is None and fresh.read_result(tmp_path / "none.json") is None
+
+
+def test_write_json_goes_through_a_temporary_file_and_replaces(tmp_path, monkeypatch):
+    target = tmp_path / "sub" / "r.json"
+    fresh.write_json(target, {"a": 1})
+    assert json.loads(target.read_text()) == {"a": 1} and [path.name for path in target.parent.iterdir()] == ["r.json"]
+    calls = []
+    real = os.replace
+    monkeypatch.setattr(fresh.os, "replace", lambda source, dest: (calls.append((Path(source).name, Path(dest).name)), real(source, dest))[1])
+    fresh.write_json(target, {"a": 2})
+    assert len(calls) == 1 and calls[0][1] == "r.json" and calls[0][0] != "r.json" and json.loads(target.read_text()) == {"a": 2}
 
 
 def triage_row(tmp_path):
@@ -796,7 +872,7 @@ def test_the_triage_command_line_with_a_domain_and_a_model(tmp_path):
     model = {"port": 8123, "name": "qwen", "record": record, "corpus": corpus}
     argv = fresh.triage_command(row, t_dir, out, domains=domains, model=model)
     assert argv[2:] == ["--ro", t_dir.as_posix(), "/dawnr/t", "--ro", row["project"], "/p", "--ro", row["scan"], "/s", "--rw", out.as_posix(), "/o",
-                        "--ro", (domains / "o__r__7.json").as_posix(), "/d.json", "--rw", record.parent.as_posix(), "/r", "--ro", corpus.as_posix(), "/c.jsonl",
+                        "--ro", (domains / "o__r__7.json").as_posix(), "/d.json", "--rw", (out / "r").as_posix(), "/r", "--ro", corpus.as_posix(), "/c.jsonl",
                         "--proxy", "8123", "--",
                         "python3", "-B", "/dawnr/t/triage.py", "/s", "/p", "-I", "/p/.", "-I", "/p/src", "-I", "/p/_dawnr_build/gen", "--source", "/p/src/f.c",
                         "--domain", "/d.json", "--date", "2026-12-17", "--out", "/o/o__r__7-gate", "--json", "/o/o__r__7.json",
@@ -1048,7 +1124,10 @@ def test_kept_rows_are_counted_by_head_verdict_and_a_head_complete_subset_is_sco
     complete = summary["runs"]["new"]["head_complete"]
     assert (complete["n"], complete["useful"], complete["not_useful"], complete["shown"], complete["held"]) == (2, 1, 1, 1, 1)
     assert complete["unused_among_shown"] == 0 and complete["specificity"] == 1
-    assert "head verdict is complete: n=2" in fresh.summary_table(summary)
+    assert "verdict" not in complete and "checks" not in complete
+    assert complete["baselines"]["show_all"]["unused_among_shown"] == 0.5 and complete["baselines"]["hide_all"]["sensitivity"] == 0
+    text = fresh.summary_table(summary)
+    assert "rows whose head verdict is complete (exploratory; the verdict above governs): n=2" in text and "show_all unused=0.500" in text
 
 
 def test_wilson_intervals():
@@ -1062,16 +1141,33 @@ def test_wilson_intervals():
     assert fresh.metrics([("useful", "hold")])["unused_among_shown_ci"] is None
 
 
-def test_the_pass_rate_is_unbiased_when_the_walk_stopped_on_a_pass():
-    def record(reason):
-        return {"id": "x", "stratum": "merged", "reason": reason}
-    stopped = [record(r) for r in ("ok", "fork", "ok", "fork", "ok")]          # 3 passes in 5 checks, the last a pass: it stopped at the quota
+def test_the_pass_rate_is_unbiased_only_when_the_passes_equal_the_quota():
+    def records(reasons, quota):
+        return [{"id": "x", "stratum": "merged", "reason": reason, "quota": quota} for reason in reasons]
+    stopped = records(("ok", "fork", "ok", "fork", "ok"), 3)          # 3 passes in 5 checks, equal to the quota: the walk stopped there
     rate = fresh.pass_rates(stopped)["merged"]
     assert (rate["plain"], rate["unbiased"], rate["used"], rate["basis"]) == (0.6, 0.5, 0.5, "(k-1)/(n-1)")
-    exhausted = [record(r) for r in ("ok", "fork", "ok", "fork")]          # it ended on a drop: the frame ran out, so the plain share is right
+    exhausted = records(("ok", "fork", "ok", "fork", "ok"), 4)          # 3 passes under a quota of 4: the frame ran out, so the plain share is right
     rate = fresh.pass_rates(exhausted)["merged"]
-    assert (rate["plain"], rate["unbiased"], rate["used"], rate["basis"]) == (0.5, None, 0.5, "k/n")
+    assert (rate["plain"], rate["unbiased"], rate["used"], rate["basis"]) == (0.6, None, 0.6, "k/n")
+    no_quota = [{"id": "x", "stratum": "merged", "reason": reason} for reason in ("ok", "fork", "ok")]          # no quota written: plain
+    assert fresh.pass_rates(no_quota)["merged"]["basis"] == "k/n"
     assert fresh.pass_rates([])["merged"]["used"] is None
+
+
+def test_a_check_github_would_not_answer_is_left_out_of_n_and_counted_beside_the_rate():
+    records = [{"id": "x", "stratum": "merged", "reason": reason, "quota": 3} for reason in ("ok", "gh_error", "ok", "unavailable", "fork", "ok")]
+    rate = fresh.pass_rates(records)["merged"]
+    assert (rate["passed"], rate["checked"], rate["unanswered"]) == (3, 4, 2)
+    assert (rate["plain"], rate["unbiased"]) == (0.75, pytest.approx(2 / 3))
+
+
+def test_sample_writes_the_quota_into_each_record(tmp_path):
+    frame = tmp_path / "frame.jsonl"
+    write_jsonl(frame, frame_rows(6, 6))
+    fresh.sample(frame, 3, {"merged": 2, "unmerged": 3}, tmp_path / "out", runner=Runner(pr_handler(default_pull=pull_json(merged=True))), sleep=Sleeps())
+    quotas = {record["stratum"]: record["quota"] for record in read_jsonl(tmp_path / "out" / "checked.jsonl")}
+    assert quotas == {"merged": 2, "unmerged": 3}
 
 
 def test_label_counts_and_a_cell_with_no_fetched_rows_are_printed(tmp_path):
@@ -1113,7 +1209,7 @@ def test_the_estimate_matches_a_value_worked_out_by_hand(tmp_path):
     write_run(tmp_path / "run", {row["id"]: decision_report(f"fn{index}", decision) for index, (row, _, decision) in enumerate(kept)})
     summary = run_score(tmp_path, {"new": tmp_path / "run"})
     inputs = summary["estimate_inputs"]
-    assert inputs["merged_useful"] == {"frame_count": 100, "pass_rate": 0.5, "pass_rate_plain": 0.5, "pass_rate_basis": "k/n", "label_share": 1.0, "sampled": 5, "fetched": 5,
+    assert inputs["merged_useful"] == {"frame_count": 100, "pass_rate": 0.5, "pass_rate_plain": 0.5, "pass_rate_basis": "k/n", "unanswered_checks": 0, "label_share": 1.0, "sampled": 5, "fetched": 5,
                                        "kept": 4, "yield": 0.8, "weight": pytest.approx(40), "frame_weight_without_fetched_rows": False}
     assert inputs["unmerged_useful"]["weight"] == pytest.approx(40) and inputs["unmerged_useful"]["label_share"] == pytest.approx(0.4)
     assert inputs["unmerged_not_useful"]["weight"] == pytest.approx(60) and inputs["unmerged_not_useful"]["yield"] == pytest.approx(0.5)
@@ -1200,14 +1296,14 @@ def test_a_github_error_after_the_retries_is_a_drop_and_the_sample_goes_on(tmp_p
 
     def handler(argv, cwd):
         if argv[-1].startswith("repos/o/r2/") or argv[-1].startswith("repos/o/r3/"):
-            return Done("", 1, "gh: HTTP 451 blocked")
+            return Done("", 1, "gh: HTTP 502 bad gateway")
         return pr_handler(default_pull=pull_json(merged=True))(argv, cwd)
     sleeps = Sleeps()
     runner = Runner(handler)
     counts = fresh.sample(frame, 3, {"merged": 4, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps)
     checked = read_jsonl(tmp_path / "out" / "checked.jsonl")
     bad = [record for record in checked if record["reason"] == "gh_error"]
-    assert counts["merged"]["passed"] == 4 and len(bad) == 2 and all("451" in record["detail"] for record in bad)
+    assert counts["merged"]["passed"] == 4 and len(bad) == 2 and all("502" in record["detail"] for record in bad)
     assert sleeps.times.count(fresh.GH_BACKOFF) >= 2
     before = len(runner.calls)
     fresh.sample(frame, 3, {"merged": 4, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps)          # a rerun does not ask them again
@@ -1274,6 +1370,24 @@ def test_the_sandbox_has_no_mnt_no_network_and_a_read_only_mount(tmp_path):
     assert done.returncode == 0, done.stderr
     assert lines[0] == "False" and lines[1] == "hi" and lines[2].startswith("ro ") and lines[3].startswith("net ")
     assert "SECRET_TOKEN" not in lines[4]
+
+
+@needs_sandbox
+def test_the_base_sandbox_cannot_see_the_head_tree_or_the_head_result(tmp_path):
+    work = tmp_path / "work"
+    folder = work / "o__r__1"
+    for name in ("base", "head", "out-base", "out-head"):
+        (folder / name).mkdir(parents=True)
+    (folder / "head" / "secret.c").write_text("head", encoding="utf-8")
+    (folder / "meta.json").write_text("{}", encoding="utf-8")
+    for side, other in (("base", "head"), ("head", "base")):
+        script = f"import os\nprint(os.path.exists('/w/{other}'), os.path.exists('/w/{side}'), os.path.exists('/w/meta.json'), os.path.exists('/out'))\nopen('/out/x','w').write('1')\n"
+        argv = fresh.rebuild_command(work, tmp_path, "o__r__1", side)
+        argv = argv[:argv.index("--")] + ["--", "python3", "-B", "-c", script]
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0, done.stderr
+        assert done.stdout.split() == ["False", "True", "True", "True"], done.stdout          # the other side is not there; this side, meta and /out are
+        assert (folder / f"out-{side}" / "x").is_file()          # the sandbox wrote into its own result folder (the other side's folder is not bound, so it was not touched by this run)
 
 
 BASE_C = """int fill(unsigned char *buf, unsigned long n)
@@ -1371,3 +1485,138 @@ def test_rebuild_table_triage_all_and_score_end_to_end_with_the_real_triage(tmp_
     write_jsonl(tmp_path / "checked.jsonl", [])
     summary = fresh.score(tmp_path / "rows.jsonl", {"new": out}, tmp_path / "checked.jsonl", tmp_path / "frame.jsonl", tmp_path / "labels.jsonl", work)
     assert summary["runs"]["new"]["n"] == 1 and summary["runs"]["new"]["verdict"] == "too_few" and summary["kept_by_head_verdict"] == {result["head_row"]["verdict"]: 1}
+
+
+# ----- fix round 2 -----
+
+def test_gh_does_not_retry_a_4xx_that_waiting_cannot_change():
+    for said in ("gh: blocked (HTTP 451)", "gh: Unprocessable (HTTP 422)", "gh: Conflict (HTTP 409)", "gh: Forbidden (HTTP 403)"):
+        sleeps, runner = Sleeps(), Runner(lambda argv, cwd, said=said: Done("", 1, said))
+        with pytest.raises(fresh.GhError):
+            fresh.gh_run(runner, ["x"], sleep=sleeps)
+        assert sleeps.times == [] and len(runner.calls) == 1
+    for said in ("gh: Too Many Requests (HTTP 429)", "gh: API rate limit exceeded (HTTP 403)", "gh: bad gateway (HTTP 502)"):
+        answers = [Done("", 1, said), Done("[1]")]
+        sleeps = Sleeps()
+        assert fresh.gh_run(Runner(lambda argv, cwd: answers.pop(0)), ["x"], sleep=sleeps) == "[1]" and sleeps.times == [fresh.GH_BACKOFF]
+
+
+def test_a_451_is_a_gh_error_drop_at_once_and_a_5xx_waits_first(tmp_path):
+    frame = tmp_path / "frame.jsonl"
+    write_jsonl(frame, frame_rows(3, 0))
+    sleeps = Sleeps()
+    runner = Runner(lambda argv, cwd: Done("", 1, "gh: blocked (HTTP 451)") if "r0/" in argv[-1] else pr_handler(default_pull=pull_json(merged=True))(argv, cwd))
+    fresh.sample(frame, 3, {"merged": 2, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps)
+    bad = [record for record in read_jsonl(tmp_path / "out" / "checked.jsonl") if record["reason"] == "gh_error"]
+    assert len(bad) <= 1 and sleeps.times == []
+
+
+def test_a_gh_error_at_the_files_call_is_a_gh_error_drop(tmp_path):
+    def handler(argv, cwd):
+        if argv[-1].endswith("/files"):
+            return Done("", 1, "gh: server error (HTTP 502)")
+        return json.dumps(pull_json(merged=True))
+    row = {"id": "o/r#1", "repo": "o/r", "number": 1, "stratum": "merged", "url": "u"}
+    sleeps = Sleeps()
+    record = fresh.check_pr(Runner(handler), row, 3, 0, sleep=sleeps)
+    assert record["reason"] == "gh_error" and "502" in record["detail"] and len(sleeps.times) == fresh.GH_TRIES - 1
+
+
+def test_a_function_that_is_not_among_the_files_functions_is_changed_function_not_found(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, loads=[{"own": {"other"}, "functions": {"other": 0}}] * 3)
+    result = run_pair(folder)
+    assert (result["status"], result["reason"]) == ("dropped", "changed_function_not_found") and "f is not a function" in result["detail"]
+    folder = make_pair(tmp_path / "again")
+    Scripted(monkeypatch, loads=[ValueError("fatal error: x.h: No such file")] * 3)
+    assert run_pair(folder)["reason"] == "does_not_preprocess"
+
+
+def test_scan_pair_on_one_side_writes_that_sides_result_and_a_crash_is_that_sides_drop(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, scans=[candidate_row(True)])
+    assert fresh.main(["scan-pair", "--side", "base", "--meta", str(folder / "meta.json"), "--out", str(folder / "result.json")]) == 0
+    result = json.loads((folder / "result.json").read_text())
+    assert (result["side"], result["status"], result["row"]["candidate"]) == ("base", "scanned", True) and (folder / "base" / "_dawnr_scan" / "scan.json").is_file()
+    assert not (folder / "head" / "_dawnr_scan").exists()          # the other side is not touched
+    Scripted(monkeypatch, scans=[RuntimeError("cbmc vanished\nmore")])
+    assert fresh.main(["scan-pair", "--side", "head", "--meta", str(folder / "meta.json"), "--out", str(folder / "result.json")]) == 0
+    result = json.loads((folder / "result.json").read_text())
+    assert (result["side"], result["status"], result["reason"], result["detail"]) == ("head", "dropped", "scan_pair_error", "RuntimeError: cbmc vanished")
+
+
+def test_a_model_run_gives_each_row_its_own_empty_record_folder_and_appends_its_calls(tmp_path):
+    rows = [{**triage_row(tmp_path), "id": f"o/r#{n}"} for n in (1, 2, 3)]
+    write_jsonl(tmp_path / "rows.jsonl", rows)
+    out, record = tmp_path / "out", tmp_path / "rec" / "calls.jsonl"
+    seen = []
+
+    def handler(argv, cwd):
+        if argv[:2] == ["git", "rev-parse"]:
+            return "abc123\n"
+        folder = Path(argv[argv.index("/r") - 1])
+        assert folder.parent.parent == out and folder.name == "r" and list(folder.iterdir()) == []          # empty at the start, and not the shared record folder
+        assert folder != record.parent
+        key = argv[argv.index("--json") + 1]
+        seen.append(folder)
+        (folder / "calls.jsonl").write_text(json.dumps({"call": key}) + "\n", encoding="utf-8")
+        if key.endswith("o__r__2.json"):
+            return Done("", 3, "boom")          # a failed row's calls still count
+        (folder.parent / Path(key).name).write_text("{}", encoding="utf-8")
+        return Done("", 0)
+    model = {"port": 8123, "name": "qwen", "record": record, "corpus": tmp_path / "c.jsonl"}
+    counts = fresh.triage_all(tmp_path / "rows.jsonl", tmp_path / "new" / "t", "new", out, model=model, runner=Runner(handler))
+    assert counts == {"done": 2, "skipped": 0, "failed": 1} and len(set(seen)) == 3
+    assert [json.loads(line)["call"].rsplit("/", 1)[-1] for line in record.read_text().splitlines()] == ["o__r__1.json", "o__r__2.json", "o__r__3.json"]
+
+
+def test_triage_all_refuses_a_folder_made_at_another_commit_of_the_same_path(tmp_path):
+    write_jsonl(tmp_path / "rows.jsonl", [{**triage_row(tmp_path), "id": "o/r#1"}])
+    out, t_dir = tmp_path / "out", tmp_path / "old" / "t"
+    runner = Runner(lambda argv, cwd: Done("", 2, "x"))
+    fresh.triage_all(tmp_path / "rows.jsonl", t_dir, "old", out, head="aaa", runner=runner)
+    fresh.triage_all(tmp_path / "rows.jsonl", t_dir, "old", out, head="aaa", runner=runner)          # the same commit: it goes on
+    with pytest.raises(fresh.FreshError, match="another commit"):
+        fresh.triage_all(tmp_path / "rows.jsonl", t_dir, "old", out, head="bbb", runner=runner)
+    unknown = tmp_path / "unknown"
+    fresh.triage_all(tmp_path / "rows.jsonl", t_dir, "old", unknown, head="", runner=runner)          # a commit that is not known on either side does not refuse
+    fresh.triage_all(tmp_path / "rows.jsonl", t_dir, "old", unknown, head="ccc", runner=runner)
+
+
+def test_score_leaves_duplicates_out_of_fetched_and_prints_their_count(tmp_path):
+    first = {"id": "m/m1#1", "repo": "m/m1", "number": 1, "stratum": "merged"}
+    second = {"id": "m/m2#2", "repo": "m/m2", "number": 2, "stratum": "merged"}
+    rows = [{"id": first["id"], "function": "fn0", "label": "useful", "stratum": "merged"}]
+    checked = [{"id": row["id"], "stratum": "merged", "reason": "ok", "quota": 2, "row": row} for row in (first, second)]
+    score_files(tmp_path, rows, [{"id": f"f#{n}", "stratum": "merged"} for n in range(4)], checked, [])
+    write_jsonl(tmp_path / "rows.duplicates.jsonl", [{"id": second["id"], "duplicate_of": first["id"]}])
+    for row in (first, second):
+        folder = tmp_path / "work" / fresh.slug(row["id"])
+        folder.mkdir(parents=True)
+        (folder / "meta.json").write_text("{}", encoding="utf-8")
+    write_run(tmp_path / "run", {first["id"]: decision_report("fn0", "show")})
+    summary = run_score(tmp_path, {"new": tmp_path / "run"})
+    cell = summary["estimate_inputs"]["merged_useful"]
+    assert (cell["sampled"], cell["fetched"], cell["kept"], cell["yield"]) == (2, 1, 1, 1.0) and summary["duplicates"] == 1
+    assert "duplicates left out of the rows: 1" in fresh.summary_table(summary)
+
+
+def test_the_summary_prints_the_upper_bound_beside_each_verdict_and_the_pass_rate_basis(tmp_path):
+    rows = small_rows(["useful", "useful", "not_useful", "not_useful"])
+    score_files(tmp_path, rows)
+    write_run(tmp_path / "run", {row["id"]: decision_report(row["function"], decision) for row, decision in zip(rows, ("show", "show", "hold", "show"))})
+    summary = run_score(tmp_path, {"new": tmp_path / "run"})
+    text = fresh.summary_table(summary)
+    upper = summary["runs"]["new"]["unused_among_shown_ci"][1]
+    assert f"{summary['runs']['new']['verdict']} (unused upper bound {upper:.2f})" in text
+    assert "estimate pass rates: merged_useful - by k/n" in text and "checks unanswered" in text
+    assert "no estimate_interval" not in text
+
+
+def test_a_hit_is_not_written_twice_when_collect_resumes_in_the_middle_of_a_query(tmp_path):
+    out = tmp_path / "out"
+    write_jsonl(out / "hits.jsonl", [fresh.hit_of(item("x/y", 9), fresh.TERMS[0], "merged", "2026-11-02")])
+    runner = Runner(search_handler({(fresh.TERMS[0], "merged"): [item("x/y", 9), item("x/y", 10)]}))
+    fresh.collect("2026-11-02", "2026-11-02", out, runner=runner, sleep=Sleeps())
+    hits = [(row["term"], row["stratum"], row["day"], row["html_url"]) for row in read_jsonl(out / "hits.jsonl")]
+    assert len(hits) == len(set(hits)) == 2
