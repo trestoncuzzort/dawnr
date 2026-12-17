@@ -666,7 +666,7 @@ def test_a_marks_file_saved_by_a_spreadsheet_is_read_and_one_with_semicolons_is_
     path.write_bytes(b"\xef\xbb\xbfnumber,mark\r\n1,Yes\r\n2,\r\n")          # a BOM and CRLF line ends
     assert marks.run_score(sealed, sha, key, path)["counts"] == {"cards": 2, "useful": 1, "not_useful": 0, "skipped": 0, "empty": 1, "marked": 1}
     path.write_text("number;mark\n1;yes\n2;no\n", encoding="utf-8")
-    with pytest.raises(fresh.FreshError, match="line 1: the header must be number,mark"):
+    with pytest.raises(fresh.FreshError, match="line 1: the header must be exactly number,mark"):
         marks.run_score(sealed, sha, key, path)
     path.write_text("number,mark\n1;yes\n2,no\n", encoding="utf-8")
     with pytest.raises(fresh.FreshError, match=re.escape("line 2: '1;yes' names a card that is not in the key")):
@@ -764,3 +764,40 @@ def test_the_scan_command_passes_resume_into_the_sandbox_only_when_asked(tmp_pat
         runner = Runner(lambda argv, cwd: Done("", 0))
         marks.run_scan(picked, tmp_path / "work", tmp_path / f"scans{resume}", runner=runner, resume=resume)
         assert ("--resume" in runner.argvs()[0]) is resume and runner.argvs()[0].index("scan-project") < len(runner.argvs()[0])
+
+
+# ----- fix round 3 -----
+
+def test_resume_ignores_a_cut_off_last_log_line_and_a_cut_line_anywhere_else_is_refused(tmp_path, monkeypatch, capsys):
+    tree = make_tree(tmp_path, ("src/a.c", "src/b.c"))
+    engine = Engine(monkeypatch, scans=[[candidate()]])
+    out = tmp_path / "out"
+    marks.scan_project(tree, "o/r", REV, ["src/a.c"], out)
+    log = out / "scan-log.jsonl"
+    log.write_text(log.read_text(encoding="utf-8") + '{"file": "src/b.c", "outcome": "scan', encoding="utf-8")          # a sandbox stopped in the middle of an append
+    with pytest.raises(fresh.FreshError, match="line 2 is not JSON"):
+        marks.latest_log(out)          # without resume a bad line is still refused
+    engine.scans = [[candidate()]]
+    assert marks.scan_project(tree, "o/r", REV, ["src/a.c", "src/b.c"], out, resume=True) == {"ignored_cut_log_line": 1, "skipped": 1, "scanned": 1}
+    assert "cut off and is ignored" in capsys.readouterr().err
+    lines = read_jsonl(out / "scan-log.jsonl")          # the half line is gone, so the new line was not written onto its end
+    assert [(entry["file"], entry["outcome"]) for entry in lines] == [("src/a.c", "scanned"), ("src/b.c", "scanned")]
+    log.write_text('{"file": "src/a.c", "outcome": "sc\n' + json.dumps({"file": "src/b.c", "outcome": "scanned"}) + "\n", encoding="utf-8")
+    with pytest.raises(fresh.FreshError, match="line 1 is not JSON"):
+        marks.scan_project(tree, "o/r", REV, ["src/a.c"], out, resume=True)          # a bad line that is not the last one is refused, resume or not
+
+
+@pytest.mark.parametrize("header", ["number;mark", "number\tmark", "Number,Mark", "number, mark", ""])
+def test_sheet_and_score_refuse_a_marks_file_whose_first_line_is_not_exactly_number_comma_mark(tmp_path, monkeypatch, header):
+    world = World(tmp_path, monkeypatch)
+    out = tmp_path / "sheet"
+    marks.run_sheet(world.rows_file, "seed one", out)
+    sep = ";" if ";" in header else "\t" if "\t" in header else ","
+    (out / "marks.csv").write_text(f"{header}\n1{sep}yes\n2{sep}\n3{sep}\n", encoding="utf-8")
+    before = (out / "marks.csv").read_bytes()
+    with pytest.raises(fresh.FreshError, match="marks.csv line 1: the header must be exactly number,mark"):
+        marks.run_sheet(world.rows_file, "seed one", out)          # refused before anything is written over it
+    assert (out / "marks.csv").read_bytes() == before
+    sealed, sha, key = sealed_and_key(tmp_path, [("show", "show"), ("hold", "hold"), ("hold", "hold")])
+    with pytest.raises(fresh.FreshError, match="line 1: the header must be exactly number,mark"):
+        marks.run_score(sealed, sha, key, out / "marks.csv")

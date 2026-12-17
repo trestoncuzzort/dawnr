@@ -322,11 +322,18 @@ def scan_project(tree: Path, repo: str, revision: str, files: list[str], out: Pa
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     log = out / LOG_NAME
-    earlier = latest_log(out) if resume else {}
-    if not resume:
+    earlier: dict[str, dict] = {}
+    counts: dict[str, int] = {}
+    if resume:
+        entries, cut = read_log(log, tolerate_cut_line=True)
+        if cut:          # the half line goes, or the next line would be written onto its end
+            fresh.write_jsonl(log, entries)
+            counts["ignored_cut_log_line"] = 1
+            print(f"taste_marks: the last line of {log} was cut off and is ignored", file=sys.stderr)
+        earlier = {entry["file"]: entry for entry in entries}
+    else:
         log.write_text("", encoding="utf-8")
     cache: dict = {}
-    counts: dict[str, int] = {}
     for file in files:
         if earlier.get(file, {}).get("outcome") == "scanned" and (out / file_slug(file) / "scan.json").is_file():
             counts["skipped"] = counts.get("skipped", 0) + 1
@@ -339,9 +346,25 @@ def scan_project(tree: Path, repo: str, revision: str, files: list[str], out: Pa
 
 # ----- rows -----
 
+def read_log(path: Path, tolerate_cut_line: bool = False) -> tuple[list[dict], bool]:
+    """The lines of a `scan-log.jsonl` and whether its last line was cut off. A line that is not JSON is refused with its number, except, with TOLERATE_CUT_LINE, the last
+    one: a sandbox stopped in the middle of an append leaves half a line there."""
+    path = Path(path)
+    lines = [line for line in path.read_text(encoding="utf-8-sig").splitlines() if line.strip()] if path.is_file() else []
+    entries = []
+    for number, line in enumerate(lines, 1):
+        try:
+            entries.append(json.loads(line))
+        except json.JSONDecodeError as error:
+            if tolerate_cut_line and number == len(lines):
+                return entries, True
+            raise FreshError(f"{path} line {number} is not JSON: {error}") from error
+    return entries, False
+
+
 def latest_log(project_out: Path) -> dict[str, dict]:
     """The last `scan-log.jsonl` line of each file of one project's scan."""
-    return {entry["file"]: entry for entry in fresh.read_jsonl(Path(project_out) / LOG_NAME)}
+    return {entry["file"]: entry for entry in read_log(Path(project_out) / LOG_NAME)[0]}
 
 
 def run_rows(picked_file: Path, work: Path, scans: Path, out: Path) -> dict:
@@ -493,7 +516,9 @@ def refuse_to_overwrite(out: Path, key: dict[str, str]) -> None:
     """A marks.csv with any mark in it, or a key.json that is not the new key, is not written over: marks cannot be made again."""
     marked = Path(out) / "marks.csv"
     if marked.is_file():
-        for line in marked.read_text(encoding="utf-8-sig").splitlines()[1:]:
+        lines = marked.read_text(encoding="utf-8-sig").splitlines()
+        check_header(marked, lines)          # a file saved with other separators is not read for marks, so it is not written over either
+        for line in lines[1:]:
             if line.partition(",")[2].strip():
                 raise FreshError(f"{marked} already holds marks; the sheet will not write over them (use a new --out)")
     keyed = Path(out) / "key.json"
@@ -516,13 +541,21 @@ def run_sheet(rows_file: Path, seed: str, out: Path) -> dict:
 
 # ----- score -----
 
+MARKS_HEADER = "number,mark"
+
+
+def check_header(path: Path, lines: list[str]) -> None:
+    """Refuses a marks file whose first line, after a BOM and its line end, is not exactly `number,mark`."""
+    if not lines or lines[0] != MARKS_HEADER:
+        raise FreshError(f"{path} line 1: the header must be exactly {MARKS_HEADER}, not {(lines[0] if lines else '')!r}")
+
+
 def read_marks(path: Path, key: dict[str, str]) -> dict[str, str]:
     """The mark of each card number in KEY: `useful`, `not_useful`, `skip` or `` (empty). Refuses the line it cannot read, a number not in KEY, a number twice and a number
     with no line."""
     text = Path(path).read_text(encoding="utf-8-sig")
+    check_header(path, text.splitlines())
     rows = list(csv.reader(text.splitlines()))
-    if not rows or [cell.strip().lower() for cell in rows[0]] != ["number", "mark"]:
-        raise FreshError(f"{path} line 1: the header must be number,mark")
     marks: dict[str, str] = {}
     for line, cells in enumerate(rows[1:], 2):
         if not any(cell.strip() for cell in cells):

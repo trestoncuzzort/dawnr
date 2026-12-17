@@ -39,11 +39,11 @@ requests, labels and rows are private files, and only counts leave them.
 Prepare policy. Code rarely compiles outside its own build: AnghaBench (da Silva et al., CGO 2021, section VI,
 https://homepages.dcc.ufmg.br/~fernando/publications/papers/FaustinoCGO21.pdf) found that 4.6% of 698,449 mined functions did, and its repair, type inference,
 changes the types of struct fields, which a bounds check cannot take. So the file is preprocessed with the project's real headers and the flags its build
-states. Each step searches for a header the preprocessor misses: in the tree (not `.git`, `_dawnr_build` or `_dawnr_scan`), then in the system roots, and adds the folder it
+states. Each step searches for a header the preprocessor misses: in the tree (not `.git`, `_dawnr_build` or `_dawnr_scan`), then, in every step but P0, in the system roots, and adds the folder it
 finds, up to 64 folders. The steps run in this order and stop at the first where the file preprocesses and the function is the file's own: P0 (no build, headers searched in the tree only),
 P1 (`cmake` with CMAKE_EXPORT_COMPILE_COMMANDS, which writes "the exact compiler invocations for every translation unit" to compile_commands.json,
 https://cmake.org/cmake/help/v3.30/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html), P1m (`meson setup`, which writes the same file), P2 (`autoreconf -fi` when
-`configure` is missing, `sh ./configure`, then a make dry run) P3 (the make dry run alone, when there is a Makefile and P2 did not run) and last P0s (P0 with the system folders searched too, tried only after every build step; a header in a system folder, such as another package's `config.h`, must not stand in for the project's own generated one, which P1 to P3 find through the build's flags). The dry run is
+`configure` is missing, `sh ./configure`, then a make dry run), P3 (the make dry run alone, when there is a Makefile and P2 did not run) and, last, P0s (P0 with the system folders searched too, tried only after every build step; a header in a system folder, such as another package's `config.h`, must not stand in for the project's own generated one, which P1 to P3 find through the build's flags). The dry run is
 `make -n -B -k -w`, whose output is read for the compile line of the file, as compiledb does (https://github.com/nickdiego/compiledb); make is read by running
 it because its evaluation is dynamic, which is why reading Makefiles statically is hard (Tamrawi et al., ICSE 2012,
 https://atamrawi.github.io/publications/symake-icse2012.pdf). Only `-I`, `-isystem` and `-iquote` folders and `-D` macros are taken from a compile command;
@@ -64,7 +64,7 @@ scores `show_all` and `hide_all` beside the filter, and keeps the finding only w
 stratified sampling with known stratum sizes (Cochran, Sampling Techniques, 3rd ed., 1977, chapter 5). The search windows and the 1000-result cap are
 from GitHub's search documentation (https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests).
 
-INVENTED: the day-split queries (one search per term, state and day, so each stays under the 1000-result cap), the prepare steps and their order (P0, P1, P1m, P2, P3, stopping at the first that
+INVENTED: the day-split queries (one search per term, state and day, so each stays under the 1000-result cap), the prepare steps and their order (P0, P1, P1m, P2, P3 and P0s, stopping at the first that
 preprocesses), the choice among several matches of a missing header (the folder sharing the most leading path parts with the including file's folder, then
 the shortest path, then the first in sorted order), the borrowed command's tie-breaks (the most leading folder parts shared with the file, then the same file name
 without its extension, then the shortest path, then the first in sorted order), the 64-folder cap, the 3700-second cap on a wait for the hourly limit and the check of the calls left every
