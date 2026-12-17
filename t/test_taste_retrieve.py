@@ -119,3 +119,52 @@ def test_empty_corpus_and_no_date():
         assert "date" in str(err)
     else:
         raise AssertionError("a card with no date must be refused")
+
+
+def test_dates_compare_by_day_not_by_string():
+    rows = [
+        row("pr:a/b#1", created="2026-12-01", wrong="overflow"),
+        row("pr:a/b#2", created="2026-11-30T23:59:00Z", wrong="overflow"),
+        row("pr:a/b#3", created="2026-12-01T00:00:00Z", wrong="overflow"),
+    ]
+    assert ids(retrieve.nearest(query(date="2026-12-01T10:00:00Z", wrong="overflow"), rows)) == ["pr:a/b#2"]
+    assert ids(retrieve.nearest(query(date="2026-12-01", wrong="overflow"), rows)) == ["pr:a/b#2"]
+
+
+def test_row_with_a_date_that_is_not_iso_is_never_returned():
+    rows = [row("pr:a/b#1", created="12/05/2026", wrong="overflow"), row("pr:a/b#2", created="Dec 5 2026", wrong="overflow"),
+            row("pr:a/b#3", created=20261205, wrong="overflow"), row("pr:a/b#4", created="2026-1-5", wrong="overflow"),
+            row("pr:a/b#5", created="2026-05-01", wrong="overflow")]
+    assert ids(retrieve.nearest(query(date="2026-12-01", wrong="overflow"), rows)) == ["pr:a/b#5"]
+
+
+def test_card_with_a_date_that_is_not_iso_is_refused():
+    for bad in ("12/05/2026", "2026-12", "yesterday", 20261201):
+        q = query(wrong="overflow")
+        q["date"] = bad
+        try:
+            retrieve.nearest(q, [row("pr:a/b#1", wrong="overflow")])
+        except ValueError:
+            continue
+        raise AssertionError(f"a card dated {bad!r} must be refused")
+
+
+def test_siblings_of_the_same_twin_group_never_returned():
+    rows = [
+        row("pr:a/b#1", wrong="overflow"),
+        row("pr:a/b#2", wrong="overflow", twin_of="pr:a/b#1"),
+        row("pr:a/b#3", wrong="overflow", twin_of="pr:a/b#1"),
+        row("pr:a/b#4", wrong="overflow", twin_of="pr:a/b#9"),
+        row("pr:a/b#5", wrong="overflow"),
+    ]
+    refiled = row("pr:a/b#2", created="2026-12-05", wrong="overflow", twin_of="pr:a/b#1")
+    assert ids(retrieve.nearest(refiled, rows)) == ["pr:a/b#4", "pr:a/b#5"]
+    original = row("pr:a/b#1", created="2026-12-05", wrong="overflow")
+    assert ids(retrieve.nearest(original, rows)) == ["pr:a/b#4", "pr:a/b#5"]
+
+
+def test_row_with_no_label_never_returned():
+    unlabelled = row("pr:a/b#1", wrong="overflow")
+    del unlabelled["label"]
+    rows = [unlabelled, row("pr:a/b#2", wrong="overflow")]
+    assert ids(retrieve.nearest(query(wrong="overflow"), rows)) == ["pr:a/b#2"]

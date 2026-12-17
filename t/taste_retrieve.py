@@ -7,9 +7,10 @@
 
 Ranking is BM25 (k1 = 1.2, b = 0.75) over card_text. The statistics (document frequency, average length) come only from the rows
 that are eligible for this card, so a row from the card's future cannot move a score (Kang et al. 2022, arXiv:2202.05982, on
-leakage inflating results). A row is eligible when its `created` date is strictly before the card's date (ISO YYYY-MM-DD strings
-compare in date order), its label is not `excluded` or `none`, and it is not the card, the card's `twin_of`, or a row whose
-`twin_of` is the card. A row with no score (no word in common) is not returned: it is not near. Ties are ordered by id.
+leakage inflating results). A row is eligible when its `created` day is strictly before the card's day (the first ten characters,
+YYYY-MM-DD; a date that does not start that way makes a row ineligible and a card refused), its label is present and not
+`excluded` or `none`, and it is not in the card's twin group (the group of a row is its `twin_of`, or its id when it has none).
+Terms are scored in sorted order so equal scores do not differ in the last bit between runs. A row with no score (no word in common) is not returned: it is not near. Ties are ordered by id.
 
 The query is a Task 9 card (fields at the top level, date in `date`) or a corpus row (fields under `card`, date in `created`).
 
@@ -28,6 +29,7 @@ B = 0.75
 SKIPPED_LABELS = ("excluded", "none")
 CARD_FIELDS = ("title", "where", "input", "sender", "wrong")
 
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _WORD = re.compile(r"[A-Za-z0-9_]+")
 # One camel-case piece: an acronym before a capitalised word, a word with its digits, an acronym with its digits, or bare digits.
 _PIECE = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+[0-9]*|[A-Z]+[0-9]*|[0-9]+")
@@ -53,19 +55,29 @@ def card_text(row: dict) -> str:
     return "\n".join(str(fields.get(name) or "") for name in CARD_FIELDS)
 
 
-def _eligible(card: dict, corpus: list[dict], date: str) -> list[dict]:
+def _day(value) -> str | None:
+    """The YYYY-MM-DD at the start of an ISO date or datetime, or None when the value is not one."""
+    if isinstance(value, str) and _DAY.match(value):
+        return value[:10]
+    return None
+
+
+def _eligible(card: dict, corpus: list[dict], day: str) -> list[dict]:
     own = card.get("id")
     twin = card.get("twin_of")
+    group = twin or own
     keep = []
     for r in corpus:
-        created = r.get("created")
-        if not isinstance(created, str) or not created or created >= date:
+        created = _day(r.get("created"))
+        if created is None or created >= day:
             continue
-        if r.get("label") in SKIPPED_LABELS:
+        if r.get("label") in (None, *SKIPPED_LABELS):
             continue
         if r.get("id") == own or (twin is not None and r.get("id") == twin):
             continue
         if own is not None and r.get("twin_of") == own:
+            continue
+        if group is not None and (r.get("twin_of") or r.get("id")) == group:
             continue
         keep.append(r)
     return keep
@@ -73,10 +85,10 @@ def _eligible(card: dict, corpus: list[dict], date: str) -> list[dict]:
 
 def nearest(card: dict, corpus: list[dict], k: int = 5) -> list[dict]:
     """Up to k rows of `corpus` nearest to `card`, best first, all dated before the card. Raises ValueError when the card has no date."""
-    date = card.get("date") or card.get("created")
-    if not isinstance(date, str) or not date:
-        raise ValueError("the card has no date (date or created), so no row can be shown to be from before it")
-    rows = _eligible(card, corpus, date)
+    day = _day(card.get("date") or card.get("created"))
+    if day is None:
+        raise ValueError("the card has no date (date or created) that starts YYYY-MM-DD, so no row can be shown to be from before it")
+    rows = _eligible(card, corpus, day)
     if k <= 0 or not rows:
         return []
     docs = [Counter(tokens(card_text(r))) for r in rows]
@@ -90,7 +102,7 @@ def nearest(card: dict, corpus: list[dict], k: int = 5) -> list[dict]:
     query = set(tokens(card_text(card)))
     for r, d, length in zip(rows, docs, lengths):
         score = 0.0
-        for term in query:
+        for term in sorted(query):
             tf = d.get(term, 0)
             if not tf:
                 continue
