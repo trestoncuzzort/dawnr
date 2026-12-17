@@ -151,11 +151,15 @@ def _brief(value, width: int = VALUE_WIDTH) -> str:
 
 def _input(row: dict) -> str:
     inputs = row.get("witness")
-    if not isinstance(inputs, dict) or not inputs:
-        inputs = (row.get("sample") or {}).get("first_inputs")
-    if not isinstance(inputs, dict) or not inputs:
-        return "not recorded"
-    return "; ".join(f"{name}={_brief(value)}" for name, value in sorted(inputs.items()))[:INPUT_WIDTH]
+    if isinstance(inputs, dict) and inputs:
+        return "; ".join(f"{name}={_brief(value)}" for name, value in sorted(inputs.items()))[:INPUT_WIDTH]
+    # the sampler keeps its first draws as a list of text lines (native_sample.py), the first of them the ones that failed
+    draws = (row.get("sample") or {}).get("first_inputs")
+    if isinstance(draws, list) and draws:
+        return " | ".join(str(draw) for draw in draws)[:INPUT_WIDTH]
+    if isinstance(draws, dict) and draws:
+        return "; ".join(f"{name}={_brief(value)}" for name, value in sorted(draws.items()))[:INPUT_WIDTH]
+    return "not recorded"
 
 
 def _wrong(row: dict) -> str:
@@ -277,67 +281,109 @@ def triage(scan: Path, project: Path, *, includes=None, defines=None, compiler: 
             state["recorder"] = Recorder(Path(record), student_name)
         return state["recorder"], state["decode"]
 
+    def one_row(scan_row, folder, data, report, path, shown, stage):
+        function = scan_row["function"]
+        stage["function"] = function
+        count = stage["count"] = _count(counter, project, function, options)
+        for line in count.get("limits") or []:
+            if line not in limits:
+                limits.append(line)
+        senders = _senders(count)
+        case_folder = case_dir(folder, scan_row)
+
+        def redraft(length, unwind, root):
+            try:
+                if path not in units:
+                    units[path] = scaffold.load_unit(path, includes, defines, compiler, machine, max(timeout, 120.0))
+                result = scaffold.draft(units[path], function, root, path.name, machine, length, unwind,
+                                        _name(scan_row, data, "repository", "unknown"), _name(scan_row, data, "revision", "unpinned"))
+            except (subprocess.SubprocessError, IndexError, StopIteration) as error:
+                raise ValueError(f"the case could not be drafted again: {type(error).__name__}: {error}") from error
+            if "refused" in result:
+                raise ValueError(f"the case could not be drafted again: {result['refused']}")
+            return Path(result["case"])
+
+        try:
+            assumptions = domain_gate.assumptions_for(cases.load(case_folder), function, count, domain)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            gate = {"outcome": "gate_error", "assumptions": [], "case": str(case_folder), "receipt": None, "vacuous_control": None, "sample": None,
+                    "note": f"the case could not be read: {type(error).__name__}: {error}"}
+        else:
+            number = len(rows) + 1
+            safe = re.sub(r"[^A-Za-z0-9_.-]", "_", function)
+            while (here := out / "gate" / f"{safe}-{number}").exists():
+                number += 1
+            gate = gater(case_folder, function, assumptions, here, redraft=redraft, **gate_options)
+        stage["gate"], stage["after_gate"] = gate, True
+        fired = taste_rules.decide({"gate": gate, "count": count, "doubt": scan_row.get("doubt"), "senders": senders,
+                                    "intended": domain_file.intended_for(domain, function)})
+        taste = None
+        if fired is not None:
+            decided = _decision_from_rule(fired)
+        elif use_model:
+            card = scan_card(scan_row, report, count, gate, senders)
+            examples = taste_retrieve.nearest(card, examples_from, NEAREST) if examples_from is not None else []
+            recorder, decode = model()
+            state["asked"] += 1
+            taste = taste_check.check(card, examples, domain, recorder, decode)
+            decided = _decision_from_check(taste)
+        else:
+            decided = {"decision": "show", "reason": NOT_RULED, "sources": [], "rule": None}
+        return {"id": row_id(scan_row, report), "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate,
+                "rule": decided["rule"], "taste": taste, "decision": decided["decision"], "reason": decided["reason"], "sources": decided["sources"]}
+
+    def failed_row(scan_row, report, shown, stage, error):
+        """The row a failure leaves: unknown, the error named in its reason. A failure before the rules or in the gate is a gate_error, so a
+        row nobody could gate is never read as one nothing was wrong with."""
+        function = stage["function"] or (scan_row.get("function") if isinstance(scan_row, dict) and isinstance(scan_row.get("function"), str) else "unknown")
+        try:
+            identity = row_id(scan_row, report)
+        except (KeyError, TypeError, AttributeError):
+            identity = f"scan:{_name({}, report, 'repository', 'local')}@{_name({}, report, 'revision', 'unknown')[:12]}:{function}"
+        what = f"{type(error).__name__}: {error}"
+        count = stage["count"] or {"function": function, "public": False, "static": False, "definition": None, "parameters": {}, "limits": []}
+        if stage["after_gate"]:
+            gate, reason = stage["gate"], f"triage stopped on this row after the gate ({what}), so no decision was made"
+        else:
+            gate = {"outcome": "gate_error", "assumptions": [], "case": None, "receipt": None, "vacuous_control": None, "sample": None,
+                    "note": f"triage failed before the gate finished: {what}"}
+            reason = f"triage failed on this row before the gate finished ({what}), so no decision was made"
+        return {"id": identity, "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate, "rule": None, "taste": None,
+                "decision": "unknown", "reason": reason, "sources": []}
+
+    dates_from_files = False
     for folder, data in scans:
+        if day is None:
+            dates_from_files = True
         scan_day = day or _modified_day(folder / "scan.json")
         listed.append({"folder": str(folder), "source": data.get("source"), "repository": data.get("repository"), "revision": data.get("revision"),
                        "date": scan_day, "candidates": len(data["candidates"])})
         if not data["candidates"]:
             continue
-        path = find_source(project, str(data.get("source")), source)
+        # --source names the file of the scan that was run on it; every other scan is found by its own file name
+        named = source is not None and Path(source).name == str(data.get("source"))
+        path = find_source(project, str(data.get("source")), source if named else None)
         try:
             shown = path.relative_to(project).as_posix()
         except ValueError:
             shown = str(path)
         report = {**data, "date": scan_day, "source_path": shown}
         for scan_row in data["candidates"]:
-            function = scan_row["function"]
-            count = _count(counter, project, function, options)
-            for line in count.get("limits") or []:
-                if line not in limits:
-                    limits.append(line)
-            senders = _senders(count)
-            case_folder = case_dir(folder, scan_row)
-
-            def redraft(length, unwind, root, function=function, path=path, scan_row=scan_row):
-                try:
-                    if path not in units:
-                        units[path] = scaffold.load_unit(path, includes, defines, compiler, machine, max(timeout, 120.0))
-                    result = scaffold.draft(units[path], function, root, path.name, machine, length, unwind,
-                                            _name(scan_row, data, "repository", "unknown"), _name(scan_row, data, "revision", "unpinned"))
-                except (subprocess.SubprocessError, IndexError, StopIteration) as error:
-                    raise ValueError(f"the case could not be drafted again: {type(error).__name__}: {error}") from error
-                if "refused" in result:
-                    raise ValueError(f"the case could not be drafted again: {result['refused']}")
-                return Path(result["case"])
-
+            stage = {"after_gate": False, "count": None, "gate": None, "function": None}
             try:
-                assumptions = domain_gate.assumptions_for(cases.load(case_folder), function, count, domain)
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                gate = {"outcome": "gate_error", "assumptions": [], "case": str(case_folder), "receipt": None, "vacuous_control": None, "sample": None,
-                        "note": f"the case could not be read: {type(error).__name__}: {error}"}
-            else:
-                number = len(rows) + 1
-                safe = re.sub(r"[^A-Za-z0-9_.-]", "_", function)
-                while (here := out / "gate" / f"{safe}-{number}").exists():
-                    number += 1
-                gate = gater(case_folder, function, assumptions, here, redraft=redraft, **gate_options)
-            fired = taste_rules.decide({"gate": gate, "count": count, "doubt": scan_row.get("doubt"), "senders": senders,
-                                        "intended": domain_file.intended_for(domain, function)})
-            taste = None
-            if fired is not None:
-                decided = _decision_from_rule(fired)
-            elif use_model:
-                card = scan_card(scan_row, report, count, gate, senders)
-                examples = taste_retrieve.nearest(card, examples_from, NEAREST) if examples_from is not None else []
-                recorder, decode = model()
-                state["asked"] += 1
-                taste = taste_check.check(card, examples, domain, recorder, decode)
-                decided = _decision_from_check(taste)
-            else:
-                decided = {"decision": "show", "reason": NOT_RULED, "sources": [], "rule": None}
-            rows.append({"id": row_id(scan_row, report), "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate,
-                         "rule": decided["rule"], "taste": taste, "decision": decided["decision"], "reason": decided["reason"], "sources": decided["sources"]})
+                row = one_row(scan_row, folder, data, report, path, shown, stage)
+            except Exception as error:      # noqa: BLE001  one row's failure is that row's outcome, and the others go on
+                row = failed_row(scan_row, report, shown, stage, error)
+            rows.append(row)
+
     counts = {name: sum(1 for row in rows if row["decision"] == name) for name in ("show", "hold", "unknown")}
+    shared = sorted({row["id"] for row in rows if sum(1 for other in rows if other["id"] == row["id"]) > 1})
+    if shared:
+        limits.append(f"{len(shared)} row id{' is' if len(shared) == 1 else 's are'} shared by more than one row: {', '.join(shared)}; "
+                      "a mark on it cannot tell those rows apart")
+    if dates_from_files:
+        limits.append("the scan day is the modification day of scan.json in UTC, not a day that was given; a scan downloaded after it ran "
+                      "carries the download day, so give --date YYYY-MM-DD to keep the nearest past findings to ones from before the scan")
     return {"format": FORMAT, "scans": listed, "project": str(project),
             "domain": {"path": str(domain_path) if domain_path is not None else None, "project": domain.get("project"), "revision": domain.get("revision")},
             "model": {"used": bool(use_model), "name": student_name if use_model else None, "asked": state["asked"]},

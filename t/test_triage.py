@@ -189,6 +189,90 @@ def test_triage_with_two_files_of_the_name_raises_and_source_lets_it_go_on(tmp_p
     assert report["rows"][0]["source"] == "b/util.c"
 
 
+# fix round 1
+
+def test_source_names_the_file_of_its_own_scan_and_the_other_scans_are_found_by_name(tmp_path):
+    project = project_with(tmp_path, "a/util.c", "b/util.c", "src/other.c")
+    parent = tmp_path / "out"
+    make_scan(parent / "scan-a", [scan_row("last")], source="util.c")
+    make_scan(parent / "scan-b", [scan_row("first")], source="other.c")
+    report = run(tmp_path, parent, project, source=project / "b" / "util.c")
+    assert [(row["function"], row["source"]) for row in report["rows"]] == [("last", "b/util.c"), ("first", "src/other.c")]
+
+
+def test_source_that_fits_no_scan_does_not_hide_a_duplicate_name_in_another(tmp_path):
+    project = project_with(tmp_path, "a/util.c", "b/util.c", "src/other.c")
+    parent = tmp_path / "out"
+    make_scan(parent / "scan-a", [scan_row("last")], source="other.c")
+    make_scan(parent / "scan-b", [scan_row("first")], source="util.c")
+    with pytest.raises(ValueError):
+        run(tmp_path, parent, project, source=project / "src" / "other.c")
+
+
+def test_a_gate_that_raises_on_one_row_of_three_leaves_the_other_two_and_names_the_error(tmp_path):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first"), scan_row("third")])
+    inner = gate_by({"last": "survives", "third": "held_by_domain"})
+
+    def gater(case_dir, function, assumptions, out, **options):
+        if function == "first":
+            raise RuntimeError("cbmc went away")
+        return inner(case_dir, function, assumptions, out, **options)
+    report = run(tmp_path, folder, gater=gater)
+    by = {row["function"]: row for row in report["rows"]}
+    assert list(by) == ["last", "first", "third"]
+    assert by["last"]["gate"]["outcome"] == "survives" and by["last"]["decision"] == "show"
+    assert by["third"]["gate"]["outcome"] == "held_by_domain" and by["third"]["decision"] == "hold"
+    assert by["first"]["gate"]["outcome"] == "gate_error" and by["first"]["decision"] == "unknown"
+    assert "cbmc went away" in by["first"]["reason"] and "RuntimeError" in by["first"]["reason"]
+    assert by["first"]["scan"]["function"] == "first"
+    assert report["counts"] == {"show": 1, "hold": 1, "unknown": 1}
+
+
+def test_a_check_that_raises_on_one_row_leaves_the_gate_and_makes_the_row_unknown(tmp_path):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first")])
+    good = model_saying()
+
+    def decode(batch, *rest):
+        if "last in src/util.c" in json.dumps(batch):
+            raise ConnectionError("the model server went away")
+        return good(batch, *rest)
+    report = run(tmp_path, folder, use_model=True, decode_factory=lambda: decode, gater=gate_by({"last": "survives"}))
+    by = {row["function"]: row for row in report["rows"]}
+    assert by["last"]["decision"] == "unknown" and by["last"]["gate"]["outcome"] == "survives" and by["last"]["taste"] is None
+    assert "the model server went away" in by["last"]["reason"]
+    assert by["first"]["decision"] == "show"
+
+
+def test_a_row_that_cannot_be_read_is_kept_with_the_error_and_the_others_go_on(tmp_path):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first")])
+    data = json.loads((folder / "scan.json").read_text(encoding="utf-8"))
+    data["candidates"][0]["function"] = "../elsewhere"
+    (folder / "scan.json").write_text(json.dumps(data), encoding="utf-8")
+    report = run(tmp_path, folder)
+    assert [row["decision"] for row in report["rows"]] == ["unknown", "show"]
+    assert report["rows"][0]["gate"]["outcome"] == "gate_error" and "not a plain name" in report["rows"][0]["reason"]
+    assert report["rows"][0]["scan"]["function"] == "../elsewhere"
+
+
+def test_two_rows_with_one_id_are_named_in_a_limits_line(tmp_path):
+    parent = tmp_path / "out"
+    make_scan(parent / "scan-a", [scan_row("last")])
+    make_scan(parent / "scan-b", [scan_row("last")])
+    report = run(tmp_path, parent)
+    ids = [row["id"] for row in report["rows"]]
+    assert ids[0] == ids[1]
+    assert any(ids[0] in line and "more than one row" in line for line in report["limits"])
+    assert not any("more than one row" in line for line in run(tmp_path, make_scan(tmp_path / "scan-c", [scan_row("last")]))["limits"])
+
+
+def test_a_date_taken_from_the_file_time_says_so_in_the_limits(tmp_path):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last")])
+    taken = run(tmp_path, folder, date=None)
+    assert any("modification day of scan.json" in line for line in taken["limits"])
+    given = run(tmp_path, folder, date=DATE)
+    assert not any("modification day of scan.json" in line for line in given["limits"])
+
+
 # rows
 
 def test_every_candidate_is_a_row_and_a_function_that_is_not_a_candidate_is_not(tmp_path):
@@ -425,10 +509,19 @@ def test_a_scan_card_states_the_proof_as_a_fact_and_the_wrong_result_in_words(tm
 def test_a_scan_card_with_no_witness_says_what_the_sampler_found(tmp_path):
     folder = make_scan(tmp_path / "scan-a", [scan_row("last")])
     _, data = triage.load_scan(folder)[0]
-    row = {**data["candidates"][0], "witness": None, "witness_statuses": [], "sample": {"status": "sanitizer_report", "first_inputs": {"n": "00"}}}
+    row = {**data["candidates"][0], "witness": None, "witness_statuses": [], "sample": {"status": "sanitizer_report", "first_inputs": ["buf=[00 00] n=0", "buf=[01] n=0"]}}
     card = triage.scan_card(row, {**data, "date": DATE}, counted("last"), gate_result("survives"), [])
     assert card["evidence"] == "The native sampler found a sanitizer report."
-    assert "n" in card["input"]
+    # the sampler's first_inputs is a list of the draws as text (native_sample.py), not a dict
+    assert "buf=[00 00] n=0" in card["input"] and "buf=[01] n=0" in card["input"]
+
+
+def test_a_long_list_of_sampler_draws_is_cut_short(tmp_path):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last")])
+    _, data = triage.load_scan(folder)[0]
+    row = {**data["candidates"][0], "witness": None, "sample": {"status": "sanitizer_report", "first_inputs": ["x" * 150, "y" * 150]}}
+    card = triage.scan_card(row, {**data, "date": DATE}, counted("last"), gate_result("survives"), [])
+    assert card["input"].startswith("x" * 150) and len(card["input"]) <= triage.INPUT_WIDTH
 
 
 def test_a_scan_card_takes_the_first_sender_and_describes_the_callers(tmp_path):
