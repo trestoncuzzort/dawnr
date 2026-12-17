@@ -154,7 +154,7 @@ on its `vacuous` control. A sampler then takes a second look. The outcome is one
 | `held_by_domain` | the check is complete under the assumptions, and the control that contradicts them says vacuous |
 | `survives` | a counterexample remains, or the sampler finds a sanitizer report in a draw that meets the assumptions |
 | `vacuous_domain` | the assumptions rule out every input: a domain file error |
-| `unknown_at_bound` | incomplete, a timeout, or arrays the assumptions need are longer than a redraft may go: never held |
+| `unknown_at_bound` | incomplete, a timeout, or arrays the assumptions need are longer than a redraft may go: never held on the gate's account (R8 may still hold it as latent, and its reason says the check did not finish) |
 | `no_assumption` | nothing applies |
 | `gate_error` | a line the gate refuses, or a case or tool that did not run |
 
@@ -176,12 +176,18 @@ supplies the failing input, and in dawnr that is a sender the domain file names.
 sites guard an input and others do not. That is deviance, and it does not show that anything real sends the failing value,
 so R2 is now a note: it is listed in `also`, and R8's reason names the deviant sites.
 
+R8's reason says what is true of the row. With no domain file it says there is no domain file to say who sends the inputs. With a
+domain file whose senders for the row are all trusted, it says the file names only trusted senders and does not show that they send a
+failing value. Otherwise it says no sender in the domain file sends them. When the gate's outcome is `gate_error` or `unknown_at_bound`,
+it adds that the check under the domain file did not finish, so the file's assumptions were not tested on this finding. The inputs it
+names are the keys of the scan's witness, or else of the sampler's first draws when those are a dict.
+
 | rule | decision | the rule | where it comes from |
 |---|---|---|---|
 | R1 | hold | The domain file and the callers state assumptions that rule out the failing input, and the check under them is complete. | [subsurface #5209](https://github.com/subsurface/subsurface/pull/5209) |
 | R2 | note, never decides | Some call sites guard the input and others do not. It is listed in `also`, and R8's reason names the deviant sites. | [Engler et al. 2001](https://web.stanford.edu/~engler/deviant-sosp-01.pdf) |
 | R3 | hold | The scan marked its own draft as a guess, and no caller or domain fact supports the failing input. | the scan's own marking, [native_scaffold.py](native_scaffold.py) |
-| R4 | show | A person, a config file, a device file or an untrusted program or network sends the input, so any value is real. | [PX4 #29121](https://github.com/PX4/PX4-Autopilot/pull/29121), [libcoap #2230](https://github.com/obgm/libcoap/pull/2230) |
+| R4 | show | A person, a config file, a device file or an untrusted program or network sends the input, so any value is real; or the gate's outcome is `survives` under a trusted sender's `real` values, so the values the domain file says that sender sends still reach the failure. | [PX4 #29121](https://github.com/PX4/PX4-Autopilot/pull/29121), [libcoap #2230](https://github.com/obgm/libcoap/pull/2230), and for the second case [Pulse-X](https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf) |
 | R5 | (the reason R1 gives) | A trusted program sends the input and the failing value is outside what that program records sending. | [PX4 #29134](https://github.com/PX4/PX4-Autopilot/pull/29134) |
 | R6 | hold | The domain file lists the behaviour as intended. | [json-c linkhash.c](https://github.com/json-c/json-c/blob/master/linkhash.c) |
 | R7 | show | The assumptions rule out every input, so the file or the callers' reading is wrong: shown as a domain file error. | [NATIVE-CASES.md](NATIVE-CASES.md) |
@@ -242,8 +248,13 @@ reason and its sources, and the report ends with its limits.
 
 With `--json OUT`, the same report in full, as `dawnr-triage/1`: for each row its id (`scan:REPOSITORY@REVISION:FUNCTION`),
 the scan's own row, the caller count, the gate's result, the rule, `overruled` (R4 when the checklist held a finding R4 had shown,
-otherwise null), the checklist's answers when a model was asked, the decision, the reason and the sources; also the counts, the model used and how many questions it was asked, and the
+otherwise null), `model_error` (the error when the checklist could not run on a finding R4 showed, otherwise null), the checklist's
+answers when a model was asked, the decision, the reason and the sources; also the counts, the model used and how many questions it was asked, and the
 limits.
+
+If the checklist cannot run on a finding R4 showed, for instance because the model server is down, the finding stays shown by R4, its
+reason ends with a sentence naming the error, `model_error` holds the error, and the report's limits say so. A model that is down never
+holds a finding.
 
 Two things a person should know when reading it:
 
@@ -295,7 +306,7 @@ Each was opened at its address and checked on 2026-12-17.
 - Gousios et al., ICSE 2015, the integrator's view of pull-based development: https://repository.tudelft.nl/file/File_656204d3-25e9-4d4b-a4ec-094d3928e60d
 - Watanabe et al. 2025, agentic pull requests on GitHub: https://arxiv.org/abs/2509.14745
 - Kang et al., ICSE 2022, "Detecting False Alarms from Automatic Static Analysis Tools: How Far are We?": https://arxiv.org/abs/2202.05982
-- Le et al., OOPSLA 2022, "Finding Real Bugs in Big Programs with Incorrectness Logic": https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf
+- Le et al., OOPSLA 2022, "Finding Real Bugs in Big Programs with Incorrectness Logic" (Pulse-X; its reporting policy, page 3, is to report bugs only if they are manifest, and page 7 defines a latent error): https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf
 - O'Hearn, POPL 2020, "Incorrectness Logic": https://discovery.ucl.ac.uk/10095439/1/IL.pdf
 - Liu et al. 2022, "What Makes Good In-Context Examples for GPT-3?": https://arxiv.org/abs/2101.06804
 - Geifman and El-Yaniv, NeurIPS 2017, "Selective Classification for Deep Neural Networks": https://arxiv.org/abs/1705.08500

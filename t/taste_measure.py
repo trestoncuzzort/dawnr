@@ -11,7 +11,7 @@ made under `--work` (in WSL, `/root/taste-work`), never inside the repository. E
 `git fetch --depth 1 origin REVISION`, then `prepare` runs once, with no shell, and the scan is triaged.
 
     scans      triage each downloaded scan, with the project's domain file or with none. With no model this is the clean rules-only number;
-               with `--model` the taste check also reads the rows no rule decided.
+               with `--model` the taste check reads only the rows R4 shows.
     fixtures   caller counting on each merged fixture's function at its revision. A belief the callers all hold is mapped through the harness
                call onto the harness's own input, and the fixture is checked again with it assumed. `lost` means the counterexample went away
                under that belief, which hides a real bug. `kept` means it stayed. `not_exercised` means no belief could be mapped.
@@ -578,7 +578,7 @@ def build_parser() -> argparse.ArgumentParser:
     scans.add_argument("--work", type=Path, default=DEFAULT_WORK, help="where the projects are fetched (default /root/taste-work, never inside the repository)")
     scans.add_argument("--domains", type=Path, default=DEFAULT_DOMAINS, help="the folder of SCAN.json domain files (default t/taste/domains)")
     scans.add_argument("--out", type=Path, required=True, help="where the reports and the gate's work go")
-    scans.add_argument("--model", action="store_true", help="also run the taste check on the rows no rule decided (off by default)")
+    scans.add_argument("--model", action="store_true", help="also run the taste check on the rows R4 shows (off by default)")
     scans.add_argument("--only", action="append", default=[], help="run only this scan; may be repeated")
     fixtures = sub.add_parser("fixtures", help="count callers for each merged fixture and check it again with the belief assumed")
     _common(fixtures)
