@@ -111,8 +111,10 @@ off the code, and the sites that break a belief most callers hold are the ones t
 deviant sites.
 
 A belief forms only when there is at least one call site, every site passes something with a known bound, and the
-function is not public. A public function has callers outside the project, so the callers seen here prove nothing about
-it and make no assumption for the gate. A file with a call is run through the C preprocessor, so a macro that calls the
+function is not public and its name is not used as a value. A public function has callers outside the project, so the
+callers seen here prove nothing about it and make no assumption for the gate. A function whose name stands in an
+initializer, an assignment, an argument, a return or `&f` can be called through that value, and those calls are not
+seen, so it forms no belief either, and the parameter's note names the place. A file with a call is run through the C preprocessor, so a macro that calls the
 function counts as a call. A file that does not preprocess, for instance because a generated header is missing, is read
 as plain text, and its sites say so.
 
