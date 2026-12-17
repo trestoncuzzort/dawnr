@@ -6,7 +6,9 @@
 
 The key is the sha256 of the model id, a newline, and the messages as sorted-key JSON. The file is JSONL, one
 {"key", "model", "messages", "reply"} line per new call, appended as the call finishes and read again on start.
-In replay mode a key that is not on file raises LookupError and `decode` is never called.
+In replay mode a key that is not on file raises LookupError and `decode` is never called. A line that cannot be read (a torn tail,
+a corrupt line, a row that is not an object with a text key and reply) is skipped, never silently: `skipped` lists (line number,
+reason), a warning names them on load, and the LookupError for a missing key says how many lines were skipped.
 
 INVENTED: searched for a replay cache for chat calls in t/ (python_beside, spec_first): none keeps prompts and replies by hash.
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import warnings
 from pathlib import Path
 
 
@@ -27,29 +30,42 @@ class Recorder:
         self.model = model
         self.replay = replay
         self.replies: dict[str, str] = {}
+        self.skipped: list[tuple[int, str]] = []      # (line number counted from 1, reason) for every line that could not be read
         self.fresh_line = False       # the file ends without a newline: the next row must start on a new line
         if self.path.exists():
-            # split on "\n" alone: str.splitlines() also cuts at U+2028, U+2029, U+0085 and others, which a prompt or reply may carry
-            text = self.path.read_bytes().decode("utf-8")
-            lines = text.split("\n")
-            for line in lines:
-                if not line.strip():
+            # split the bytes on b"\n" alone and decode each line on its own: str.splitlines() also cuts at U+2028, U+2029
+            # and U+0085, which a prompt or reply may carry, and a crash may cut a multibyte character in the last line
+            raw = self.path.read_bytes()
+            self.fresh_line = bool(raw) and not raw.endswith(b"\n")
+            for number, chunk in enumerate(raw.split(b"\n"), start=1):
+                if not chunk.strip():
                     continue
                 try:
-                    row = json.loads(line)
-                    self.replies[row["key"]] = row["reply"]
-                except (ValueError, KeyError, TypeError):
-                    # a line cut short by a crash (a torn fragment stays on its own line once the next row is appended):
-                    # that call is simply asked again, and a replay of it raises LookupError
+                    row = json.loads(chunk.decode("utf-8"))
+                    if not isinstance(row, dict):
+                        raise ValueError("not a JSON object")
+                    if not isinstance(row.get("key"), str) or not isinstance(row.get("reply"), str):
+                        raise ValueError("key or reply is missing or is not text")
+                except ValueError as error:            # json errors and UnicodeDecodeError are both ValueError
+                    self.skipped.append((number, f"{type(error).__name__}: {error}"))
                     continue
-            self.fresh_line = bool(lines[-1].strip())
+                self.replies[row["key"]] = row["reply"]
+            if self.skipped:
+                warnings.warn(f"{self.path}: {self.skipped_text()}; those calls are asked again, "
+                              "and a replay of one raises LookupError", stacklevel=2)
+
+    def skipped_text(self) -> str:
+        n = len(self.skipped)
+        where = ", ".join(f"line {number} ({reason})" for number, reason in self.skipped[:5])
+        return f"skipped {n} line{'' if n == 1 else 's'} that could not be read: {where}" + (", ..." if n > 5 else "")
 
     def ask(self, messages: list[dict], decode, max_new: int = 700) -> str:
         key = key_of(self.model, messages)
         if key in self.replies:
             return self.replies[key]
         if self.replay:
-            raise LookupError(f"no recorded reply for key {key} (model {self.model})")
+            note = f"; {self.skipped_text()}" if self.skipped else ""
+            raise LookupError(f"no recorded reply for key {key} (model {self.model}){note}")
         reply = decode([messages], 0.0, 0, None, max_new)[0][0]
         if not isinstance(reply, str):
             raise TypeError(f"model {self.model} gave a reply of type {type(reply).__name__}, not text; nothing was recorded")
