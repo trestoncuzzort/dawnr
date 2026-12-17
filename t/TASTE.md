@@ -27,7 +27,8 @@ showed it anyway, so the score was not helped by this.
 The same run says more about raw scan findings, the part the filter is for: it held 3 of the 9 scan rows, and all 6 it
 showed went unused. It held none of the 8 raw findings behind merged fixes. Neither set can show whether the bar is
 reached: 36 of the 37 December cards were useful, so showing everything already leaves 1 of 37 unused; and since every
-scan row is unused, holding every raw finding would reach the same 1 of 37 with no judgement at all. A real test needs
+scan row is unused, holding every raw finding would reach the same 1 of 37 with no judgement at all, while holding the 8
+raw findings behind merged fixes, which that share does not count. A real test needs
 raw findings with both outcomes, each labelled by a decision about that finding, such as `--mark` given before looking at
 what triage decided. The prediction file's amendment says this in full.
 
