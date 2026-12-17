@@ -243,6 +243,35 @@ def test_build_private_rows_hold_id_and_stripped_text_only(tmp_path):
     assert rows["pr:acme/widget#1"] == {"id": "pr:acme/widget#1", "text": "Fix.\nthe real text"}
 
 
+def build_with_cache(tmp_path, leave_out=None):
+    kept = pr(1, state="MERGED", body="kept body")
+    left = pr(2, repo="Someone-Private/toy", body="LEFTMARK")
+    raw = write_pages(tmp_path, page([kept, left]))
+    if leave_out is not None:
+        (tmp_path / "leave-out.json").write_text(json.dumps(leave_out), encoding="utf-8")
+    pub, priv = tmp_path / "out" / "corpus.jsonl", tmp_path / "priv" / "bodies.jsonl"
+    counts = corpus.build(raw, LABELS, ME, record.Recorder(tmp_path / "calls.jsonl", "model-1"), scripted([]), pub, priv)
+    return counts, pub, priv
+
+
+def test_a_repository_whose_owner_is_in_the_cache_leave_out_file_reaches_neither_file(tmp_path):
+    counts, pub, priv = build_with_cache(tmp_path, {"owners": ["someone-private"], "why": "a private person's own projects"})
+    assert counts == {"useful": 1}
+    for path in (pub, priv):
+        text = path.read_text(encoding="utf-8")
+        assert "Someone-Private" not in text and "LEFTMARK" not in text and "acme/widget" in text
+
+
+def test_with_no_leave_out_file_in_the_cache_nothing_is_left_out(tmp_path):
+    counts, pub, _ = build_with_cache(tmp_path)
+    assert counts == {"useful": 1, "none": 1}
+    assert "Someone-Private/toy" in pub.read_text(encoding="utf-8")
+
+
+def test_the_labels_file_names_no_owner_to_leave_out():
+    assert "leave" not in LABELS.read_text(encoding="utf-8").lower()
+
+
 def test_build_again_asks_no_model(tmp_path):
     _, pub, _, calls = run_build(tmp_path)
     first = pub.read_text(encoding="utf-8")

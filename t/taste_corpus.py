@@ -5,7 +5,9 @@
     build(raw, manual, login, recorder, decode, public_out, private_out) -> counts by label
     export_training(corpus, marks, out) -> number of chat rows
 
-A pull request opened in a private repository or in the account's own repository is dropped. The label is about the finding, not
+A pull request opened in a private repository, in the account's own repository or in a repository of an owner on the leave-out list is
+dropped. The leave-out list is leave-out.json in the cache folder, {"owners": [...], "why": "..."}: it is kept with the private record
+so that no name on it enters the repository, and a cache with no such file leaves nothing out. The label is about the finding, not
 the pull request: merged, landed as a commit or fixed another way is useful; closed with a stated reason is not useful; closed in a
 sweep with no comment is weak not useful; closed by the account is excluded; open (or closed with no recorded reason) is none.
 The sets of keys and the sweeps are in taste/labels.json, with neutral reason tags only.
@@ -183,12 +185,21 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+def leave_out_owners(path: Path) -> list[str]:
+    """The owners whose repositories stay out of the public file, from the leave-out file kept beside the raw pages; none when there is no file."""
+    path = Path(path)
+    if not path.is_file():
+        return []
+    return [owner for owner in json.loads(path.read_text(encoding="utf-8-sig")).get("owners") or [] if isinstance(owner, str)]
+
+
 def build(raw: Path, manual: Path, login: str, recorder: record.Recorder, decode, public_out: Path, private_out: Path) -> dict:
     manual_sets = json.loads(Path(manual).read_text(encoding="utf-8"))
     public, private, counts = [], [], {}
+    skipped = {login.lower(), *(owner.lower() for owner in leave_out_owners(Path(raw).parent / "leave-out.json"))}
     for pr in load_pages(raw):
         repo = pr["repository"]
-        if repo["isPrivate"] or (repo.get("owner") or {}).get("login", "").lower() == login.lower():
+        if repo["isPrivate"] or (repo.get("owner") or {}).get("login", "").lower() in skipped:
             continue
         name, basis = label(pr, manual_sets, login)
         text = strip_private(first_body(pr))
@@ -261,7 +272,7 @@ def main(argv=None) -> int:
 
     def account(p):
         p.add_argument("--login", required=True, help="the account whose pull requests these are")
-        p.add_argument("--cache", type=Path, required=True, help="private folder outside the repository: prs.json, bodies.jsonl, calls.jsonl")
+        p.add_argument("--cache", type=Path, required=True, help="private folder outside the repository: prs.json, bodies.jsonl, calls.jsonl, and leave-out.json (owners to leave out) if any")
 
     def building(p):
         account(p)
