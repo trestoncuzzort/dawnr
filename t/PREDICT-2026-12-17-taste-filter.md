@@ -14,3 +14,48 @@ Measured with `t/taste_measure.py` and `t/taste_scorecard.py`. Labels: `t/taste/
 - P9. Cohere cost of the whole measurement: under 15 US dollars, point guess 5.
 
 Decision rule, fixed now: if the model step holds more useful findings than not-useful ones over the test sets, `dawnr triage` ships with the model off unless `--model` is given; otherwise it runs whenever a provider is configured.
+
+## Result (2026-12-17)
+
+Measured on 2026-12-17 with `t/taste_measure.py` (`scans`, `fixtures`, `cards`, `score`), as `t/TASTE.md` describes. The model was command-a-03-2025 through `t/recipes/cohere_proxy.py`, for the cards and for the checklist. The plan named command-a-reasoning-08-2025. On the day it answered small calls, but every card-sized prompt timed out (no reply in 150 seconds, with thinking on or off), so the plain Command A model did all of it, and the checklist prompt was not changed. The model's answers are in `t/taste/answers-2026-12-17.jsonl`. Every model call is recorded outside the repository, and `--replay` recomputes each step from that record with no model.
+
+| | predicted | measured | held |
+|---|---|---|---|
+| P1 scan rows held, no domain file | 3 to 6 of 9 (4) | 3 of 9 | yes |
+| P2 scan rows held, with domain files | 5 to 9 of 9 (7) | 3 of 9 | no |
+| P3 fixtures lost; fixtures exercised | 0 of 8; 0 to 4 (1) | 0 of 8; 0 | yes; yes |
+| P4 useful test cards the model holds | 0 to 5 of 36 (2) | 1 of 36 | yes |
+| P5 Subsurface #5209 | held or unknown (60%) | shown | no |
+| P6 test pool, shown findings unused | 3% to 17% (9%) | 7 of 42 (16.7%) | yes, at the top of the range |
+| P7 test cards answered unknown | 5% to 30% (12%) | 1 of 37 (2.7%) | no |
+| P8 train: weak held; not useful held | 8 to 16 of 20 (12); 2 or 3 of 3 | 0 of 20; 0 of 3 | no; no |
+| P9 Cohere cost | under 15 USD (5) | 0.91 USD | yes |
+
+The test pool (the 37 pull request cards from 2026-12-01 and the 9 scan rows, no domain files):
+
+| | shown | unused among shown | useful held |
+|---|---|---|---|
+| show everything | 46 | 10 (21.7%) | 0 of 36 |
+| rules only | 43 | 7 (16.3%) | 0 of 36 |
+| rules and the model | 42 | 7 (16.7%) | 1 of 36 |
+
+The goal was under 10% of shown findings unused. This build does not reach it.
+
+What held what:
+
+- Rules with no domain file held 3 scan rows: `uv__get_surrogate_value` (R1: both callers loop only while the length is not 0, and the check is complete under that), and `is_cache_key` and `decode_segment` (R3: the scan marked its own draft a guess, and nothing supports the failing input).
+- With the domain files the rules held `uv__get_surrogate_value` (R1), `hashlittle` (R6: its comment says the read past the key end is on purpose) and `decode_segment` (R3). `is_cache_key` went from held to shown. Its domain line compares the count with the array's length, a form the gate does not read, so the gate said `unknown_at_bound`, and R3, which needs no assumption at all, stopped applying. Four of the eight domain lines are in a form the gate does not read. The gate held `coap_base64_decode_buffer` under `len_len == 1`, but R4 shows it, because the WebSocket key it decodes comes from an untrusted peer.
+- The model held 2 of the 109 pull request cards it judged, and both were useful: zephyr #123506 (train) and keepalived #2783 (test), each on C6, because the text says the callers already rule the input out. It answered C3 (an exact wrong result) yes on all 109, C4 (only by breaking a documented rule) no on all 109, and C5 (intended) no on 108. On the 4 scan rows no rule decided it answered unknown, and an unknown row is shown.
+
+Decision rule: the model step held more useful findings (1) than not-useful ones (0) over the test sets, so `dawnr triage` ships with the model off unless `--model` is given.
+
+What this thin test can and cannot show:
+
+- The test split holds one not-useful pull request card. The pooled share rests on 10 not-useful rows, and 9 of them are the scan rows that shaped the idea of caller counting, so they are not a clean held-out set. One row moves the share by about 2 points.
+- The pull request cards have no domain file and no gate, so they measure only the model against showing everything.
+- No fixture was exercised (no caller belief formed), so the fixtures show that nothing was lost, not that the gate keeps real bugs.
+- The domain files were written after the outcomes were known, by the same author as these predictions.
+- One model on one day. The proxy does not pass a temperature, so Cohere's default applied. The record replays exactly.
+- The model read each pull request's first text, which argues for the fix. The three not-useful pull requests in the tuning split were closed for reasons only the maintainers stated (a trusted peer, a misconfiguration, a change that only made the code stricter), which neither the card nor that text holds.
+
+Cost: 0.91 US dollars for 306 calls through the proxy (423,846 prompt and 29,444 completion tokens, from the proxy log), plus 5 direct calls of a few tokens each while checking the reasoning model's timeouts. The Cohere ledger's total stays far under the 15 US dollar stop.
