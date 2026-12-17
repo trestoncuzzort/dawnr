@@ -322,10 +322,11 @@ def test_a_failed_prepare_leaves_no_mark_and_is_run_again(tmp_path):
 # ----- the scans -----
 
 def small_manifest():
-    return {"format": measure.FORMAT, "split": "2026-12-01", "fixtures": [], "scans": [
+    return {"format": measure.FORMAT, "split": "2026-12-01", "scans": [
         {"scan": "alpha", "repo": "o/alpha", "revision": REVISION, "date": "2026-12-11", "includes": ["include", "."], "defines": ["X=1"], "prepare": "cmake -S . -B build",
          "label": "not_useful"},
-        {"scan": "beta", "repo": "o/beta", "revision": REVISION, "date": "2026-11-20", "includes": [], "defines": [], "prepare": None, "label": "not_useful"}]}
+        {"scan": "beta", "repo": "o/beta", "revision": REVISION, "date": "2026-11-20", "includes": [], "defines": [], "prepare": None, "label": "not_useful"}],
+        "fixtures": [{"case": name, "repository": "o/x", "revision": REVISION, "function": "f"} for name in ("a", "b", "c", "d")]}
 
 
 def triage_report(rows, counts=None):
@@ -770,7 +771,8 @@ def test_score_joins_cards_scans_and_fixtures_into_the_scorecard(tmp_path):
     assert result["with_domain"]["score"]["splits"]["test"]["scan"]["rules_only_unused_share"] == {"count": 1, "of": 1, "share": 1.0}
     fixtures = plain["score"]["splits"]["test"]["fixture"]
     assert fixtures["rows"] == 4 and fixtures["useful_held"] == {"count": 1, "of": 4, "share": 0.25}
-    assert result["fixtures"] == fixture_rows(lost=1)
+    assert result["fixture_outcomes"] == fixture_rows(lost=1)
+    assert result["fixtures"] == {"lost": 1, "kept": 1, "not_exercised": 2, "other": {}}
     assert result["unknown_test_pr_cards"] == {"count": 1, "of": 3, "share": 1 / 3}
     assert result["model_default"] == "on"
     assert result["format"] == "dawnr-taste-scorecard/1" and result["split"] == "2026-12-01"
@@ -870,3 +872,147 @@ def test_the_new_files_have_no_em_dash_and_the_modules_use_only_the_standard_lib
             for module in modules:
                 top = module.split(".")[0]
                 assert top in sys.stdlib_module_names or top in local or top == "pytest", f"{name} imports {module}"
+
+
+# ----- fix round 1: failed rows, mismatched inputs, the fixtures tally, the private count, the fixtures file kept row by row -----
+
+def score_with(tmp_path, *, cards=None, without=None, with_domain=(), fixtures=None):
+    """run_score on files made from the arguments, with defaults that are all well formed."""
+    manifest_path = write(tmp_path / "manifest.json", small_manifest())
+    cards = cards or [write_lines(tmp_path / "cards.jsonl", [card_row("pr:1")])]
+    if without is None:
+        without = [write(tmp_path / "alpha-without.json", triage_report([triage_row("a1")])), write(tmp_path / "beta-without.json", triage_report([triage_row("b1")]))]
+    fixtures = fixtures or write(tmp_path / "fixtures.json", fixture_rows())
+    return measure.run_score(cards=cards, scans_without=without, scans_with=list(with_domain), fixtures=fixtures, manifest=manifest_path, out=tmp_path / "out.json")
+
+
+FAILED_REASONS = ("triage failed on this row before the gate finished (OSError: x), so no decision was made",
+                  "triage stopped on this row after the gate (LookupError: replay), so no decision was made")
+
+
+def test_score_refuses_a_row_that_failed_and_names_the_row_and_the_file(tmp_path):
+    for number, reason in enumerate(FAILED_REASONS):
+        folder = tmp_path / str(number)
+        bad = write(folder / "alpha-without.json", triage_report([triage_row("ok"), triage_row("boom", "unknown", reason=reason)]))
+        good = write(folder / "beta-without.json", triage_report([triage_row("b1")]))
+        with pytest.raises(measure.MeasureError, match=r"alpha-without\.json.*scan:o/x@012345678901:boom"):
+            score_with(folder, without=[bad, good])
+        assert not (folder / "out.json").exists()
+
+
+def test_score_refuses_a_failed_row_in_a_report_with_domain_files_too(tmp_path):
+    bad = write(tmp_path / "alpha-with.json", triage_report([triage_row("boom", "unknown", reason=FAILED_REASONS[0])]))
+    good = write(tmp_path / "beta-with.json", triage_report([triage_row("b1")]))
+    with pytest.raises(measure.MeasureError, match=r"alpha-with\.json.*boom"):
+        score_with(tmp_path, with_domain=[bad, good])
+
+
+def test_scans_exit_non_zero_when_a_row_failed_and_zero_when_none_did(tmp_path, monkeypatch, capsys):
+    def summary(failed):
+        return lambda *_a, **_k: [{"scan": "alpha", "variant": "without", "model": True, "report": "r.json", "counts": {"show": 0, "unknown": 1, "hold": 0}, "failed": failed}]
+    argv = ["scans", "--without-domain", "--scans", str(tmp_path), "--out", str(tmp_path / "out"), "--work", str(tmp_path / "work")]
+    monkeypatch.setattr(measure, "run_scans", summary(1))
+    assert measure.main(argv) != 0
+    seen = capsys.readouterr()
+    assert "1 failed" in seen.out and "alpha" in seen.err
+    monkeypatch.setattr(measure, "run_scans", summary(0))
+    assert measure.main(argv) == 0
+
+
+def test_score_refuses_a_card_id_that_appears_twice_across_the_files(tmp_path):
+    first = write_lines(tmp_path / "cards-test.jsonl", [card_row("pr:1"), card_row("pr:2")])
+    second = write_lines(tmp_path / "cards-again.jsonl", [card_row("pr:2"), card_row("pr:3")])
+    with pytest.raises(measure.MeasureError, match=r"pr:2.*cards-test\.jsonl.*cards-again\.jsonl"):
+        score_with(tmp_path, cards=[first, second])
+    twice = write_lines(tmp_path / "cards-twice.jsonl", [card_row("pr:9"), card_row("pr:9")])
+    with pytest.raises(measure.MeasureError, match="pr:9"):
+        score_with(tmp_path, cards=[twice])
+
+
+def test_score_refuses_fixtures_that_are_not_the_manifests_fixtures(tmp_path):
+    short = write(tmp_path / "short.json", fixture_rows()[:3])
+    with pytest.raises(measure.MeasureError, match=r"missing.*\bd\b"):
+        score_with(tmp_path, fixtures=short)
+    extra = write(tmp_path / "extra.json", fixture_rows() + [{**fixture_rows()[0], "case": "zzz"}])
+    with pytest.raises(measure.MeasureError, match=r"zzz.*not in the manifest"):
+        score_with(tmp_path, fixtures=extra)
+    twice = write(tmp_path / "twice.json", fixture_rows() + [fixture_rows()[0]])
+    with pytest.raises(measure.MeasureError, match="more than once"):
+        score_with(tmp_path, fixtures=twice)
+
+
+def test_score_refuses_a_mix_of_model_and_no_model_reports_in_one_list(tmp_path):
+    mixed = [write(tmp_path / "alpha-without-model.json", triage_report([triage_row("a1")])), write(tmp_path / "beta-without.json", triage_report([triage_row("b1")]))]
+    with pytest.raises(measure.MeasureError, match=r"model.*alpha-without-model\.json.*beta-without\.json"):
+        score_with(tmp_path, without=mixed)
+    mixed_with = [write(tmp_path / "alpha-with.json", triage_report([])), write(tmp_path / "beta-with-model.json", triage_report([]))]
+    with pytest.raises(measure.MeasureError, match="model"):
+        score_with(tmp_path, with_domain=mixed_with)
+
+
+def test_score_accepts_a_model_list_and_a_no_model_list_side_by_side(tmp_path):
+    with_model = [write(tmp_path / "alpha-with-model.json", triage_report([triage_row("a1")])), write(tmp_path / "beta-with-model.json", triage_report([triage_row("b1")]))]
+    result = score_with(tmp_path, with_domain=with_model)
+    assert result["with_domain"] is not None
+
+
+def test_the_fixtures_tally_counts_lost_kept_not_exercised_and_the_rest_by_name(tmp_path):
+    names = ["a", "b", "c", "d"]
+    rows = [{**fixture_rows()[i], "case": name, "outcome": outcome} for i, (name, outcome) in enumerate(zip(names, ["lost", "kept", "gate_error", "gate_error"]))]
+    result = score_with(tmp_path, fixtures=write(tmp_path / "f.json", rows))
+    assert result["fixtures"] == {"lost": 1, "kept": 1, "not_exercised": 0, "other": {"gate_error": 2}}
+    assert result["fixture_outcomes"] == rows
+
+
+def test_the_cards_count_the_ids_the_private_file_lacks_and_say_so_on_stderr(tmp_path, capsys):
+    private = tmp_path / "bodies.jsonl"
+    private.write_text(json.dumps({"id": "pr:e", "text": "a body"}) + "\n", encoding="utf-8")
+    rows = run_cards(tmp_path, "test", Model(SHOW), private=private)
+    assert [r["private_text"] for r in rows] == [True, False]
+    assert read_jsonl(tmp_path / "cards.jsonl")[1]["private_text"] is False
+    err = capsys.readouterr().err
+    assert "1 of 2" in err and "pr:f" in err
+    # a run with no private file lacks every id
+    (tmp_path / "again").mkdir()
+    run_cards(tmp_path / "again", "test", Model(SHOW))
+    assert "2 of 2" in capsys.readouterr().err
+
+
+def test_the_cards_say_nothing_about_the_private_file_when_none_is_missing(tmp_path, capsys):
+    private = tmp_path / "bodies.jsonl"
+    private.write_text("".join(json.dumps({"id": i, "text": "a body"}) + "\n" for i in ("pr:e", "pr:f")), encoding="utf-8")
+    run_cards(tmp_path, "test", Model(SHOW), private=private)
+    assert "private" not in capsys.readouterr().err
+
+
+def test_the_scorecard_reports_how_many_test_cards_had_no_private_text(tmp_path):
+    cards = write_lines(tmp_path / "c.jsonl", [{**card_row("pr:1"), "private_text": True}, {**card_row("pr:2"), "private_text": False}, card_row("pr:3")])
+    result = score_with(tmp_path, cards=[cards])
+    assert result["cards_without_private_text"] == {"count": 1, "of": 2, "share": 0.5}
+
+
+def test_the_fixtures_file_is_written_after_each_fixture_so_a_crash_keeps_the_rows_before_it(tmp_path):
+    directory = fixture_case(tmp_path, HARNESS, (("len", "unsigned int"), ("b0", "unsigned char")))
+    second = directory / "toy2"
+    second.mkdir()
+    case = json.loads((directory / "toy" / "case.json").read_text(encoding="utf-8"))
+    case["id"] = "toy2"
+    (second / "case.json").write_text(json.dumps(case), encoding="utf-8")
+    manifest = toy_manifest()
+    manifest["fixtures"].append({**manifest["fixtures"][0], "case": "toy2"})
+    asked = []
+
+    def counter(project, name, **options):
+        asked.append(name)
+        if len(asked) == 2:
+            raise RuntimeError("the machine went away")
+        return counted({"n": parameter(0, None)})
+
+    def fetcher(repo, revision, work, runner, **_):
+        return Path(work) / "tree"
+
+    with pytest.raises(RuntimeError, match="went away"):
+        measure.run_fixtures(manifest, fixtures=directory, work=tmp_path / "work", out=tmp_path / "out", runner=None, fetcher=fetcher, counter=counter,
+                             gater=None, repo_root=tmp_path / "repo")
+    kept = json.loads((tmp_path / "out" / "fixtures.json").read_text(encoding="utf-8"))
+    assert [row["case"] for row in kept] == ["toy"] and kept[0]["outcome"] == "not_exercised"
