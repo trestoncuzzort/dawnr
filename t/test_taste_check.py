@@ -71,10 +71,16 @@ def test_checklist_shape():
     ({"C1": "program", "C2": "no", "C3": "yes"}, ("hold", "C2")),
     ({"C1": "person", "C3": "yes", "C4": "no", "C5": "no", "C6": "no"}, ("show", "C3")),
     ({"C1": "program", "C2": "yes", "C3": "yes", "C4": "no", "C5": "no", "C6": "no"}, ("show", "C3")),
-    ({"C1": "internal", "C3": "yes", "C4": "no", "C5": "no", "C6": "unknown"}, ("unknown", "C6")),
+    ({"C1": "internal", "C3": "yes", "C4": "no", "C5": "no", "C6": "unknown"}, ("unknown", "C1")),
     ({"C1": "person", "C3": "unknown", "C4": "no", "C5": "no", "C6": "no"}, ("unknown", "C3")),
     ({"C1": "person", "C3": "maybe", "C4": "no", "C5": "no", "C6": "no"}, ("unknown", "C3")),
-    ({"C1": "person", "C3": "yes", "C4": "maybe", "C5": "no", "C6": "no"}, ("unknown", "C4")),
+    ({"C1": "person", "C3": "yes"}, ("show", "C3")),
+    ({"C1": "network", "C3": "yes", "C4": "unknown", "C5": "maybe"}, ("show", "C3")),
+    ({"C1": "person", "C3": "yes", "C4": "maybe", "C5": "no", "C6": "no"}, ("show", "C3")),
+    ({"C1": "program", "C2": "unknown", "C3": "yes"}, ("unknown", "C2")),
+    ({"C1": "program", "C3": "yes"}, ("unknown", "C2")),
+    ({"C1": "unknown", "C3": "yes"}, ("unknown", "C1")),
+    ({"C1": "person"}, ("unknown", "C3")),
     ({}, ("unknown", "C3")),
 ])
 def test_decide_table(answers, expected):

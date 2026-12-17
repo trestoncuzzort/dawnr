@@ -77,7 +77,8 @@ def _answer(answers: dict, item: str) -> str:
 
 def decide(answers: dict) -> tuple[str, str]:
     """(decision, item) from the answers. Hold, in this order: C3 no, C4 yes, C5 yes, C6 yes, program with C2 no (named C2).
-    Show: C3 yes, no hold case, and a real sender. Unknown otherwise, naming the first item that blocks a decision."""
+    Show: C3 yes, none of those five true (an unknown C4, C5 or C6 does not make its hold case true), and a real sender.
+    Unknown otherwise, naming the first item that blocks a decision: C3, then C2 (program), then C1."""
     a = {item: _answer(answers, item) for item in _IDS}
     if a["C3"] == "no":
         return "hold", "C3"
@@ -89,9 +90,8 @@ def decide(answers: dict) -> tuple[str, str]:
         return "hold", "C6"
     if a["C1"] == "program" and a["C2"] == "no":
         return "hold", "C2"
-    for item in ("C3", "C4", "C5", "C6"):
-        if a[item] != ("yes" if item == "C3" else "no"):
-            return "unknown", item
+    if a["C3"] != "yes":
+        return "unknown", "C3"
     if a["C1"] in REAL_SENDERS:
         return "show", "C3"
     if a["C1"] == "program":
