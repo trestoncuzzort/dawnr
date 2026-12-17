@@ -6,10 +6,10 @@
     taste_marks.py scan         --picked FILE --work DIR --out DIR [--jobs 3] [--seconds 7200] [--dawnr T_DIR] [--resume]
     taste_marks.py scan-project --tree DIR --repo OWNER/NAME --revision SHA --files FILE --out DIR [--resume]       (runs inside the sandbox)
     taste_marks.py rows         --picked FILE --work DIR --scans DIR --out FILE
-    taste_marks.py seal         --rows FILE --run DIR --out FILE
-    taste_marks.py sheet        --rows FILE --seed TEXT --out DIR
-    taste_marks.py score        --sealed FILE --sha HEX --key FILE --marks FILE --out FILE
-    taste_marks.py counts       --work DIR --scans DIR
+    taste_marks.py seal         --rows FILE --run DIR --head SHA --out FILE
+    taste_marks.py sheet        --rows FILE --seed TEXT --sealed FILE --out DIR
+    taste_marks.py score        (--sealed FILE --sha HEX --key FILE --marks FILE | --set SEALED SHA KEY MARKS ...) --out FILE
+    taste_marks.py counts       --work DIR --scans DIR [--scans DIR ...]
 
 The triage itself is not here: `taste_fresh.py triage-all` runs on the rows file `rows` writes, unchanged. The steps of the test:
 
@@ -18,12 +18,15 @@ The triage itself is not here: `taste_fresh.py triage-all` runs on the rows file
    build steps, the compiler and the engine's whole-file scan all run inside it), and `scan-project` is what runs inside. `rows` turns every candidate of those scans
    into a row that `triage-all` reads, with its own scan folder.
 2. `triage-all` runs the frozen filter on the rows. `seal` writes each row's decision to a file whose SHA-256 is published before any mark exists. It holds the
-   decision of the run (the checklist's answer included) and the decision before the checklist (run 5: a row R4 showed counts as shown, whatever the checklist said).
+   decision of the run (the checklist's answer included), the decision before the checklist (run 5: a row R4 showed counts as shown, whatever the checklist said), the gate's
+   outcome of each row, and a `triage` block (the frozen commit, the student model, model and domain files used). `seal` reads the run's run.json and refuses a run that did not use
+   the model or the domain files, did not end, or has another git head than `--head`; it also refuses a report about another scan row than the row's own.
 3. `sheet` writes the findings for one person to mark, shown and held together in a shuffled order and with nothing from triage on them: the project, file, function,
    a link, what failed, the input and the sanitizer's line, all taken from the raw scan. `key.json` is the only file that links a card's number to a row. `sheet` will
    not write over a marks.csv that holds a mark or a key.json that differs from the new key.
 4. `score` joins the marks with the sealed decisions: `yes` is useful, `no` is not useful, `skip` and an empty mark are left out. It refuses when the sealed file is
-   not the one whose SHA-256 was published. It reports each run, show everything and hold everything with the measures and the verdict of taste_fresh.py.
+   not the one whose SHA-256 was published. It reports each run, show everything and hold everything with the measures and the verdict of taste_fresh.py. An extended test is scored with `--set` for each
+   set: every digest is checked, the sets must have no row in common and the same `triage` block, and a card is `SET:NUMBER`.
    `score` also counts the sealed decisions over every sealed row, marked or not (`sealed_decisions`). `counts` reads the files the commands wrote and gives the funnel of the test; every number of the test report comes from `counts` or `score`.
 
 The measure is an "effective false positive", a finding developers "did not take positive action after seeing" (Sadowski et al. 2018, CACM 61(4):58-66,
@@ -72,7 +75,9 @@ from taste_fresh import FreshError
 VENDOR_SEGMENTS = {"third_party", "thirdparty", "third-party", "vendor", "vendored", "deps", "external", "extern", "contrib"}
 DEFAULT_SEED = "taste-marks-1"
 SCAN_SECONDS = 7200
-SEALED_FORMAT = "taste-marks-sealed-1"
+SEALED_FORMAT = "taste-marks-sealed-2"
+HEAD_PATTERN = re.compile(r"[0-9a-f]{7,40}")
+GATE_UNFINISHED = ("gate_error", "unknown_at_bound")
 QUESTION = "For each finding: would you act on it (send a fix or report it to the project)? Write yes, no or skip in marks.csv. Skip means you cannot tell."
 MARK_LABELS = {"yes": fresh.USEFUL, "no": fresh.NOT_USEFUL}
 SKIPPED, EMPTY = "skip", ""
@@ -212,6 +217,7 @@ def run_pick(projects_file: Path, work: Path, per_project: int, start: int, out:
         paths = sorted({item for item in (done.stdout or "").split("\0") if item.endswith(".c") and not excluded_path(item)})
         ordered = sorted(paths, key=lambda path: order_key(seed, repo, path))
         chosen = ordered[start:start + per_project]
+        refuse_slug_collision(repo, chosen)
         rows += [{"repo": repo, "revision": revision, "file": path, "position": start + offset} for offset, path in enumerate(chosen)]
         counts.append({"repo": repo, "available": len(paths), "picked": len(chosen)})
     fresh.write_jsonl(out, rows)
@@ -228,6 +234,16 @@ def scan_command(tree: Path, files_json: Path, project_out: Path, repo: str, rev
     return fresh.sandbox_command(binds, command, seconds=seconds)
 
 
+def refuse_slug_collision(repo: str, files: list[str]) -> None:
+    """Two picked files of one project whose paths make one folder name (`a/b.c` and `a__b.c`) would share a scan folder, and the second would remove the first's."""
+    seen: dict[str, str] = {}
+    for file in files:
+        name = file_slug(file)
+        if name in seen and seen[name] != file:
+            raise FreshError(f"{repo}: {seen[name]} and {file} would both be scanned into the folder {name}")
+        seen[name] = file
+
+
 def picked_by_project(picked_file: Path) -> list[tuple[str, str, list[str]]]:
     """(repo, revision, files in pick order) for each project in the picked file, in the order of its first row."""
     found: dict[str, tuple[str, list[str]]] = {}
@@ -237,6 +253,8 @@ def picked_by_project(picked_file: Path) -> list[tuple[str, str, list[str]]]:
             raise FreshError(f"{picked_file}: {row['repo']} has two revisions, {revision} and {row['revision']}")
         if row["file"] not in files:
             files.append(row["file"])
+    for repo, (revision, files) in found.items():
+        refuse_slug_collision(repo, files)
     return [(repo, revision, files) for repo, (revision, files) in found.items()]
 
 
@@ -358,7 +376,8 @@ def read_log(path: Path, tolerate_cut_line: bool = False) -> tuple[list[dict], b
         except json.JSONDecodeError as error:
             if tolerate_cut_line and number == len(lines):
                 return entries, True
-            raise FreshError(f"{path} line {number} is not JSON: {error}") from error
+            more = "; if the last line was cut off by a sandbox that stopped, `scan --resume` repairs it" if number == len(lines) else ""
+            raise FreshError(f"{path} line {number} is not JSON: {error}{more}") from error
     return entries, False
 
 
@@ -416,9 +435,49 @@ def run_rows(picked_file: Path, work: Path, scans: Path, out: Path) -> dict:
 
 # ----- seal -----
 
-def seal_rows(rows: list[dict], run: Path) -> dict:
-    """The sealed content: for each row its run-4 decision (the decision of the run, the checklist's answer included), its run-5 decision (before the checklist) and
-    what the run says of it. A row with no report, a failed row or an unchecked one makes this refuse (taste_fresh.read_run)."""
+def candidate_of(row: dict) -> dict:
+    """The row's own candidate, as `scan.json` in its scan folder holds it (the row triage was given)."""
+    report = fresh.read_json(Path(row["scan"]) / "scan.json")
+    found = [item for item in report.get("candidates") or [] if item.get("function") == row["function"]]
+    if len(found) != 1:
+        raise FreshError(f"{row['id']}: {len(found)} candidates for the function in {row['scan']}/scan.json")
+    return found[0]
+
+
+def check_run(run: Path, head: str) -> dict:
+    """What `run.json` says of the run to seal, as the `triage` block of the sealed file. Refuses a run that did not use the model, the domain files, or the frozen
+    commit, and a run that did not end. HEAD is the frozen commit (7 to 40 hex characters); it matches the run's `git_head` as a prefix either way."""
+    head = (head or "").strip().lower()
+    if not HEAD_PATTERN.fullmatch(head):
+        raise FreshError(f"--head {head!r} is not 7 to 40 hex characters")
+    data = fresh.read_result(Path(run) / "run.json")
+    if data is None:
+        raise FreshError(f"{Path(run) / 'run.json'} is missing or is not a JSON object: seal only a folder that triage-all wrote")
+    options = data.get("options") if isinstance(data.get("options"), dict) else {}
+    found = str(data.get("git_head") or "").lower()
+    problems = []
+    if not options.get("model"):
+        problems.append("the run did not use the model")
+    if not options.get("domains"):
+        problems.append("the run did not use domain files")
+    if not options.get("student_name"):
+        problems.append("the run names no student model")
+    if not data.get("ended"):
+        problems.append("the run did not end (ended is not set)")
+    if not HEAD_PATTERN.fullmatch(found) or not (found.startswith(head) or head.startswith(found)):
+        problems.append(f"the run's git_head {data.get('git_head')!r} is not the frozen head {head}")
+    if problems:
+        raise FreshError(f"{Path(run) / 'run.json'}: " + "; ".join(problems))
+    return {"git_head": data["git_head"], "student_name": options["student_name"], "model": True, "domains": True}
+
+
+def seal_rows(rows: list[dict], run: Path, head: str) -> dict:
+    """The sealed content: the run's `triage` block (frozen head, student model, model and domain files used), and for each row its run-4 decision (the decision of the
+    run, the checklist's answer included), its run-5 decision (before the checklist), the gate's outcome and what the run says of it. A row with no report, a failed row,
+    an unchecked one, a report made without the model or about another scan row than the row's own makes this refuse (taste_fresh.read_run and more)."""
+    if not rows:
+        raise FreshError("the rows file holds no rows")
+    triage = check_run(run, head)
     labelled = [{**row, "label": fresh.USEFUL, "stratum": "marks"} for row in rows]          # read_run wants a label and a stratum; neither is used here
     scored, problems = fresh.read_run("run4", Path(run), labelled)
     if problems:
@@ -427,14 +486,20 @@ def seal_rows(rows: list[dict], run: Path) -> dict:
     for item, row in zip(scored, rows):
         report = fresh.read_json(Path(run) / f"{fresh.slug(row['id'])}.json")
         entry = next(entry for entry in report["rows"] if entry.get("function") == row["function"])
+        if not item["model_used"]:
+            problems.append(("run4", row["id"], "the report says the model was not used"))
+        if entry.get("scan") != candidate_of(row):
+            problems.append(("run4", row["id"], "the report's scan row is not the candidate in the row's scan folder (rows were made again after triage?)"))
         shown_by_r4 = item["rule"] == "R4" or item["overruled"] == "R4"
         sealed.append({"id": row["id"], "run4": item["decision"], "run5": "show" if shown_by_r4 else item["decision"], "rule": item["rule"], "overruled": item["overruled"],
-                       "model_error": entry.get("model_error")})
-    return {"format": SEALED_FORMAT, "rows": sorted(sealed, key=lambda item: item["id"])}
+                       "model_error": entry.get("model_error"), "gate": (entry.get("gate") or {}).get("outcome")})
+    if problems:
+        raise fresh.ScoreRefused(problems)
+    return {"format": SEALED_FORMAT, "triage": triage, "rows": sorted(sealed, key=lambda item: item["id"])}
 
 
-def run_seal(rows_file: Path, run: Path, out: Path) -> str:
-    fresh.write_json(out, seal_rows(fresh.read_jsonl(rows_file), run))
+def run_seal(rows_file: Path, run: Path, out: Path, head: str) -> str:
+    fresh.write_json(out, seal_rows(fresh.read_jsonl(rows_file), run, head))
     return sha256_of(out)
 
 
@@ -449,13 +514,14 @@ def definition_line(tree: Path, file: str, function: str) -> int | None:
         return None
     pattern = re.compile(r"^(?=\S).*\b" + re.escape(function) + r"\s*\(")          # a line that starts in column 0; the name may be its first word
     offset = 0
-    for number, line in enumerate(text.splitlines(keepends=True), 1):
-        found = None if line.startswith(("#", "//", "/*", "*")) else pattern.match(line.rstrip("\r\n"))
+    for number, raw in enumerate(text.split("\n"), 1):          # GitHub numbers lines by LF only: a form feed or a Unicode line separator is not a line end
+        line = raw.rstrip("\r")
+        found = None if line.startswith(("#", "//", "/*", "*")) else pattern.match(line)
         if found:
             after = re.search(r"[{;]", text[offset + found.end():])
             if after and after.group(0) == "{":
                 return number
-        offset += len(line)
+        offset += len(raw) + 1
     return None
 
 
@@ -491,16 +557,25 @@ def sanitizer_text(scan_row: dict) -> str | None:
     return None
 
 
+def code_span(text) -> str:
+    """TEXT as a Markdown code span, so that `*p`, `a->b` or `_x_` is shown as it is; the fence is longer than any run of backticks inside."""
+    text = str(text) or "none recorded"
+    fence = "`" * (max((len(run) for run in re.findall(r"`+", text)), default=0) + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
+
+
 def card(number: int, row: dict, scan_row: dict) -> str:
     """One card, from one fixed template. Only facts of the raw scan: nothing a triage report holds."""
     link = f"https://github.com/{row['repo']}/blob/{row['revision']}/{row['file']}"
     line = definition_line(Path(row["project"]), row["file"], row["function"])
     failing = [str(item) for item in (scan_row.get("failing") or [])[:2]]
-    lines = [f"## {number}", "", f"- Project: {row['repo']}", f"- File: {row['file']}", f"- Function: {row['function']}", f"- Link: {link}{f'#L{line}' if line else ''}",
-             f"- What failed: {'; '.join(failing) if failing else 'none recorded'}", f"- Input: {input_text(scan_row)}"]
+    lines = [f"## {number}", "", f"- Project: {code_span(row['repo'])}", f"- File: {code_span(row['file'])}", f"- Function: {code_span(row['function'])}",
+             f"- Link: {link}{f'#L{line}' if line else ''}", f"- What failed: {'; '.join(code_span(item) for item in failing) if failing else 'none recorded'}",
+             f"- Input: {code_span(input_text(scan_row))}"]
     sanitizer = sanitizer_text(scan_row)
     if sanitizer:
-        lines.append(f"- Sanitizer: {sanitizer}")
+        lines.append(f"- Sanitizer: {code_span(sanitizer)}")
     return "\n".join(lines) + "\n"
 
 
@@ -526,8 +601,14 @@ def refuse_to_overwrite(out: Path, key: dict[str, str]) -> None:
         raise FreshError(f"{keyed} is not the key of these rows and seed; the sheet will not write over it (use a new --out)")
 
 
-def run_sheet(rows_file: Path, seed: str, out: Path) -> dict:
+def run_sheet(rows_file: Path, seed: str, out: Path, sealed_file: Path) -> dict:
+    """Writes the sheet. SEALED_FILE must be there and hold the ids of exactly these rows (only the ids are read, never a decision), so that the order of the steps
+    (the decisions are sealed, then the sheet) is held by the code."""
     rows = sorted(fresh.read_jsonl(rows_file), key=lambda row: hashlib.sha256(f"{seed}:{row['id']}".encode("utf-8")).hexdigest())
+    sealed_ids = {item["id"] for item in fresh.read_json(sealed_file)["rows"]}
+    if sealed_ids != {row["id"] for row in rows}:
+        different = sorted(sealed_ids ^ {row["id"] for row in rows})
+        raise FreshError(f"{sealed_file} and {rows_file} do not hold the same rows: {', '.join(different[:5])}")
     out = Path(out)
     key = {str(number): row["id"] for number, row in enumerate(rows, 1)}
     refuse_to_overwrite(out, key)
@@ -580,37 +661,69 @@ def read_marks(path: Path, key: dict[str, str]) -> dict[str, str]:
     return marks
 
 
+def share(count: int, of: int) -> float | None:
+    return count / of if of else None
+
+
 def run_score(sealed_file: Path, sha: str, key_file: Path, marks_file: Path) -> dict:
-    actual = sha256_of(sealed_file)
-    if actual != sha.strip().lower():
-        raise FreshError(f"{sealed_file} has SHA-256 {actual}, not {sha.strip().lower()}; it is not the sealed file")
-    sealed = {item["id"]: item for item in fresh.read_json(sealed_file)["rows"]}
-    key = fresh.read_json(key_file)
-    if set(key.values()) != set(sealed):
-        different = sorted(set(key.values()) ^ set(sealed))
-        raise FreshError(f"{key_file} and {sealed_file} do not hold the same rows: {', '.join(different[:5])}")
-    marks = read_marks(marks_file, key)
-    counts = {"cards": len(key), "useful": 0, "not_useful": 0, "skipped": 0, "empty": 0}
+    """One set: `run_score_sets` with a single set."""
+    return run_score_sets([(sealed_file, sha, key_file, marks_file)])
+
+
+def run_score_sets(sets: list[tuple[Path, str, Path, Path]]) -> dict:
+    """The marks of one or more sets (a set is a sealed file, its published digest, its key and its marks), scored together. Every digest is checked first; the sets
+    must have been sealed from the same filter and must have no row id in common. A card is named `SET:NUMBER`, the set counted from 1."""
+    loaded = []
+    for index, (sealed_file, sha, key_file, marks_file) in enumerate(sets, 1):
+        actual = sha256_of(sealed_file)
+        if actual != sha.strip().lower():
+            raise FreshError(f"set {index}: {sealed_file} has SHA-256 {actual}, not {sha.strip().lower()}; it is not the sealed file")
+        loaded.append((index, actual, sealed_file, key_file, marks_file, fresh.read_json(sealed_file)))
+    owner: dict[str, int] = {}
+    for index, _, sealed_file, _, _, data in loaded:
+        for item in data["rows"]:
+            if item["id"] in owner:
+                raise FreshError(f"{item['id']} is in sets {owner[item['id']]} and {index}: the sets must not share a row")
+            owner[item["id"]] = index
+        if data.get("triage") != loaded[0][5].get("triage"):
+            raise FreshError(f"set {index}: {sealed_file} was sealed from another run than set 1 (its triage block differs)")
+    counts = {"cards": 0, "useful": 0, "not_useful": 0, "skipped": 0, "empty": 0}
     labelled: dict[str, list[tuple[str, str]]] = {"run4": [], "run5": []}
-    for number, mark in marks.items():
-        if mark == SKIPPED:
-            counts["skipped"] += 1
-        elif mark == EMPTY:
-            counts["empty"] += 1
-        else:
-            counts[mark] += 1
-            for name in labelled:
-                labelled[name].append((mark, sealed[key[number]][name]))
+    cards, every, listed = {}, [], []
+    for index, actual, sealed_file, key_file, marks_file, data in loaded:
+        sealed = {item["id"]: item for item in data["rows"]}
+        key = fresh.read_json(key_file)
+        if set(key.values()) != set(sealed):
+            different = sorted(set(key.values()) ^ set(sealed))
+            raise FreshError(f"set {index}: {key_file} and {sealed_file} do not hold the same rows: {', '.join(different[:5])}")
+        marks = read_marks(marks_file, key)
+        counts["cards"] += len(key)
+        listed.append({"set": index, "sealed_sha256": actual, "cards": len(key)})
+        every += list(sealed.values())
+        for number, mark in marks.items():
+            item = sealed[key[number]]
+            cards[f"{index}:{number}"] = {"mark": mark or "empty", "run4": item["run4"], "run5": item["run5"]}
+            if mark == SKIPPED:
+                counts["skipped"] += 1
+            elif mark == EMPTY:
+                counts["empty"] += 1
+            else:
+                counts[mark] += 1
+                for name in labelled:
+                    labelled[name].append((mark, item[name]))
     counts["marked"] = counts["useful"] + counts["not_useful"]
     runs = {}
     for name, pairs in labelled.items():
         measures = fresh.metrics(pairs)
         runs[name] = {**measures, **fresh.verdict_of(measures)}
-    every = list(sealed.values())
     decisions = {"n": len(every), **{f"run4_{name}": sum(1 for item in every if item["run4"] == name) for name in ("show", "unknown", "hold")},
                  **{f"run5_{name}": sum(1 for item in every if item["run5"] == name) for name in ("show", "unknown", "hold")},
-                 "checklist_held_after_r4": sum(1 for item in every if item["run5"] == "show" and item["run4"] == "hold")}
-    return {"sealed_sha256": actual, "counts": counts, "sealed_decisions": decisions, "runs": runs, "baselines": fresh.baselines(counts["useful"], counts["not_useful"])}
+                 "checklist_held_after_r4": sum(1 for item in every if item["run5"] == "show" and item["run4"] == "hold"),
+                 "gate_errors": sum(1 for item in every if item.get("gate") in GATE_UNFINISHED)}
+    shares = {"useful_of_marked": share(counts["useful"], counts["marked"]), "skipped_or_empty_of_cards": share(counts["skipped"] + counts["empty"], counts["cards"]),
+              "run4_shown_of_sealed": share(decisions["run4_show"] + decisions["run4_unknown"], decisions["n"])}
+    return {"sets": listed, "counts": counts, "shares": shares, "sealed_decisions": decisions, "runs": runs, "baselines": fresh.baselines(counts["useful"], counts["not_useful"]),
+            "cards": cards}
 
 
 def score_table(summary: dict) -> str:
@@ -622,41 +735,47 @@ def score_table(summary: dict) -> str:
                       fresh.fmt_ci(run["specificity"], run.get("specificity_ci")), fresh.verdict_text(run)))
     widths = [max(len(str(line[index])) for line in lines) for index in range(len(head))]
     text = "\n".join("  ".join(str(cell).ljust(widths[index]) for index, cell in enumerate(line)) for line in lines) + "\n"
-    return (text + "counts: " + json.dumps(summary["counts"], sort_keys=True) + "\n"
-            + "sealed decisions, every sealed row (marked or not): " + json.dumps(summary["sealed_decisions"], sort_keys=True) + "\n")
+    return (text + "sets: " + json.dumps(summary["sets"], sort_keys=True) + "\n" + "counts: " + json.dumps(summary["counts"], sort_keys=True) + "\n"
+            + "shares: " + json.dumps(summary["shares"], sort_keys=True) + "\n"
+            + "sealed decisions, every sealed row (marked or not), with the rows whose gate did not finish: " + json.dumps(summary["sealed_decisions"], sort_keys=True) + "\n")
 
 
 # ----- counts -----
 
-def run_counts(work: Path, scans: Path) -> dict:
-    """The funnel of the test from the files the commands wrote."""
-    scans = Path(scans)
+def run_counts(work: Path, scans: Path | list[Path]) -> dict:
+    """The funnel of the test from the files the commands wrote. SCANS is one scans folder or a list of them (the sets of an extended test); the numbers are summed."""
+    roots = [Path(item) for item in (scans if isinstance(scans, (list, tuple)) else [scans])]
     fetches = collections.Counter(row["status"] for row in latest_fetches(work).values())
     outcomes, refusals = collections.Counter(), collections.Counter()
     totals = collections.Counter()
-    picked = 0
-    for path in sorted((scans / FILES_FOLDER).glob("*.json")) if (scans / FILES_FOLDER).is_dir() else []:
-        picked += len(fresh.read_json(path))
-    for project_out in sorted(path for path in scans.iterdir() if path.is_dir() and (path / LOG_NAME).is_file()):
-        for file, entry in latest_log(project_out).items():
-            outcomes[entry["outcome"]] += 1
-            if entry["outcome"] != "scanned":
-                continue
-            report = fresh.read_result(project_out / file_slug(file) / "scan.json")
-            if report is None:
-                totals["scan_json_missing"] += 1          # `rows` does not count such a file as scanned either
-                continue
-            totals["files_scanned"] += 1
-            totals["functions"] += int(report.get("functions") or 0)
-            totals["drafted"] += int(report.get("drafted") or 0)
-            totals["candidates"] += len(report.get("candidates") or [])
-            for item in report.get("refused") or []:
-                refusals[str(item.get("refused") if isinstance(item, dict) else item).split("(")[0].strip()] += 1
-    runs = fresh.read_jsonl(scans / RUNS_NAME)
+    picked = failed_runs = logged = 0
+    for root in roots:
+        for path in sorted((root / FILES_FOLDER).glob("*.json")) if (root / FILES_FOLDER).is_dir() else []:
+            picked += len(fresh.read_json(path))
+        for project_out in sorted(path for path in root.iterdir() if path.is_dir() and (path / LOG_NAME).is_file()):
+            for file, entry in latest_log(project_out).items():
+                logged += 1
+                outcomes[entry["outcome"]] += 1
+                if entry["outcome"] != "scanned":
+                    continue
+                report = fresh.read_result(project_out / file_slug(file) / "scan.json")
+                if report is None:
+                    totals["scan_json_missing"] += 1          # `rows` does not count such a file as scanned either
+                    continue
+                totals["files_scanned"] += 1
+                totals["functions"] += int(report.get("functions") or 0)
+                totals["drafted"] += int(report.get("drafted") or 0)
+                totals["candidates"] += len(report.get("candidates") or [])
+                for item in report.get("refused") or []:
+                    refusals[str(item.get("refused") if isinstance(item, dict) else item).split("(")[0].strip()] += 1
+        failed_runs += len(fresh.read_jsonl(root / RUNS_NAME))
+    preprocessed = outcomes["scanned"] + outcomes["scan_error"]
     return {"projects_fetched": fetches["fetched"] + fetches["skipped"], "projects_fetch_failed": fetches["failed"], "files_picked": picked,
-            "files_preprocessed": outcomes["scanned"] + outcomes["scan_error"], "files_does_not_preprocess": outcomes["does_not_preprocess"], "files_scan_error": outcomes["scan_error"],
-            "files_scanned": totals["files_scanned"], "functions": totals["functions"], "drafted": totals["drafted"], "refused": sum(refusals.values()),
-            "refused_by_reason": dict(refusals.most_common()), "candidates": totals["candidates"], "scan_json_missing": totals["scan_json_missing"], "sandbox_runs_failed": len(runs)}
+            "files_not_reached": picked - logged, "files_preprocessed": preprocessed, "files_does_not_preprocess": outcomes["does_not_preprocess"],
+            "files_scan_error": outcomes["scan_error"], "files_scanned": totals["files_scanned"], "functions": totals["functions"], "drafted": totals["drafted"],
+            "refused": sum(refusals.values()), "refused_by_reason": dict(refusals.most_common()), "candidates": totals["candidates"],
+            "scan_json_missing": totals["scan_json_missing"], "sandbox_runs_failed": failed_runs,
+            "shares": {"files_preprocessed_of_picked": share(preprocessed, picked), "drafted_of_functions": share(totals["drafted"], totals["functions"])}}
 
 
 # ----- command line -----
@@ -696,21 +815,24 @@ def build_parser() -> argparse.ArgumentParser:
     item.add_argument("--out", type=Path, required=True)
     item = sub.add_parser("seal", help="write each row's run-4 and run-5 decisions, and print the file's SHA-256")
     item.add_argument("--rows", type=Path, required=True)
-    item.add_argument("--run", type=Path, required=True, help="the folder triage-all wrote for the run 4 filter")
+    item.add_argument("--run", type=Path, required=True, help="the folder triage-all wrote for the run 4 filter (with the model and the domain files, and ended)")
+    item.add_argument("--head", required=True, help="the frozen filter's git commit, 7 to 40 hex characters; the run's git_head must match it as a prefix")
     item.add_argument("--out", type=Path, required=True)
     item = sub.add_parser("sheet", help="write the findings to mark (sheet.md), marks.csv and key.json")
     item.add_argument("--rows", type=Path, required=True)
     item.add_argument("--seed", required=True)
+    item.add_argument("--sealed", type=Path, required=True, help="the sealed file of these rows (its ids must be the rows' ids; no decision is read)")
     item.add_argument("--out", type=Path, required=True)
-    item = sub.add_parser("score", help="join the marks with the sealed decisions and score them")
-    item.add_argument("--sealed", type=Path, required=True)
-    item.add_argument("--sha", required=True)
-    item.add_argument("--key", type=Path, required=True)
-    item.add_argument("--marks", type=Path, required=True)
+    item = sub.add_parser("score", help="join the marks with the sealed decisions and score them (one set, or several with --set)")
+    item.add_argument("--set", nargs=4, action="append", default=[], metavar=("SEALED", "SHA", "KEY", "MARKS"), help="one set; repeat it for an extended test")
+    item.add_argument("--sealed", type=Path, default=None, help="the one-set form, with --sha, --key and --marks")
+    item.add_argument("--sha", default=None)
+    item.add_argument("--key", type=Path, default=None)
+    item.add_argument("--marks", type=Path, default=None)
     item.add_argument("--out", type=Path, required=True)
     item = sub.add_parser("counts", help="the funnel of the test, from the files the commands wrote")
     item.add_argument("--work", type=Path, required=True)
-    item.add_argument("--scans", type=Path, required=True)
+    item.add_argument("--scans", type=Path, action="append", required=True, help="a scans folder; repeat it for each set of an extended test")
     return parser
 
 
@@ -735,11 +857,16 @@ def main(argv=None, runner=fresh.run_command) -> int:
         elif args.command == "rows":
             say(run_rows(args.picked, args.work, args.scans, args.out))
         elif args.command == "seal":
-            sys.stdout.write(run_seal(args.rows, args.run, args.out) + "\n")
+            sys.stdout.write(run_seal(args.rows, args.run, args.out, args.head) + "\n")
         elif args.command == "sheet":
-            say(run_sheet(args.rows, args.seed, args.out))
+            say(run_sheet(args.rows, args.seed, args.out, args.sealed))
         elif args.command == "score":
-            summary = run_score(args.sealed, args.sha, args.key, args.marks)
+            one = [args.sealed, args.sha, args.key, args.marks]
+            if args.set and any(item is not None for item in one):
+                raise FreshError("give --set (repeated) or --sealed, --sha, --key and --marks, not both")
+            if not args.set and any(item is None for item in one):
+                raise FreshError("give --set SEALED SHA KEY MARKS (repeated for several sets) or all of --sealed, --sha, --key and --marks")
+            summary = run_score_sets([(Path(a), b, Path(c), Path(d)) for a, b, c, d in args.set] if args.set else [tuple(one)])
             fresh.write_json(args.out, summary)
             sys.stdout.write(score_table(summary))
         elif args.command == "counts":

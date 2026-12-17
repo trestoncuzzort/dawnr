@@ -388,23 +388,42 @@ python3 t/taste_marks.py scan --picked WORK/picked.jsonl --work WORK --out WORK/
 python3 t/taste_marks.py rows --picked WORK/picked.jsonl --work WORK --scans WORK/scans --out WORK/rows.jsonl
 python3 t/taste_fresh.py triage-all --rows WORK/rows.jsonl --dawnr t --name run4 --out WORK/run4 --domains DOMAINS --model \
     --student-port PORT --student-name command-a-03-2025 --record WORK/run4-calls.jsonl --corpus t/taste/corpus.jsonl
-python3 t/taste_marks.py seal --rows WORK/rows.jsonl --run WORK/run4 --out WORK/sealed.json
-python3 t/taste_marks.py sheet --rows WORK/rows.jsonl --seed taste-marks-1 --out SHEET
+python3 t/taste_marks.py seal --rows WORK/rows.jsonl --run WORK/run4 --head FROZEN_COMMIT --out WORK/sealed.json
+python3 t/taste_marks.py sheet --rows WORK/rows.jsonl --seed taste-marks-1 --sealed WORK/sealed.json --out SHEET
 python3 t/taste_marks.py score --sealed WORK/sealed.json --sha DIGEST --key SHEET/key.json --marks SHEET/marks.csv --out WORK/score.json
 python3 t/taste_marks.py counts --work WORK --scans WORK/scans
 ```
+
+If the first set has too few useful or not useful rows, the prediction extends the test once with `pick --start 8`. The second set is a test of its own up to
+the sheet, and its files go to their own folders: `scan --out WORK/scans2` (not `WORK/scans`: a second `scan` into the same folder without `--resume` empties each
+project's scan log and overwrites the list of picked files, so set 1 would no longer count), then `rows`, `triage-all`, `seal` and `sheet` with their own
+paths. Both sets are scored together, and the funnel is summed over both scans folders:
+
+```bash
+python3 t/taste_marks.py score --set WORK/sealed.json DIGEST1 SHEET/key.json SHEET/marks.csv --set WORK2/sealed.json DIGEST2 SHEET2/key.json SHEET2/marks.csv --out WORK/score.json
+python3 t/taste_marks.py counts --work WORK --scans WORK/scans --scans WORK/scans2
+```
+
+Do not run `rows` again while a triage run reads its folders, and not after triage over scans that changed: `seal` compares each report's scan row with the
+candidate in its row's scan folder and refuses a difference.
 
 - **pick** takes each project's C files that git tracks, leaving out test, example, fuzz and vendored folders, in an order set by a hash of the seed,
   the project and the path.
 - **scan** runs prepare policy v2 and the engine's whole-file scan, one sandbox per project.
 - **rows** makes one row of each candidate, with its own scan folder, so triage reads that finding alone.
 - **seal** writes the decisions of run 4 (the filter with blind domain files and the model) and of run 5 (the same decisions before the checklist) to one
-  file and prints its SHA-256. The digest is published before the sheet exists, and `score` refuses a file with another digest.
+  file, with the gate's outcome of each row and a `triage` block (the frozen commit, the student model, model and domain files used), and prints its SHA-256.
+  It reads the run's `run.json` and refuses a run that did not use the model or the domain files, did not end, or has a `git_head` that is not `--head` (a prefix
+  match either way, at least 7 hex characters). It also refuses a row with no report, a failed or unchecked row, and a report about another scan row than the row's own.
+  The digest is published before the sheet exists, and `score` refuses a file with another digest.
 - **sheet** writes one card for each finding, in an order set by a hash, with the project, the file, the function, a link to the code, the failure,
-  the input and the sanitizer's line. It holds nothing from triage. `marks.csv` takes yes, no or skip for each card, and only `key.json` links a
-  card to its row.
-- **score** joins the marks with the sealed decisions and gives round 2's measures and pass rule, with the counts of the sealed decisions over every row.
-- **counts** gives the funnel. Every number of the test comes from `counts` or `score`.
+  the input and the sanitizer's line, each value as code. It holds nothing from triage, and it reads only the ids of `--sealed`, which it needs to exist and to
+  hold these rows. `marks.csv` takes yes, no or skip for each card, and only `key.json` links a card to its row. `sheet` will not write over a marks.csv that holds
+  a mark or a key.json that differs, and refuses a marks.csv whose first line is not exactly `number,mark`.
+- **score** joins the marks with the sealed decisions and gives round 2's measures and pass rule, with the counts of the sealed decisions over every row (including
+  `gate_errors`, the rows whose gate did not finish, which the filter holds without a judgement), and the shares the prediction states. With `--set` for each set it checks
+  every digest, requires the sets to have no row in common and the same `triage` block, and names a card `SET:NUMBER`.
+- **counts** gives the funnel, with the files never reached and the shares the prediction states. Every number of the test comes from `counts` or `score`.
 
 The findings, the domain files, the decisions, the sheet and the marks are about other people's code, so they stay out of this repository.
 
