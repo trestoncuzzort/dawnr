@@ -182,8 +182,9 @@ always allowed:
 
 Code makes the decision from the answers alone:
 
-- **Hold**, in this order: C3 no; C4 yes; C5 yes; C6 yes, unless C2 is yes and C1 names a real sender or a program
-  (a named real sender outranks the callers, as R4 outranks R1); or the sender is a program and C2 is no.
+- **Hold**, in this order: C3 no; C4 yes; C5 yes; C6 yes, unless C2 is yes and C1 is a real sender or a program
+  (when the answers say a real sender sends that value, it outranks the callers, as R4 outranks R1; the code reads the
+  answers' labels and does not check that the reason names the sender); or the sender is a program and C2 is no.
 - **Show**: C3 yes, none of those hold cases true (an unknown C4, C5 or C6 does not make its hold case true), and a real
   sender: a person, a config file, a device file or a network peer, or a program when C2 is yes.
 - **Unknown** otherwise, naming the first item that blocks a decision.

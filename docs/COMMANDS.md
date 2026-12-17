@@ -245,8 +245,9 @@ it. In this order, `triage`:
    maintainer's reply on a public pull request or from a paper; the rule that holds a draft the scan itself marked as a
    guess rests on that marking, and the rule that shows a domain file error rests on the engine's vacuity control;
 4. for a finding no rule decided, when a provider is connected (`dawnr model connect`) and you did not give
-   `--no-model`, has a model answer a checklist of six questions. Code turns the answers into show, hold or unknown. The model never
-   touches a proof or a verdict, and it can answer unknown. Every call it makes is recorded in your data folder.
+   `--no-model`, has a model answer a checklist of six questions. Code turns the answers into show, hold or unknown.
+   The model never touches a proof or a verdict, and it can answer unknown. Every call it makes is recorded in your
+   data folder.
 
 The model runs whenever a provider is connected. The 2026-12-17 measurement first found it held a useful finding.
 The cause was a contradiction in the code that turns the answers into a decision. After the fix, re-scoring the
@@ -255,7 +256,8 @@ recorded answers found it holds none, so the decision rule written before the ru
 
 With `--no-model`, or with no provider, triage runs on its rules alone, and a finding no rule decided is shown with the
 reason "no rule applied; shown". With no provider, triage says so. `--model` is still accepted; if you give both
-options, the last one counts.
+options, the last one counts. If a provider is configured but dawnr's model gateway cannot start, triage stops; give
+`--no-model` to run on the rules alone.
 
 The caller counting handles C only, does not see calls through function pointers or macros the preprocessor did not
 expand, and counts rather than proves. Triage runs CBMC and the C compiler on your machine, which takes time on a long scan.

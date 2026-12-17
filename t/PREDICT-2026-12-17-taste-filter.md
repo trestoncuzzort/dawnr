@@ -68,7 +68,7 @@ Cost: 0.91 US dollars for 306 calls through the proxy (423,846 prompt and 29,444
 
 This section was written after the result above was known. It re-scores the same recorded answers; it is not a new test.
 
-- What changed: the two findings the model held, zephyr #123506 (tuning split) and keepalived #2783 (test split), both had answers that named a real sender of the triggering value (C2 yes) and also said the callers rule the input out (C6 yes). `decide()` in `t/taste_check.py` checked the hold items first, so C6 won. The rules settle the same conflict the other way: R4, a real sender, outranks R1, the callers' belief. Since commit `76ee4a3e` the checklist does too: C6 yes no longer holds when C2 is yes and C1 names a real sender or a program. Nothing else in the decision changed, and the prompt did not change.
+- What changed: the two findings the model held, zephyr #123506 (tuning split) and keepalived #2783 (test split), both had answers that said a real sender sends the triggering value (C2 yes) and also said the callers rule the input out (C6 yes). Keepalived's reason names the sender (the config file); zephyr's says only "other users of the public API". `decide()` in `t/taste_check.py` checked the hold items first, so C6 won. The rules settle the same conflict the other way: R4, a real sender, outranks R1, the callers' belief. Since commit `76ee4a3e` the checklist does too: C6 yes no longer holds when C2 is yes and C1 is a real sender or a program. Nothing else in the decision changed, and the prompt did not change.
 - How it was re-scored: `taste_measure.py cards --replay` over both splits, from the recorded calls (no model was called), then `taste_measure.py score` with the same scan reports and fixtures. Every recorded call replayed.
 - The re-scored numbers: the model holds no finding in either split (0 of 49 useful in tuning, 0 of 36 useful in test).
   - Test pool, no domain files, rules and the model: 7 of 43 shown findings unused (16.3%). Rules alone also give 7 of 43; showing everything gives 10 of 46.
@@ -78,3 +78,5 @@ This section was written after the result above was known. It re-scores the same
   - The under-10% bar is still not reached on the test pool this prediction named in P6.
   - The change was made after seeing both holds, one of them in the test split, so the re-score is not a held-out result.
   - On these sets the model now changes no decision. It answers each finding no rule decided, and the finding is shown or marked unknown.
+  - C6 now holds nothing in the recorded data. Its two holds were these two, and Subsurface #5209, the card C6 cites, was answered C6 unknown. C6 has no measured support yet.
+  - The model on by default has a cost and no measured gain here. With a provider configured, each finding no rule decided goes to that provider with the project's domain file and the example cards (`docs/PRIVACY.md`), and each call takes time and may cost money.
