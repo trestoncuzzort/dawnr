@@ -514,13 +514,14 @@ def test_the_prepare_policy_runs_p0_then_p1_then_p2(tmp_path, monkeypatch):
     script = Scripted(monkeypatch, loads=[ValueError("no such header\nsecond line"), ValueError("still no"), "ok"], scans=[candidate_row(False)])
     tree = folder / "base"
     log = []
-    unit, step, includes = fresh.prepare_unit(tree, "src/f.c", "f", runner, log)
-    assert step == "P2"
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", runner, log)
+    assert step == "P2" and defines == []
     assert [call["includes"] and includes_relative(call, tree) for call in script.load_calls] == [
         [".", "src", "include", "lib", "lib/include"],
-        [".", "src", "include", "lib", "lib/include", "_dawnr_build", "_dawnr_build/a/b/c", "_dawnr_build/gen"],
+        ["_dawnr_build", "_dawnr_build/a/b/c", "_dawnr_build/gen", ".", "src", "include", "lib", "lib/include"],          # no compile command for the file: the build's folders, then P0's
         [".", "src", "include", "lib", "lib/include"]]
-    assert runner.argvs() == [["cmake", "-S", ".", "-B", "_dawnr_build", "-DCMAKE_BUILD_TYPE=Debug"], ["sh", "./configure"]]
+    assert runner.argvs() == [["cmake", "-S", ".", "-B", "_dawnr_build", "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], ["sh", "./configure"]]
+    assert log[1]["note"] == "no compile command for the file" and log[2]["make"] == "no makefile"
     assert [entry["step"] for entry in log] == ["P0", "P1", "P2"] and [entry["ok"] for entry in log] == [False, False, True]
     assert log[0]["error"] == "ValueError: no such header"
     assert all(call["defines"] == [] and call["machine"] == "LP64" for call in script.load_calls)
@@ -530,7 +531,7 @@ def test_the_policy_stops_at_the_first_step_that_works(tmp_path, monkeypatch):
     folder = make_pair(tmp_path, cmake=True, configure=True)
     runner = Runner(lambda argv, cwd: "")
     script = Scripted(monkeypatch)
-    unit, step, includes = fresh.prepare_unit(folder / "base", "src/f.c", "f", runner, [])
+    unit, step, includes, defines = fresh.prepare_unit(folder / "base", "src/f.c", "f", runner, [])
     assert step == "P0" and len(script.load_calls) == 1 and runner.calls == []
 
 
@@ -544,10 +545,36 @@ def test_a_function_not_in_own_does_not_count_as_prepared(tmp_path, monkeypatch)
 
 def test_p1_and_p2_only_run_when_their_file_is_at_the_root(tmp_path, monkeypatch):
     folder = make_pair(tmp_path)
-    assert fresh.policy_steps(folder / "base") == [("P0", None)]
-    (folder / "base" / "src" / "CMakeLists.txt").write_text("", encoding="utf-8")
-    (folder / "base" / "src" / "configure").write_text("", encoding="utf-8")
-    assert fresh.policy_steps(folder / "base") == [("P0", None)]
+    assert fresh.policy_steps(folder / "base") == [("P0", [], None)]
+    for name in ("CMakeLists.txt", "configure", "meson.build", "Makefile", "configure.ac"):
+        (folder / "base" / "src" / name).write_text("", encoding="utf-8")
+    assert fresh.policy_steps(folder / "base") == [("P0", [], None)]
+
+
+CMAKE_COMMAND = ["cmake", "-S", ".", "-B", "_dawnr_build", "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
+
+
+def test_the_step_order_and_each_steps_condition(tmp_path):
+    made = []
+
+    def steps(*names):
+        tree = tmp_path / f"tree{len(made)}"
+        made.append(tree)
+        tree.mkdir()
+        for name in names:
+            (tree / name).write_text("", encoding="utf-8")
+        return fresh.policy_steps(tree)
+    assert steps() == [("P0", [], None)]
+    assert steps("CMakeLists.txt") == [("P0", [], None), ("P1", [CMAKE_COMMAND], "compile_commands")]
+    assert steps("meson.build") == [("P0", [], None), ("P1m", [["meson", "setup", "_dawnr_build", "--buildtype=debug"]], "compile_commands")]
+    assert [step[0] for step in steps("CMakeLists.txt", "meson.build", "configure", "Makefile")] == ["P0", "P1", "P1m", "P2"]          # P3 is skipped after P2
+    assert steps("configure") == [("P0", [], None), ("P2", [["sh", "./configure"]], "make")]          # configure is there: no autoreconf
+    assert steps("configure.ac")[1] == ("P2", [["autoreconf", "-fi"], ["sh", "./configure"]], "make")
+    assert steps("configure.in")[1] == ("P2", [["autoreconf", "-fi"], ["sh", "./configure"]], "make")
+    assert steps("configure", "configure.ac")[1] == ("P2", [["sh", "./configure"]], "make")
+    for makefile in ("Makefile", "makefile", "GNUmakefile"):
+        assert steps(makefile) == [("P0", [], None), ("P3", [], "make")]
+    assert [step[0] for step in steps("meson.build", "Makefile")] == ["P0", "P1m", "P3"]
 
 
 def run_pair(folder, runner=None):
@@ -703,7 +730,7 @@ def test_table_has_one_row_for_each_kept_pair(tmp_path):
     rows = read_jsonl(tmp_path / "rows.jsonl")
     assert [row["id"] for row in rows] == ["o/m#1", "o/u#2"]
     assert rows[0] == {"id": "o/m#1", "repo": "o/m", "number": 1, "stratum": "merged", "function": "f", "file": "src/f.c", "label": "useful", "base_sha": "a" * 40,
-                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "step": "P1", "head_verdict": "complete"}
+                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "defines": [], "step": "P1", "head_verdict": "complete"}
     assert rows[1]["label"] == "not_useful"
 
 
@@ -1495,7 +1522,7 @@ def test_gh_does_not_retry_a_4xx_that_waiting_cannot_change():
         with pytest.raises(fresh.GhError):
             fresh.gh_run(runner, ["x"], sleep=sleeps)
         assert sleeps.times == [] and len(runner.calls) == 1
-    for said in ("gh: Too Many Requests (HTTP 429)", "gh: API rate limit exceeded (HTTP 403)", "gh: bad gateway (HTTP 502)"):
+    for said in ("gh: Too Many Requests (HTTP 429)", "gh: You have exceeded a secondary rate limit (HTTP 403)", "gh: bad gateway (HTTP 502)"):
         answers = [Done("", 1, said), Done("[1]")]
         sleeps = Sleeps()
         assert fresh.gh_run(Runner(lambda argv, cwd: answers.pop(0)), ["x"], sleep=sleeps) == "[1]" and sleeps.times == [fresh.GH_BACKOFF]
@@ -1620,3 +1647,435 @@ def test_a_hit_is_not_written_twice_when_collect_resumes_in_the_middle_of_a_quer
     fresh.collect("2026-11-02", "2026-11-02", out, runner=runner, sleep=Sleeps())
     hits = [(row["term"], row["stratum"], row["day"], row["html_url"]) for row in read_jsonl(out / "hits.jsonl")]
     assert len(hits) == len(set(hits)) == 2
+
+
+# ----- prepare policy v2 -----
+
+def touch(root, relative, text=""):
+    path = Path(root) / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_a_header_is_found_in_the_tree_and_its_folder_is_the_path_less_the_name(tmp_path):
+    tree = tmp_path / "tree"
+    touch(tree, "ldap/servers/slapd/slapi-private.h")
+    touch(tree, "compat/sys/queue.h")
+    touch(tree, "top.h")
+    touch(tree, ".git/hooks/ignored.h")
+    touch(tree, "_dawnr_scan/f/ignored2.h")
+    touch(tree, "_dawnr_build/gen/generated.h")
+    including = str(tree / "ldap" / "servers" / "slapd" / "csnpl.h")
+    assert fresh.find_header(tree, "slapi-private.h", including, roots=()) == "ldap/servers/slapd"
+    assert fresh.find_header(tree, "sys/queue.h", including, roots=()) == "compat"
+    assert fresh.find_header(tree, "top.h", including, roots=()) == "."
+    assert fresh.find_header(tree, "ignored.h", including, roots=()) is None and fresh.find_header(tree, "ignored2.h", including, roots=()) is None
+    assert fresh.find_header(tree, "generated.h", including, roots=()) == "_dawnr_build/gen"
+    assert fresh.find_header(tree, "queue.h", including, roots=()) == "compat/sys"
+    assert fresh.find_header(tree, "ue.h", including, roots=()) is None          # a match is the whole name or ends with "/NAME", not a tail of a file name
+    assert fresh.find_header(tree, "absent.h", including, roots=()) is None
+
+
+def test_a_header_is_found_in_a_system_root_only_when_the_tree_has_none(tmp_path):
+    tree, first, second = tmp_path / "tree", tmp_path / "usr_include", tmp_path / "usr_lib"
+    touch(tree, "src/f.c")
+    touch(first, "net/if.h")
+    touch(second, "sub/only_here.h")
+    touch(tree, "mine/net/if.h")
+    including = str(tree / "src" / "f.c")
+    assert fresh.find_header(tree, "net/if.h", including, roots=(str(first), str(second))) == "mine"          # the tree first
+    (tree / "mine" / "net" / "if.h").unlink()
+    assert fresh.find_header(tree, "net/if.h", including, roots=(str(first), str(second))) == (first).as_posix()
+    assert fresh.find_header(tree, "only_here.h", including, roots=(str(first), str(second))) == (second / "sub").as_posix()
+    assert fresh.find_header(tree, "only_here.h", including, roots=(str(first), str(tmp_path / "no_such_root"))) is None
+    assert fresh.SYSTEM_ROOTS == ("/usr/include", "/usr/local/include", "/usr/lib/x86_64-linux-gnu")
+
+
+def test_the_choice_among_matches_is_most_shared_parts_then_shortest_then_first(tmp_path):
+    tree = tmp_path / "tree"
+    for relative in ("a/x/h.h", "b/y/h.h", "b/h.h"):
+        touch(tree, relative)
+    assert fresh.find_header(tree, "h.h", str(tree / "b" / "y" / "z.c"), roots=()) == "b/y"          # shares b/y
+    assert fresh.find_header(tree, "h.h", str(tree / "b" / "z.c"), roots=()) == "b"          # b/y shares b, b shares b: the shorter path wins
+    assert fresh.find_header(tree, "h.h", str(tree / "c" / "z.c"), roots=()) == "b"          # none shares: the shortest path
+    other = tmp_path / "other"
+    for relative in ("q/h.h", "p/h.h"):
+        touch(other, relative)
+    assert fresh.find_header(other, "h.h", str(other / "c" / "z.c"), roots=()) == "p"          # as short as each other: the first in sorted order
+
+
+MISSING = "In file included from {path}:3:\n{path}:19:10: fatal error: {name}: No such file or directory\n   19 | #include \"{name}\"\ncompilation terminated.\n"
+
+
+def preprocessor_failed(text="x"):
+    return ValueError(f"the preprocessor failed: {text}")
+
+
+def test_the_search_stops_when_the_same_name_comes_back_after_its_folder_was_added(tmp_path):
+    tree = tmp_path / "tree"
+    touch(tree, "src/f.c")
+    touch(tree, "deps/pkg/h.h")
+    calls, found = [], []
+
+    def loader(source, includes, defines, compiler="gcc", machine="LP64", timeout=120):
+        calls.append(list(includes))
+        raise preprocessor_failed()
+    with pytest.raises(ValueError) as caught:
+        fresh.load_with_search(tree, "src/f.c", ["."], [], found, roots=(), loader=loader, stderr_of=lambda *a: MISSING.format(path=tree / "src" / "f.c", name="h.h"))
+    assert len(calls) == 2 and calls[1] == [str(tree / "."), str(tree / "deps/pkg")] and found == [{"added": "deps/pkg", "for": "h.h"}]
+    assert "fatal error: h.h: No such file or directory" in str(caught.value)
+
+
+def test_the_search_stops_when_the_error_is_not_a_missing_header_or_the_header_is_not_found(tmp_path):
+    tree = tmp_path / "tree"
+    touch(tree, "src/f.c")
+    calls = []
+
+    def loader(*args, **kwargs):
+        calls.append(1)
+        raise preprocessor_failed()
+    for stderr in ("src/f.c:3:2: error: #error \"no locking method selected\"\n", MISSING.format(path="src/f.c", name="absent.h"), ""):
+        calls.clear()
+        with pytest.raises(ValueError):
+            fresh.load_with_search(tree, "src/f.c", ["."], [], [], roots=(), loader=loader, stderr_of=lambda *a, stderr=stderr: stderr)
+        assert len(calls) == 1
+    other = ValueError("some other failure")          # not the preprocessor's: raised as it is, without running it again
+    with pytest.raises(ValueError, match="some other failure"):
+        fresh.load_with_search(tree, "src/f.c", ["."], [], [], roots=(), loader=lambda *a, **k: (_ for _ in ()).throw(other), stderr_of=lambda *a: pytest.fail("not asked"))
+
+
+def test_the_search_adds_at_most_64_folders_in_a_step(tmp_path):
+    tree = tmp_path / "tree"
+    touch(tree, "src/f.c")
+    for number in range(80):
+        touch(tree, f"d{number:02d}/h{number:02d}.h")
+    found, calls = [], []
+
+    def loader(source, includes, defines, compiler="gcc", machine="LP64", timeout=120):
+        calls.append(len(includes))
+        raise preprocessor_failed()
+    with pytest.raises(ValueError):
+        fresh.load_with_search(tree, "src/f.c", ["."], [], found, roots=(), loader=loader,
+                               stderr_of=lambda source, includes, defines: MISSING.format(path=tree / "src" / "f.c", name=f"h{len(includes) - 1:02d}.h"))
+    assert fresh.HEADER_FOLDER_CAP == 64 and len(found) == 64 and len(calls) == 65
+    assert found[0] == {"added": "d00", "for": "h00.h"} and found[-1] == {"added": "d63", "for": "h63.h"}
+
+
+def test_a_step_adds_the_folder_for_a_missing_header_logs_it_and_returns_it(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    tree = folder / "base"
+    touch(tree, "deps/pkg/x.h")
+    script = Scripted(monkeypatch, loads=[preprocessor_failed(), "ok"])
+    monkeypatch.setattr(fresh, "preprocess_stderr", lambda source, includes, defines, *a, **k: MISSING.format(path=tree / "src" / "f.c", name="x.h"))
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: ""), log, roots=())
+    assert step == "P0" and defines == [] and includes[-1] == "deps/pkg" and includes[:2] == [".", "src"]
+    assert [call["includes"][-1] for call in script.load_calls] == [str(tree / "lib" / "include"), str(tree / "deps/pkg")]
+    assert len(script.load_calls[1]["includes"]) == len(script.load_calls[0]["includes"]) + 1
+    assert log[0]["header_search"] == [{"added": "deps/pkg", "for": "x.h"}] and log[0]["ok"] is True
+
+
+def test_a_system_header_is_added_by_its_absolute_folder_and_triage_gets_it_as_is(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    tree = folder / "base"
+    system = tmp_path / "usr"
+    touch(system, "sub/sys_only.h")
+    Scripted(monkeypatch, loads=[preprocessor_failed(), "ok"])
+    monkeypatch.setattr(fresh, "preprocess_stderr", lambda *a, **k: MISSING.format(path=tree / "src" / "f.c", name="sys_only.h"))
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: ""), [], roots=(str(system),))
+    assert includes[-1] == (system / "sub").as_posix()
+    row = {**triage_row(tmp_path), "includes": ["src", "/usr/include/x86_64-linux-gnu"], "defines": ["A", "B=2"]}
+    argv = fresh.triage_command(row, tmp_path / "t", tmp_path / "out")
+    assert argv[argv.index("/dawnr/t/triage.py") + 3:argv.index("--source")] == ["-I", "/p/src", "-I", "/usr/include/x86_64-linux-gnu", "-D", "A", "-D", "B=2"]
+
+
+def flags_database(tmp_path, entries):
+    path = tmp_path / "compile_commands.json"
+    path.write_text(json.dumps(entries), encoding="utf-8")
+    return path
+
+
+def test_compile_commands_arguments_and_command_give_the_same_flags(tmp_path):
+    tree = tmp_path / "tree"
+    build = tree / "_dawnr_build"
+    arguments = ["/usr/bin/cc", "-I", "../include", "-I../src/x", "-isystem", "/opt/sys", "-iquote", "q", "-DPLAIN", "-D", "WITH=3", "-DNAME=a b", "-c", "-o", "f.o", "../src/f.c"]
+    expected = {"includes": ["include", "src/x", Path("/opt/sys").as_posix() if os.path.isabs("/opt/sys") else "/opt/sys", "_dawnr_build/q"], "defines": ["PLAIN", "WITH=3", "NAME=a b"], "ignored": []}
+    by_arguments = flags_database(tmp_path, [{"directory": str(build), "file": "../src/f.c", "arguments": arguments}])
+    flags = fresh.database_flags(by_arguments, tree, "src/f.c")
+    assert flags["includes"][:2] == ["include", "src/x"] and flags["includes"][3] == "_dawnr_build/q" and flags["defines"] == expected["defines"] and flags["ignored"] == []
+    command = " ".join(["/usr/bin/cc", "-I", "../include", "-I../src/x", "-isystem", "/opt/sys", "-iquote", "q", "-DPLAIN", "-D", "WITH=3", "'-DNAME=a b'", "-c", "-o", "f.o", "../src/f.c"])
+    by_command = flags_database(tmp_path, [{"directory": str(build), "file": "../src/f.c", "command": command}])
+    assert fresh.database_flags(by_command, tree, "src/f.c") == flags
+
+
+def test_a_relative_include_is_made_absolute_from_the_directory_and_written_relative_to_the_tree(tmp_path):
+    tree = tmp_path / "tree"
+    database = flags_database(tmp_path, [{"directory": str(tree / "sub" / "dir"), "file": "f.c", "arguments": ["gcc", "-I.", "-I..", "-Iinc", "-I", "../other", "-I" + str(tree / "abs"), "-c", "f.c"]}])
+    assert fresh.database_flags(database, tree, "sub/dir/f.c")["includes"] == ["sub/dir", "sub", "sub/dir/inc", "sub/other", "abs"]
+    outside = tmp_path / "elsewhere"
+    database = flags_database(tmp_path, [{"directory": str(tree), "file": "f.c", "arguments": ["gcc", "-I" + str(outside), "f.c"]}])
+    assert fresh.database_flags(database, tree, "f.c")["includes"] == [outside.as_posix()]
+
+
+def test_include_and_u_cannot_be_passed_and_are_logged_as_ignored(tmp_path):
+    tree = tmp_path / "tree"
+    database = flags_database(tmp_path, [{"directory": str(tree), "file": "f.c",
+                                          "arguments": ["gcc", "-include", "config.h", "-U", "NDEBUG", "-UOLD", "-DKEEP", "-isystem", "sys", "f.c"]}])
+    assert fresh.database_flags(database, tree, "f.c") == {"includes": ["sys"], "defines": ["KEEP"], "ignored": ["-include config.h", "-U NDEBUG", "-UOLD"]}
+
+
+def test_no_entry_for_the_file_or_a_bad_database_gives_none(tmp_path):
+    tree = tmp_path / "tree"
+    database = flags_database(tmp_path, [{"directory": str(tree), "file": "other.c", "arguments": ["gcc", "-DX", "other.c"]}, "junk", {"directory": "d"}])
+    assert fresh.database_flags(database, tree, "f.c") is None
+    (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
+    assert fresh.database_flags(tmp_path / "bad.json", tree, "f.c") is None and fresh.database_flags(tmp_path / "none.json", tree, "f.c") is None
+
+
+def dry_run(tree, *lines):
+    return "\n".join(line.replace("TREE", Path(tree).as_posix()) for line in lines) + "\n"
+
+
+def test_the_make_dry_run_takes_the_first_compile_line_for_the_file_inside_entering_directory(tmp_path):
+    tree = tmp_path / "tree"
+    output = dry_run(tree, "make: Entering directory 'TREE'", "echo hi", "make[1]: Entering directory 'TREE/lib'",
+                     "gcc -c -DONLY_LIB -o other.o other.c", "make[1]: Leaving directory 'TREE/lib'",
+                     "make[1]: Entering directory 'TREE/src'", "gcc -DFOO=1 -I../include -Iinc -I. -c -o f.o f.c", "gcc -DSECOND -c f.c", "make[1]: Leaving directory 'TREE/src'",
+                     "make: Leaving directory 'TREE'")
+    flags = fresh.make_flags(output, tree, "src/f.c")
+    assert flags == {"includes": ["include", "src/inc", "src"], "defines": ["FOO=1"], "ignored": []}
+
+
+def test_the_make_dry_run_takes_a_relative_path_a_cd_in_the_line_and_any_c_compiler_name(tmp_path):
+    tree = tmp_path / "tree"
+    assert fresh.make_flags("cc -DA -c src/f.c\n", tree, "src/f.c")["defines"] == ["A"]          # run in the tree itself, the file named from there
+    assert fresh.make_flags("cd src && gcc -DB -c f.c\n", tree, "src/f.c")["defines"] == ["B"]
+    assert fresh.make_flags("echo x; (cd src && clang -DC -c f.c)\n", tree, "src/f.c")["defines"] == ["C"]
+    assert fresh.make_flags("/opt/bin/arm-none-eabi-gcc -DD -mcpu=cortex-m4 -c src/f.c\n", tree, "src/f.c")["defines"] == ["D"]
+    assert fresh.make_flags("x86_64-linux-gnu-gcc -DE '-DQ=\"a b\"' -c src/f.c\n", tree, "src/f.c")["defines"] == ["E", 'Q="a b"']
+    assert fresh.make_flags("g++ -DF -c src/f.c\n", tree, "src/f.c") is None          # not a C compiler by the rule
+    assert fresh.make_flags("ld -o f src/f.c\n", tree, "src/f.c") is None
+
+
+def test_the_make_dry_run_skips_a_line_for_another_file_and_gives_none_when_no_line_names_the_file(tmp_path):
+    tree = tmp_path / "tree"
+    output = dry_run(tree, "make: Entering directory 'TREE'", "gcc -DOTHER -c src/g.c", "gcc -DNOTHERE -c elsewhere/f.c", "gcc -c -DNO_SUCH_FILE src/ff.c")
+    assert fresh.make_flags(output, tree, "src/f.c") is None
+    assert fresh.make_flags("", tree, "src/f.c") is None
+    assert fresh.make_flags("gcc -c 'unbalanced\ngcc -DOK -c src/f.c\n", tree, "src/f.c")["defines"] == ["OK"]
+
+
+def test_p1_reads_the_compile_command_and_puts_its_flags_before_the_build_folders_and_p0(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path, cmake=True)
+    tree = folder / "base"
+
+    def handler(argv, cwd):
+        assert argv == CMAKE_COMMAND
+        touch(tree, "_dawnr_build/gen/config.h")
+        (tree / "_dawnr_build" / "compile_commands.json").write_text(json.dumps([{"directory": str(tree / "_dawnr_build"), "file": "../src/f.c", "arguments":
+                                                                                  ["cc", "-I../third", "-DUSE_IT=1", "-include", "pre.h", "-c", "../src/f.c"]}]), encoding="utf-8")
+        return Done("", 0)
+    script = Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(handler), log)
+    assert step == "P1" and defines == ["USE_IT=1"] and includes[:3] == ["third", "_dawnr_build", "_dawnr_build/gen"]
+    assert script.load_calls[1]["defines"] == ["USE_IT=1"] and script.load_calls[0]["defines"] == []
+    assert log[1]["defines"] == ["USE_IT=1"] and log[1]["ignored"] == ["-include pre.h"] and log[1]["note"] is None and log[1]["prepare"] == "exit 0"
+
+
+def test_p1m_runs_meson_into_a_clean_build_folder_and_reads_the_same_database(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    tree = folder / "base"
+    touch(tree, "meson.build")
+    touch(tree, "_dawnr_build/left_by_p1.txt")
+
+    def handler(argv, cwd):
+        assert argv == ["meson", "setup", "_dawnr_build", "--buildtype=debug"] and not (tree / "_dawnr_build" / "left_by_p1.txt").exists()
+        touch(tree, "_dawnr_build/compile_commands.json", json.dumps([{"directory": str(tree / "_dawnr_build"), "file": "../src/f.c", "arguments": ["cc", "-DMESON", "../src/f.c"]}]))
+        return Done("", 0)
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(handler), [])
+    assert step == "P1m" and defines == ["MESON"]
+
+
+def test_p2_runs_autoreconf_only_without_configure_then_the_make_dry_run_and_p3_does_not_follow(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    tree = folder / "base"
+    touch(tree, "configure.ac")
+    touch(tree, "Makefile.in")
+
+    def handler(argv, cwd):
+        if argv[0] == "autoreconf":
+            touch(tree, "configure")
+        if argv == ["sh", "./configure"]:
+            touch(tree, "Makefile")
+        if argv[0] == "make":
+            return Done(dry_run(tree, "make: Entering directory 'TREE'", "gcc -DFROM_MAKE -Iconf -c src/f.c"), 0)
+        return Done("", 0)
+    runner = Runner(handler)
+    script = Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", runner, log)
+    assert step == "P2" and defines == ["FROM_MAKE"] and includes[0] == "conf"
+    assert runner.argvs() == [["autoreconf", "-fi"], ["sh", "./configure"], ["make", "-n", "-B", "-k", "-w"]]          # one make run: P3 does not follow P2
+    assert [entry["step"] for entry in log] == ["P0", "P2"] and log[1]["prepare"] == "autoreconf: exit 0; sh: exit 0"
+    runner = Runner(handler)
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", runner, [])          # configure is there now: no autoreconf
+    assert runner.argvs()[0] == ["sh", "./configure"]
+
+
+def test_p3_runs_the_make_dry_run_alone_and_a_missing_line_uses_p0_with_a_note(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    tree = folder / "base"
+    touch(tree, "Makefile")
+    runner = Runner(lambda argv, cwd: Done("make: Nothing to be done\n", 0))
+    script = Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", runner, log)
+    assert step == "P3" and runner.argvs() == [["make", "-n", "-B", "-k", "-w"]] and defines == []
+    assert log[1]["note"] == "no compile command for the file" and log[1]["make"] == "exit 0"
+    assert includes_relative(script.load_calls[1], tree) == [".", "src", "include", "lib", "lib/include"]
+
+
+def test_a_make_dry_run_that_times_out_or_is_cut_is_the_steps_outcome(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path) / "base"
+    touch(tree, "Makefile")
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    log = []
+    fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: subprocess.TimeoutExpired(argv, 120)), log)
+    assert log[1]["make"] == "timeout after 120 seconds" and log[1]["note"] == "no compile command for the file" and fresh.MAKE_SECONDS == 120
+    big = "x" * (fresh.MAKE_OUTPUT_BYTES + 10) + "\ngcc -DLATE -c src/f.c\n"
+    assert fresh.make_flags(big[:fresh.MAKE_OUTPUT_BYTES], tree, "src/f.c") is None
+
+
+def test_the_decisive_line_is_the_first_with_error_else_the_first_line():
+    assert fresh.decisive_line("In file included from a.c:3:\nb.h:19:10: fatal error: x.h: No such file or directory\nerror: later") == "b.h:19:10: fatal error: x.h: No such file or directory"
+    assert fresh.decisive_line("\n\nfirst\nsecond") == "first" and fresh.decisive_line("") == ""
+    assert fresh.decisive_line("note\n" + "y" * 400 + " error: z", width=50) == "y" * 50
+
+
+def test_the_step_log_and_the_drop_detail_keep_the_decisive_line(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    message = "the preprocessor failed: In file included from f.c:2:\nlock_ops.h:298:2: error: #error \"no locking method selected\"\n"
+    Scripted(monkeypatch, loads=[ValueError(message)])
+    monkeypatch.setattr(fresh, "preprocess_stderr", lambda *a, **k: "")
+    log = []
+    with pytest.raises(fresh.Unprepared) as caught:
+        fresh.prepare_unit(folder / "base", "src/f.c", "f", Runner(lambda argv, cwd: ""), log)
+    assert log[0]["error"] == caught.value.args[0]
+    assert "error: #error" in log[0]["error"] and "In file included" not in log[0]["error"]
+    folder = make_pair(tmp_path / "again")
+    Scripted(monkeypatch, loads=[ValueError(message)])
+    result = run_pair(folder)
+    assert result["reason"] == "does_not_preprocess" and "error: #error" in result["detail"] and "In file included" not in result["detail"]
+    Scripted(monkeypatch, drafts=[RuntimeError("Traceback noise\nreal error: the thing")])
+    refused = run_pair(make_pair(tmp_path / "third"))
+    assert refused["reason"] == "draft_refused" and refused["detail"] == "real error: the thing"
+
+
+RATE_LIMIT_BODY = '{"resources": {"core": {"limit": 5000, "remaining": %d, "reset": %d}}}'
+
+
+def test_a_primary_rate_limit_waits_for_the_reset_and_does_not_count_a_try(capsys):
+    answers = [Done("", 1, "gh: API rate limit exceeded for user ID 1. (HTTP 403)"), Done(RATE_LIMIT_BODY % (0, 5000)),
+               Done("", 1, "gh: API rate limit exceeded (HTTP 429)"), Done(RATE_LIMIT_BODY % (0, 5600)),
+               Done("", 1, "gh: bad gateway (HTTP 502)"), Done("", 1, "gh: bad gateway (HTTP 502)"), Done("", 1, "gh: bad gateway (HTTP 502)"), Done("[1]")]
+    runner, sleeps = Runner(lambda argv, cwd: answers.pop(0)), Sleeps()
+    assert fresh.gh_run(runner, ["x"], sleeps, lambda: 4900) == "[1]"          # two waits, three failures, then success: the waits were not tries
+    assert sleeps.times == [110, 710, fresh.GH_BACKOFF, 2 * fresh.GH_BACKOFF, 3 * fresh.GH_BACKOFF]
+    assert [argv for argv in runner.argvs() if argv[-1] == "rate_limit"] == [["gh", "api", "rate_limit"]] * 2
+    err = capsys.readouterr().err
+    assert err.count("waiting") == 2 and "API rate limit exceeded" in err
+
+
+def test_a_primary_rate_limit_wait_is_at_most_3700_seconds_and_three_waits_for_a_call(capsys):
+    limited = Done("", 1, "gh: API rate limit exceeded (HTTP 403)")
+    far = Done(RATE_LIMIT_BODY % (0, 10 ** 9))
+    answers = [limited, far] * 3
+    runner, sleeps = Runner(lambda argv, cwd: answers.pop(0) if answers else Done("", 1, "gh: API rate limit exceeded (HTTP 403)")), Sleeps()
+    with pytest.raises(fresh.GhError):
+        fresh.gh_run(runner, ["x"], sleeps, lambda: 0)
+    waits = [seconds for seconds in sleeps.times if seconds == 3700]
+    assert len(waits) == fresh.GH_RATE_WAITS == 3          # the fourth is a try like any other, so the backoff follows
+    assert sleeps.times[3:] == [fresh.GH_BACKOFF, 2 * fresh.GH_BACKOFF, 3 * fresh.GH_BACKOFF]
+    assert capsys.readouterr().err.count("waiting") == 3
+
+
+def test_a_secondary_limit_keeps_the_backoff_and_reads_no_rate_limit():
+    answers = [Done("", 1, "gh: You have exceeded a secondary rate limit. (HTTP 403)"), Done("[2]")]
+    runner, sleeps = Runner(lambda argv, cwd: answers.pop(0)), Sleeps()
+    assert fresh.gh_run(runner, ["x"], sleeps, lambda: 0) == "[2]" and sleeps.times == [fresh.GH_BACKOFF] and ["gh", "api", "rate_limit"] not in runner.argvs()
+
+
+def test_an_unreadable_rate_limit_waits_a_fixed_time(capsys):
+    answers = [Done("", 1, "gh: API rate limit exceeded (HTTP 403)"), Done("", 1, "boom"), Done("[3]")]
+    runner, sleeps = Runner(lambda argv, cwd: answers.pop(0)), Sleeps()
+    assert fresh.gh_run(runner, ["x"], sleeps, lambda: 0) == "[3]" and sleeps.times == [fresh.RATE_WAIT_UNKNOWN]
+
+
+def test_the_periodic_check_sleeps_only_when_fewer_than_400_calls_are_left(capsys):
+    remaining = {"value": 399}
+    runner = Runner(lambda argv, cwd: Done(RATE_LIMIT_BODY % (remaining["value"], 2000)))
+    sleeps = Sleeps()
+    watch = fresh.RateWatch(runner, sleeps, lambda: 1000)
+    for _ in range(100):
+        watch.before_next()
+    assert runner.calls == [] and sleeps.times == []          # none is read before the 100th is asked
+    watch.before_next()
+    assert runner.argvs() == [["gh", "api", "rate_limit"]] and sleeps.times == [1010]
+    assert "399 calls left" in capsys.readouterr().err
+    remaining["value"] = 400
+    for _ in range(99):
+        watch.before_next()
+    watch.before_next()          # the 200th asked
+    assert len(runner.calls) == 2 and sleeps.times == [1010]
+
+
+def test_sample_reads_the_limit_every_hundred_and_threads_does_too(tmp_path, capsys):
+    frame = tmp_path / "frame.jsonl"
+    write_jsonl(frame, frame_rows(130, 0))
+    inner = pr_handler(default_pull=pull_json(merged=True))
+
+    def handler(argv, cwd):
+        if argv[-1] == "rate_limit":
+            return RATE_LIMIT_BODY % (50, 3000)
+        return inner(argv, cwd)
+    sleeps, runner = Sleeps(), Runner(handler)
+    fresh.sample(frame, 3, {"merged": 120, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps, clock=lambda: 2000)
+    assert [argv for argv in runner.argvs() if argv[-1] == "rate_limit"] == [["gh", "api", "rate_limit"]] and sleeps.times == [1010]
+    rows = [{"id": f"o/r{n}#{n}", "repo": f"o/r{n}", "number": n, "stratum": "unmerged", "title": "t"} for n in range(102)]
+    write_jsonl(tmp_path / "sample.jsonl", rows)
+    seen = []
+
+    def thread_handler(argv, cwd):
+        seen.append(argv[-1])
+        if argv[-1] == "rate_limit":
+            return RATE_LIMIT_BODY % (10, 5000)
+        return json.dumps(pull_json(merged=False)) if re.fullmatch(r"repos/[^/]+/[^/]+/pulls/\d+", argv[-1]) else "[]"
+    sleeps = Sleeps()
+    counts = fresh.threads(tmp_path / "sample.jsonl", tmp_path / "threads", runner=Runner(thread_handler), sleep=sleeps, clock=lambda: 4000)
+    assert counts["written"] == 102 and seen.count("rate_limit") == 1 and sleeps.times == [1010]
+
+
+needs_gcc = pytest.mark.skipif(sys.platform != "linux" or not shutil.which("gcc"), reason="needs linux with gcc (WSL)")
+
+
+@needs_gcc
+def test_a_real_tree_preprocesses_with_a_header_found_by_the_search_and_a_define_from_compile_commands(tmp_path):
+    folder = tmp_path / "pair"
+    tree = folder / "base"
+    touch(tree, "CMakeLists.txt", "project(x)\n")
+    touch(tree, "deps/pkg/mylib.h", "#define LIMIT 7\nint helper(int);\n")
+    touch(tree, "src/f.c", '#include "mylib.h"\n#ifndef USE_IT\n#error "USE_IT is not defined"\n#endif\nint f(int n) { return n < LIMIT ? n : helper(n); }\n')
+    log = []
+
+    def handler(argv, cwd):
+        assert argv == CMAKE_COMMAND
+        touch(tree, "_dawnr_build/compile_commands.json", json.dumps([{"directory": str(tree / "_dawnr_build"), "command": f"cc -DUSE_IT=1 -c ../src/f.c", "file": "../src/f.c"}]))
+        return Done("", 0)
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(handler), log)
+    assert step == "P1" and defines == ["USE_IT=1"] and "deps/pkg" in includes and "f" in unit["own"]
+    assert log[0]["ok"] is False and "error: #error" in log[0]["error"] and log[0]["header_search"] == [{"added": "deps/pkg", "for": "mylib.h"}]
+    assert log[1]["ok"] is True and log[1]["header_search"] == [{"added": "deps/pkg", "for": "mylib.h"}]

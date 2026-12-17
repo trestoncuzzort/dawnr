@@ -321,6 +321,15 @@ is reached through one socket and nothing else, and its key stays outside; in a 
 empty record folder, and its calls are appended to the run's record file after the row. Every step that loops over pull
 requests skips what it already wrote, so it can be run again after a stop.
 
+The prepare policy for a file that will not preprocess by itself
+has two parts. Inside every step the script looks for a header the preprocessor misses, first in the tree and then in the system
+folders, and adds its folder; it gives up when the header is not found, the same name comes back, or 64 folders are added. The steps are P0 (nothing run),
+P1 (`cmake`, reading `compile_commands.json`), P1m (`meson setup`, the same file), P2 (`autoreconf -fi` if there is no `configure`, `sh ./configure`, then a
+`make -n -B -k -w` dry run read for the file's compile line) and P3 (the dry run alone, when there is a Makefile and P2 did not run). From a compile command
+only the include folders and the `-D` macros are used; the macros are passed on to triage with the includes. A build that wants the network fails inside the
+sandbox, and that is the step's outcome. The first line with `error:` is kept in the step log and in the drop detail. When GitHub says the hourly limit is
+exceeded, a call waits for the reset and goes on, and `sample` and `threads` look at the calls left every 100 pull requests and wait when fewer than 400 remain.
+
 `score` compares each run with two plain baselines (`show_all` and `hide_all`), states a pass or a fail only when there
 are enough useful and enough not useful rows, and gives a Wilson 95% interval beside each share. It refuses a run with a
 missing report, a failed triage row, or, in a run that used the model, a row whose `model_error` is set or whose checklist

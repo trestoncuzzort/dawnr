@@ -27,8 +27,24 @@ is signed in (collect, sample, threads); `fetch` runs git with network in WSL an
 (`GIT_INDEX_FILE=... git read-tree SHA`, then `git checkout-index -a --prefix=DIR/`), not from `git archive | tar -x`: the tree's own `export-ignore` does not take
 files out, and no setuid bit is written. A pull request GitHub will not give after the retries (451, 409, a persistent 5xx) is dropped as `gh_error` and not
 asked again on a rerun; `threads` writes a stub that says the conversation could not be read. Every subcommand that loops over pull
-requests skips what it already wrote, so it can be run again after a stop. No input and no per-row output of this script is published: the pull
+requests skips what it already wrote, so it can be run again after a stop. The calls that reach GitHub wait out its hourly limit: a call that is told `API rate
+limit exceeded` sleeps until the reset (read from `gh api rate_limit`) and goes on, and `sample` and `threads` look at the calls left after every 100 pull requests.
+No input and no per-row output of this script is published: the pull
 requests, labels and rows are private files, and only counts leave them.
+
+Prepare policy. Code rarely compiles outside its own build: AnghaBench (da Silva et al., CGO 2021, section VI,
+https://homepages.dcc.ufmg.br/~fernando/publications/papers/FaustinoCGO21.pdf) found that 4.6% of 698,449 mined functions did, and its repair, type inference,
+changes the types of struct fields, which a bounds check cannot take. So the file is preprocessed with the project's real headers and the flags its build
+states. Each step searches for a header the preprocessor misses: in the tree (not `.git` or `_dawnr_scan`), then in the system roots, and adds the folder it
+finds, up to 64 folders. The steps run in this order and stop at the first where the file preprocesses and the function is the file's own: P0 (no build),
+P1 (`cmake` with CMAKE_EXPORT_COMPILE_COMMANDS, which writes "the exact compiler invocations for every translation unit" to compile_commands.json,
+https://cmake.org/cmake/help/v3.30/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html), P1m (`meson setup`, which writes the same file), P2 (`autoreconf -fi` when
+`configure` is missing, `sh ./configure`, then a make dry run) and P3 (the make dry run alone, when there is a Makefile and P2 did not run). The dry run is
+`make -n -B -k -w`, whose output is read for the compile line of the file, as compiledb does (https://github.com/nickdiego/compiledb); make is read by running
+it because its evaluation is dynamic, which is why reading Makefiles statically is hard (Tamrawi et al., ICSE 2012,
+https://atamrawi.github.io/publications/symake-icse2012.pdf). Only `-I`, `-isystem` and `-iquote` folders and `-D` macros are taken from a compile command;
+`-include` and `-U` cannot be passed and are logged as ignored. Every command runs in the sandbox, which has no network, so a configure that wants to download
+fails and that is the step's outcome. The step log and the drop detail keep the first line of a message that holds `error:`.
 
 Prior work. D2A (Zheng et al., ICSE-SEIP 2021, https://arxiv.org/abs/2102.07995) labels a static analysis finding by whether a later fix commit makes it
 go away, which is the label taken here from the fix: the finding at the commit before, and gone at the commit after. Kang, Aw and Lo (ICSE 2022,
@@ -37,8 +53,10 @@ scores `show_all` and `hide_all` beside the filter, and keeps the finding only w
 stratified sampling with known stratum sizes (Cochran, Sampling Techniques, 3rd ed., 1977, chapter 5). The search windows and the 1000-result cap are
 from GitHub's search documentation (https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests).
 
-INVENTED: the day-split queries (one search per term, state and day, so each stays under the 1000-result cap), the prepare policy (P0, P1 and P2, in
-that order, stopping at the first that preprocesses), the keep rule's exact form (a candidate at the base, and a head row that is not a candidate, has a
+INVENTED: the day-split queries (one search per term, state and day, so each stays under the 1000-result cap), the prepare steps and their order (P0, P1, P1m, P2, P3, stopping at the first that
+preprocesses), the choice among several matches of a missing header (the folder sharing the most leading path parts with the including file's folder, then
+the shortest path, then the first in sorted order), the 64-folder cap, the 3700-second cap on a wait for the hourly limit and the check of the calls left every
+100 pull requests, the keep rule's exact form (a candidate at the base, and a head row that is not a candidate, has a
 verdict of complete or incomplete and a sampler status of no_failure), the estimate's three cells (merged-useful, unmerged-useful, unmerged-not-useful), and
 the head-complete subset kept as an exploratory view. The pass rate (k - 1) / (n - 1) of inverse binomial sampling is Haldane's (Haldane 1945, "On a method of
 estimating frequencies", Biometrika 33:222-225, https://doi.org/10.1093/biomet/33.3.222); using it only where a stratum's passes equal its quota is this script's
@@ -53,9 +71,11 @@ from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import posixpath
 import random
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -75,6 +95,14 @@ MAX_COMMITS = 20
 MAX_CHANGED_FILES = 30
 SCAN_SETTINGS = {"machine": "LP64", "max_length": 4, "unwind": 6, "timeout": 60.0, "sample": 20000, "compiler": "gcc", "memory_limit_mb": 2048, "solver": "cadical"}
 PREPARE_SECONDS = 300
+SYSTEM_ROOTS = ("/usr/include", "/usr/local/include", "/usr/lib/x86_64-linux-gnu")
+HEADER_FOLDER_CAP = 64
+MAKE_SECONDS = 120
+MAKE_OUTPUT_BYTES = 8 * 1024 * 1024
+MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
+C_COMPILERS = ("cc", "gcc", "clang")
+MISSING_HEADER = re.compile(r"^(.+?):(\d+):(\d+): fatal error: (.+?): No such file or directory", re.M)
+MAKE_DIRECTORY = re.compile(r"^make(?:\[\d+\])?: (Entering|Leaving) directory [`'\u2018](.*?)['\u2019]\s*$")
 MIN_ROWS = 8
 PASS_UNUSED_BELOW = 0.10
 PASS_SENSITIVITY = 0.5
@@ -87,6 +115,13 @@ SEARCH_CAP = 1000
 GH_SECONDS = 120
 GH_TRIES = 4
 GH_BACKOFF = 30
+GH_RATE_WAITS = 3
+PRIMARY_LIMIT = re.compile(r"API rate limit exceeded", re.I)
+RATE_MARGIN = 10
+RATE_WAIT_MAX = 3700
+RATE_WAIT_UNKNOWN = 900
+RATE_CHECK_EVERY = 100
+RATE_LOW = 400
 FETCH_SECONDS = 900
 GIT_SECONDS = 300
 SANDBOX_SECONDS = 1800
@@ -234,12 +269,31 @@ def retryable(code: int, said: str) -> bool:
     return code == 429 or (code == 403 and bool(re.search(r"rate limit|abuse|secondary", said, re.I)))
 
 
-def gh_run(runner, args: list[str], sleep=time.sleep) -> str:
+def core_limit(runner) -> tuple[int | None, int | None]:
+    """(calls left, reset time in epoch seconds) of GitHub's primary hourly limit, from `gh api rate_limit` (which does not count against it), or (None, None)."""
+    try:
+        done = runner(["gh", "api", "rate_limit"], timeout=GH_SECONDS)
+        core = json.loads(done.stdout)["resources"]["core"] if done.returncode == 0 else {}
+        return int(core["remaining"]), int(core["reset"])
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None, None
+
+
+def wait_for_reset(reset: int | None, sleep, clock, why: str) -> None:
+    """Sleep until the primary limit resets, plus RATE_MARGIN seconds and at most RATE_WAIT_MAX; one line to stderr says so. With no reset time known, wait RATE_WAIT_UNKNOWN."""
+    seconds = RATE_WAIT_UNKNOWN if reset is None else min(RATE_WAIT_MAX, max(0, reset + RATE_MARGIN - clock()))
+    print(f"taste_fresh: {why}; waiting {seconds:.0f} seconds for the hourly limit to reset", file=sys.stderr, flush=True)
+    sleep(seconds)
+
+
+def gh_run(runner, args: list[str], sleep=time.sleep, clock=time.time) -> str:
     """The text a `gh api` call prints. A missing thing raises GhNotFound at once, and so does a 4xx that waiting cannot change (see `retryable`); any
-    other failure (a 5xx, a timeout, a rate limit) is tried again after a wait."""
+    other failure (a 5xx, a timeout, a secondary limit) is tried again after a wait of 30, 60 and 90 seconds. A failure that says `API rate limit exceeded` is
+    the primary hourly limit: the call waits until the limit resets (`wait_for_reset`) and goes on, and such a wait does not count as a try; at most
+    GH_RATE_WAITS of them for one call."""
     argv = ["gh", "api", *args]
-    said = ""
-    for attempt in range(GH_TRIES):
+    said, attempt, waits = "", 0, 0
+    while True:
         try:
             done = runner(argv, timeout=GH_SECONDS)
         except subprocess.TimeoutExpired:
@@ -250,12 +304,33 @@ def gh_run(runner, args: list[str], sleep=time.sleep) -> str:
             said = " ".join(((done.stderr or "") + " " + (done.stdout or "")).split())[-400:]
             if NOT_FOUND.search(said):
                 raise GhNotFound(said)
+            if PRIMARY_LIMIT.search(said) and waits < GH_RATE_WAITS:
+                waits += 1
+                wait_for_reset(core_limit(runner)[1], sleep, clock, f"{' '.join(args[:3])}: API rate limit exceeded")
+                continue
             status = re.search(r"HTTP (4\d\d)", said)
             if status and not retryable(int(status.group(1)), said):
                 raise GhError(f"gh api {' '.join(args[:3])} failed: {said}")
-        if attempt + 1 < GH_TRIES:
-            sleep(GH_BACKOFF * (attempt + 1))
+        attempt += 1
+        if attempt >= GH_TRIES:
+            break
+        sleep(GH_BACKOFF * attempt)
     raise GhError(f"gh api {' '.join(args[:3])} failed {GH_TRIES} times: {said}")
+
+
+class RateWatch:
+    """After every RATE_CHECK_EVERY pull requests asked, and before the next one, read `gh api rate_limit`; when fewer than RATE_LOW calls are left, sleep
+    until the reset."""
+
+    def __init__(self, runner, sleep, clock=time.time):
+        self.runner, self.sleep, self.clock, self.asked = runner, sleep, clock, 0
+
+    def before_next(self) -> None:
+        if self.asked and self.asked % RATE_CHECK_EVERY == 0:
+            remaining, reset = core_limit(self.runner)
+            if remaining is not None and remaining < RATE_LOW:
+                wait_for_reset(reset, self.sleep, self.clock, f"{remaining} calls left")
+        self.asked += 1
 
 
 def parse_stream(text: str):
@@ -273,8 +348,8 @@ def parse_stream(text: str):
     return values[0] if len(values) == 1 else values
 
 
-def gh_json(runner, args: list[str], *, paginate: bool = False, sleep=time.sleep):
-    return parse_stream(gh_run(runner, (["--paginate"] if paginate else []) + args, sleep))
+def gh_json(runner, args: list[str], *, paginate: bool = False, sleep=time.sleep, clock=time.time):
+    return parse_stream(gh_run(runner, (["--paginate"] if paginate else []) + args, sleep, clock))
 
 
 # ----- collect -----
@@ -446,12 +521,12 @@ def one_c_file(files: list[dict]) -> tuple[str | None, str]:
     return item["filename"], "ok"
 
 
-def check_pr(runner, row: dict, seed, order: int, sleep=time.sleep) -> dict:
+def check_pr(runner, row: dict, seed, order: int, sleep=time.sleep, clock=time.time) -> dict:
     """The record of checking one frame row: `reason` is `ok` or why not, and an ok record carries the sample row."""
     record = {"id": row["id"], "stratum": row["stratum"], "order": order, "seed": str(seed)}
     repo, number = row["repo"], row["number"]
     try:
-        pull = gh_json(runner, [f"repos/{repo}/pulls/{number}"], sleep=sleep)
+        pull = gh_json(runner, [f"repos/{repo}/pulls/{number}"], sleep=sleep, clock=clock)
         base = (pull.get("base") or {}).get("repo") or {}
         merged = bool(pull.get("merged"))
         if base.get("private"):
@@ -466,7 +541,7 @@ def check_pr(runner, row: dict, seed, order: int, sleep=time.sleep) -> dict:
             return {**record, "reason": "too_many_files"}
         if merged != (row["stratum"] == "merged"):
             return {**record, "reason": "state_mismatch"}
-        files = gh_json(runner, [f"repos/{repo}/pulls/{number}/files"], paginate=True, sleep=sleep)
+        files = gh_json(runner, [f"repos/{repo}/pulls/{number}/files"], paginate=True, sleep=sleep, clock=clock)
         name, why = one_c_file(files)
         if name is None:
             return {**record, "reason": why}
@@ -481,7 +556,7 @@ def check_pr(runner, row: dict, seed, order: int, sleep=time.sleep) -> dict:
     return {**record, "reason": "ok", "row": sample_row}
 
 
-def sample(frame: Path, seed, quotas: dict[str, int], out: Path, *, runner=run_command, sleep=time.sleep) -> dict:
+def sample(frame: Path, seed, quotas: dict[str, int], out: Path, *, runner=run_command, sleep=time.sleep, clock=time.time) -> dict:
     """Walk each stratum's shuffled frame, checking one pull request after another until its quota has passed. Resumable: a recorded check is reused."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -491,6 +566,7 @@ def sample(frame: Path, seed, quotas: dict[str, int], out: Path, *, runner=run_c
     if other:
         raise FreshError(f"{out} holds checks made with seed {', '.join(map(str, other))}; use a new --out for seed {seed}")
     known = {row["id"]: row for row in recorded}
+    watch = RateWatch(runner, sleep, clock)
     passed_rows, counts = [], {}
     for stratum in STATES:
         ids = sorted(row["id"] for row in rows if row["stratum"] == stratum)
@@ -502,7 +578,8 @@ def sample(frame: Path, seed, quotas: dict[str, int], out: Path, *, runner=run_c
                 break
             record = known.get(pr_id)
             if record is None:
-                record = {**check_pr(runner, by_id[pr_id], seed, order, sleep), "quota": quotas[stratum]}
+                watch.before_next()
+                record = {**check_pr(runner, by_id[pr_id], seed, order, sleep, clock), "quota": quotas[stratum]}
                 append_jsonl(out / "checked.jsonl", record)
                 known[pr_id] = record
                 checked_now += 1
@@ -552,9 +629,10 @@ def thread_text(pull: dict, comments: list, reviews: list, review_comments: list
     return "\n".join(lines)
 
 
-def threads(sample_file: Path, out: Path, *, runner=run_command, sleep=time.sleep) -> dict:
+def threads(sample_file: Path, out: Path, *, runner=run_command, sleep=time.sleep, clock=time.time) -> dict:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    watch = RateWatch(runner, sleep, clock)
     written = skipped = stubs = 0
     for row in read_jsonl(sample_file):
         if row["stratum"] != "unmerged":
@@ -565,12 +643,13 @@ def threads(sample_file: Path, out: Path, *, runner=run_command, sleep=time.slee
             continue
         base = f"repos/{row['repo']}"
         number = row["number"]
+        watch.before_next()
         try:
-            pull = gh_json(runner, [f"{base}/pulls/{number}"], sleep=sleep)
-            comments = gh_json(runner, [f"{base}/issues/{number}/comments"], paginate=True, sleep=sleep)
-            reviews = gh_json(runner, [f"{base}/pulls/{number}/reviews"], paginate=True, sleep=sleep)
-            review_comments = gh_json(runner, [f"{base}/pulls/{number}/comments"], paginate=True, sleep=sleep)
-            events = gh_json(runner, [f"{base}/issues/{number}/events"], paginate=True, sleep=sleep)
+            pull = gh_json(runner, [f"{base}/pulls/{number}"], sleep=sleep, clock=clock)
+            comments = gh_json(runner, [f"{base}/issues/{number}/comments"], paginate=True, sleep=sleep, clock=clock)
+            reviews = gh_json(runner, [f"{base}/pulls/{number}/reviews"], paginate=True, sleep=sleep, clock=clock)
+            review_comments = gh_json(runner, [f"{base}/pulls/{number}/comments"], paginate=True, sleep=sleep, clock=clock)
+            events = gh_json(runner, [f"{base}/issues/{number}/events"], paginate=True, sleep=sleep, clock=clock)
         except GhError as error:
             kind = "unavailable" if isinstance(error, GhNotFound) else "gh_error"
             path.write_text(f"# {row.get('title') or row['id']}\n\nThe conversation could not be read ({kind}): {first_line(error)}\n\nLabel this pull request `unclear`.\n", encoding="utf-8", newline="\n")
@@ -631,7 +710,7 @@ def fetch_pr(row: dict, work: Path, runner=run_command) -> str:
                                  (["fetch", "-q", "--depth", str(row["commits"] + 1), f"https://github.com/{row['repo']}.git", f"pull/{row['number']}/head"], FETCH_SECONDS)):
             done = git(*command, timeout=seconds)
             if done.returncode != 0:
-                return drop_fetch(folder, row, "fetch_failed", f"git {command[0]}: {first_line(done.stderr or done.stdout)}")
+                return drop_fetch(folder, row, "fetch_failed", f"git {command[0]}: {decisive_line(done.stderr or done.stdout)}")
         head = git("rev-parse", "FETCH_HEAD").stdout.strip()
         if head != row["head_sha"]:
             return drop_fetch(folder, row, "head_moved", f"fetched {head}, the sample has {row['head_sha']}")
@@ -653,14 +732,14 @@ def fetch_pr(row: dict, work: Path, runner=run_command) -> str:
             for command in (["git", "read-tree", revision], ["git", "checkout-index", "-a", f"--prefix={posix(target)}/"]):
                 done = runner(command, cwd=folder, timeout=FETCH_SECONDS, env={"GIT_INDEX_FILE": posix(index)})
                 if done.returncode != 0:
-                    return drop_fetch(folder, row, "fetch_failed", f"git {command[1]}: {first_line(done.stderr or done.stdout)}")
+                    return drop_fetch(folder, row, "fetch_failed", f"git {command[1]}: {decisive_line(done.stderr or done.stdout)}")
             index.unlink(missing_ok=True)
         attributes = folder / ".git" / "info" / "attributes"
         attributes.parent.mkdir(parents=True, exist_ok=True)
         attributes.write_text("*.c diff=cpp\n*.h diff=cpp\n", encoding="utf-8", newline="\n")
         done = git("diff", "-U0", "--no-color", base, "HEAD", "--", row["file"])
         if done.returncode != 0:
-            return drop_fetch(folder, row, "fetch_failed", f"git diff: {first_line(done.stderr)}")
+            return drop_fetch(folder, row, "fetch_failed", f"git diff: {decisive_line(done.stderr)}")
     except subprocess.TimeoutExpired as error:
         return drop_fetch(folder, row, "fetch_failed", f"timeout: {' '.join(map(str, error.cmd))[:120]}")
     hunks = parse_hunks(done.stdout)
@@ -792,41 +871,275 @@ def build_includes(tree: Path) -> list[str]:
     return found
 
 
-def policy_steps(tree: Path) -> list[tuple[str, list[str] | None]]:
-    steps: list[tuple[str, list[str] | None]] = [("P0", None)]
-    if (Path(tree) / "CMakeLists.txt").is_file():
-        steps.append(("P1", ["cmake", "-S", ".", "-B", "_dawnr_build", "-DCMAKE_BUILD_TYPE=Debug"]))
-    if (Path(tree) / "configure").is_file():
-        steps.append(("P2", ["sh", "./configure"]))
+def decisive_line(text, width: int = 300) -> str:
+    """The first line of a message that holds `error:`, else its first line. A compiler's first line is often "In file included from ..." and the line that
+    says what went wrong comes after it."""
+    lines = [line.strip() for line in str(text).splitlines() if line.strip()]
+    for line in lines:
+        if "error:" in line:
+            return line[:width]
+    return lines[0][:width] if lines else ""
+
+
+def tree_relative(path, tree) -> str:
+    """PATH as a path under TREE written relative to it ('.' for TREE itself), or, when it is outside TREE, as the absolute path it is."""
+    absolute, root = os.path.normpath(os.path.abspath(str(path))), os.path.normpath(os.path.abspath(str(tree)))
+    try:
+        inside = os.path.commonpath([absolute, root]) == root
+    except ValueError:
+        inside = False
+    if not inside:
+        return Path(absolute).as_posix()
+    relative = os.path.relpath(absolute, root)
+    return "." if relative == "." else Path(relative).as_posix()
+
+
+def header_matches(root, name: str, prune: tuple[str, ...] = ()) -> list[str]:
+    """The files under ROOT whose path relative to it is NAME or ends with `/NAME`, as posix paths relative to ROOT, in sorted order."""
+    found, base = [], name.rsplit("/", 1)[-1]
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = sorted(item for item in dirs if item not in prune)
+        for item in sorted(files):
+            if item != base:
+                continue
+            relative = Path(os.path.relpath(os.path.join(folder, item), root)).as_posix()
+            if relative == name or relative.endswith("/" + name):
+                found.append(relative)
+    return found
+
+
+def find_header(tree, name: str, including: str, roots=SYSTEM_ROOTS) -> str | None:
+    """The folder to add to the includes so that `#include "NAME"` is found, or None. The tree is searched first (not `.git` or `_dawnr_scan`), and only when it
+    holds no match the ROOTS are. Of several matches the one whose folder shares the most leading path parts with the including file's folder wins, then the
+    shortest path, then the first in sorted order. A match in the tree gives a folder relative to the tree, one in a root gives an absolute folder."""
+    tree = Path(os.path.abspath(str(tree)))
+    where = tree_relative(os.path.dirname(str(including)), tree)
+    wanted = PurePosixPath(where).parts if where != "." else ()
+    candidates = [(relative, relative, tree_relative(tree / relative[:-len(name)].rstrip("/"), tree)) for relative in header_matches(tree, name, (".git", "_dawnr_scan"))]
+    if not candidates:
+        for root in roots:
+            if os.path.isdir(root):
+                for relative in header_matches(root, name):
+                    path = (Path(root) / relative).as_posix()
+                    candidates.append((path, path, (Path(root) / relative[:-len(name)].rstrip("/")).as_posix()))
+    if not candidates:
+        return None
+
+    def rank(item):
+        shared = 0
+        for left, right in zip(PurePosixPath(item[0]).parent.parts, wanted):
+            if left != right:
+                break
+            shared += 1
+        return (-shared, len(item[1]), item[1])
+    return min(candidates, key=rank)[2]
+
+
+def preprocess_stderr(source, includes: list[str], defines: list[str], compiler: str = "gcc", timeout: float = 120) -> str:
+    """The whole stderr of one more run of the preprocessor (`native_scaffold.expand` keeps 800 characters of it): the same compiler and standard, the same
+    flags, the output thrown away."""
+    argv = [compiler, "-E", "-std=gnu11", *[f"-I{path}" for path in includes], *[f"-D{item}" for item in defines], "-o", "/dev/null", str(source)]
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, errors="replace", stdin=subprocess.DEVNULL).stderr or ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def load_with_search(tree, file: str, includes: list[str], defines: list[str], found: list, *, roots=None, stderr_of=None, loader=None) -> tuple[dict, list[str]]:
+    """Preprocess FILE; each time it stops on a header that is not found, look for the header (`find_header`), add its folder to the includes and try again.
+    Returns (unit, the folders added). Each folder added is appended to FOUND as {"added": FOLDER, "for": NAME}. Stops, raising the preprocessor's error, when the
+    file will not preprocess for another reason, the header is not found, the same name comes back after its folder was added, or HEADER_FOLDER_CAP folders
+    have been added."""
+    import native_scaffold as scaffold
+    roots = SYSTEM_ROOTS if roots is None else roots
+    stderr_of = stderr_of or preprocess_stderr
+    loader = loader or scaffold.load_unit
+    tree, added, names = Path(tree), [], set()
+    while True:
+        flags = [str(tree / item) for item in [*includes, *added]]
+        try:
+            return loader(tree / file, flags, defines, SCAN_SETTINGS["compiler"], SCAN_SETTINGS["machine"], 120), added
+        except ValueError as error:
+            if "the preprocessor failed" not in str(error):
+                raise
+            stderr = stderr_of(tree / file, flags, defines)
+            failure = ValueError(f"the preprocessor failed: {stderr}") if stderr.strip() else error
+            missing = MISSING_HEADER.search(stderr)
+            if missing is None or missing.group(4) in names or len(added) >= HEADER_FOLDER_CAP:
+                raise failure from None
+            folder = find_header(tree, missing.group(4), missing.group(1), roots)
+            if folder is None:
+                raise failure from None
+            names.add(missing.group(4))
+            added.append(folder)
+            found.append({"added": folder, "for": missing.group(4)})
+
+
+def compile_flags(arguments: list[str], directory, tree) -> dict:
+    """The flags of one compile command that dawnr can pass on: `-I`, `-isystem` and `-iquote` folders (a relative one is made absolute from DIRECTORY, and
+    written relative to the tree when inside it), and `-D` macros as NAME or NAME=VALUE. `-include FILE` and `-U NAME` cannot be passed and are listed as
+    ignored."""
+    includes, defines, ignored = [], [], []
+
+    def folder(value: str) -> str:
+        return tree_relative(os.path.join(str(directory), value), tree)
+    arguments, index = [str(item) for item in arguments], 1
+    while index < len(arguments):
+        item, following = arguments[index], arguments[index + 1] if index + 1 < len(arguments) else None
+        if item in ("-I", "-isystem", "-iquote") and following is not None:
+            includes.append(folder(following))
+            index += 1
+        elif item.startswith("-I") and len(item) > 2:
+            includes.append(folder(item[2:]))
+        elif item == "-D" and following is not None:
+            defines.append(following)
+            index += 1
+        elif item.startswith("-D") and len(item) > 2:
+            defines.append(item[2:])
+        elif item in ("-include", "-U") and following is not None:
+            ignored.append(f"{item} {following}")
+            index += 1
+        elif item.startswith("-U") and len(item) > 2:
+            ignored.append(item)
+        index += 1
+    return {"includes": includes, "defines": defines, "ignored": ignored}
+
+
+def database_flags(database, tree, file: str) -> dict | None:
+    """The flags of the compile command for FILE in a compile_commands.json, or None when it is missing, does not parse or has no entry for the file. An entry's
+    file is resolved against its `directory`; the command is its `arguments`, or its `command` split as a shell does."""
+    try:
+        entries = json.loads(Path(database).read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
+            continue
+        directory = entry.get("directory") or str(tree)
+        if tree_relative(os.path.join(directory, entry["file"]), tree) != Path(file).as_posix():
+            continue
+        try:
+            arguments = entry.get("arguments") or shlex.split(entry.get("command") or "")
+        except ValueError:
+            return None
+        return compile_flags(arguments, directory, tree)
+    return None
+
+
+def make_flags(output: str, tree, file: str) -> dict | None:
+    """The flags of the first line of a `make -n -B -k -w` dry run that runs a C compiler on FILE, or None. The folder a line runs in follows the
+    `Entering directory` and `Leaving directory` lines and a `cd` in the line itself; a compiler is a command whose last path part is cc, gcc or clang, or ends
+    in -gcc; the line names the file when one of its arguments, resolved against that folder, is the file."""
+    tree = Path(os.path.abspath(str(tree)))
+    target = os.path.normpath(str(tree / file))
+    stack = [str(tree)]
+    for line in output.splitlines():
+        moved = MAKE_DIRECTORY.match(line)
+        if moved:
+            if moved.group(1) == "Entering":
+                stack.append(moved.group(2))
+            elif len(stack) > 1:
+                stack.pop()
+            continue
+        if not any(name in line for name in ("cc", "gcc", "clang")):
+            continue
+        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        try:
+            tokens = list(lexer)
+        except ValueError:
+            continue
+        current, segment = stack[-1], []
+        for token in [*tokens, ";"]:
+            if token not in (";", "&&", "||", "|", "&", "(", ")"):
+                segment.append(token)
+                continue
+            if segment and segment[0] == "cd" and len(segment) > 1:
+                current = os.path.normpath(os.path.join(current, segment[1]))
+            elif segment:
+                name = posixpath.basename(segment[0])
+                if (name in C_COMPILERS or name.endswith("-gcc")) and any(os.path.normpath(os.path.join(current, item)) == target for item in segment[1:]):
+                    return compile_flags(segment, current, tree)
+            segment = []
+    return None
+
+
+def run_prepare(runner, argv: list[str], tree: Path, seconds: int) -> tuple[str, object]:
+    """One prepare command, returning (a note for the log, the finished process or None)."""
+    try:
+        done = runner(argv, cwd=tree, timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return f"timeout after {seconds} seconds", None
+    except OSError as error:
+        return f"{type(error).__name__}: {error}", None
+    return f"exit {done.returncode}", done
+
+
+def policy_steps(tree: Path) -> list[tuple[str, list[list[str]], str | None]]:
+    """The prepare steps that apply to TREE, in order, each as (name, the commands to run, what to read after them: None, "compile_commands" or "make")."""
+    tree = Path(tree)
+
+    def has(name: str) -> bool:
+        return (tree / name).is_file()
+    steps: list[tuple[str, list[list[str]], str | None]] = [("P0", [], None)]
+    if has("CMakeLists.txt"):
+        steps.append(("P1", [["cmake", "-S", ".", "-B", "_dawnr_build", "-DCMAKE_BUILD_TYPE=Debug", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]], "compile_commands"))
+    if has("meson.build"):
+        steps.append(("P1m", [["meson", "setup", "_dawnr_build", "--buildtype=debug"]], "compile_commands"))
+    if any(has(name) for name in ("configure", "configure.ac", "configure.in")):
+        steps.append(("P2", ([] if has("configure") else [["autoreconf", "-fi"]]) + [["sh", "./configure"]], "make"))
+    elif any(has(name) for name in MAKEFILES):
+        steps.append(("P3", [], "make"))
     return steps
 
 
-def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: list | None = None):
-    """The first step of the prepare policy where the file preprocesses and the function is the file's own: (unit, step, relative includes)."""
-    import native_scaffold as scaffold
+def step_flags(name: str, reads: str | None, tree: Path, file: str, runner, entry: dict) -> dict:
+    """What a step reads from the build after its commands: the flags of the file's compile command, or none (with a note in the log entry)."""
+    if reads is None:
+        return {"includes": [], "defines": [], "ignored": []}
+    if reads == "compile_commands":
+        flags = database_flags(tree / "_dawnr_build" / "compile_commands.json", tree, file)
+    else:
+        flags = None
+        if any((tree / item).is_file() for item in MAKEFILES):
+            note, done = run_prepare(runner, ["make", "-n", "-B", "-k", "-w"], tree, MAKE_SECONDS)
+            entry["make"] = note
+            if done is not None:
+                flags = make_flags((done.stdout or "")[:MAKE_OUTPUT_BYTES], tree, file)
+        else:
+            entry["make"] = "no makefile"
+    if flags is None:
+        entry["note"] = "no compile command for the file"
+        return {"includes": [], "defines": [], "ignored": []}
+    return flags
+
+
+def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: list | None = None, roots=None, stderr_of=None):
+    """The first step of the prepare policy where the file preprocesses and the function is the file's own: (unit, step, includes, defines). The includes are
+    folders relative to the tree (or absolute, outside it); each step searches for headers it misses (`load_with_search`)."""
     tree, log = Path(tree), log if log is not None else []
     last, loaded_without = "no prepare step ran", False
-    for step, command in policy_steps(tree):
-        note = None
-        if command is not None:
-            try:
-                note = f"exit {runner(command, cwd=tree, timeout=PREPARE_SECONDS).returncode}"
-            except subprocess.TimeoutExpired:
-                note = f"timeout after {PREPARE_SECONDS} seconds"
-            except OSError as error:
-                note = f"{type(error).__name__}: {error}"
-        includes = p0_includes(tree, file) + (build_includes(tree) if step == "P1" else [])
+    for step, commands, reads in policy_steps(tree):
+        entry = {"step": step, "ok": False, "error": None, "prepare": None, "header_search": [], "defines": [], "ignored": [], "note": None}
+        log.append(entry)
+        if step == "P1m":
+            shutil.rmtree(tree / "_dawnr_build", ignore_errors=True)          # P1 may have left its own build folder
+        notes = [run_prepare(runner, argv, tree, PREPARE_SECONDS)[0] for argv in commands]
+        entry["prepare"] = notes[0] if len(notes) == 1 else "; ".join(f"{argv[0]}: {note}" for argv, note in zip(commands, notes)) or None
+        flags = step_flags(step, reads, tree, file, runner, entry)
+        entry["defines"], entry["ignored"] = flags["defines"], flags["ignored"]
+        includes = list(dict.fromkeys([*flags["includes"], *(build_includes(tree) if reads == "compile_commands" else []), *p0_includes(tree, file)]))
         try:
-            unit = scaffold.load_unit(tree / file, [str(tree / item) for item in includes], [], SCAN_SETTINGS["compiler"], SCAN_SETTINGS["machine"], 120)
+            unit, added = load_with_search(tree, file, includes, flags["defines"], entry["header_search"], roots=roots, stderr_of=stderr_of)
             if function not in unit["own"] or function not in unit["functions"]:
                 loaded_without = True
                 raise ValueError(f"{function} is not a function {file} defines, after preprocessing")
         except Exception as error:      # noqa: BLE001  any failure of one step is that step's outcome, and the next step may work
-            last = first_line(f"{type(error).__name__}: {error}")
-            log.append({"step": step, "ok": False, "error": last, "prepare": note})
+            last = decisive_line(f"{type(error).__name__}: {error}")
+            entry["error"] = last
             continue
-        log.append({"step": step, "ok": True, "error": None, "prepare": note})
-        return unit, step, includes
+        entry["ok"] = True
+        return unit, step, [*includes, *added], flags["defines"]
     raise (FunctionNotFound if loaded_without else Unprepared)(last)
 
 
@@ -842,13 +1155,13 @@ def scan_report(row: dict, file: str, repo: str, revision: str) -> dict:
             "rows": [row], "reminder": "a candidate is not a bug until someone has read it"}
 
 
-def scan_side(tree: Path, meta: dict, revision: str, runner, log: list, seconds: dict, label: str) -> tuple[dict, str, list[str]]:
+def scan_side(tree: Path, meta: dict, revision: str, runner, log: list, seconds: dict, label: str) -> tuple[dict, str, list[str], list[str]]:
     """Prepare the tree, draft the one function and scan it; writes TREE/_dawnr_scan/scan.json. Raises Unprepared or Refused."""
     import native_scaffold as scaffold
     tree = Path(tree)
     started = time.monotonic()
     try:
-        unit, step, includes = prepare_unit(tree, meta["file"], meta["function"], runner, log)
+        unit, step, includes, defines = prepare_unit(tree, meta["file"], meta["function"], runner, log)
     finally:
         seconds[f"{label}_prepare"] = round(time.monotonic() - started, 1)
     root = tree / "_dawnr_scan"
@@ -859,14 +1172,14 @@ def scan_side(tree: Path, meta: dict, revision: str, runner, log: list, seconds:
             drafted = scaffold.draft(unit, meta["function"], root / meta["function"], Path(meta["file"]).name, SCAN_SETTINGS["machine"], SCAN_SETTINGS["max_length"],
                                      SCAN_SETTINGS["unwind"], meta["repo"], revision)
         except Exception as error:      # noqa: BLE001  a draft that raises is a draft refused
-            raise Refused(first_line(f"{type(error).__name__}: {error}")) from error
+            raise Refused(decisive_line(f"{type(error).__name__}: {error}")) from error
         if "refused" in drafted:
             raise Refused(str(drafted["refused"]))
         row = scaffold.scan_one(drafted, scan_arguments())
     finally:
         seconds[f"{label}_scan"] = round(time.monotonic() - started, 1)
     write_json(root / "scan.json", scan_report(row, meta["file"], meta["repo"], revision))
-    return row, step, includes
+    return row, step, includes, defines
 
 
 def head_clean(row: dict) -> tuple[bool, str]:
@@ -882,9 +1195,9 @@ def side_result(tree: Path, meta: dict, side: str, runner=run_command) -> dict:
     `changed_function_not_found` or `draft_refused`). This is all that runs inside a sandbox, and the sandbox holds only that side's tree."""
     seconds: dict[str, float] = {}
     log: list = []
-    result = {"side": side, "status": "scanned", "reason": None, "detail": "", "step": None, "includes": [], "row": None, "seconds": seconds, "prepare_log": log}
+    result = {"side": side, "status": "scanned", "reason": None, "detail": "", "step": None, "includes": [], "defines": [], "row": None, "seconds": seconds, "prepare_log": log}
     try:
-        row, result["step"], result["includes"] = scan_side(tree, meta, meta[f"{side}_sha"], runner, log, seconds, side)
+        row, result["step"], result["includes"], result["defines"] = scan_side(tree, meta, meta[f"{side}_sha"], runner, log, seconds, side)
     except FunctionNotFound as error:
         result.update(status="dropped", reason="changed_function_not_found", detail=str(error))
     except Unprepared as error:
@@ -899,7 +1212,7 @@ def side_result(tree: Path, meta: dict, side: str, runner=run_command) -> dict:
 def join_pair(meta: dict, base: dict, head: dict | None) -> dict:
     """The result of a pair from its two side results, which is where the keep rule is applied. `head` is None when the head side has not run: a base
     candidate then gives status `partial`, which is never final."""
-    result = {"id": meta.get("id"), "function": meta.get("function"), "file": meta.get("file"), "includes": base.get("includes") or [], "defines": [], "base_step": base.get("step"),
+    result = {"id": meta.get("id"), "function": meta.get("function"), "file": meta.get("file"), "includes": base.get("includes") or [], "defines": base.get("defines") or [], "base_step": base.get("step"),
               "head_step": None, "base_row": base.get("row"), "head_row": None, "seconds": {**base.get("seconds", {}), **(head or {}).get("seconds", {})},
               "prepare_log": {"base": base.get("prepare_log", []), "head": (head or {}).get("prepare_log", [])}}
 
@@ -968,7 +1281,7 @@ def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
             continue
         first_of[group] = row["id"]
         rows.append({"id": row["id"], "repo": row["repo"], "number": row["number"], "stratum": row["stratum"], "function": meta["function"], "file": meta["file"], "label": label,
-                     "base_sha": meta["base_sha"], "project": posix(folder / "base"), "scan": posix(folder / "base" / "_dawnr_scan"), "includes": result["includes"],
+                     "base_sha": meta["base_sha"], "project": posix(folder / "base"), "scan": posix(folder / "base" / "_dawnr_scan"), "includes": result["includes"], "defines": result.get("defines") or [],
                      "step": result["base_step"], "head_verdict": (result.get("head_row") or {}).get("verdict")})
         counts["kept"] += 1
     write_jsonl(out, rows)
@@ -994,7 +1307,9 @@ def triage_command(row: dict, t_dir: Path, out: Path, *, domains: Path | None = 
         proxy = int(model["port"])
     command = ["python3", "-B", "/dawnr/t/triage.py", "/s", "/p"]
     for include in row["includes"]:
-        command += ["-I", f"/p/{include}"]
+        command += ["-I", include if include.startswith("/") else f"/p/{include}"]          # a folder outside the tree (a system folder) is the same in the sandbox
+    for define in row.get("defines") or []:
+        command += ["-D", define]
     command += ["--source", f"/p/{row['file']}"]
     if use_domain:
         command += ["--domain", "/d.json"]
@@ -1450,7 +1765,7 @@ def main(argv=None, runner=run_command, sleep=time.sleep) -> int:
             try:
                 result = side_result(Path(args.meta).parent / args.side, read_json(args.meta), args.side)
             except Exception as error:      # noqa: BLE001  a crash of the scan is that side's outcome
-                result = {"side": args.side, "status": "dropped", "reason": "scan_pair_error", "detail": first_line(f"{type(error).__name__}: {error}")}
+                result = {"side": args.side, "status": "dropped", "reason": "scan_pair_error", "detail": decisive_line(f"{type(error).__name__}: {error}")}
             write_json(args.out, result)
             say({"side": args.side, "status": result["status"], "reason": result["reason"]})
         elif args.command == "scan-pair":
@@ -1458,7 +1773,7 @@ def main(argv=None, runner=run_command, sleep=time.sleep) -> int:
                 result = scan_pair(args.meta, args.out)
             except Exception as error:      # noqa: BLE001  a crash of the scan is that pair's outcome; a partial result (the base row) is kept inside it
                 kept = read_json(args.out) if Path(args.out).is_file() else {}
-                write_json(args.out, {**kept, "status": "dropped", "reason": "scan_pair_error", "detail": first_line(f"{type(error).__name__}: {error}")})
+                write_json(args.out, {**kept, "status": "dropped", "reason": "scan_pair_error", "detail": decisive_line(f"{type(error).__name__}: {error}")})
                 return 0
             say({"status": result["status"], "reason": result["reason"]})
         elif args.command == "table":
