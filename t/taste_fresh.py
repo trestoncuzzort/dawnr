@@ -13,13 +13,17 @@
 
 The first measurement of the filter could not test it: every raw scan finding was unused and almost every pull request card was useful, so the
 source decided the label. This script builds a test with real outcomes. It takes closed pull requests that change exactly one non-test C file,
-rebuilds dawnr's raw finding for the changed function at the commit before the change, and labels the finding by what the maintainers did: a merged
-pull request is useful, and one a maintainer closed as not needed is not useful. The labels of the closed ones are written by a reader of
+rebuilds dawnr's raw finding for the changed function at the commit before the change, keeps the pair only when the finding is a candidate there and the head
+scan ran clean (not a candidate, a verdict of complete or incomplete, and a sampler that found no failure), and labels the finding by what the maintainers did:
+a merged pull request is useful, and one a maintainer closed as not needed is not useful. The labels of the closed ones are written by a reader of
 `threads` output and given back as a JSONL of `id` and `label`; this script never labels. Then it runs the filter's triage on those findings and scores it.
 
 Everything that runs a project's code (its build steps and its functions, natively) runs in bubblewrap, in WSL, through
 t/recipes/taste_sandbox.sh: no network, a read-only system, and the model's key outside. The subcommands that reach GitHub run on Windows where `gh`
-is signed in (collect, sample, threads); `fetch` runs git with network in WSL and runs no project code. Every subcommand that loops over pull
+is signed in (collect, sample, threads); `fetch` runs git with network in WSL and runs no project code. `fetch` writes each tree from a separate index
+(`GIT_INDEX_FILE=... git read-tree SHA`, then `git checkout-index -a --prefix=DIR/`), not from `git archive | tar -x`: the tree's own `export-ignore` does not take
+files out, and no setuid bit is written. A pull request GitHub will not give after the retries (451, 409, a persistent 5xx) is dropped as `gh_error` and not
+asked again on a rerun; `threads` writes a stub that says the conversation could not be read. Every subcommand that loops over pull
 requests skips what it already wrote, so it can be run again after a stop. No input and no per-row output of this script is published: the pull
 requests, labels and rows are private files, and only counts leave them.
 
@@ -31,8 +35,10 @@ stratified sampling with known stratum sizes (Cochran, Sampling Techniques, 3rd 
 from GitHub's search documentation (https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests).
 
 INVENTED: the day-split queries (one search per term, state and day, so each stays under the 1000-result cap), the prepare policy (P0, P1 and P2, in
-that order, stopping at the first that preprocesses), the keep rule's exact form (a candidate at the base, and not a candidate at the head), and the
-estimate's three cells (merged-useful, unmerged-useful, unmerged-not-useful). Searched t/ for a script that rebuilds a finding at a pull request's base:
+that order, stopping at the first that preprocesses), the keep rule's exact form (a candidate at the base, and a head row that is not a candidate, has a
+verdict of complete or incomplete and a sampler status of no_failure), the estimate's three cells (merged-useful, unmerged-useful, unmerged-not-useful), and
+the pass rate (k - 1) / (n - 1) used for a stratum whose walk stopped at its quota. The 95% intervals are Wilson's (Wilson 1927,
+https://doi.org/10.1080/01621459.1927.10502953). Searched t/ for a script that rebuilds a finding at a pull request's base:
 none (t/taste_measure.py fetches one revision and scans nothing).
 """
 from __future__ import annotations
@@ -79,10 +85,12 @@ GH_BACKOFF = 30
 FETCH_SECONDS = 900
 GIT_SECONDS = 300
 SANDBOX_SECONDS = 1800
+REBUILD_SECONDS = 2400
 TRIAGE_DATE = "2026-12-17"
 SANDBOX_SCRIPT = HERE / "recipes" / "taste_sandbox.sh"
 DEFAULT_CORPUS = HERE / "taste" / "corpus.jsonl"
 DEFAULT_MANIFEST = HERE / "taste" / "measure.json"
+CLEAN_VERDICTS = ("complete", "incomplete")
 USEFUL, NOT_USEFUL = "useful", "not_useful"
 LABELLED = (USEFUL, NOT_USEFUL)
 CELLS = ("merged_useful", "unmerged_useful", "unmerged_not_useful")
@@ -95,7 +103,8 @@ PULL_URL = re.compile(r"github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)")
 NOT_FOUND = re.compile(r"HTTP 404|HTTP 410|Not Found|\bGone\b")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: ?(.*))?$")
 CALLED = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(")
-NOT_FUNCTIONS = {"__attribute__", "__declspec", "__asm__", "__asm", "_Alignas", "sizeof"}
+NOT_FUNCTIONS = {"__attribute__", "__declspec", "__asm__", "__asm", "_Alignas", "if", "while", "for", "switch", "return", "sizeof", "int", "void", "char", "long", "short",
+                 "unsigned", "signed", "float", "double", "struct", "union", "enum", "const", "static", "inline", "extern"}
 
 
 class FreshError(Exception):
@@ -120,9 +129,9 @@ class Refused(Exception):
 
 # ----- small helpers -----
 
-def run_command(argv, cwd=None, timeout=None):
-    """Run a command with no shell and no prompt; returns the finished process. The only runner a test replaces."""
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+def run_command(argv, cwd=None, timeout=None, env=None):
+    """Run a command with no shell and no prompt; returns the finished process. The only runner a test replaces. `env` adds to the environment."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})}
     return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace", env=env, stdin=subprocess.DEVNULL)
 
 
@@ -272,20 +281,21 @@ def pull_of(item: dict) -> tuple[str, int] | None:
     return None
 
 
-def search_all(runner, query: str, pacer: Pacer, sleep) -> tuple[int, list[dict], int]:
-    """Pages 1 to 10 of one query, stopping on a short page: its total_count, its items and the pages read."""
-    items, total, pages = [], 0, 0
+def search_all(runner, query: str, pacer: Pacer, sleep) -> tuple[int, list[dict], int, bool]:
+    """Pages 1 to 10 of one query, stopping on a short page: its total_count, its items, the pages read, and whether GitHub said the result was incomplete."""
+    items, total, pages, incomplete = [], 0, 0, False
     for page in range(1, SEARCH_PAGES + 1):
         pacer.wait()
         data = gh_json(runner, search_args(query, page), sleep=sleep)
         pages += 1
         if page == 1:
             total = int(data.get("total_count", 0))
+        incomplete = incomplete or bool(data.get("incomplete_results"))
         got = data.get("items") or []
         items += got
         if len(got) < SEARCH_PAGE_SIZE:
             break
-    return total, items, pages
+    return total, items, pages, incomplete
 
 
 def hit_of(item: dict, term: str, state: str, day: str) -> dict | None:
@@ -364,18 +374,19 @@ def collect(since: str, until: str, out: Path, *, exclude_corpus: Path | None = 
             for term in TERMS:
                 if (term, state, day) in done:
                     continue
-                total, items, pages = search_all(runner, search_query(term, state, day), pacer, sleep)
+                total, items, pages, incomplete = search_all(runner, search_query(term, state, day), pacer, sleep)
                 for item in items:
                     hit = hit_of(item, term, state, day)
                     if hit is not None:
                         append_jsonl(out / "hits.jsonl", hit)
                 append_jsonl(out / "queries.jsonl", {"term": term, "state": state, "day": day, "total_count": total, "items": len(items), "pages": pages,
-                                                     "truncated": total > SEARCH_CAP})
+                                                     "truncated": total > SEARCH_CAP, "incomplete": incomplete})
                 asked += 1
     login = gh_run(runner, ["user", "--jq", ".login"], sleep).strip() or None
     summary = build_frame(out, login, excluded)
     queries = read_jsonl(out / "queries.jsonl")
-    return {**summary, "queries": len(queries), "asked_now": asked, "truncated": sum(1 for row in queries if row.get("truncated"))}
+    return {**summary, "queries": len(queries), "asked_now": asked, "truncated": sum(1 for row in queries if row.get("truncated")),
+            "incomplete": sum(1 for row in queries if row.get("incomplete"))}
 
 
 # ----- sample -----
@@ -427,6 +438,9 @@ def check_pr(runner, row: dict, seed, order: int, sleep=time.sleep) -> dict:
             return {**record, "reason": why}
     except GhNotFound:
         return {**record, "reason": "unavailable"}
+    except GhError as error:
+        # after the retries: a pull request GitHub will not give (451, 409, a persistent 5xx) is a drop, and a rerun does not ask it again
+        return {**record, "reason": "gh_error", "detail": first_line(error)}
     sample_row = {"id": row["id"], "repo": repo, "number": number, "stratum": row["stratum"], "order": order, "head_sha": (pull.get("head") or {}).get("sha"),
                   "commits": int(pull.get("commits") or 0), "file": name, "merged_at": pull.get("merged_at"), "closed_at": pull.get("closed_at"),
                   "stars": base.get("stargazers_count"), "size_kb": base.get("size"), "title": pull.get("title"), "url": pull.get("html_url") or row["url"]}
@@ -507,7 +521,7 @@ def thread_text(pull: dict, comments: list, reviews: list, review_comments: list
 def threads(sample_file: Path, out: Path, *, runner=run_command, sleep=time.sleep) -> dict:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    written = skipped = 0
+    written = skipped = stubs = 0
     for row in read_jsonl(sample_file):
         if row["stratum"] != "unmerged":
             continue
@@ -517,14 +531,20 @@ def threads(sample_file: Path, out: Path, *, runner=run_command, sleep=time.slee
             continue
         base = f"repos/{row['repo']}"
         number = row["number"]
-        pull = gh_json(runner, [f"{base}/pulls/{number}"], sleep=sleep)
-        comments = gh_json(runner, [f"{base}/issues/{number}/comments"], paginate=True, sleep=sleep)
-        reviews = gh_json(runner, [f"{base}/pulls/{number}/reviews"], paginate=True, sleep=sleep)
-        review_comments = gh_json(runner, [f"{base}/pulls/{number}/comments"], paginate=True, sleep=sleep)
-        events = gh_json(runner, [f"{base}/issues/{number}/events"], paginate=True, sleep=sleep)
+        try:
+            pull = gh_json(runner, [f"{base}/pulls/{number}"], sleep=sleep)
+            comments = gh_json(runner, [f"{base}/issues/{number}/comments"], paginate=True, sleep=sleep)
+            reviews = gh_json(runner, [f"{base}/pulls/{number}/reviews"], paginate=True, sleep=sleep)
+            review_comments = gh_json(runner, [f"{base}/pulls/{number}/comments"], paginate=True, sleep=sleep)
+            events = gh_json(runner, [f"{base}/issues/{number}/events"], paginate=True, sleep=sleep)
+        except GhError as error:
+            kind = "unavailable" if isinstance(error, GhNotFound) else "gh_error"
+            path.write_text(f"# {row.get('title') or row['id']}\n\nThe conversation could not be read ({kind}): {first_line(error)}\n\nLabel this pull request `unclear`.\n", encoding="utf-8", newline="\n")
+            stubs += 1
+            continue
         path.write_text(thread_text(pull, comments, reviews, review_comments, events), encoding="utf-8", newline="\n")
         written += 1
-    return {"written": written, "skipped": skipped}
+    return {"written": written, "skipped": skipped, "stubs": stubs}
 
 
 # ----- fetch -----
@@ -589,17 +609,18 @@ def fetch_pr(row: dict, work: Path, runner=run_command) -> str:
         merges = git("rev-list", "--count", "--min-parents=2", f"{base}..HEAD").stdout.strip()
         if merges != "0":
             return drop_fetch(folder, row, "not_linear", f"{merges} merge commits between base and head")
+        index = folder / ".git" / "dawnr-index"
         for name, revision in (("base", base), ("head", head)):
             target = folder / name
             if target.exists():
                 shutil.rmtree(target)
             target.mkdir()
-            archive = folder / f"{name}.tar"
-            for command in (["git", "archive", "--format=tar", "-o", posix(archive), revision], ["tar", "-x", "--no-same-owner", "-C", posix(target), "-f", posix(archive)]):
-                done = runner(command, cwd=folder, timeout=FETCH_SECONDS)
+            index.unlink(missing_ok=True)
+            for command in (["git", "read-tree", revision], ["git", "checkout-index", "-a", f"--prefix={posix(target)}/"]):
+                done = runner(command, cwd=folder, timeout=FETCH_SECONDS, env={"GIT_INDEX_FILE": posix(index)})
                 if done.returncode != 0:
-                    return drop_fetch(folder, row, "fetch_failed", f"{command[0]}: {first_line(done.stderr or done.stdout)}")
-            archive.unlink(missing_ok=True)
+                    return drop_fetch(folder, row, "fetch_failed", f"git {command[1]}: {first_line(done.stderr or done.stdout)}")
+            index.unlink(missing_ok=True)
         attributes = folder / ".git" / "info" / "attributes"
         attributes.parent.mkdir(parents=True, exist_ok=True)
         attributes.write_text("*.c diff=cpp\n*.h diff=cpp\n", encoding="utf-8", newline="\n")
@@ -632,44 +653,55 @@ def run_fetch(sample_file: Path, labels_file: Path, work: Path, runner=run_comma
 
 # ----- the sandbox command lines -----
 
-def sandbox_command(binds: list[tuple[str, str, str]], command: list[str], *, seconds: int | None = None, proxy: tuple[int, str] | None = None) -> list[str]:
-    """`bash taste_sandbox.sh` with its binds, its time limit and its proxy, then `--` and the command. The script sits beside this file, whatever T_DIR is."""
+def sandbox_command(binds: list[tuple[str, str, str]], command: list[str], *, seconds: int | None = None, proxy: int | None = None) -> list[str]:
+    """`bash taste_sandbox.sh` with its binds, its time limit and its proxy port, then `--` and the command. The script sits beside this file, whatever T_DIR is."""
     argv = ["bash", posix(SANDBOX_SCRIPT)]
     for mode, source, target in binds:
         argv += [f"--{mode}", source, target]
     if proxy is not None:
-        argv += ["--proxy", str(proxy[0]), proxy[1]]
+        argv += ["--proxy", str(proxy)]
     if seconds is not None:
         argv += ["--seconds", str(seconds)]
     return [*argv, "--", *command]
 
 
-def rebuild_command(work: Path, t_dir: Path, pr_slug: str, seconds: int = SANDBOX_SECONDS) -> list[str]:
-    return sandbox_command([("ro", posix(t_dir), "/dawnr/t"), ("rw", posix(Path(work) / pr_slug), "/w")],
-                           ["python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--meta", "/w/meta.json", "--out", "/w/result.json"], seconds=seconds)
+def rebuild_command(work: Path, t_dir: Path, pr_slug: str, seconds: int = REBUILD_SECONDS) -> list[str]:
+    """The base and the head are bound separately and read-write, meta.json read-only, and the result goes to a third folder, so the project's code at one side
+    cannot touch the other side, the meta file or the result of any other pair."""
+    folder = Path(work) / pr_slug
+    return sandbox_command([("ro", posix(t_dir), "/dawnr/t"), ("rw", posix(folder / "base"), "/w/base"), ("rw", posix(folder / "head"), "/w/head"),
+                            ("ro", posix(folder / "meta.json"), "/w/meta.json"), ("rw", posix(folder / "out"), "/out")],
+                           ["python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--meta", "/w/meta.json", "--out", "/out/result.json"], seconds=seconds)
 
 
 def drop_rebuild(folder: Path, reason: str, output: str = "") -> None:
-    write_json(Path(folder) / "result.json", {"status": "dropped", "reason": reason, "output_tail": tail(output)})
+    """A result for a pair whose sandbox ended without one. A partial result the scan left (its base row) is kept inside."""
+    partial = Path(folder) / "out" / "result.json"
+    kept = read_json(partial) if partial.is_file() else {}
+    write_json(Path(folder) / "result.json", {**kept, "status": "dropped", "reason": reason, "output_tail": tail(output)})
 
 
-def rebuild_one(work: Path, t_dir: Path, pr_slug: str, runner=run_command, seconds: int = SANDBOX_SECONDS) -> str:
+def rebuild_one(work: Path, t_dir: Path, pr_slug: str, runner=run_command, seconds: int = REBUILD_SECONDS) -> str:
     folder = Path(work) / pr_slug
     if (folder / "result.json").exists():
         return "skipped"
+    (folder / "out").mkdir(exist_ok=True)
+    (folder / "out" / "result.json").unlink(missing_ok=True)
+    code, output = None, ""
     try:
         done = runner(rebuild_command(work, t_dir, pr_slug, seconds), timeout=seconds + 120)
+        code, output = done.returncode, (done.stdout or "") + "\n" + (done.stderr or "")
     except subprocess.TimeoutExpired:
-        if not (folder / "result.json").exists():
-            drop_rebuild(folder, "sandbox: exit timeout")
-        return "dropped"
-    if not (folder / "result.json").exists():
-        drop_rebuild(folder, f"sandbox: exit {done.returncode}", (done.stdout or "") + "\n" + (done.stderr or ""))
-        return "dropped"
-    return "done"
+        code = "timeout"
+    produced = folder / "out" / "result.json"
+    if produced.is_file() and read_json(produced).get("status") != "partial":
+        shutil.move(str(produced), str(folder / "result.json"))
+        return "done"
+    drop_rebuild(folder, f"sandbox: exit {code}", output)
+    return "dropped"
 
 
-def run_rebuild(work: Path, t_dir: Path, jobs: int = 3, only: str | None = None, runner=run_command, seconds: int = SANDBOX_SECONDS) -> dict:
+def run_rebuild(work: Path, t_dir: Path, jobs: int = 3, only: str | None = None, runner=run_command, seconds: int = REBUILD_SECONDS) -> dict:
     wanted = slug(only) if only else None
     folders = sorted(path.name for path in Path(work).iterdir() if (path / "meta.json").is_file() and (wanted is None or path.name == wanted))
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
@@ -786,8 +818,17 @@ def scan_side(tree: Path, meta: dict, revision: str, runner, log: list, seconds:
     return row, step, includes
 
 
+def head_clean(row: dict) -> tuple[bool, str]:
+    """A head scan that ran clean: not a candidate, a verdict of complete or incomplete, and a sampler that found no failure. Anything else (a timeout, an
+    input error, out of memory, a sampler that did not run) proves nothing about the fix, and the pair is not kept."""
+    verdict, status = row.get("verdict"), (row.get("sample") or {}).get("status")
+    clean = not row.get("candidate") and verdict in CLEAN_VERDICTS and status == "no_failure"
+    return clean, f"head verdict {verdict}, sample status {status}"
+
+
 def scan_pair(meta_file: Path, out: Path, runner=run_command) -> dict:
-    """Scan the changed function at the base and, when it is a candidate there, at the head. Writes `out` and returns it."""
+    """Scan the changed function at the base and, when it is a candidate there, at the head. Writes `out` and returns it. The base row is written (status
+    `partial`) before the head side starts."""
     meta = read_json(meta_file)
     folder = Path(meta_file).parent
     seconds: dict[str, float] = {}
@@ -809,6 +850,8 @@ def scan_pair(meta_file: Path, out: Path, runner=run_command) -> dict:
     result["base_row"] = base_row
     if not base_row["candidate"]:
         return finish("dropped", "no_finding_at_base")
+    # the base row is written before the head side starts, so a crash or a timeout there does not lose it
+    finish("partial", "head_scan_unfinished")
     try:
         head_row, result["head_step"], result["head_includes"] = scan_side(folder / "head", meta, meta["head_sha"], runner, log["head"], seconds, "head")
     except (Unprepared, Refused) as error:
@@ -816,14 +859,20 @@ def scan_pair(meta_file: Path, out: Path, runner=run_command) -> dict:
     result["head_row"] = head_row
     if head_row["candidate"]:
         return finish("dropped", "still_fails_at_head")
-    return finish("kept", "candidate_at_base_gone_at_head")
+    clean, why = head_clean(head_row)
+    if not clean:
+        return finish("dropped", "head_not_clean", why)
+    return finish("kept", "candidate_at_base_clean_at_head")
 
 
 # ----- table -----
 
 def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
-    """One row for each pair the rebuild kept."""
-    labels, rows, counts = load_labels(labels_file), [], {"kept": 0, "no_result": 0, "dropped": 0, "unlabelled": 0}
+    """One row for each pair the rebuild kept, with its head verdict. A fix that is in the sample more than once (the same repository, file and function) is one row,
+    the first in sample order; the others are written to `OUT.duplicates.jsonl` with `duplicate_of`."""
+    labels, rows, counts = load_labels(labels_file), [], {"kept": 0, "no_result": 0, "dropped": 0, "unlabelled": 0, "duplicate": 0}
+    first_of: dict[tuple, str] = {}
+    duplicates = []
     for row in read_jsonl(sample_file):
         folder = Path(work) / slug(row["id"])
         if not (folder / "result.json").is_file():
@@ -838,11 +887,18 @@ def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
             counts["unlabelled"] += 1
             continue
         meta = read_json(folder / "meta.json")
+        group = (row["repo"].lower(), meta["file"], meta["function"])
+        if group in first_of:
+            duplicates.append({"id": row["id"], "duplicate_of": first_of[group]})
+            counts["duplicate"] += 1
+            continue
+        first_of[group] = row["id"]
         rows.append({"id": row["id"], "repo": row["repo"], "number": row["number"], "stratum": row["stratum"], "function": meta["function"], "file": meta["file"], "label": label,
                      "base_sha": meta["base_sha"], "project": posix(folder / "base"), "scan": posix(folder / "base" / "_dawnr_scan"), "includes": result["includes"],
-                     "step": result["base_step"]})
+                     "step": result["base_step"], "head_verdict": (result.get("head_row") or {}).get("verdict")})
         counts["kept"] += 1
     write_jsonl(out, rows)
+    write_jsonl(Path(out).with_name(Path(out).stem + ".duplicates.jsonl"), duplicates)
     return counts
 
 
@@ -850,7 +906,7 @@ def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
 
 def triage_command(row: dict, t_dir: Path, out: Path, *, domains: Path | None = None, model: dict | None = None, seconds: int | None = None) -> list[str]:
     """The sandbox line that runs one row's triage with the checkout in T_DIR. `model` is None for --no-model, else
-    {"port", "name", "record", "corpus"}."""
+    {"port", "name", "record", "corpus"}. `out` is this row's own output folder, bound at /o."""
     name = slug(row["id"])
     binds = [("ro", posix(t_dir), "/dawnr/t"), ("ro", row["project"], "/p"), ("ro", row["scan"], "/s"), ("rw", posix(out), "/o")]
     domain = Path(domains) / f"{name}.json" if domains is not None else None
@@ -860,7 +916,7 @@ def triage_command(row: dict, t_dir: Path, out: Path, *, domains: Path | None = 
     proxy = None
     if model is not None:
         binds += [("rw", posix(Path(model["record"]).parent), "/r"), ("ro", posix(model["corpus"]), "/c.jsonl")]
-        proxy = (int(model["port"]), posix(Path(out) / ".proxy.sock"))
+        proxy = int(model["port"])
     command = ["python3", "-B", "/dawnr/t/triage.py", "/s", "/p"]
     for include in row["includes"]:
         command += ["-I", f"/p/{include}"]
@@ -892,6 +948,8 @@ def triage_all(rows_file: Path, t_dir: Path, name: str, out: Path, *, domains: P
     options = {"model": model is not None, "student_port": model["port"] if model else None, "student_name": model["name"] if model else None,
                "record": posix(model["record"]) if model else None, "corpus": posix(model["corpus"]) if model else None, "domains": posix(domains) if domains else None,
                "date": TRIAGE_DATE, "seconds": seconds or SANDBOX_SECONDS}
+    if previous and (previous.get("options") != options or previous.get("t_dir") != posix(t_dir)):
+        raise FreshError(f"{out} holds a run with other options or another --dawnr (its run.json); old and new reports must not mix, so use a new --out")
     run = {"name": name, "t_dir": posix(t_dir), "git_head": head or git_head(runner, t_dir), "options": options, "started": previous.get("started") or now(), "ended": None}
     write_json(out / "run.json", run)
     counts = {"done": 0, "skipped": 0, "failed": 0}
@@ -901,12 +959,17 @@ def triage_all(rows_file: Path, t_dir: Path, name: str, out: Path, *, domains: P
             counts["skipped"] += 1
             continue
         (out / f"{key}.error.txt").unlink(missing_ok=True)
-        argv = triage_command(row, t_dir, out, domains=domains, model=model, seconds=seconds)
+        folder = out / f"{key}.out"          # this row's own output folder: one row's code cannot reach another row's files
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        argv = triage_command(row, t_dir, folder, domains=domains, model=model, seconds=seconds)
         try:
             done = runner(argv, timeout=(seconds or SANDBOX_SECONDS) + 120)
             code, output = done.returncode, (done.stdout or "")[-600:] + "\n" + (done.stderr or "")
         except subprocess.TimeoutExpired:
             code, output = "timeout", ""
+        if code == 0 and (folder / f"{key}.json").is_file():
+            shutil.move(str(folder / f"{key}.json"), str(out / f"{key}.json"))
         if code != 0 or not (out / f"{key}.json").is_file():
             (out / f"{key}.error.txt").write_text(f"exit {code}\n{tail(output, 30, 3000)}\n", encoding="utf-8", newline="\n")
             counts["failed"] += 1
@@ -919,16 +982,23 @@ def triage_all(rows_file: Path, t_dir: Path, name: str, out: Path, *, domains: P
 
 # ----- score -----
 
-def decision_of(entry: dict) -> str:
-    return entry["decision"]
-
-
 def shares(count: int, of: int) -> float | None:
     return count / of if of else None
 
 
+def wilson(successes: int, total: int, z: float = 1.96) -> list[float] | None:
+    """The 95% Wilson score interval for a share (Wilson 1927, https://doi.org/10.1080/01621459.1927.10502953); None when there is nothing to divide."""
+    if not total:
+        return None
+    p = successes / total
+    denominator = 1 + z * z / total
+    centre = (p + z * z / (2 * total)) / denominator
+    half = z * ((p * (1 - p) / total + z * z / (4 * total * total)) ** 0.5) / denominator
+    return [max(0.0, centre - half), min(1.0, centre + half)]
+
+
 def metrics(labelled: list[tuple[str, str]]) -> dict:
-    """The measures of one filter from (label, decision) pairs. Shown is show plus unknown."""
+    """The measures of one filter from (label, decision) pairs, each share with its Wilson interval. Shown is show plus unknown."""
     useful = sum(1 for label, _ in labelled if label == USEFUL)
     not_useful = sum(1 for label, _ in labelled if label == NOT_USEFUL)
     shown = [(label, decision) for label, decision in labelled if decision in SHOWN]
@@ -938,7 +1008,8 @@ def metrics(labelled: list[tuple[str, str]]) -> dict:
     not_useful_held = sum(1 for label, _ in held if label == NOT_USEFUL)
     return {"n": len(labelled), "useful": useful, "not_useful": not_useful, "shown": len(shown), "held": len(held), "useful_shown": useful_shown, "not_useful_shown": not_useful_shown,
             "not_useful_held": not_useful_held, "unused_among_shown": shares(not_useful_shown, len(shown)), "sensitivity": shares(useful_shown, useful),
-            "specificity": shares(not_useful_held, not_useful)}
+            "specificity": shares(not_useful_held, not_useful), "unused_among_shown_ci": wilson(not_useful_shown, len(shown)), "sensitivity_ci": wilson(useful_shown, useful),
+            "specificity_ci": wilson(not_useful_held, not_useful)}
 
 
 def verdict_of(measures: dict) -> dict:
@@ -956,9 +1027,9 @@ def verdict_of(measures: dict) -> dict:
 def baselines(useful: int, not_useful: int) -> dict:
     total = useful + not_useful
     show_all = {"n": total, "useful": useful, "not_useful": not_useful, "shown": total, "held": 0, "unused_among_shown": shares(not_useful, total), "sensitivity": 1.0 if useful else None,
-                "specificity": 0.0 if not_useful else None}
+                "specificity": 0.0 if not_useful else None, "unused_among_shown_ci": wilson(not_useful, total)}
     hide_all = {"n": total, "useful": useful, "not_useful": not_useful, "shown": 0, "held": total, "unused_among_shown": None, "sensitivity": 0.0 if useful else None,
-                "specificity": 1.0 if not_useful else None}
+                "specificity": 1.0 if not_useful else None, "unused_among_shown_ci": None}
     return {"show_all": {**show_all, **verdict_of(show_all)}, "hide_all": {**hide_all, **verdict_of(hide_all)}}
 
 
@@ -967,14 +1038,36 @@ def cell_of(row: dict) -> str | None:
     return cell if cell in CELLS else None
 
 
-def estimate_inputs(rows: list[dict], frame: list[dict], checked: list[dict], labels: dict[str, str], work: Path) -> dict:
-    """Everything the all-pull-requests estimate takes from outside a run: for each cell, W = frame count * pass rate * label share * yield."""
-    frame_count = {stratum: sum(1 for row in frame if row["stratum"] == stratum) for stratum in STATES}
-    pass_rate, sampled = {}, {stratum: [] for stratum in STATES}
+def pass_rates(checked: list[dict]) -> dict:
+    """The share of a stratum's checks that passed, plain and as (k - 1) / (n - 1). The walk stops at the first pass that fills the quota, which is
+    negative binomial sampling, and k / n is biased upward under it; the second form is the unbiased one, and it is the one the estimate uses when the walk's
+    last check passed (so the quota stopped it). Otherwise the walk ended with the frame, and the plain share is used."""
+    out = {}
     for stratum in STATES:
         records = [record for record in checked if record["stratum"] == stratum]
-        pass_rate[stratum] = shares(sum(1 for record in records if record["reason"] == "ok"), len(records))
-        sampled[stratum] = [record["row"] for record in records if record["reason"] == "ok"]
+        passed = sum(1 for record in records if record["reason"] == "ok")
+        plain = shares(passed, len(records))
+        stopped_on_pass = bool(records) and records[-1]["reason"] == "ok" and len(records) > 1
+        unbiased = (passed - 1) / (len(records) - 1) if stopped_on_pass else None
+        out[stratum] = {"passed": passed, "checked": len(records), "plain": plain, "unbiased": unbiased, "used": unbiased if unbiased is not None else plain,
+                        "basis": "(k-1)/(n-1)" if unbiased is not None else "k/n"}
+    return out
+
+
+def label_counts(sampled: dict, labels: dict[str, str]) -> dict:
+    """The useful, not_useful and other labels of each stratum's sample. A merged pull request is useful by its outcome; an unmerged one has the labeller's word."""
+    counts = {"merged": {"useful": len(sampled["merged"]), "not_useful": 0, "other": 0}}
+    unmerged = [labels.get(row["id"]) for row in sampled["unmerged"]]
+    counts["unmerged"] = {"useful": unmerged.count(USEFUL), "not_useful": unmerged.count(NOT_USEFUL), "other": sum(1 for label in unmerged if label not in LABELLED)}
+    return counts
+
+
+def estimate_inputs(rows: list[dict], frame: list[dict], checked: list[dict], labels: dict[str, str], work: Path) -> dict:
+    """Everything the all-pull-requests estimate takes from outside a run: for each cell, W = frame count * pass rate * label share * yield. The pass rate is the
+    unbiased one where the walk stopped at its quota (M10); every input is written beside the estimate."""
+    frame_count = {stratum: sum(1 for row in frame if row["stratum"] == stratum) for stratum in STATES}
+    rates = pass_rates(checked)
+    sampled = {stratum: [record["row"] for record in checked if record["stratum"] == stratum and record["reason"] == "ok"] for stratum in STATES}
     unmerged_labelled = [row for row in sampled["unmerged"] if labels.get(row["id"]) in LABELLED]
     label_share = {"merged_useful": 1.0}
     for label in LABELLED:
@@ -986,25 +1079,26 @@ def estimate_inputs(rows: list[dict], frame: list[dict], checked: list[dict], la
 
     cells = {"merged_useful": [row for row in sampled["merged"]], "unmerged_useful": [row for row in unmerged_labelled if labels[row["id"]] == USEFUL],
              "unmerged_not_useful": [row for row in unmerged_labelled if labels[row["id"]] == NOT_USEFUL]}
-    out = {}
+    out = {"_pass_rates": rates, "_labels": label_counts(sampled, labels)}
     for cell, members in cells.items():
         stratum = "merged" if cell.startswith("merged") else "unmerged"
         fetched = sum(1 for row in members if folder_fetched(row))
         kept = sum(1 for row in rows if cell_of(row) == cell)
         yield_ = shares(kept, fetched)
-        parts = (frame_count[stratum], pass_rate[stratum], label_share[cell], yield_)
+        parts = (frame_count[stratum], rates[stratum]["used"], label_share[cell], yield_)
         weight = None if any(part is None for part in parts) else parts[0] * parts[1] * parts[2] * parts[3]
-        out[cell] = {"frame_count": frame_count[stratum], "pass_rate": pass_rate[stratum], "label_share": label_share[cell], "sampled": len(members), "fetched": fetched, "kept": kept,
-                     "yield": yield_, "weight": weight}
+        out[cell] = {"frame_count": frame_count[stratum], "pass_rate": rates[stratum]["used"], "pass_rate_plain": rates[stratum]["plain"], "pass_rate_basis": rates[stratum]["basis"],
+                     "label_share": label_share[cell], "sampled": len(members), "fetched": fetched, "kept": kept, "yield": yield_, "weight": weight,
+                     "frame_weight_without_fetched_rows": bool(frame_count[stratum] and not fetched)}
     return out
 
 
 def estimate(inputs: dict, shown_share: dict[str, float | None]) -> dict:
     """The unused share among shown findings at the mix of all pull requests in the frame: W(unmerged, not useful) * s / sum(W * s)."""
     parts = {}
-    for cell, item in inputs.items():
+    for cell in CELLS:
         share_shown = shown_share.get(cell)
-        weight = item["weight"]
+        weight = inputs[cell]["weight"]
         parts[cell] = 0.0 if not weight or share_shown is None else weight * share_shown
     total = sum(parts.values())
     return {"value": parts["unmerged_not_useful"] / total if total else None, "shown_share": shown_share, "weighted_shown": parts, "inputs": inputs}
@@ -1016,8 +1110,11 @@ class ScoreRefused(FreshError):
         super().__init__("; ".join(f"{run}: {pr_id}: {why}" for run, pr_id, why in problems))
 
 
-def read_run(name: str, directory: Path, rows: list[dict]) -> tuple[list[dict], list[tuple[str, str, str]]]:
-    """Each row's decision in one run, and the problems that make the run unscorable."""
+def read_run(name: str, directory: Path, rows: list[dict], accept: set[str] | None = None) -> tuple[list[dict], list[tuple[str, str, str]]]:
+    """Each row's decision in one run, and the problems that make the run unscorable. In a run that used the model, a row whose checklist got no JSON object
+    (`taste.parsed` false, which is what a failed request gives, since a failed request is an empty reply) or whose `model_error` is set is refused. A row
+    in `accept` (by id or folder name) was read by hand in the record, the model did answer, and it scores as triage decided it."""
+    accept = accept or set()
     problems, scored = [], []
     for row in rows:
         key = slug(row["id"])
@@ -1037,11 +1134,25 @@ def read_run(name: str, directory: Path, rows: list[dict]) -> tuple[list[dict], 
         if str(entry.get("reason", "")).startswith(FAILED_ROW):
             problems.append((name, row["id"], "triage failed on the row"))
             continue
-        if (report.get("model") or {}).get("used") and entry.get("model_error") is not None:
-            problems.append((name, row["id"], "model_error"))
+        decision = entry.get("decision")
+        if decision not in ("show", "unknown", "hold"):
+            problems.append((name, row["id"], f"decision {decision!r} is not show, unknown or hold"))
             continue
-        scored.append({"id": row["id"], "label": row["label"], "stratum": row["stratum"], "decision": entry["decision"], "rule": entry.get("rule"), "overruled": entry.get("overruled"),
-                       "model_used": bool((report.get("model") or {}).get("used"))})
+        used = bool((report.get("model") or {}).get("used"))
+        accepted = False
+        if used:
+            if entry.get("model_error") is not None:
+                problems.append((name, row["id"], "model_error"))
+                continue
+            taste = entry.get("taste")
+            if isinstance(taste, dict) and taste.get("parsed") is False:
+                if key not in accept:
+                    problems.append((name, row["id"], "model reply held no JSON"))
+                    continue
+                accepted = True
+        scored.append({"id": row["id"], "label": row["label"], "stratum": row["stratum"], "decision": decision, "rule": entry.get("rule"), "overruled": entry.get("overruled"),
+                       "model_used": used, "accepted_unparsed": accepted, "gate_error": (entry.get("gate") or {}).get("outcome") == "gate_error",
+                       "head_verdict": row.get("head_verdict")})
     return scored, problems
 
 
@@ -1068,26 +1179,39 @@ def drop_counts(frame_file: Path, checked: list[dict], work: Path) -> dict:
     return counts
 
 
-def score(rows_file: Path, runs: dict[str, Path], checked_file: Path, frame_file: Path, labels_file: Path, work: Path) -> dict:
+def score(rows_file: Path, runs: dict[str, Path], checked_file: Path, frame_file: Path, labels_file: Path, work: Path, accept_unparsed: list[str] | None = None) -> dict:
     rows = read_jsonl(rows_file)
     checked, frame, labels = read_jsonl(checked_file), read_jsonl(frame_file), load_labels(labels_file)
-    results, problems = {}, []
+    accept = {slug(item.strip()) for item in accept_unparsed or [] if item.strip()}
+    results, problems = {}, [("rows", row["id"], "label differs from the labels file") for row in rows if row["stratum"] == "unmerged" and labels.get(row["id"]) != row["label"]]
     for name, directory in runs.items():
-        results[name], found = read_run(name, directory, rows)
+        results[name], found = read_run(name, directory, rows, accept)
         problems += found
     if problems:
         raise ScoreRefused(problems)
     inputs = estimate_inputs(rows, frame, checked, labels, work)
-    summary = {"runs": {}, "rows": len(rows), "estimate_inputs": inputs, "drops": drop_counts(frame_file, checked, work)}
+    summary = {"runs": {}, "rows": len(rows), "estimate_inputs": inputs, "drops": drop_counts(frame_file, checked, work), "labels": inputs["_labels"],
+               "kept_by_head_verdict": {}, "accepted_unparsed": {}}
+    for row in rows:
+        verdict = row.get("head_verdict") or "unknown"
+        summary["kept_by_head_verdict"][verdict] = summary["kept_by_head_verdict"].get(verdict, 0) + 1
+    used_accept = set()
     for name, scored in results.items():
         measures = metrics([(item["label"], item["decision"]) for item in scored])
         shown_share = {}
         for cell in CELLS:
             members = [item for item in scored if cell_of(item) == cell]
             shown_share[cell] = shares(sum(1 for item in members if item["decision"] in SHOWN), len(members))
+        complete = [item for item in scored if item["head_verdict"] == "complete"]
+        complete_measures = metrics([(item["label"], item["decision"]) for item in complete])
         summary["runs"][name] = {**measures, **verdict_of(measures), "estimate": estimate(inputs, shown_share),
-                                 "model_used": any(item["model_used"] for item in scored),
-                                 "decisions": {item["id"]: {"label": item["label"], "decision": item["decision"], "rule": item["rule"], "overruled": item["overruled"]} for item in scored}}
+                                 "model_used": any(item["model_used"] for item in scored), "gate_errors": sum(1 for item in scored if item["gate_error"]),
+                                 "head_complete": {**complete_measures, **verdict_of(complete_measures)},
+                                 "decisions": {item["id"]: {"label": item["label"], "decision": item["decision"], "rule": item["rule"], "overruled": item["overruled"],
+                                                            "head_verdict": item["head_verdict"], "gate_error": item["gate_error"]} for item in scored}}
+        summary["accepted_unparsed"][name] = [item["id"] for item in scored if item["accepted_unparsed"]]
+        used_accept |= {slug(item["id"]) for item in scored if item["accepted_unparsed"]}
+    summary["accepted_unparsed_not_used"] = sorted(accept - used_accept)
     any_run = next(iter(results.values()), [])
     useful = sum(1 for item in any_run if item["label"] == USEFUL)
     not_useful = sum(1 for item in any_run if item["label"] == NOT_USEFUL)
@@ -1101,14 +1225,33 @@ def fmt(value) -> str:
     return "-" if value is None else (f"{value:.3f}" if isinstance(value, float) else str(value))
 
 
+def fmt_ci(share, interval) -> str:
+    return fmt(share) if interval is None else f"{fmt(share)} [{interval[0]:.2f},{interval[1]:.2f}]"
+
+
 def summary_table(summary: dict) -> str:
-    head = ("name", "n", "useful", "not_useful", "shown", "held", "unused_shown", "sens", "spec", "verdict", "all_PR_est")
+    head = ("name", "n", "useful", "not_useful", "shown", "held", "unused_shown [95% Wilson]", "sens [95%]", "spec [95%]", "verdict", "all_PR_est", "gate_errors")
     lines = [head]
     for name, run in [*summary["runs"].items(), *summary["baselines"].items()]:
-        lines.append((name, fmt(run["n"]), fmt(run["useful"]), fmt(run["not_useful"]), fmt(run["shown"]), fmt(run["held"]), fmt(run["unused_among_shown"]), fmt(run["sensitivity"]),
-                      fmt(run["specificity"]), run["verdict"], fmt(run["estimate"]["value"])))
+        lines.append((name, fmt(run["n"]), fmt(run["useful"]), fmt(run["not_useful"]), fmt(run["shown"]), fmt(run["held"]), fmt_ci(run["unused_among_shown"], run.get("unused_among_shown_ci")),
+                      fmt_ci(run["sensitivity"], run.get("sensitivity_ci")), fmt_ci(run["specificity"], run.get("specificity_ci")), run["verdict"], fmt(run["estimate"]["value"]),
+                      fmt(run.get("gate_errors"))))
     widths = [max(len(str(line[index])) for line in lines) for index in range(len(head))]
-    return "\n".join("  ".join(str(cell).ljust(widths[index]) for index, cell in enumerate(line)) for line in lines) + "\n"
+    text = "\n".join("  ".join(str(cell).ljust(widths[index]) for index, cell in enumerate(line)) for line in lines) + "\n"
+    text += "labels: " + json.dumps(summary["labels"], sort_keys=True) + "\n"
+    text += "kept by head verdict: " + json.dumps(summary["kept_by_head_verdict"], sort_keys=True) + "\n"
+    for name, run in summary["runs"].items():
+        complete = run["head_complete"]
+        text += f"{name}, rows whose head verdict is complete: n={complete['n']} useful={complete['useful']} not_useful={complete['not_useful']} unused_shown={fmt(complete['unused_among_shown'])} " \
+                f"sens={fmt(complete['sensitivity'])} spec={fmt(complete['specificity'])} verdict={complete['verdict']}\n"
+        if summary["accepted_unparsed"].get(name):
+            text += f"{name}: scored with an unparsed model reply, accepted by hand: {', '.join(summary['accepted_unparsed'][name])}\n"
+    if summary.get("accepted_unparsed_not_used"):
+        text += f"--accept-unparsed ids that matched no unparsed row: {', '.join(summary['accepted_unparsed_not_used'])}\n"
+    for cell in CELLS:
+        if summary["estimate_inputs"][cell]["frame_weight_without_fetched_rows"]:
+            text += f"estimate cell {cell}: the frame has its stratum, but no pull request of this cell was fetched, so it adds nothing to the estimate\n"
+    return text
 
 
 # ----- command line -----
@@ -1172,6 +1315,8 @@ def build_parser() -> argparse.ArgumentParser:
     item.add_argument("--labels", type=Path, required=True)
     item.add_argument("--work", type=Path, required=True)
     item.add_argument("--out", type=Path, required=True)
+    item.add_argument("--accept-unparsed", action="append", default=[], metavar="ID[,ID...]",
+                      help="rows the model answered, not in JSON, that were read by hand in the record: they score as triage decided them, and are listed")
     return parser
 
 
@@ -1196,8 +1341,9 @@ def main(argv=None, runner=run_command, sleep=time.sleep) -> int:
         elif args.command == "scan-pair":
             try:
                 result = scan_pair(args.meta, args.out)
-            except Exception as error:      # noqa: BLE001  a crash of the scan is that pair's outcome
-                write_json(args.out, {"status": "dropped", "reason": "scan_pair_error", "detail": first_line(f"{type(error).__name__}: {error}")})
+            except Exception as error:      # noqa: BLE001  a crash of the scan is that pair's outcome; a partial result (the base row) is kept inside it
+                kept = read_json(args.out) if Path(args.out).is_file() else {}
+                write_json(args.out, {**kept, "status": "dropped", "reason": "scan_pair_error", "detail": first_line(f"{type(error).__name__}: {error}")})
                 return 0
             say({"status": result["status"], "reason": result["reason"]})
         elif args.command == "table":
@@ -1216,7 +1362,8 @@ def main(argv=None, runner=run_command, sleep=time.sleep) -> int:
                 if not name or not directory:
                     parser.error(f"--run takes NAME=DIR, not {text!r}")
                 runs[name] = Path(directory)
-            summary = score(args.rows, runs, args.checked, args.frame, args.labels, args.work)
+            accept = [part for text in args.accept_unparsed for part in text.split(",")]
+            summary = score(args.rows, runs, args.checked, args.frame, args.labels, args.work, accept)
             write_json(args.out, summary)
             sys.stdout.write(summary_table(summary))
             sys.stdout.write("drops: " + json.dumps(summary["drops"], sort_keys=True) + "\n")
@@ -1225,7 +1372,7 @@ def main(argv=None, runner=run_command, sleep=time.sleep) -> int:
         for run, pr_id, why in error.problems:
             print(f"  {run}\t{pr_id}\t{why}", file=sys.stderr)
         return 1
-    except (FreshError, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (FreshError, OSError, LookupError, ValueError, subprocess.SubprocessError) as error:
         print(f"taste_fresh: {error}", file=sys.stderr)
         return 2
     return 0

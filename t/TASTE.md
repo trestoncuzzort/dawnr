@@ -307,8 +307,9 @@ takes other people's closed C pull requests that change exactly one non-test `.c
 dawnr's raw finding for the changed function at the commit before the change, and labels the finding by what the
 maintainers did: merged is useful, and closed by a maintainer saying the change is not needed is not useful. The closed
 ones are labelled by a person reading the thread (`threads` writes it), never by the script. It keeps a finding only when
-the function is a candidate at the base and not a candidate at the head, then runs `dawnr triage` on the kept findings
-and scores it.
+the function is a candidate at the base and the head scan ran clean: not a candidate, a verdict of complete or incomplete,
+and a sampler that found no failure. A head scan that timed out, ran out of memory or could not read the file proves nothing
+about the fix, so that pair is dropped as `head_not_clean`. Then it runs `dawnr triage` on the kept findings and scores it.
 
 The steps are `collect`, `sample`, `threads`, `fetch`, `rebuild`, `table`, `triage-all` and `score`. The three that ask
 GitHub (`collect`, `sample`, `threads`) run where `gh` is signed in. `fetch` runs git in WSL and runs no project code.
@@ -318,7 +319,12 @@ one socket and nothing else, and its key stays outside. Every step that loops ov
 wrote, so it can be run again after a stop.
 
 `score` compares each run with two plain baselines (`show_all` and `hide_all`), states a pass or a fail only when there
-are enough useful and enough not useful rows, and refuses a run with a missing report, a failed triage row or a model error.
+are enough useful and enough not useful rows, and gives a Wilson 95% interval beside each share. It refuses a run with a
+missing report, a failed triage row, or, in a run that used the model, a row whose `model_error` is set or whose checklist
+got no JSON object (`taste.parsed` false: a failed request is an empty reply, and an unreachable model server would
+otherwise score as showing everything). A row the model answered, but not in JSON, that was read by hand in the record can
+be given to `--accept-unparsed`; it scores as triage decided it, and the output lists it. The summary also counts the rows
+whose gate gave `gate_error`, and the kept rows by head verdict.
 It also estimates the unused share at the mix of all pull requests in the frame, because the sample holds more unmerged
 ones on purpose. The script's inputs and per-row outputs (the pull requests, the labels, the rows) are private and stay out
 of the repository; only counts leave them. This section has no results: they come from running the script.

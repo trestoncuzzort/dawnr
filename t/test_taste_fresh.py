@@ -24,10 +24,11 @@ class Runner:
     """A runner that records each call and answers by a handler: text, a Done, or an exception to raise."""
 
     def __init__(self, handler):
-        self.handler, self.calls = handler, []
+        self.handler, self.calls, self.envs = handler, [], []
 
-    def __call__(self, argv, cwd=None, timeout=None):
+    def __call__(self, argv, cwd=None, timeout=None, env=None):
         self.calls.append((list(argv), cwd))
+        self.envs.append(env)
         answer = self.handler(list(argv), cwd)
         if isinstance(answer, BaseException):
             raise answer
@@ -61,8 +62,8 @@ def item(repo, number, *, login="someone", kind="User", association="NONE", clos
             "author_association": association, "closed_at": closed, "title": title}
 
 
-def search_handler(results, total=None):
-    """results: {(term, state): [items]}; paged by 100."""
+def search_handler(results, total=None, incomplete=()):
+    """results: {(term, state): [items]}; paged by 100. `incomplete` names the (term, state) pairs whose answer says incomplete_results."""
     def handle(argv, cwd):
         if argv[:3] == ["gh", "api", "user"]:
             return LOGIN + "\n"
@@ -75,7 +76,7 @@ def search_handler(results, total=None):
         page = int(fields["page"])
         chunk = items[(page - 1) * 100:page * 100]
         count = total.get((term, state), len(items)) if total else len(items)
-        return json.dumps({"total_count": count, "incomplete_results": False, "items": chunk})
+        return json.dumps({"total_count": count, "incomplete_results": (term, state) in incomplete, "items": chunk})
     return handle
 
 
@@ -89,12 +90,12 @@ def test_paging_stops_on_a_short_page_and_at_ten_pages():
     many = [item("a/b", n) for n in range(250)]
     runner = Runner(search_handler({(fresh.TERMS[0], "merged"): many}))
     sleeps = Sleeps()
-    total, items, pages = fresh.search_all(runner, fresh.search_query(fresh.TERMS[0], "merged", "2026-11-02"), fresh.Pacer(sleeps), sleeps)
-    assert (total, len(items), pages) == (250, 250, 3)
+    total, items, pages, incomplete = fresh.search_all(runner, fresh.search_query(fresh.TERMS[0], "merged", "2026-11-02"), fresh.Pacer(sleeps), sleeps)
+    assert (total, len(items), pages, incomplete) == (250, 250, 3, False)
     assert sleeps.times == [fresh.SEARCH_GAP] * 2          # a gap between calls, none before the first
     full = [item("a/b", n) for n in range(1200)]
     runner = Runner(search_handler({(fresh.TERMS[0], "merged"): full}))
-    total, items, pages = fresh.search_all(runner, fresh.search_query(fresh.TERMS[0], "merged", "2026-11-02"), fresh.Pacer(sleeps), sleeps)
+    total, items, pages, _ = fresh.search_all(runner, fresh.search_query(fresh.TERMS[0], "merged", "2026-11-02"), fresh.Pacer(sleeps), sleeps)
     assert pages == fresh.SEARCH_PAGES and len(items) == 1000 and total == 1200
 
 
@@ -374,9 +375,15 @@ def test_fetch_builds_the_base_with_these_commands(tmp_path):
     assert commands[1] == ["git", "fetch", "-q", "--depth", "4", "https://github.com/o/r.git", "pull/7/head"]
     assert ["git", "rev-parse", "HEAD~3"] in commands
     assert ["git", "rev-list", "--count", "--min-parents=2", f"{BASE_SHA}..HEAD"] in commands
-    assert ["git", "archive", "--format=tar", "-o", (folder / "base.tar").as_posix(), BASE_SHA] in commands
-    assert ["git", "archive", "--format=tar", "-o", (folder / "head.tar").as_posix(), "h" * 40] in commands
-    assert ["tar", "-x", "--no-same-owner", "-C", (folder / "base").as_posix(), "-f", (folder / "base.tar").as_posix()] in commands
+    # the trees come from a separate index, not from `git archive | tar -x`
+    index = (folder / ".git" / "dawnr-index").as_posix()
+    for name, revision in (("base", BASE_SHA), ("head", "h" * 40)):
+        assert ["git", "read-tree", revision] in commands
+        assert ["git", "checkout-index", "-a", f"--prefix={(folder / name).as_posix()}/"] in commands
+    assert not any(argv[:2] == ["git", "archive"] or argv[0] == "tar" for argv in commands)
+    indexed = [argv[:2] for argv, env in zip(commands, runner.envs) if env == {"GIT_INDEX_FILE": index}]
+    assert indexed == [["git", "read-tree"], ["git", "checkout-index"]] * 2
+    assert all(env is None for argv, env in zip(commands, runner.envs) if argv[1] not in ("read-tree", "checkout-index"))
     assert ["git", "diff", "-U0", "--no-color", BASE_SHA, "HEAD", "--", "src/a.c"] in commands
     assert all(cwd == folder for _, cwd in runner.calls if _[0] == "git")
     assert (folder / ".git" / "info" / "attributes").read_text() == "*.c diff=cpp\n*.h diff=cpp\n"
@@ -437,9 +444,12 @@ def make_pair(tmp_path, *, cmake=False, configure=False, file="src/f.c"):
     return folder
 
 
-def candidate_row(candidate: bool, function="f") -> dict:
-    return {"function": function, "case": "x", "verdict": "counterexample" if candidate else "complete", "reason": "r", "failing": [], "witness_statuses": [], "candidate": candidate,
-            "doubt": None, "project_assert": False}
+def candidate_row(candidate: bool, function="f", verdict=None, sample="default") -> dict:
+    """A scan_one row: a candidate has a counterexample and a sanitizer report; a clean one is complete and its sampler found no failure."""
+    if sample == "default":
+        sample = {"status": "sanitizer_report" if candidate else "no_failure"}
+    return {"function": function, "case": "x", "verdict": verdict or ("counterexample" if candidate else "complete"), "reason": "r", "failing": [], "witness_statuses": [],
+            "candidate": candidate, "doubt": None, "project_assert": False, **({"sample": sample} if sample is not None else {})}
 
 
 class Scripted:
@@ -472,9 +482,16 @@ class Scripted:
             return {"function": target, "case": str(root)}
         return answer
 
+    before_scan = None
+
     def scan_one(self, entry, args):
         self.scan_args = args
-        return self.scans.pop(0)
+        if self.before_scan:
+            self.before_scan(len(self.draft_calls))
+        answer = self.scans.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
 
 
 def includes_relative(call, tree):
@@ -582,7 +599,7 @@ def test_scan_pair_keeps_a_finding_that_goes_away_and_writes_what_triage_reads(t
     folder = make_pair(tmp_path)
     script = Scripted(monkeypatch, scans=[candidate_row(True), candidate_row(False)])
     result = run_pair(folder)
-    assert result["status"] == "kept" and result["base_step"] == "P0" and result["head_step"] == "P0"
+    assert result["status"] == "kept" and result["reason"] == "candidate_at_base_clean_at_head" and result["base_step"] == "P0" and result["head_step"] == "P0"
     assert result["defines"] == [] and result["includes"][:2] == [".", "src"] and result["base_row"]["candidate"] is True and result["head_row"]["candidate"] is False
     assert set(result["seconds"]) == {"base_prepare", "base_scan", "head_prepare", "head_scan"}
     # the draft is for the one function, in _dawnr_scan, with the settings the lab used
@@ -597,6 +614,53 @@ def test_scan_pair_keeps_a_finding_that_goes_away_and_writes_what_triage_reads(t
     assert base_scan["format"] == "dawnr-native-scan" and base_scan["source"] == "f.c" and base_scan["candidates"] == [base_scan["rows"][0]]
     head_scan = json.loads((folder / "head" / "_dawnr_scan" / "scan.json").read_text())
     assert head_scan["candidates"] == [] and head_scan["revision"] == "b" * 40
+
+
+def test_an_incomplete_head_with_no_failure_found_is_clean_and_kept(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, scans=[candidate_row(True), candidate_row(False, verdict="incomplete")])
+    assert run_pair(folder)["status"] == "kept"
+
+
+@pytest.mark.parametrize("head, detail", [
+    (candidate_row(False, verdict="out_of_memory", sample={"status": "no_failure"}), "head verdict out_of_memory, sample status no_failure"),
+    (candidate_row(False, verdict="input_error", sample=None), "head verdict input_error, sample status None"),
+    (candidate_row(False, verdict="complete", sample={"status": "timeout"}), "head verdict complete, sample status timeout"),
+    (candidate_row(False, verdict="vacuous", sample={"status": "no_failure"}), "head verdict vacuous, sample status no_failure"),
+    (candidate_row(False, verdict="counterexample", sample={"status": "no_failure"}), "head verdict counterexample, sample status no_failure"),
+    (candidate_row(False, verdict="complete", sample={}), "head verdict complete, sample status None"),
+])
+def test_a_head_scan_that_did_not_run_clean_is_not_kept(tmp_path, monkeypatch, head, detail):
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, scans=[candidate_row(True), head])
+    result = run_pair(folder)
+    assert (result["status"], result["reason"], result["detail"]) == ("dropped", "head_not_clean", detail)
+    assert result["head_row"] is not None          # the row stays in the result, for the count by head verdict
+
+
+def test_the_base_row_is_written_before_the_head_side_starts(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    script = Scripted(monkeypatch, scans=[candidate_row(True), candidate_row(False)])
+    seen = []
+    script.before_scan = lambda draft_calls: seen.append(json.loads((folder / "result.json").read_text()) if (folder / "result.json").exists() else None)
+    run_pair(folder)
+    assert seen[0] is None and seen[1]["status"] == "partial" and seen[1]["base_row"]["candidate"] is True and seen[1]["head_row"] is None
+
+
+def test_a_crash_in_the_head_scan_keeps_the_base_row_through_main(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, scans=[candidate_row(True), RuntimeError("cbmc vanished\nsecond line")])
+    assert fresh.main(["scan-pair", "--meta", str(folder / "meta.json"), "--out", str(folder / "result.json")]) == 0
+    result = json.loads((folder / "result.json").read_text())
+    assert (result["status"], result["reason"], result["detail"]) == ("dropped", "scan_pair_error", "RuntimeError: cbmc vanished")
+    assert result["base_row"]["candidate"] is True
+
+
+def test_a_crash_before_any_result_through_main_is_still_a_drop(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, scans=[RuntimeError("boom")])
+    assert fresh.main(["scan-pair", "--meta", str(folder / "meta.json"), "--out", str(folder / "result.json")]) == 0
+    assert json.loads((folder / "result.json").read_text())["reason"] == "scan_pair_error"
 
 
 def test_the_scan_keys_are_the_keys_native_scaffold_writes():
@@ -614,11 +678,11 @@ def test_scan_pair_clears_a_scan_folder_left_by_a_stopped_run(tmp_path, monkeypa
 
 # ----- table -----
 
-def write_pair_result(work, pr_id, status, *, function="f", reason="x"):
+def write_pair_result(work, pr_id, status, *, function="f", reason="x", file="src/f.c", verdict="complete"):
     folder = Path(work) / fresh.slug(pr_id)
     folder.mkdir(parents=True)
-    (folder / "meta.json").write_text(json.dumps({"function": function, "file": "src/f.c", "base_sha": "a" * 40}), encoding="utf-8")
-    (folder / "result.json").write_text(json.dumps({"status": status, "reason": reason, "includes": [".", "src"], "base_step": "P1"}), encoding="utf-8")
+    (folder / "meta.json").write_text(json.dumps({"function": function, "file": file, "base_sha": "a" * 40}), encoding="utf-8")
+    (folder / "result.json").write_text(json.dumps({"status": status, "reason": reason, "includes": [".", "src"], "base_step": "P1", "head_row": {"verdict": verdict}}), encoding="utf-8")
 
 
 def test_table_has_one_row_for_each_kept_pair(tmp_path):
@@ -634,12 +698,29 @@ def test_table_has_one_row_for_each_kept_pair(tmp_path):
     write_pair_result(work, "o/x#5", "kept")
     write_pair_result(work, "o/d#4", "dropped")
     counts = fresh.table(tmp_path / "sample.jsonl", tmp_path / "labels.jsonl", work, tmp_path / "rows.jsonl")
-    assert counts == {"kept": 2, "no_result": 1, "dropped": 2, "unlabelled": 1}
+    assert counts == {"kept": 2, "no_result": 1, "dropped": 2, "unlabelled": 1, "duplicate": 0}
     rows = read_jsonl(tmp_path / "rows.jsonl")
     assert [row["id"] for row in rows] == ["o/m#1", "o/u#2"]
     assert rows[0] == {"id": "o/m#1", "repo": "o/m", "number": 1, "stratum": "merged", "function": "f", "file": "src/f.c", "label": "useful", "base_sha": "a" * 40,
-                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "step": "P1"}
+                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "step": "P1", "head_verdict": "complete"}
     assert rows[1]["label"] == "not_useful"
+
+
+def test_table_keeps_one_row_for_a_fix_in_the_sample_twice_and_copies_the_head_verdict(tmp_path):
+    work = tmp_path / "work"
+    sample = [{"id": "o/r#1", "repo": "o/r", "number": 1, "stratum": "merged"}, {"id": "O/R#9", "repo": "O/R", "number": 9, "stratum": "unmerged"},
+              {"id": "o/r#3", "repo": "o/r", "number": 3, "stratum": "merged"}, {"id": "o/r#4", "repo": "o/r", "number": 4, "stratum": "merged"}]
+    write_jsonl(tmp_path / "sample.jsonl", sample)
+    write_jsonl(tmp_path / "labels.jsonl", [{"id": "O/R#9", "label": "not_useful"}])
+    write_pair_result(work, "o/r#1", "kept", verdict="incomplete")          # the first in sample order stays
+    write_pair_result(work, "O/R#9", "kept")                                # the same repository (by case), file and function
+    write_pair_result(work, "o/r#3", "kept", file="src/other.c")           # another file
+    write_pair_result(work, "o/r#4", "kept", function="g")                 # another function
+    counts = fresh.table(tmp_path / "sample.jsonl", tmp_path / "labels.jsonl", work, tmp_path / "rows.jsonl")
+    assert counts["kept"] == 3 and counts["duplicate"] == 1
+    rows = read_jsonl(tmp_path / "rows.jsonl")
+    assert [row["id"] for row in rows] == ["o/r#1", "o/r#3", "o/r#4"] and rows[0]["head_verdict"] == "incomplete"
+    assert read_jsonl(tmp_path / "rows.duplicates.jsonl") == [{"id": "O/R#9", "duplicate_of": "o/r#1"}]
 
 
 # ----- the sandbox command lines -----
@@ -647,36 +728,47 @@ def test_table_has_one_row_for_each_kept_pair(tmp_path):
 def test_the_rebuild_command_line(tmp_path):
     work, t_dir = tmp_path / "work", tmp_path / "wt" / "t"
     argv = fresh.rebuild_command(work, t_dir, "o__r__7")
+    folder = work / "o__r__7"
     assert argv[0] == "bash" and argv[1].endswith("recipes/taste_sandbox.sh")
-    assert argv[2:] == ["--ro", t_dir.as_posix(), "/dawnr/t", "--rw", (work / "o__r__7").as_posix(), "/w", "--seconds", "1800", "--", "python3", "-B", "/dawnr/t/taste_fresh.py",
-                        "scan-pair", "--meta", "/w/meta.json", "--out", "/w/result.json"]
+    assert argv[2:] == ["--ro", t_dir.as_posix(), "/dawnr/t", "--rw", (folder / "base").as_posix(), "/w/base", "--rw", (folder / "head").as_posix(), "/w/head",
+                        "--ro", (folder / "meta.json").as_posix(), "/w/meta.json", "--rw", (folder / "out").as_posix(), "/out", "--seconds", "2400", "--",
+                        "python3", "-B", "/dawnr/t/taste_fresh.py", "scan-pair", "--meta", "/w/meta.json", "--out", "/out/result.json"]
+    assert fresh.REBUILD_SECONDS == 2400
 
 
 def test_rebuild_runs_the_folders_with_meta_and_no_result_and_fills_a_missing_result(tmp_path):
     work, t_dir = tmp_path / "work", tmp_path / "t"
-    for name in ("a__a__1", "b__b__2", "c__c__3", "d__d__4", "e__e__5"):
+    for name in ("a__a__1", "b__b__2", "c__c__3", "d__d__4", "e__e__5", "g__g__7"):
         (work / name).mkdir(parents=True)
         (work / name / "meta.json").write_text("{}", encoding="utf-8")
     (work / "e__e__5" / "result.json").write_text(json.dumps({"status": "kept"}), encoding="utf-8")
     (work / "f__f__6").mkdir()          # fetched but dropped: no meta.json, never run
 
     def handler(argv, cwd):
-        name = argv[argv.index("--rw") + 1].rsplit("/", 1)[1]
+        folder = Path(argv[argv.index("/w/meta.json") - 1]).parent
+        name = folder.name
+        assert argv[argv.index("/out") - 1] == (folder / "out").as_posix() and (folder / "out").is_dir()
         if name == "a__a__1":
-            (work / name / "result.json").write_text(json.dumps({"status": "dropped", "reason": "no_finding_at_base"}), encoding="utf-8")
+            (folder / "out" / "result.json").write_text(json.dumps({"status": "dropped", "reason": "no_finding_at_base"}), encoding="utf-8")
             return Done("", 0, "")
         if name == "b__b__2":
             return Done("line1\nline2\nboom", 3, "bwrap: error")
         if name == "c__c__3":
             return subprocess.TimeoutExpired(argv, 1)
-        (work / name / "result.json").write_text(json.dumps({"status": "kept"}), encoding="utf-8")
+        if name == "g__g__7":          # killed after the base side: only the partial result is there
+            (folder / "out" / "result.json").write_text(json.dumps({"status": "partial", "reason": "head_scan_unfinished", "base_row": {"candidate": True}}), encoding="utf-8")
+            return Done("", 124, "")
+        (folder / "out" / "result.json").write_text(json.dumps({"status": "kept"}), encoding="utf-8")
         return Done("", 1, "exit code is ignored when the result exists")
     runner = Runner(handler)
     counts = fresh.run_rebuild(work, t_dir, jobs=3, runner=runner)
-    assert len(runner.calls) == 4 and counts == {"dropped": 2, "done": 2, "skipped": 1}
+    assert len(runner.calls) == 5 and counts == {"dropped": 3, "done": 2, "skipped": 1}
+    assert json.loads((work / "a__a__1" / "result.json").read_text())["reason"] == "no_finding_at_base" and not (work / "a__a__1" / "out" / "result.json").exists()
     assert json.loads((work / "b__b__2" / "result.json").read_text()) == {"status": "dropped", "reason": "sandbox: exit 3", "output_tail": "line1\nline2\nboom\nbwrap: error"}
     assert json.loads((work / "c__c__3" / "result.json").read_text())["reason"] == "sandbox: exit timeout"
     assert json.loads((work / "d__d__4" / "result.json").read_text())["status"] == "kept"
+    partial = json.loads((work / "g__g__7" / "result.json").read_text())
+    assert (partial["status"], partial["reason"], partial["base_row"]) == ("dropped", "sandbox: exit 124", {"candidate": True})
     only = Runner(handler)
     assert fresh.run_rebuild(work, t_dir, only="a/a#1", runner=only) == {"skipped": 1}          # a stopped run is resumed: that one already has its result
     assert only.calls == []
@@ -705,11 +797,12 @@ def test_the_triage_command_line_with_a_domain_and_a_model(tmp_path):
     argv = fresh.triage_command(row, t_dir, out, domains=domains, model=model)
     assert argv[2:] == ["--ro", t_dir.as_posix(), "/dawnr/t", "--ro", row["project"], "/p", "--ro", row["scan"], "/s", "--rw", out.as_posix(), "/o",
                         "--ro", (domains / "o__r__7.json").as_posix(), "/d.json", "--rw", record.parent.as_posix(), "/r", "--ro", corpus.as_posix(), "/c.jsonl",
-                        "--proxy", "8123", (out / ".proxy.sock").as_posix(), "--",
+                        "--proxy", "8123", "--",
                         "python3", "-B", "/dawnr/t/triage.py", "/s", "/p", "-I", "/p/.", "-I", "/p/src", "-I", "/p/_dawnr_build/gen", "--source", "/p/src/f.c",
                         "--domain", "/d.json", "--date", "2026-12-17", "--out", "/o/o__r__7-gate", "--json", "/o/o__r__7.json",
                         "--model", "--student", "127.0.0.1:8123", "--student-name", "qwen", "--record", "/r/calls.jsonl", "--corpus", "/c.jsonl"]
     assert "ANTHROPIC" not in " ".join(argv) and "KEY" not in " ".join(argv).upper().replace("--STUDENT-NAME", "")
+    assert ".sock" not in " ".join(argv)          # the socket is made by the sandbox script, in a short path of its own
 
 
 def test_triage_all_skips_done_rows_writes_errors_and_the_run_record(tmp_path):
@@ -722,15 +815,18 @@ def test_triage_all_skips_done_rows_writes_errors_and_the_run_record(tmp_path):
     def handler(argv, cwd):
         if argv[:2] == ["git", "rev-parse"]:
             return "abc123\n"
+        folder = Path(argv[argv.index("/o") - 1])          # each row has its own output folder, bound at /o
+        assert folder.parent == out and folder.name.endswith(".out")
         key = argv[argv.index("--json") + 1]
         if key.endswith("o__r__2.json"):
-            (out / "o__r__2.json").write_text("{}", encoding="utf-8")
+            (folder / "o__r__2.json").write_text("{}", encoding="utf-8")
             return Done("", 0)
         return Done("", 2, "triage: boom")
     runner = Runner(handler)
     clock = iter(["t0", "t1"])
     counts = fresh.triage_all(tmp_path / "rows.jsonl", tmp_path / "old" / "t", "old", out, runner=runner, now=lambda: next(clock))
     assert counts == {"done": 1, "skipped": 1, "failed": 1}
+    assert (out / "o__r__2.json").is_file() and not (out / "o__r__2.out" / "o__r__2.json").exists()          # the report is moved out of the row's folder
     assert not (out / "o__r__3.json").exists() and "exit 2" in (out / "o__r__3.error.txt").read_text() and "triage: boom" in (out / "o__r__3.error.txt").read_text()
     run = json.loads((out / "run.json").read_text())
     assert run["name"] == "old" and run["git_head"] == "abc123" and run["started"] == "t0" and run["ended"] == "t1" and run["options"]["model"] is False
@@ -740,13 +836,31 @@ def test_triage_all_skips_done_rows_writes_errors_and_the_run_record(tmp_path):
     assert json.loads((out / "run.json").read_text())["started"] == "t0"
 
 
+def test_triage_all_refuses_to_add_to_a_folder_made_with_other_options_or_another_checkout(tmp_path):
+    write_jsonl(tmp_path / "rows.jsonl", [{**triage_row(tmp_path), "id": "o/r#1"}])
+    out = tmp_path / "out"
+    runner = Runner(lambda argv, cwd: Done("", 2, "x"))
+    fresh.triage_all(tmp_path / "rows.jsonl", tmp_path / "old" / "t", "old", out, runner=runner)
+    fresh.triage_all(tmp_path / "rows.jsonl", tmp_path / "old" / "t", "renamed", out, runner=runner)          # the same options and checkout: it goes on
+    with pytest.raises(fresh.FreshError):
+        fresh.triage_all(tmp_path / "rows.jsonl", tmp_path / "new" / "t", "old", out, runner=runner)
+    with pytest.raises(fresh.FreshError):
+        fresh.triage_all(tmp_path / "rows.jsonl", tmp_path / "old" / "t", "old", out, seconds=900, runner=runner)
+    with pytest.raises(fresh.FreshError):
+        fresh.triage_all(tmp_path / "rows.jsonl", tmp_path / "old" / "t", "old", out, runner=runner, model={"port": 1, "name": "m", "record": tmp_path / "r.jsonl", "corpus": tmp_path / "c.jsonl"})
+    code = fresh.main(["triage-all", "--rows", str(tmp_path / "rows.jsonl"), "--dawnr", str(tmp_path / "new" / "t"), "--name", "x", "--out", str(out), "--no-model"], runner=runner)
+    assert code == 2
+
+
 # ----- score -----
 
-def decision_report(function, decision, *, used=False, model_error="absent", reason="r", rule=None, overruled=None):
-    row = {"function": function, "decision": decision, "reason": reason, "rule": rule, "overruled": overruled}
-    if model_error != "absent":
-        row["model_error"] = model_error
-    return {"model": {"used": used}, "rows": [row]}
+def decision_report(function, decision, *, used=False, model_error=None, parsed=None, reason="r", rule=None, overruled=None, gate="proved"):
+    """A report row in the shape triage writes: `also`, `overruled`, `model_error` on every row, `taste` the checklist's result or None, `gate` with its outcome.
+    `parsed` None means the model was not asked about this row."""
+    taste = None if parsed is None else {"decision": decision, "answers": {}, "reason": "", "item": "C3", "nearest": [], "model": "qwen", "parsed": parsed}
+    row = {"function": function, "decision": decision, "reason": reason, "rule": rule, "also": [], "overruled": overruled, "model_error": model_error, "taste": taste,
+           "gate": {"outcome": gate}}
+    return {"model": {"used": used, "name": "qwen" if used else None, "asked": 0}, "rows": [row]}
 
 
 def write_run(directory, entries):
@@ -806,7 +920,9 @@ def test_the_baselines():
     assert base["show_all"]["verdict"] == "fail" and base["hide_all"]["verdict"] == "fail"
 
 
-def score_files(tmp_path, rows, frame=None, checked=None, labels=()):
+def score_files(tmp_path, rows, frame=None, checked=None, labels=None):
+    if labels is None:          # the labels file agrees with every unmerged row
+        labels = [(row["id"], row["label"]) for row in rows if row["stratum"] == "unmerged"]
     write_jsonl(tmp_path / "rows.jsonl", rows)
     write_jsonl(tmp_path / "frame.jsonl", frame or [])
     write_jsonl(tmp_path / "checked.jsonl", checked or [])
@@ -814,8 +930,8 @@ def score_files(tmp_path, rows, frame=None, checked=None, labels=()):
     (tmp_path / "work").mkdir(exist_ok=True)
 
 
-def run_score(tmp_path, runs):
-    return fresh.score(tmp_path / "rows.jsonl", runs, tmp_path / "checked.jsonl", tmp_path / "frame.jsonl", tmp_path / "labels.jsonl", tmp_path / "work")
+def run_score(tmp_path, runs, accept=None):
+    return fresh.score(tmp_path / "rows.jsonl", runs, tmp_path / "checked.jsonl", tmp_path / "frame.jsonl", tmp_path / "labels.jsonl", tmp_path / "work", accept)
 
 
 def test_score_reads_each_row_by_its_function(tmp_path):
@@ -831,28 +947,36 @@ def test_score_reads_each_row_by_its_function(tmp_path):
     assert "ids" not in json.dumps(summary["drops"])
 
 
-@pytest.mark.parametrize("what", ["missing", "error", "failed_after_gate", "failed_before_gate", "model_error", "two_rows", "no_row"])
+@pytest.mark.parametrize("what", ["missing", "error", "failed_after_gate", "failed_before_gate", "model_error", "unparsed", "two_rows", "no_row", "bad_decision", "no_decision"])
 def test_score_refuses_and_lists_the_ids(tmp_path, what, capsys):
     rows = small_rows(["useful", "not_useful"])
     score_files(tmp_path, rows)
     good, bad = rows[0]["id"], rows[1]["id"]
-    entries = {good: decision_report("fn0", "show", used=True, model_error=None)}
+    entries = {good: decision_report("fn0", "show", used=True, parsed=True)}
     if what == "error":
-        entries[bad] = decision_report("fn1", "show", used=True, model_error=None)
+        entries[bad] = decision_report("fn1", "show", used=True)
         (tmp_path / "run").mkdir()
         (tmp_path / "run" / f"{fresh.slug(bad)}.error.txt").write_text("exit 2", encoding="utf-8")
     elif what == "failed_after_gate":
-        entries[bad] = decision_report("fn1", "unknown", used=True, model_error=None, reason="triage stopped on this row after the gate (X), so no decision was made")
+        entries[bad] = decision_report("fn1", "unknown", used=True, reason="triage stopped on this row after the gate (X), so no decision was made")
     elif what == "failed_before_gate":
-        entries[bad] = decision_report("fn1", "unknown", used=True, model_error=None, reason="triage failed on this row before the gate finished (X)")
+        entries[bad] = decision_report("fn1", "unknown", used=True, reason="triage failed on this row before the gate finished (X)")
     elif what == "model_error":
-        entries[bad] = decision_report("fn1", "unknown", used=True, model_error="the server did not answer")
+        entries[bad] = decision_report("fn1", "show", used=True, model_error="OSError: the server did not answer")
+    elif what == "unparsed":          # a failed request is an empty reply: the checklist got no JSON object, and `unknown` counts as shown
+        entries[bad] = decision_report("fn1", "unknown", used=True, parsed=False)
     elif what == "two_rows":
-        report = decision_report("fn1", "show", used=True, model_error=None)
+        report = decision_report("fn1", "show", used=True)
         report["rows"].append(dict(report["rows"][0]))
         entries[bad] = report
     elif what == "no_row":
-        entries[bad] = decision_report("other", "show", used=True, model_error=None)
+        entries[bad] = decision_report("other", "show", used=True)
+    elif what == "bad_decision":
+        entries[bad] = decision_report("fn1", "maybe", used=True)
+    elif what == "no_decision":
+        report = decision_report("fn1", "show", used=True)
+        del report["rows"][0]["decision"]
+        entries[bad] = report
     write_run(tmp_path / "run", entries)
     with pytest.raises(fresh.ScoreRefused) as caught:
         run_score(tmp_path, {"new": tmp_path / "run"})
@@ -862,13 +986,107 @@ def test_score_refuses_and_lists_the_ids(tmp_path, what, capsys):
     assert code == 1 and bad in capsys.readouterr().err and not (tmp_path / "score.json").exists()
 
 
-def test_a_row_without_model_error_scores_in_a_run_without_a_model(tmp_path):
+def test_an_unparsed_reply_scores_only_in_a_run_that_used_the_model_and_is_not_refused_without_one(tmp_path):
     rows = small_rows(["useful"])
     score_files(tmp_path, rows)
-    write_run(tmp_path / "run", {rows[0]["id"]: decision_report("fn0", "show", used=False)})
+    write_run(tmp_path / "run", {rows[0]["id"]: decision_report("fn0", "show", used=False, parsed=False)})          # the model was not used: nothing was asked of it
     assert run_score(tmp_path, {"old": tmp_path / "run"})["runs"]["old"]["shown"] == 1
-    write_run(tmp_path / "run2", {rows[0]["id"]: decision_report("fn0", "show", used=True)})          # a model run whose rows lack the field: nothing to refuse
+    write_run(tmp_path / "run2", {rows[0]["id"]: decision_report("fn0", "show", used=True)})          # the model was used, but R4 did not show this row: not asked
     assert run_score(tmp_path, {"new": tmp_path / "run2"})["runs"]["new"]["shown"] == 1
+    write_run(tmp_path / "run3", {rows[0]["id"]: decision_report("fn0", "hold", used=True, parsed=True)})
+    assert run_score(tmp_path, {"new": tmp_path / "run3"})["runs"]["new"]["held"] == 1
+
+
+def test_accept_unparsed_scores_the_row_as_triage_decided_it_and_lists_it(tmp_path, capsys):
+    rows = small_rows(["useful", "not_useful", "not_useful"])
+    score_files(tmp_path, rows)
+    write_run(tmp_path / "run", {rows[0]["id"]: decision_report("fn0", "show", used=True, parsed=True), rows[1]["id"]: decision_report("fn1", "show", used=True, parsed=False),
+                                 rows[2]["id"]: decision_report("fn2", "hold", used=True, parsed=True)})
+    with pytest.raises(fresh.ScoreRefused):
+        run_score(tmp_path, {"new": tmp_path / "run"})
+    summary = run_score(tmp_path, {"new": tmp_path / "run"}, accept=[rows[1]["id"], "x/never#9"])
+    assert summary["runs"]["new"]["shown"] == 2 and summary["accepted_unparsed"] == {"new": [rows[1]["id"]]} and summary["accepted_unparsed_not_used"] == ["x__never__9"]
+    code = fresh.main(["score", "--rows", str(tmp_path / "rows.jsonl"), "--run", f"new={tmp_path / 'run'}", "--checked", str(tmp_path / "checked.jsonl"),
+                       "--frame", str(tmp_path / "frame.jsonl"), "--labels", str(tmp_path / "labels.jsonl"), "--work", str(tmp_path / "work"), "--out", str(tmp_path / "score.json"),
+                       "--accept-unparsed", f"{fresh.slug(rows[1]['id'])},{rows[0]['id']}", "--accept-unparsed", "x/never#9"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "accepted by hand: " + rows[1]["id"] in out and "matched no unparsed row: o__r0__0, x__never__9" in out
+    assert json.loads((tmp_path / "score.json").read_text())["accepted_unparsed"] == {"new": [rows[1]["id"]]}
+    # a model_error is never accepted
+    write_run(tmp_path / "run", {rows[1]["id"]: decision_report("fn1", "show", used=True, model_error="OSError: x", parsed=False)})
+    with pytest.raises(fresh.ScoreRefused):
+        run_score(tmp_path, {"new": tmp_path / "run"}, accept=[rows[1]["id"]])
+
+
+def test_gate_errors_are_counted_and_not_refused(tmp_path):
+    rows = small_rows(["useful", "not_useful"])
+    score_files(tmp_path, rows)
+    write_run(tmp_path / "run", {rows[0]["id"]: decision_report("fn0", "unknown", gate="gate_error"), rows[1]["id"]: decision_report("fn1", "show")})
+    summary = run_score(tmp_path, {"new": tmp_path / "run"})
+    assert summary["runs"]["new"]["gate_errors"] == 1 and summary["runs"]["new"]["shown"] == 2
+    assert "gate_errors" in fresh.summary_table(summary)
+
+
+def test_score_refuses_when_an_unmerged_label_differs_from_the_labels_file(tmp_path):
+    rows = small_rows(["useful", "not_useful"])
+    score_files(tmp_path, rows, labels=[(rows[1]["id"], "useful")])          # the labels file was edited after `table`
+    write_run(tmp_path / "run", {rows[0]["id"]: decision_report("fn0", "show"), rows[1]["id"]: decision_report("fn1", "show")})
+    with pytest.raises(fresh.ScoreRefused) as caught:
+        run_score(tmp_path, {"new": tmp_path / "run"})
+    assert caught.value.problems == [("rows", rows[1]["id"], "label differs from the labels file")]
+
+
+def test_kept_rows_are_counted_by_head_verdict_and_a_head_complete_subset_is_scored(tmp_path):
+    rows = small_rows(["useful", "useful", "not_useful", "not_useful"])
+    for row, verdict in zip(rows, ("complete", "incomplete", "complete", "incomplete")):
+        row["head_verdict"] = verdict
+    score_files(tmp_path, rows)
+    write_run(tmp_path / "run", {row["id"]: decision_report(row["function"], decision) for row, decision in zip(rows, ("show", "show", "hold", "show"))})
+    summary = run_score(tmp_path, {"new": tmp_path / "run"})
+    assert summary["kept_by_head_verdict"] == {"complete": 2, "incomplete": 2}
+    complete = summary["runs"]["new"]["head_complete"]
+    assert (complete["n"], complete["useful"], complete["not_useful"], complete["shown"], complete["held"]) == (2, 1, 1, 1, 1)
+    assert complete["unused_among_shown"] == 0 and complete["specificity"] == 1
+    assert "head verdict is complete: n=2" in fresh.summary_table(summary)
+
+
+def test_wilson_intervals():
+    low, high = fresh.wilson(0, 10)
+    assert low == 0 and high == pytest.approx(3.8416 / 13.8416, abs=1e-4)
+    low, high = fresh.wilson(5, 10)
+    assert (low, high) == (pytest.approx(0.2366, abs=1e-3), pytest.approx(0.7634, abs=1e-3))
+    assert fresh.wilson(10, 10)[1] == 1 and fresh.wilson(0, 0) is None
+    measures = fresh.metrics([("useful", "show")] * 3 + [("not_useful", "show")] + [("not_useful", "hold")] * 2)
+    assert measures["unused_among_shown_ci"] == fresh.wilson(1, 4) and measures["sensitivity_ci"] == fresh.wilson(3, 3) and measures["specificity_ci"] == fresh.wilson(2, 3)
+    assert fresh.metrics([("useful", "hold")])["unused_among_shown_ci"] is None
+
+
+def test_the_pass_rate_is_unbiased_when_the_walk_stopped_on_a_pass():
+    def record(reason):
+        return {"id": "x", "stratum": "merged", "reason": reason}
+    stopped = [record(r) for r in ("ok", "fork", "ok", "fork", "ok")]          # 3 passes in 5 checks, the last a pass: it stopped at the quota
+    rate = fresh.pass_rates(stopped)["merged"]
+    assert (rate["plain"], rate["unbiased"], rate["used"], rate["basis"]) == (0.6, 0.5, 0.5, "(k-1)/(n-1)")
+    exhausted = [record(r) for r in ("ok", "fork", "ok", "fork")]          # it ended on a drop: the frame ran out, so the plain share is right
+    rate = fresh.pass_rates(exhausted)["merged"]
+    assert (rate["plain"], rate["unbiased"], rate["used"], rate["basis"]) == (0.5, None, 0.5, "k/n")
+    assert fresh.pass_rates([])["merged"]["used"] is None
+
+
+def test_label_counts_and_a_cell_with_no_fetched_rows_are_printed(tmp_path):
+    rows = small_rows(["useful"])
+    merged = {"id": rows[0]["id"], "repo": "o/r0", "number": 0, "stratum": "merged"}
+    unmerged = [{"id": f"u/u{n}#{n}", "repo": f"u/u{n}", "number": n, "stratum": "unmerged"} for n in range(1, 5)]
+    checked = [{"id": merged["id"], "stratum": "merged", "reason": "ok", "row": merged}] + [{"id": row["id"], "stratum": "unmerged", "reason": "ok", "row": row} for row in unmerged]
+    score_files(tmp_path, rows, frame=[{"id": "f#1", "stratum": "merged"}, {"id": "f#2", "stratum": "unmerged"}], checked=checked,
+                labels=[(unmerged[0]["id"], "useful"), (unmerged[1]["id"], "not_useful"), (unmerged[2]["id"], "unclear")])          # the fourth has no label at all
+    write_run(tmp_path / "run", {rows[0]["id"]: decision_report("fn0", "show")})
+    summary = run_score(tmp_path, {"new": tmp_path / "run"})
+    assert summary["labels"] == {"merged": {"useful": 1, "not_useful": 0, "other": 0}, "unmerged": {"useful": 1, "not_useful": 1, "other": 2}}
+    assert summary["estimate_inputs"]["unmerged_useful"]["frame_weight_without_fetched_rows"] is True
+    text = fresh.summary_table(summary)
+    assert "estimate cell unmerged_useful: the frame has its stratum, but no pull request of this cell was fetched" in text and "labels: " in text
 
 
 def test_the_estimate_matches_a_value_worked_out_by_hand(tmp_path):
@@ -895,7 +1113,8 @@ def test_the_estimate_matches_a_value_worked_out_by_hand(tmp_path):
     write_run(tmp_path / "run", {row["id"]: decision_report(f"fn{index}", decision) for index, (row, _, decision) in enumerate(kept)})
     summary = run_score(tmp_path, {"new": tmp_path / "run"})
     inputs = summary["estimate_inputs"]
-    assert inputs["merged_useful"] == {"frame_count": 100, "pass_rate": 0.5, "label_share": 1.0, "sampled": 5, "fetched": 5, "kept": 4, "yield": 0.8, "weight": pytest.approx(40)}
+    assert inputs["merged_useful"] == {"frame_count": 100, "pass_rate": 0.5, "pass_rate_plain": 0.5, "pass_rate_basis": "k/n", "label_share": 1.0, "sampled": 5, "fetched": 5,
+                                       "kept": 4, "yield": 0.8, "weight": pytest.approx(40), "frame_weight_without_fetched_rows": False}
     assert inputs["unmerged_useful"]["weight"] == pytest.approx(40) and inputs["unmerged_useful"]["label_share"] == pytest.approx(0.4)
     assert inputs["unmerged_not_useful"]["weight"] == pytest.approx(60) and inputs["unmerged_not_useful"]["yield"] == pytest.approx(0.5)
     estimate = summary["runs"]["new"]["estimate"]
@@ -944,11 +1163,93 @@ def test_threads_writes_one_file_for_each_unmerged_pull_request_and_resumes(tmp_
             return json.dumps({"title": "T", "user": {"login": "a"}, "author_association": "NONE", "state": "closed", "merged": False, "body": "b"})
         return "[]"
     runner = Runner(handler)
-    assert fresh.threads(tmp_path / "sample.jsonl", tmp_path / "out", runner=runner, sleep=Sleeps()) == {"written": 1, "skipped": 0}
+    assert fresh.threads(tmp_path / "sample.jsonl", tmp_path / "out", runner=runner, sleep=Sleeps()) == {"written": 1, "skipped": 0, "stubs": 0}
     assert (tmp_path / "out" / "o__s__2.md").read_text().startswith("# T")
     paths = [argv[-1] for argv in runner.argvs()]
     assert paths == ["repos/o/s/pulls/2", "repos/o/s/issues/2/comments", "repos/o/s/pulls/2/reviews", "repos/o/s/pulls/2/comments", "repos/o/s/issues/2/events"]
-    assert fresh.threads(tmp_path / "sample.jsonl", tmp_path / "out", runner=runner, sleep=Sleeps()) == {"written": 0, "skipped": 1}
+    assert fresh.threads(tmp_path / "sample.jsonl", tmp_path / "out", runner=runner, sleep=Sleeps()) == {"written": 0, "skipped": 1, "stubs": 0}
+
+
+def test_threads_writes_a_stub_for_a_missing_or_failing_conversation_and_goes_on(tmp_path):
+    write_jsonl(tmp_path / "sample.jsonl", [{"id": "o/a#1", "repo": "o/a", "number": 1, "stratum": "unmerged", "title": "Gone one"},
+                                            {"id": "o/b#2", "repo": "o/b", "number": 2, "stratum": "unmerged", "title": "Blocked one"},
+                                            {"id": "o/c#3", "repo": "o/c", "number": 3, "stratum": "unmerged", "title": "Fine one"}])
+
+    def handler(argv, cwd):
+        path = argv[-1]
+        if path.startswith("repos/o/a/"):
+            return Done("", 1, "gh: Not Found (HTTP 404)")
+        if path.startswith("repos/o/b/"):
+            return Done("", 1, "gh: Unavailable For Legal Reasons (HTTP 451)")
+        if path == "repos/o/c/pulls/3":
+            return json.dumps({"title": "Fine one", "user": {"login": "a"}, "author_association": "NONE", "state": "closed", "merged": False, "body": ""})
+        return "[]"
+    result = fresh.threads(tmp_path / "sample.jsonl", tmp_path / "out", runner=Runner(handler), sleep=Sleeps())
+    assert result == {"written": 1, "skipped": 0, "stubs": 2}
+    gone = (tmp_path / "out" / "o__a__1.md").read_text()
+    blocked = (tmp_path / "out" / "o__b__2.md").read_text()
+    assert "could not be read (unavailable)" in gone and "could not be read (gh_error)" in blocked and "451" in blocked and gone.startswith("# Gone one")
+    assert (tmp_path / "out" / "o__c__3.md").read_text().startswith("# Fine one")
+
+
+# ----- gh errors, bad names, resuming, the other collect marks -----
+
+def test_a_github_error_after_the_retries_is_a_drop_and_the_sample_goes_on(tmp_path):
+    frame = tmp_path / "frame.jsonl"
+    write_jsonl(frame, frame_rows(6, 0))
+
+    def handler(argv, cwd):
+        if argv[-1].startswith("repos/o/r2/") or argv[-1].startswith("repos/o/r3/"):
+            return Done("", 1, "gh: HTTP 451 blocked")
+        return pr_handler(default_pull=pull_json(merged=True))(argv, cwd)
+    sleeps = Sleeps()
+    runner = Runner(handler)
+    counts = fresh.sample(frame, 3, {"merged": 4, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps)
+    checked = read_jsonl(tmp_path / "out" / "checked.jsonl")
+    bad = [record for record in checked if record["reason"] == "gh_error"]
+    assert counts["merged"]["passed"] == 4 and len(bad) == 2 and all("451" in record["detail"] for record in bad)
+    assert sleeps.times.count(fresh.GH_BACKOFF) >= 2
+    before = len(runner.calls)
+    fresh.sample(frame, 3, {"merged": 4, "unmerged": 0}, tmp_path / "out", runner=runner, sleep=sleeps)          # a rerun does not ask them again
+    assert len(runner.calls) == before
+    summary = fresh.drop_counts(frame, checked, tmp_path / "nowork")
+    assert summary["checked"] == {"gh_error": 2}
+
+
+def test_a_repository_name_that_is_not_a_plain_name_is_dropped_as_bad_name(tmp_path):
+    results = {(fresh.TERMS[0], "merged"): [item("good/name", 1), item("bad/na$me", 2), item("we ird/x", 3)]}
+    runner = Runner(search_handler(results))
+    fresh.collect("2026-11-02", "2026-11-02", tmp_path / "out", runner=runner, sleep=Sleeps())
+    assert [row["id"] for row in read_jsonl(tmp_path / "out" / "frame.jsonl")] == ["good/name#1"]
+    assert {row["id"]: row["reason"] for row in read_jsonl(tmp_path / "out" / "dropped.jsonl")} == {"bad/na$me#2": "bad_name"}
+
+
+def test_collect_resumes_in_the_middle_of_a_query_without_a_duplicate(tmp_path):
+    out = tmp_path / "out"
+    first = fresh.hit_of(item("x/y", 9), fresh.TERMS[0], "merged", "2026-11-02")
+    write_jsonl(out / "hits.jsonl", [first])          # the hits of this query were written, and the run stopped before the query was recorded
+    runner = Runner(search_handler({(fresh.TERMS[0], "merged"): [item("x/y", 9), item("x/y", 10)]}))
+    summary = fresh.collect("2026-11-02", "2026-11-02", out, runner=runner, sleep=Sleeps())
+    assert sorted(row["id"] for row in read_jsonl(out / "frame.jsonl")) == ["x/y#10", "x/y#9"]
+    assert [row["terms"] for row in read_jsonl(out / "frame.jsonl") if row["id"] == "x/y#9"] == [[fresh.TERMS[0]]]
+    queries = read_jsonl(out / "queries.jsonl")
+    assert len(queries) == len(fresh.STATES) * len(fresh.TERMS) and summary["asked_now"] == len(queries)
+
+
+def test_collect_records_an_incomplete_result_and_counts_it(tmp_path):
+    runner = Runner(search_handler({(fresh.TERMS[1], "unmerged"): [item("a/b", 1)]}, incomplete={(fresh.TERMS[1], "unmerged")}))
+    summary = fresh.collect("2026-11-02", "2026-11-02", tmp_path / "out", runner=runner, sleep=Sleeps())
+    flagged = [row for row in read_jsonl(tmp_path / "out" / "queries.jsonl") if row["incomplete"]]
+    assert [(row["term"], row["state"]) for row in flagged] == [(fresh.TERMS[1], "unmerged")] and summary["incomplete"] == 1
+
+
+def test_function_of_skips_keywords_and_type_words():
+    assert fresh.function_of("int (*get_op(int k))(int)") == "get_op"
+    assert fresh.function_of("static void (*signal(int s, void (*h)(int)))(int)") == "signal"
+    assert fresh.function_of("if (x) foo(") == "foo"
+    assert fresh.function_of("unsigned long sizeof_it(int)") == "sizeof_it"
+    assert fresh.function_of("static inline const char *name_of(enum kind k)") == "name_of"
+    assert fresh.function_of("struct s") is None and fresh.function_of("while (x)") is None
 
 
 # ----- in WSL only: the sandbox and a real scan -----
@@ -1003,3 +1304,70 @@ def test_scan_pair_for_real_keeps_a_write_past_the_buffer_that_the_head_checks(t
     assert result["base_row"]["candidate"] is True and result["head_row"]["candidate"] is False
     scan = json.loads((folder / "base" / "_dawnr_scan" / "scan.json").read_text())
     assert scan["format"] == "dawnr-native-scan" and [row["function"] for row in scan["candidates"]] == ["fill"]
+
+
+HAS_SOCAT = shutil.which("socat") is not None
+needs_proxy = pytest.mark.skipif(sys.platform != "linux" or not BWRAP or not HAS_SOCAT, reason="needs linux with bwrap and socat (WSL)")
+
+
+@needs_proxy
+def test_the_proxy_reaches_one_server_outside_and_nothing_else(tmp_path):
+    import glob
+    import socket
+    import time
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    (tmp_path / "www").mkdir()
+    (tmp_path / "www" / "x").write_text("model says hi", encoding="utf-8")
+    server = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "-d", str(tmp_path / "www")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        other = port + 1 if port < 65000 else port - 1
+        code = ("import urllib.request,socket\n"
+                f"print(urllib.request.urlopen('http://127.0.0.1:{port}/x', timeout=5).read().decode())\n"
+                "s = socket.socket(); s.settimeout(3)\n"
+                f"try:\n s.connect(('127.0.0.1', {other}))\n print('reached other port')\nexcept OSError: print('other port refused')\n")
+        before = set(glob.glob("/tmp/taste.*"))
+        done = subprocess.run(fresh.sandbox_command([], ["python3", "-B", "-c", code], proxy=port, seconds=60), capture_output=True, text=True, timeout=90)
+        assert done.returncode == 0, done.stderr
+        assert done.stdout.splitlines() == ["model says hi", "other port refused"]
+        assert set(glob.glob("/tmp/taste.*")) == before          # the socket folder was removed at exit
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
+@in_wsl
+def test_rebuild_table_triage_all_and_score_end_to_end_with_the_real_triage(tmp_path):
+    here = Path(fresh.__file__).resolve().parent
+    work = tmp_path / "work"
+    folder = work / "o__r__1"
+    for side, source in (("base", BASE_C), ("head", BASE_C.replace("i <= n", "i < n"))):
+        (folder / side).mkdir(parents=True)
+        (folder / side / "f.c").write_text(source, encoding="utf-8")
+    meta = {"id": "o/r#1", "repo": "o/r", "number": 1, "base_sha": "a" * 40, "head_sha": "b" * 40, "file": "f.c", "function": "fill", "hunks": [], "commits": 1}
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert fresh.run_rebuild(work, here, jobs=1, seconds=900) == {"done": 1}
+    result = json.loads((folder / "result.json").read_text())
+    assert result["status"] == "kept" and result["head_row"]["verdict"] in fresh.CLEAN_VERDICTS and not (folder / "out" / "result.json").exists()
+    write_jsonl(tmp_path / "sample.jsonl", [{"id": "o/r#1", "repo": "o/r", "number": 1, "stratum": "merged"}])
+    write_jsonl(tmp_path / "labels.jsonl", [])
+    assert fresh.table(tmp_path / "sample.jsonl", tmp_path / "labels.jsonl", work, tmp_path / "rows.jsonl")["kept"] == 1
+    rows = read_jsonl(tmp_path / "rows.jsonl")
+    assert rows[0]["head_verdict"] == result["head_row"]["verdict"] and rows[0]["function"] == "fill"
+    out = tmp_path / "triage"
+    counts = fresh.triage_all(tmp_path / "rows.jsonl", here, "new", out, seconds=900)
+    assert counts == {"done": 1, "skipped": 0, "failed": 0}, (out / "o__r__1.error.txt").read_text() if (out / "o__r__1.error.txt").exists() else counts
+    report = json.loads((out / "o__r__1.json").read_text())
+    assert [row["function"] for row in report["rows"]] == ["fill"] and report["rows"][0]["decision"] in ("show", "unknown", "hold") and report["model"]["used"] is False
+    write_jsonl(tmp_path / "frame.jsonl", [])
+    write_jsonl(tmp_path / "checked.jsonl", [])
+    summary = fresh.score(tmp_path / "rows.jsonl", {"new": out}, tmp_path / "checked.jsonl", tmp_path / "frame.jsonl", tmp_path / "labels.jsonl", work)
+    assert summary["runs"]["new"]["n"] == 1 and summary["runs"]["new"]["verdict"] == "too_few" and summary["kept_by_head_verdict"] == {result["head_row"]["verdict"]: 1}
