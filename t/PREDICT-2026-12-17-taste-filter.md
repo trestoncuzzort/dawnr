@@ -83,7 +83,7 @@ This section was written after the result above was known. It re-scores the same
 
 ### What these sets can and cannot show
 
-- On raw scan findings, the part of the test pool the filter exists for, it held 3 of the 9 scan rows, and all 6 it showed went unused (6 of 6). The 8 fixtures, raw findings that back merged fixes, were all shown, none held. These numbers come from the same `taste_measure.py score` run as the rest. So on raw findings the filter held a third of the unused ones and none of the useful ones, and what it showed was still unused.
+- On raw scan findings, the part of the test pool the filter exists for, it held 3 of the 9 scan rows, and all 6 it showed went unused (6 of 6). The 8 fixtures, raw findings that back merged fixes, go through caller counting and the gate only (`taste_measure.py fixtures`), not through the rules or the model, and the gate held none of them. These numbers come from the same `taste_measure.py score` run as the rest. So on raw findings the filter held a third of the unused ones and what it showed was still unused; what the rules and the model would do with the useful raw findings was not measured.
 - Neither test set can show whether the bar is reached:
   - In the December pull request cards, 36 of 37 were useful, so showing everything already leaves only 1 of 37 unused.
   - In the pooled test, the source of a row almost decides its label: all 9 scan rows are unused and 36 of the 37 cards are useful. A filter that held every raw finding and showed every card would leave 1 of 37 shown findings unused, with no judgement at all; it would also hold the 8 raw findings behind merged fixes, which this share does not count.
