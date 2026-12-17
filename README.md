@@ -200,7 +200,8 @@ To check your own function, [t/NATIVE-CASES.md](t/NATIVE-CASES.md) shows how to 
 A scan of a whole C file lists each function where it found a failing input, and a maintainer would not act on all of
 them. `dawnr triage SCAN_DIR --project DIR` sorts a finished scan into the findings worth showing, the ones a person has
 to decide and the ones held back, each with its reason. A raw finding is shown only when the domain file names a real
-sender of its failing input (or the domain file is in error); everything else is held, with a reason that says how to
+sender of its failing input, or a trusted sender's stated values still reach the failure (or the domain file is in error);
+everything else is held, with a reason that says how to
 show it. Held findings stay in the report. When a model provider is configured, a model checks the findings that are
 shown (`--no-model` for the rules alone), and it never touches a proof.
 It does not yet reach the under-10% bar for shown findings a maintainer would not use: measured on 2026-12-17 with

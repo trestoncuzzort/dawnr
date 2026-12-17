@@ -241,15 +241,17 @@ it. In this order, `triage`:
 1. counts the callers of each function and what each passes;
 2. puts the domain file's facts and the callers' beliefs in front of the case and checks the proof again, which can
    hold a finding back only when the check under those facts is complete;
-3. applies named rules, and the first that fires decides (when rules disagree, showing wins). The rules decide every
-   finding: a raw finding is shown only when the domain file names a real sender of its failing input, or when the domain file
-   is in error, and every other finding is held, with a reason that says how to show it. Most rules come from a
+3. applies named rules, and the first that fires decides (a domain file error is shown first, then the holds that rest on
+   stated facts, then the shows by a real sender, so a finding the callers rule out or the project calls intended stays held
+   even when a real sender sends the input further up). The rules decide every
+   finding: a raw finding is shown only when the domain file names a real sender of its failing input, or a trusted sender's
+   stated values still reach the failure, or when the domain file is in error, and every other finding is held, with a reason that says how to show it. Most rules come from a
    maintainer's reply on a public pull request or from a paper; the rule that holds a draft the scan itself marked as a
    guess rests on that marking, and the rule that shows a domain file error rests on the engine's vacuity control;
-4. for a finding the rules showed because a real sender sends its input, when a provider is connected
+4. for a finding the rules showed because a real sender sends its input or a trusted sender's stated values still reach the failure, when a provider is connected
    (`dawnr model connect`) and you did not give `--no-model`, has a model answer a checklist of six questions. Code turns the
    answers into show, hold or unknown. A hold from the checklist holds the finding, and the report says the rule
-   overruled; a show or unknown leaves the rules' show standing. The model never touches a proof or a verdict, and it can
+   overruled; a show, an unknown, or a checklist that cannot run (for instance because the model server is down) leaves the rules' show standing. The model never touches a proof or a verdict, and it can
    answer unknown. Every call it makes is recorded in your data folder.
 
 The model runs whenever a provider is connected. The 2026-12-17 measurement first found it held a useful finding.

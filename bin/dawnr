@@ -137,7 +137,7 @@ Usage: dawnr triage SCAN_DIR --project DIR [--domain FILE] [--no-model] [--sourc
 
 Cut a finished native scan to the findings a maintainer would act on. Callers are counted, the proof is
 checked again under the facts in the domain file, and named rules decide every finding. A finding is shown only when the domain file
-names who sends its failing input or the domain file is in error; the rest are held with a reason. When a model provider is configured (dawnr model connect), a
+names who sends its failing input, a trusted sender's stated values still reach the failure, or the domain file is in error; the rest are held with a reason. When a model provider is configured (dawnr model connect), a
 model answers a checklist for the findings that are shown, and never touches a proof.
   dawnr triage scans/ --project ~/src/libcoap --domain libcoap.domain.json --json report.json
   dawnr triage --mark 'scan:x@y:f' useful --why "fixed in the next release"

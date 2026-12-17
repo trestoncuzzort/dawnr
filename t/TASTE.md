@@ -47,7 +47,9 @@ filter's own choices, not the paper's:
 
 - It hides nothing for good. A held row is kept in the report with the rule that held it, so a person can overrule it
   and a wrong rule can be found out.
-- When rules disagree, showing wins. A real bug is never hidden quietly.
+- When rules disagree, the holds that rest on stated facts (R1 and R6) beat a show by R4, because a finding that does not come
+  through the callers, or that the project says is intended, is not worth a maintainer's time whoever sends the input
+  further up. The row names the other rules that fired in `also`, and nothing is deleted, so a held row can be found and overruled.
 
 ## How a finding is decided
 
@@ -57,11 +59,11 @@ For each finding in the scan, in this order:
 2. **The domain gate.** Put what the domain file and the callers support in front of the case as assumptions and
    check the proof again.
 3. **The named rules** (below). The rules decide every finding. A raw finding is shown only when R4 says a real sender
-   sends its input, or R7 says the domain file is in error. Every other finding is held, by R1, R3, R6 or R8, with a reason.
+   sends its input or a trusted sender's stated values still reach the failure, or R7 says the domain file is in error. Every other finding is held, by R1, R3, R6 or R8, with a reason.
 4. **The checklist.** Only for a finding R4 showed, and when a provider is configured and you did not give
    `--no-model`: a model answers six questions and plain code turns the answers into show, hold or unknown. If the
-   checklist holds the finding, the row is held and its `overruled` field says R4. If it shows the finding or cannot decide,
-   R4's show stands. A finding R7 showed is never sent to the model.
+   checklist holds the finding, the row is held and its `overruled` field says R4. If it shows the finding, cannot decide or cannot run (for instance
+   because the model server is down), R4's show stands. A finding R7 showed is never sent to the model.
 
 With `--no-model`, or with no provider, R4's show stands with no check. No finding is left without a rule, so none is shown
 for lack of one: a finding no sender supplies is held by R8, and its reason says how to show it, which is to name who sends
@@ -143,6 +145,7 @@ The limits, which every report repeats:
 - C only.
 - Calls through function pointers and macros the preprocessor did not expand are not seen.
 - It counts. It does not prove. The gate and the proof tools decide what is proved.
+- R4 reads the senders of all the function's parameters, because a witness names every input of the case, not the ones the failure needs.
 
 ## The gate's outcomes
 
@@ -167,8 +170,12 @@ as one nothing was wrong with.
 R1, R4 and R5 come from a maintainer's reply on a public pull request, R2 and R8 from published papers, and R6 from a
 project's own comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's
 vacuity control ([NATIVE-CASES.md](NATIVE-CASES.md)); neither has a reply or a paper behind it. A rule that fires decides.
-The order of precedence is R7 and R4 (show), then R1, R3 and R6 (hold). R8 holds what none of them decided, so every finding
-has a rule. The decision names the rule that decided and lists every other rule that fired, then R2 when it fired.
+The order of precedence is R7 (show), then R1 and R6 (hold), then R4 (show), then R3 (hold). R8 holds what none of them decided,
+so every finding has a rule. R1 and R6 come before R4 because Pulse-X counts a bug as latent when it depends on the calling
+context: when the check is complete under the callers' beliefs or the documented preconditions (R1), the failing value does not
+come through the callers, even if a real sender sends the input further up, and a behaviour the project lists as intended (R6) is
+held whoever sends the input. R4 comes before R3 because R3's own reason says no domain fact supports the failing input, which is
+false when R4 fires. The decision names the rule that decided and lists every other rule that fired, then R2 when it fired.
 
 R8 follows Pulse-X (Le et al., OOPSLA 2022), which reports a bug only when it is manifest, that is, when it does not
 depend on the calling context. A dawnr finding fails for inputs dawnr chose itself, so it is latent unless something real
@@ -177,9 +184,10 @@ sites guard an input and others do not. That is deviance, and it does not show t
 so R2 is now a note: it is listed in `also`, and R8's reason names the deviant sites.
 
 R8's reason says what is true of the row. With no domain file it says there is no domain file to say who sends the inputs. With a
-domain file whose senders for the row are all trusted, it says the file names only trusted senders and does not show that they send a
-failing value. Otherwise it says no sender in the domain file sends them. When the gate's outcome is `gate_error` or `unknown_at_bound`,
-it adds that the check under the domain file did not finish, so the file's assumptions were not tested on this finding. The inputs it
+domain file that names senders for the row but none of them real (all trusted, `internal` or `tests`), it says the file names only
+senders that are not real for them and does not show that they send a failing value. Otherwise it says no sender in the domain file sends them. When the gate's outcome is `gate_error` or `unknown_at_bound`,
+it adds that the check under the domain file did not finish, so the file's assumptions were not tested on this finding (with no domain
+file, that the check did not finish, so the callers' beliefs were not tested). The inputs it
 names are the keys of the scan's witness, or else of the sampler's first draws when those are a dict.
 
 | rule | decision | the rule | where it comes from |
@@ -192,6 +200,10 @@ names are the keys of the scan's witness, or else of the sampler's first draws w
 | R6 | hold | The domain file lists the behaviour as intended. | [json-c linkhash.c](https://github.com/json-c/json-c/blob/master/linkhash.c) |
 | R7 | show | The assumptions rule out every input, so the file or the callers' reading is wrong: shown as a domain file error. | [NATIVE-CASES.md](NATIVE-CASES.md) |
 | R8 | hold | Held as latent: the finding fails only for some values of its inputs, and no sender in the domain file sends them. | [Pulse-X, Le et al. 2022](https://discovery.ucl.ac.uk/id/eprint/10146384/1/3527325.pdf) |
+
+R4's second case rests on the same paper: a real caller passes the failing input. Its reason says the stated values still reach the
+failure "for the inputs it names", and its source is Pulse-X alone. The inputs no sender is named for are still dawnr's own draws, so
+the checklist (C1 and C2) is the check on them.
 
 R5 never decides on its own. When R1 holds a row because of a trusted sender's `real` expression, the reason says R5:
 the value is outside what real senders send.
@@ -213,7 +225,7 @@ always allowed:
 Code makes the decision from the answers alone:
 
 - **Hold**, in this order: C3 no; C4 yes; C5 yes; C6 yes, unless C2 is yes and C1 is a real sender or a program
-  (when the answers say a real sender sends that value, it outranks the callers, as R4 outranks R1; the code reads the
+  (when the answers say a real sender sends that value, it outranks the callers inside the checklist, though among the rules R1 comes before R4; the code reads the
   answers' labels and does not check that the reason names the sender); or the sender is a program and C2 is no.
 - **Show**: C3 yes, none of those hold cases true (an unknown C4, C5 or C6 does not make its hold case true), and a real
   sender: a person, a config file, a device file or a network peer, or a program when C2 is yes.
