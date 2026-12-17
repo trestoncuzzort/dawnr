@@ -92,16 +92,18 @@ def test_decide_table(answers, expected):
     ({"C1": "program", "C2": "yes", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("show", "C3")),
     # keepalived #2783 (test split): the config file sends values above 127, the caller's UINT8_MAX check does not stop them
     ({"C1": "config_file", "C2": "yes", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("show", "C3")),
-    # C6 holds when no real sender of the value is named
+    # C6 holds when the answers do not say a real sender sends the value
     ({"C1": "config_file", "C2": "unknown", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C6")),
     ({"C1": "internal", "C2": "yes", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C6")),
     ({"C1": "person", "C2": "no", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C6")),
-    # only C6 yields to a named real sender
+    # only C6 yields to a real sender
     ({"C1": "config_file", "C2": "yes", "C3": "yes", "C4": "yes", "C5": "no", "C6": "no"}, ("hold", "C4")),
     ({"C1": "config_file", "C2": "yes", "C3": "yes", "C4": "no", "C5": "yes", "C6": "yes"}, ("hold", "C5")),
     ({"C1": "config_file", "C2": "yes", "C3": "no", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C3")),
+    # once C6 yields, an unknown C3 leaves the finding unknown (it used to be held on C6)
+    ({"C1": "config_file", "C2": "yes", "C3": "unknown", "C4": "no", "C5": "no", "C6": "yes"}, ("unknown", "C3")),
 ])
-def test_decide_a_named_real_sender_outranks_c6(answers, expected):
+def test_decide_a_real_sender_outranks_c6(answers, expected):
     assert tc.decide(answers) == expected
 
 

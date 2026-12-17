@@ -77,9 +77,10 @@ def _answer(answers: dict, item: str) -> str:
 
 def decide(answers: dict) -> tuple[str, str]:
     """(decision, item) from the answers. Hold, in this order: C3 no, C4 yes, C5 yes, C6 yes, program with C2 no (named C2).
-    C6 yes yields to a named real sender: when C2 is yes and C1 is a real sender or program, the callers' belief does not
-    hold the finding, because a real input makes the bug manifest whatever the callers do (Le et al., OOPSLA 2022); the
-    rules layer settles it the same way (R4 over R1). C3 no, C4 yes and C5 yes never yield.
+    C6 yes yields when the answers say a real sender sends that value: when C2 is yes and C1 is a real sender or program,
+    the callers' belief does not hold the finding, because a real input makes the bug manifest whatever the callers do
+    (Le et al., OOPSLA 2022); the rules layer settles it the same way (R4 over R1). Only the answers' labels are read: the
+    code does not check that the reason names the sender, as C2 asks. C3 no, C4 yes and C5 yes never yield.
     Show: C3 yes, none of those five true (an unknown C4, C5 or C6 does not make its hold case true), and a real sender.
     Unknown otherwise, naming the first item that blocks a decision: C3, then C2 (program), then C1."""
     a = {item: _answer(answers, item) for item in _IDS}
@@ -89,8 +90,8 @@ def decide(answers: dict) -> tuple[str, str]:
         return "hold", "C4"
     if a["C5"] == "yes":
         return "hold", "C5"
-    named_real_sender = a["C2"] == "yes" and (a["C1"] in REAL_SENDERS or a["C1"] == "program")
-    if a["C6"] == "yes" and not named_real_sender:
+    real_sender_sends_it = a["C2"] == "yes" and (a["C1"] in REAL_SENDERS or a["C1"] == "program")
+    if a["C6"] == "yes" and not real_sender_sends_it:
         return "hold", "C6"
     if a["C1"] == "program" and a["C2"] == "no":
         return "hold", "C2"
