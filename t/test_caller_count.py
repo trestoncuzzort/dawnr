@@ -90,6 +90,14 @@ def test_parameter_names_keep_order_and_skip_types():
     assert callers.parameter_names("const unsigned char *, unsigned long, ...") == []
 
 
+def test_a_parameter_named_like_its_tag_keeps_its_name_and_an_unnamed_tagged_one_has_none():
+    assert callers.parameter_names("struct foo *foo, enum e e") == ["foo", "e"]
+    assert callers.parameter_names("struct device *device, enum mode mode, int x") == ["device", "mode", "x"]
+    assert callers.parameter_names("struct foo *foo, int n") == ["foo", "n"]
+    assert callers.parameter_names("struct foo *, enum e") == []
+    assert callers.parameter_names("struct foo *, enum e, int n") == ["n"]
+
+
 def test_a_string_or_a_character_holding_a_comma_or_a_parenthesis_is_one_argument(tmp_path):
     put(tmp_path / "a.c", 'int g(void)\n{\n    return f("a,b)", \',\', h(1, 2), /* f(x) */ (int[]){3, 4}[0]);\n}\n')
     found = callers.call_sites(tmp_path, "f", [], [])

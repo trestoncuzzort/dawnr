@@ -31,8 +31,12 @@ def parameter_names(parameters: str) -> list[str]:
         part = scaffold.QUALIFIERS.sub(" ", part).strip()
         name = scaffold.declared_name(part) if part and part != "..." else None
         words = scaffold.IDENTIFIER.findall(part)
-        # `size_t` alone is a type, `struct s *` is a type, and `unsigned long` ends in a keyword.
-        if name is None or name in NOT_A_NAME or len(words) < 2 or words[words.index(name) - 1] in {"struct", "union", "enum"}:
+        # `size_t` alone is a type, `struct s *` is a type, and `unsigned long` ends in a keyword. The name is the last word
+        # that spells it: in `struct foo *foo` the first `foo` is the tag.
+        if name is None or name in NOT_A_NAME or len(words) < 2:
+            continue
+        before = len(words) - 1 - words[::-1].index(name) - 1
+        if words[before] in {"struct", "union", "enum"}:
             continue
         names.append(name)
     return names
