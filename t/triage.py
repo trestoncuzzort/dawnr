@@ -10,9 +10,11 @@
     mark(finding, value, why, home) -> dict                  a later word on one finding: useful or not-useful
 
 Every row is kept. A held row is hidden from the shown list and stays in the report with the reason it was held and where the reason
-comes from, so the person reading can overrule it and a filter that was wrong can be found out (Sadowski et al. 2018, "Lessons from
-Building Static Analysis Tools at Google", on a tool that hides findings losing its users' trust when it hides the wrong ones).
+comes from, so the person reading can overrule it and a filter that was wrong can be found out. That is this filter's own choice, not the
+paper's: Sadowski et al. 2018, "Lessons from Building Static Analysis Tools at Google", says that a tool wasting developer time on false
+positives and low-priority issues loses their faith, and counts a finding as an effective false positive when developers took no action.
 The order is fixed: count, gate, rules, then the taste check, which only reads a row no rule decided and only when a model is used.
+The model is off unless the command line gives --model (t/PREDICT-2026-12-17-taste-filter.md).
 Nothing here changes the scan's row or the gate's result: the model never reaches either.
 
 Source: https://6826.csail.mit.edu/2020/papers/google-analysis-cacm.pdf
@@ -45,7 +47,7 @@ from taste_record import Recorder
 FORMAT = "dawnr-triage/1"
 MARK_FORMAT = "dawnr-taste-mark/1"
 SCAN_FORMAT = "dawnr-native-scan"
-MODEL_BY_DEFAULT = True
+MODEL_BY_DEFAULT = False   # t/PREDICT-2026-12-17-taste-filter.md: the model step held useful findings, so it runs only when asked
 MARK_VALUES = ("useful", "not-useful")
 NEAREST = 5
 HIDDEN = "held rows are hidden from the shown list, never deleted: every row and its reason stays in the report"
@@ -461,7 +463,8 @@ def main(argv=None) -> int:
     parser.add_argument("--machine", choices=sorted(cases.MACHINES), default="LP64")
     parser.add_argument("--domain", type=Path, default=None, help="the project's domain file")
     parser.add_argument("--model", action=argparse.BooleanOptionalAction, default=MODEL_BY_DEFAULT,
-                        help="ask a model about rows no rule decided (the default); --no-model shows them with the reason no rule applied")
+                        help="ask a model about rows no rule decided; off by default, because the 2026-12-17 measurement (t/PREDICT-2026-12-17-taste-filter.md) "
+                        "held a useful finding with it. Without it (or with --no-model) such rows are shown with the reason no rule applied")
     parser.add_argument("--student", default=None, help="the model server, host:port or a base URL (needed with --model)")
     parser.add_argument("--student-name", default="student", help="the model's name, as the server knows it")
     parser.add_argument("--corpus", type=Path, default=None, help="a JSONL of corpus rows to take the nearest past findings from")
@@ -476,7 +479,7 @@ def main(argv=None) -> int:
     parser.add_argument("--json", dest="json_out", type=Path, default=None, help="also write the report here as JSON")
     args = parser.parse_args(argv)
     if args.model and not args.student:
-        print("triage: a model needs --student HOST (the model server); give --no-model to triage without one", file=sys.stderr)
+        print("triage: --model needs --student HOST (the model server); leave --model out to triage on the rules alone", file=sys.stderr)
         return 2
     try:
         report = triage(args.scan, args.project, includes=args.include, defines=args.define, compiler=args.compiler, machine=args.machine, domain_path=args.domain,

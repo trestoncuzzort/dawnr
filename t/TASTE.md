@@ -21,8 +21,11 @@ yet, and no number about the filter is claimed here.
 ## Why a filter, and what it must not do
 
 A static analysis tool is judged by whether its users act on what it says. Google's account of building such tools
-sets a bar of no more than 10% effective false positives, and says a tool that hides findings loses its users' trust
-when it hides the wrong ones (Sadowski et al., CACM 2018). So this filter has two rules of its own:
+(Sadowski et al., CACM 2018) counts a finding as an "effective false positive" when developers took no positive action
+after seeing it, asks that analysis results shown during code review produce less than 10% effective false positives,
+and says that a tool which wastes developer time with false positives and low-priority issues makes developers lose
+faith and ignore its results. The paper says nothing about hiding findings. The two rules that follow are this
+filter's own choices, not the paper's:
 
 - It hides nothing for good. A held row is kept in the report with the rule that held it, so a person can overrule it
   and a wrong rule can be found out.
@@ -36,10 +39,12 @@ For each finding in the scan, in this order:
 2. **The domain gate.** Put what the domain file and the callers support in front of the case as assumptions and
    check the proof again.
 3. **The named rules** (below). If one fires it decides, and no later step overrules it.
-4. **The checklist.** Only for a finding no rule decided, and only when a model is used: a model answers six questions
-   and plain code turns the answers into show, hold or unknown.
+4. **The checklist.** Only for a finding no rule decided, and only when you give `--model`: a model answers six
+   questions and plain code turns the answers into show, hold or unknown.
 
-Without a model, a finding no rule decided is shown, with the reason "no rule applied; shown".
+Without `--model`, a finding no rule decided is shown, with the reason "no rule applied; shown". The model is off by
+default because of the 2026-12-17 measurement: the model step held a useful finding, and the decision rule written
+before the run said that then the model ships off. The numbers are in [t/PREDICT-2026-12-17-taste-filter.md](PREDICT-2026-12-17-taste-filter.md).
 
 ## The domain file
 
@@ -187,8 +192,8 @@ What the model may not do, and what is kept:
   `taste/record.jsonl` under your data folder (`--record FILE` changes it). The recorder in
   `t/taste_record.py` can replay from that file with no model, so a number computed from it can be recomputed. The
   launcher has no replay option yet.
-- With a provider connected, the prompt goes to that provider, as with every other command that asks a model
-  ([PRIVACY.md](../docs/PRIVACY.md)). With none, or with `--no-model`, no model is started.
+- With `--model` and a provider connected, the prompt goes to that provider, as with every other command that asks a
+  model ([PRIVACY.md](../docs/PRIVACY.md)). Without `--model`, or with `--model` and no provider, no model is started.
 
 ## The report
 
@@ -224,8 +229,8 @@ finding was worth a maintainer's time. Triage does not read marks back.
 
 ## Options
 
-`dawnr help triage` lists them. Besides `--project`, `--domain`, `--no-model`, `--source`, `--json`, `--corpus`,
-`--record` and `--date` above: `-I DIR` and `-D MACRO` for the preprocessor, `--compiler`, `--machine ILP32|LP64`,
+`dawnr help triage` lists them. Besides `--project`, `--domain`, `--model` (off unless given; `--no-model` is still
+accepted and, of the two, the last one wins), `--source`, `--json`, `--corpus`, `--record` and `--date` above: `-I DIR` and `-D MACRO` for the preprocessor, `--compiler`, `--machine ILP32|LP64`,
 `--cbmc`, `--timeout SECONDS` for each stage of each gate (default 60), `--memory-limit-mb`, `--solver` and `--out DIR`
 (where the gate works). Triage runs CBMC and the C compiler on this machine.
 
@@ -233,7 +238,7 @@ finding was worth a maintainer's time. Triage does not read marks back.
 
 Each was opened at its address and checked on 2026-12-17.
 
-- Sadowski et al., CACM 2018, "Lessons from Building Static Analysis Tools at Google": https://6826.csail.mit.edu/2020/papers/google-analysis-cacm.pdf
+- Sadowski et al., CACM 2018, "Lessons from Building Static Analysis Tools at Google", doi:10.1145/3188720: https://6826.csail.mit.edu/2020/papers/google-analysis-cacm.pdf
 - Sadowski et al., ICSE 2015, "Tricorder: Building a Program Analysis Ecosystem": https://static.googleusercontent.com/media/research.google.com/en//pubs/archive/43322.pdf
 - Bessey et al., CACM 2010, "A Few Billion Lines of Code Later": https://www.cs.columbia.edu/~junfeng/17sp-e6121/papers/coverity.pdf
 - Ramos and Engler, USENIX Security 2015, "Under-Constrained Symbolic Execution": https://www.usenix.org/system/files/conference/usenixsecurity15/sec15-paper-ramos.pdf

@@ -243,14 +243,17 @@ it. In this order, `triage`:
    hold a finding back only when the check under those facts is complete;
 3. applies named rules, each from a maintainer's reply on a public pull request or from a paper, and the first
    that fires decides (when rules disagree, showing wins);
-4. for a finding no rule decided, and only if a model is connected, has a model answer a checklist of six questions.
-   Code turns the answers into show, hold or unknown. The model never touches a proof or a verdict, and it can answer
-   unknown. Every call it makes is recorded in your data folder.
+4. for a finding no rule decided, and only if you give `--model` and a provider is connected (`dawnr model connect`),
+   has a model answer a checklist of six questions. Code turns the answers into show, hold or unknown. The model never
+   touches a proof or a verdict, and it can answer unknown. Every call it makes is recorded in your data folder.
 
-With no model provider (`dawnr model connect`), or with `--no-model`, triage runs on its rules alone and says so, and a
-finding no rule decided is shown with the reason "no rule applied; shown". The caller counting handles C only, does not
-see calls through function pointers or macros the preprocessor did not expand, and counts rather than proves. Triage
-runs CBMC and the C compiler on your machine, which takes time on a long scan.
+The model is off by default, because the 2026-12-17 measurement found it held a useful finding
+([the record](../t/PREDICT-2026-12-17-taste-filter.md)). Without `--model` triage runs on its rules alone, and a
+finding no rule decided is shown with the reason "no rule applied; shown". `--no-model` is still accepted; if you give
+both options, the last one counts. With `--model` and no provider, triage says so and runs on its rules alone.
+
+The caller counting handles C only, does not see calls through function pointers or macros the preprocessor did not
+expand, and counts rather than proves. Triage runs CBMC and the C compiler on your machine, which takes time on a long scan.
 
 `--mark ID useful|not-useful` records, in your data folder, whether a finding turned out to be worth a maintainer's
 time. It needs no model and changes nothing else.

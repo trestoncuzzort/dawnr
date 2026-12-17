@@ -659,11 +659,27 @@ def test_the_command_line_writes_the_report_and_prints_it(tmp_path, capsys):
     assert "0 shown" in capsys.readouterr().out
 
 
-def test_the_command_line_wants_a_model_by_default_and_says_how_to_give_one(tmp_path, capsys):
-    assert triage.MODEL_BY_DEFAULT is True
+def test_the_command_line_runs_on_its_rules_alone_when_it_is_not_given_a_model(tmp_path, capsys, monkeypatch):
+    # t/PREDICT-2026-12-17-taste-filter.md decided it: the model is off unless --model is given
+    assert triage.MODEL_BY_DEFAULT is False
+    real_triage = triage.triage
+    seen = []
+
+    def with_fakes(*args, **options):
+        seen.append(options["use_model"])
+        return real_triage(*args, **{**options, "counter": fake_counter, "gater": gate_by({})})
+    monkeypatch.setattr(triage, "triage", with_fakes)
     folder = make_scan(tmp_path / "scan-a", [scan_row("last")])
-    assert triage.main([str(folder), str(project_with(tmp_path)), "--date", DATE]) == 2
-    assert "--student" in capsys.readouterr().err
+    assert triage.main([str(folder), str(project_with(tmp_path)), "--date", DATE, "--out", str(tmp_path / "work")]) == 0
+    assert seen == [False]
+    assert "no rule applied; shown" in capsys.readouterr().out
+
+
+def test_the_command_line_wants_a_model_server_when_it_is_given_model(tmp_path, capsys):
+    folder = make_scan(tmp_path / "scan-a", [scan_row("last")])
+    assert triage.main([str(folder), str(project_with(tmp_path)), "--model", "--date", DATE]) == 2
+    err = capsys.readouterr().err
+    assert "--student" in err
 
 
 def test_the_command_line_refuses_a_bad_date(tmp_path, capsys):

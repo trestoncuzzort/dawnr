@@ -457,7 +457,7 @@ def test_forget_erases_a_state_folder_holding_the_lock_file_and_keeps_one_where_
 
 
 # `dawnr triage` puts t/triage.py behind the launcher. Findings go through caller counting, the domain gate and the
-# named rules first; a model is asked only about what no rule decided, so a machine with no provider still triages.
+# named rules first; a model is asked only about what no rule decided, and only when the person gives --model.
 
 @pytest.mark.parametrize('args', [['help', 'triage'], ['triage', '--help']])
 def test_the_help_for_triage_names_its_options_and_never_starts_the_gateway(tmp_path, args):
@@ -506,46 +506,63 @@ def test_triage_mark_writes_under_the_data_folder_without_a_model(tmp_path):
     assert not (data / 'run' / 'model-gateway.pid').exists()
 
 
-def test_triage_with_no_provider_runs_on_its_rules_alone_and_says_so(tmp_path):
+def triage_run(tmp_path, port, provider, *extra):
+    """Run `dawnr triage scans --project proj ...` with the fake Python; (result, the argv t/triage.py got, whether the gateway was started)."""
     data, env = triage_place(tmp_path, fake_python(tmp_path))
     record = tmp_path / 'argv.txt'
-    env.update(DAWNR_TEST_RECORD=str(record), DAWNR_MODEL_PORT='9')
-    (tmp_path / 'scans').mkdir()
-    (tmp_path / 'proj').mkdir()
+    env.update(DAWNR_TEST_RECORD=str(record), DAWNR_MODEL_PORT=str(port))
+    if provider:
+        (data / 'providers.json').write_text('{}')
+    (tmp_path / 'scans').mkdir(exist_ok=True)
+    (tmp_path / 'proj').mkdir(exist_ok=True)
     (tmp_path / 'proj.json').write_text('{}')
-    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'triage', 'scans', '--project', 'proj', '--domain', 'proj.json',
-                             '--json', 'out/report.json'], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'triage', 'scans', '--project', 'proj', *extra], cwd=tmp_path,
+                            env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
-    assert 'dawnr: no model provider; triage runs on its rules alone\n' in result.stderr
-    argv = record.read_text().splitlines()
+    return result, record.read_text().splitlines(), (data / 'run' / 'model-gateway.pid').exists()
+
+
+def test_triage_with_a_provider_but_no_model_option_runs_on_its_rules_alone_and_starts_nothing(tmp_path):
+    # t/PREDICT-2026-12-17-taste-filter.md: the model is off unless the person gives --model. Port 9 answers nothing,
+    # so a gateway start would fail the run.
+    result, argv, started = triage_run(tmp_path, 9, True, '--domain', 'proj.json', '--json', 'out/report.json')
     assert argv[0] == 't/triage.py'
     assert argv[1:3] == [str(tmp_path / 'scans'), str(tmp_path / 'proj')], argv
     assert argv[argv.index('--domain') + 1] == str(tmp_path / 'proj.json')
     assert argv[argv.index('--json') + 1] == str(tmp_path / 'out' / 'report.json')
-    assert '--no-model' in argv and '--student' not in argv
-    assert not (data / 'run' / 'model-gateway.pid').exists()
-
-
-def test_triage_with_a_provider_asks_the_gateway_and_with_no_model_does_not(tmp_path, gateway_health):
-    data, env = triage_place(tmp_path, fake_python(tmp_path))
-    record = tmp_path / 'argv.txt'
-    env.update(DAWNR_TEST_RECORD=str(record), DAWNR_MODEL_PORT=str(gateway_health))
-    (data / 'providers.json').write_text('{}')
-    (tmp_path / 'scans').mkdir()
-    (tmp_path / 'proj').mkdir()
-
-    def run(*extra):
-        record.unlink(missing_ok=True)
-        result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'triage', 'scans', '--project', 'proj', *extra], cwd=tmp_path,
-                                env=env, capture_output=True, text=True, timeout=60)
-        assert result.returncode == 0, result.stderr
-        return result, record.read_text().splitlines()
-    result, argv = run()
-    assert argv[argv.index('--student') + 1] == f'127.0.0.1:{gateway_health}' and '--no-model' not in argv
+    assert '--no-model' in argv and '--model' not in argv and '--student' not in argv
     assert 'no model provider' not in result.stderr
-    result, argv = run('--no-model')
-    assert '--no-model' in argv and '--student' not in argv
+    assert not started
+
+
+def test_triage_with_model_and_a_provider_asks_the_gateway_and_passes_the_student(tmp_path, gateway_health):
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--model')
+    assert '--model' in argv and '--no-model' not in argv
+    assert argv[argv.index('--student') + 1] == f'127.0.0.1:{gateway_health}'
     assert 'no model provider' not in result.stderr
+
+
+def test_triage_with_model_and_no_provider_says_so_and_runs_on_its_rules_alone(tmp_path):
+    result, argv, started = triage_run(tmp_path, 9, False, '--model')
+    assert 'dawnr: no model provider; triage runs on its rules alone\n' in result.stderr
+    assert '--no-model' in argv and '--model' not in argv and '--student' not in argv
+    assert not started
+
+
+def test_triage_with_no_provider_and_no_model_option_runs_on_its_rules_alone_without_a_word(tmp_path):
+    result, argv, started = triage_run(tmp_path, 9, False)
+    assert 'no model provider' not in result.stderr
+    assert '--no-model' in argv and '--student' not in argv
+    assert not started
+
+
+def test_triage_takes_no_model_and_the_last_of_the_two_options_wins(tmp_path, gateway_health):
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--no-model')
+    assert '--no-model' in argv and '--student' not in argv
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--no-model', '--model')
+    assert '--model' in argv and '--student' in argv and '--no-model' not in argv
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--model', '--no-model')
+    assert '--no-model' in argv and '--student' not in argv and '--model' not in argv
 
 
 def test_triage_needs_a_scan_and_a_project(tmp_path):
