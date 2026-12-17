@@ -201,7 +201,8 @@ def read_lengths(assumptions: list[dict], inputs: list[dict]) -> tuple[dict[str,
     The forms read: a comparison of `NAME_len`, which may be cast and parenthesised, with an integer literal on either side, by any of `==`, `!=`, `<`, `<=`,
     `>`, `>=`; and `NAME[K]` with a literal index. Any other mention of `NAME_len` or `NAME[` in a line (arithmetic, a mask, a modulo, a value that is not a
     literal) is unread. Per input: `exact` (from `==`), `lower` (from `>=`, `>` and an index: `n_len > 9` is 10, `NAME[9]` is 10) and `upper` (from `<=` and
-    `<`). `!=` says nothing about how long an array must be."""
+    `<`), counted only on a line with no `||` or `?`, since in an OR or a conditional the line allows lengths above it. `!=` says nothing about how
+    long an array must be."""
     facts: dict[str, dict] = {}
     unread: list[str] = []
     for item in inputs:
@@ -226,7 +227,8 @@ def read_lengths(assumptions: list[dict], inputs: list[dict]) -> tuple[dict[str,
                 elif op == ">=" or op == ">":
                     found["lower"].append(value + (op == ">"))
                 elif op == "<=" or op == "<":
-                    found["upper"].append(value - (op == "<"))
+                    if not re.search(r"\|\||\?", line):
+                        found["upper"].append(value - (op == "<"))
             for index in re.finditer(r"(?<![\w.])" + name + r"\s*\[\s*(\d+)\s*\]", line):
                 masked[index.start():index.end()] = " " * (index.end() - index.start())
                 found["lower"].append(int(index.group(1)) + 1)
@@ -243,10 +245,11 @@ def required_length(assumptions: list[dict], inputs: list[dict]) -> int:
 
 
 def window(found: dict, width: int) -> tuple[int, int]:
-    """(the longest length needed, the length to draw arrays up to) for one array's facts. Exact lengths draw up to the largest. A length bounded
-    only from below draws a window of the original draft's width above the bound, cut short by an upper bound, and never past MAX_REDRAFT."""
+    """(the longest length needed, the length to draw arrays up to) for one array's facts. Exact lengths alone draw up to the largest. With a lower
+    bound, the window is the original draft's width above the largest length needed, exact ones included, cut short by an upper bound that holds on
+    its own line (see `read_lengths`), and never past MAX_REDRAFT."""
     needed = max(found["exact"] + found["lower"])
-    if found["exact"]:
+    if not found["lower"]:
         return needed, needed
     top = min(needed + width, MAX_REDRAFT)
     if found["upper"]:
@@ -255,12 +258,14 @@ def window(found: dict, width: int) -> tuple[int, int]:
 
 
 def explored(found: dict, drawn: int) -> str:
-    """The lengths of one array a case drawn up to `drawn` explores under its assumptions, in words."""
-    if found["exact"] and not found["lower"]:
+    """The lengths of one array a case drawn up to `drawn` explores under its assumptions, in words: the exact ones outside the window, then the window."""
+    if not found["lower"]:
         values = sorted(set(found["exact"]))
         return f"length {values[0]}" if len(values) == 1 else f"lengths {', '.join(map(str, values))}"
-    low = max(found["exact"] + found["lower"])
-    return f"lengths {low} to {max(low, min(drawn, max(found['upper']))) if found['upper'] else drawn}"
+    low = max(found["lower"])
+    high = max(low, min(drawn, max(found["upper"]))) if found["upper"] else drawn
+    outside = sorted(value for value in set(found["exact"]) if not low <= value <= high)
+    return f"{', '.join(map(str, outside))}, and {low} to {high}" if outside else f"lengths {low} to {high}"
 
 
 def refusal(line) -> str | None:

@@ -541,3 +541,30 @@ def test_a_bug_inside_the_window_of_a_lower_bound_survives(tmp_path):
     assert result["outcome"] == "survives", result
     assert result["receipt"]["verdict"] == "counterexample"
     assert cases.load(Path(result["case"]))["inputs"][0]["array"]["max"] == 13
+
+
+# fix round 2: an upper bound inside an OR or a conditional does not cut the window, and exact lengths beside a lower bound are named
+
+@pytest.mark.parametrize("line", ["buf_len <= 5 || buf_len >= 9", "x ? buf_len >= 9 : buf_len <= 2", "buf_len >= 9 && (buf_len <= 11 || flag)"])
+def test_an_upper_bound_inside_an_or_or_a_conditional_does_not_cut_the_window(tmp_path, line):
+    calls = []
+    result = run(tmp_path, [item(line)], redraft=redrafted(calls))
+    assert calls[0][0] == 13 and "buf: lengths 9 to 13 explored" in result["note"]
+
+
+def test_exact_lengths_beside_a_lower_bound_are_named_and_the_bound_gets_its_window(tmp_path):
+    calls = []
+    result = run(tmp_path, [item("buf_len == 16 || buf_len >= 20")], redraft=redrafted(calls))
+    assert calls[0][0] == 24 and "buf: 16, and 20 to 24 explored" in result["note"]
+
+
+def test_an_upper_bound_in_a_pure_conjunction_still_cuts_the_window(tmp_path):
+    calls = []
+    result = run(tmp_path, [item("buf_len >= 9 && buf_len <= 11")], redraft=redrafted(calls))
+    assert calls[0][0] == 11 and "buf: lengths 9 to 11 explored" in result["note"]
+    assert run(tmp_path / "two", [item("buf_len >= 9"), item("buf_len <= 11")], redraft=redrafted(calls))["note"].count("9 to 11 explored") == 1
+
+
+def test_an_exact_length_inside_the_window_is_not_listed_twice(tmp_path):
+    result = run(tmp_path, [item("buf_len == 10 || buf_len >= 9")], redraft=redrafted([]))
+    assert "buf: lengths 9 to 14 explored" in result["note"]
