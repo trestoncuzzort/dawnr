@@ -87,6 +87,24 @@ def test_decide_table(answers, expected):
     assert tc.decide(answers) == expected
 
 
+@pytest.mark.parametrize("answers,expected", [
+    # zephyr #123506 (training split): in-tree callers pass offset 0, other users of the public API can pass other values
+    ({"C1": "program", "C2": "yes", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("show", "C3")),
+    # keepalived #2783 (test split): the config file sends values above 127, the caller's UINT8_MAX check does not stop them
+    ({"C1": "config_file", "C2": "yes", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("show", "C3")),
+    # C6 holds when no real sender of the value is named
+    ({"C1": "config_file", "C2": "unknown", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C6")),
+    ({"C1": "internal", "C2": "yes", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C6")),
+    ({"C1": "person", "C2": "no", "C3": "yes", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C6")),
+    # only C6 yields to a named real sender
+    ({"C1": "config_file", "C2": "yes", "C3": "yes", "C4": "yes", "C5": "no", "C6": "no"}, ("hold", "C4")),
+    ({"C1": "config_file", "C2": "yes", "C3": "yes", "C4": "no", "C5": "yes", "C6": "yes"}, ("hold", "C5")),
+    ({"C1": "config_file", "C2": "yes", "C3": "no", "C4": "no", "C5": "no", "C6": "yes"}, ("hold", "C3")),
+])
+def test_decide_a_named_real_sender_outranks_c6(answers, expected):
+    assert tc.decide(answers) == expected
+
+
 def test_decide_hold_order_and_ignores_case_and_spaces():
     assert tc.decide({"C3": "no", "C4": "yes", "C5": "yes", "C6": "yes"}) == ("hold", "C3")
     assert tc.decide({"C3": " YES ", "C4": "yes", "C5": "yes"}) == ("hold", "C4")
