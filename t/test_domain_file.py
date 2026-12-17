@@ -80,3 +80,15 @@ def test_public_means_not_static_and_declared_under_a_public_header(tmp_path):
     assert not domain.is_public("helper", tmp_path, d, static=False)
     assert not domain.is_public("old_fn", tmp_path, d, static=False)
     assert not domain.is_public("pi_fn", tmp_path, d, static=False)
+
+
+@pytest.mark.parametrize("listed", [["src/api"], []])
+def test_include_stays_public_when_the_file_lists_other_directories(tmp_path, listed):
+    (tmp_path / "include").mkdir()
+    (tmp_path / "src" / "api").mkdir(parents=True)
+    (tmp_path / "include" / "api.h").write_text("int api_fn(int a);\n", encoding="utf-8")
+    (tmp_path / "src" / "api" / "more.h").write_text("int more_fn(int a);\n", encoding="utf-8")
+    d = domain.load_domain(write(tmp_path, dict(GOOD, public_headers=listed)))
+    assert d["public_headers"] == listed
+    assert domain.is_public("api_fn", tmp_path, d, static=False)
+    assert domain.is_public("more_fn", tmp_path, d, static=False) == bool(listed)

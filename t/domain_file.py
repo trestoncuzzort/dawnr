@@ -139,11 +139,11 @@ def assume_for(domain: dict, function: str) -> list[dict]:
 
 
 def is_public(function: str, project: Path, domain: dict, static: bool) -> bool:
-    """A function is public when it is not static and a header under a public directory declares it."""
+    """A function is public when it is not static and a header under `include` or under a listed public directory declares it."""
     if static:
         return False
     call = re.compile(r"\b" + re.escape(function) + r"\s*\(")
-    for directory in domain["public_headers"]:
+    for directory in dict.fromkeys([*DEFAULT_PUBLIC_HEADERS, *domain["public_headers"]]):
         for header in sorted((Path(project) / directory).rglob("*.h")):
             text = COMMENT.sub(" ", header.read_text(encoding="utf-8", errors="replace"))
             if call.search(text):
