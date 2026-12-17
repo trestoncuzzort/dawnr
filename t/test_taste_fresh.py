@@ -734,7 +734,7 @@ def test_table_has_one_row_for_each_kept_pair(tmp_path):
     rows = read_jsonl(tmp_path / "rows.jsonl")
     assert [row["id"] for row in rows] == ["o/m#1", "o/u#2"]
     assert rows[0] == {"id": "o/m#1", "repo": "o/m", "number": 1, "stratum": "merged", "function": "f", "file": "src/f.c", "label": "useful", "base_sha": "a" * 40,
-                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "defines": [], "prepare_differs": False, "step": "P1", "head_verdict": "complete"}
+                       "project": (work / "o__m__1" / "base").as_posix(), "scan": (work / "o__m__1" / "base" / "_dawnr_scan").as_posix(), "includes": [".", "src"], "defines": [], "prepare_differs": False, "borrowed_from": None, "step": "P1", "head_verdict": "complete"}
     assert rows[1]["label"] == "not_useful"
 
 
@@ -2106,7 +2106,7 @@ def test_a_dry_run_line_that_ends_in_a_backslash_is_joined_to_the_next_one(tmp_p
     assert fresh.make_flags(split_arguments, tree, "src/f.c", borrow=False)["defines"] == ["X"]          # the file name is on the next line
     assert fresh.make_flags("gcc -DEND -c src/f.c &&\\", tree, "src/f.c", borrow=False)["defines"] == ["END"]          # a backslash at the very end
     assert fresh.make_flags("gcc -DCRLF \\\r\n -c src/f.c\r\n", tree, "src/f.c", borrow=False)["defines"] == ["CRLF"]
-    assert fresh.logical_lines("a \\\nb\nc") == ["a  b", "c"]
+    assert fresh.logical_lines("a \\\nb\nc") == ["a b", "c"]
     assert fresh.split_line("gcc -DX \\") == ["gcc", "-DX"] and fresh.split_line("gcc 'open") is None
 
 
@@ -2256,3 +2256,120 @@ def test_the_dry_run_lends_the_closest_command_and_the_step_logs_where_it_came_f
     Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
     fresh.prepare_unit(tree, "src/f.c", "f", Runner(lambda argv, cwd: Done("echo nothing\n", 0)), log)
     assert log[1]["borrowed_from"] is None and log[1]["note"] == "no compile command for the file"
+
+
+# ----- prepare policy v2, fix round 2 -----
+
+def test_borrowing_never_takes_a_generated_source_or_a_git_file():
+    def pick(file, *paths):
+        chosen = fresh.closest_command([(path, ["gcc"], "d") for path in paths], file)
+        return None if chosen is None else chosen[0]
+    assert pick("f.c", "src/f2.c", "_dawnr_build/f.c") == "src/f2.c"          # the generated file would win on the same stem
+    assert pick("f.c", "_dawnr_build/x.c") is None and pick("f.c", "_dawnr_scan/f/x.c", ".git/x.c") is None
+    assert pick("f.c", "src/_dawnr_build/x.c") == "src/_dawnr_build/x.c"          # only the first part of a path is checked: a source folder may have any name
+
+
+def test_a_command_for_another_language_is_not_lent(tmp_path):
+    tree = tmp_path / "tree"
+    for flag in (["-x", "c++"], ["-xc++"], ["-x", "assembler-with-cpp"]):
+        assert fresh.make_flags(f"gcc {' '.join(flag)} -DCC -c src/g.c\n", tree, "src/f.c") is None
+    for flag in (["-x", "c"], ["-xc"], ["-x", "none"], ["-x", "c-header"], []):
+        assert fresh.make_flags(f"gcc {' '.join(flag)} -DCC -c src/g.c\n", tree, "src/f.c")["defines"] == ["CC"]
+    assert fresh.other_language(["gcc", "-x", "c++"]) is True and fresh.other_language(["gcc", "-x"]) is False and fresh.other_language(["gcc", "-c"]) is False
+
+
+def test_an_option_value_is_never_taken_as_a_source(tmp_path):
+    tree = tmp_path / "tree"
+    line = "gcc -DX -c -MF .deps/g.c -o g.o src/g.cc\n"
+    assert fresh.make_flags(line, tree, "src/f.c") is None          # nothing lent: .deps/g.c is the value of -MF
+    assert fresh.make_flags("gcc -c -o src/f.c src/g.c\n", tree, "src/f.c")["borrowed_from"] == "src/g.c"          # the value of -o is not the file: it is lent, not an own command
+    for option in fresh.VALUE_OPTIONS:
+        assert fresh.source_words(["gcc", option, "v.c", "w.c"]) == ["w.c"], option
+    assert fresh.source_words(["gcc", "-c", "-DA", "a.c", "b.c"]) == ["a.c", "b.c"]
+    assert fresh.make_flags("gcc -MF dep.c -c src/f.c\n", tree, "src/f.c")["defines"] == []
+
+
+def test_joining_lines_never_swallows_a_directory_line_and_counts_backslashes(tmp_path):
+    tree = tmp_path / "tree"
+    assert fresh.logical_lines("a\\\nb") == ["ab"]          # joined with nothing, as sh does
+    assert fresh.logical_lines("-DA=x\\\ny") == ["-DA=xy"]
+    assert fresh.logical_lines("echo a\\\\\ngcc -c f.c") == ["echo a\\\\", "gcc -c f.c"]          # two backslashes: one escaped backslash, not a continuation
+    assert fresh.logical_lines("x\\\\\\\ny") == ["x\\\\y"]          # three: an escaped one and a continuation
+    assert fresh.logical_lines("gcc -c lib/z.c \\\nmake[1]: Entering directory '/t/src'\ngcc -c f.c") == ["gcc -c lib/z.c ", "make[1]: Entering directory '/t/src'", "gcc -c f.c"]
+    output = dry_run(tree, "gcc -DA -c lib/z.c \\", "make[1]: Entering directory 'TREE/src'", "gcc -DB -c f.c")
+    assert fresh.make_flags(output, tree, "src/f.c", borrow=False)["defines"] == ["B"]          # the directory still counts
+
+
+def test_a_half_line_after_the_cut_or_the_timeout_never_gives_flags(tmp_path):
+    tree = tmp_path / "tree"
+    touch(tree, "Makefile")
+    head = f"make: Entering directory '{tree.as_posix()}'\n"
+    half = "gcc -c src/f.c"          # complete up to the file name; -DLATE would follow
+    cap_text = head + "z" * (fresh.MAKE_OUTPUT_BYTES - len(head) - len(half) - 1) + "\n" + half + " -DLATE\n"
+    entry = {}
+    flags = fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd: Done(cap_text, 0)), entry)
+    assert flags["defines"] == [] and "output cut at 8 MB" in entry["make"] and entry["note"] == "no compile command for the file"
+    cut = fresh.cut_output(cap_text, {"make": ""})
+    assert cut.endswith("\n") and half not in cut and len(cut.encode()) <= fresh.MAKE_OUTPUT_BYTES
+    killed = "gcc -DEARLY -c src/g.c\n" + half          # the process was killed after the file name, before -DLATE
+    for partial in (killed.encode(), killed):
+        entry = {}
+        flags = fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd, partial=partial: subprocess.TimeoutExpired(argv, 120, output=partial)), entry)
+        assert flags["defines"] == ["EARLY"] and flags["borrowed_from"] == "src/g.c" and entry["make"] == "timeout after 120 seconds, partial output used"
+    entry = {}
+    flags = fresh.step_flags("P3", "make", tree, "src/f.c", Runner(lambda argv, cwd: subprocess.TimeoutExpired(argv, 120, output=half)), entry)
+    assert flags["defines"] == [] and entry["make"] == "timeout after 120 seconds" and entry["note"] == "no compile command for the file"
+
+
+def test_the_cap_counts_bytes_not_characters(tmp_path):
+    entry = {"make": "exit 0"}
+    wide = "\u00e9" * (fresh.MAKE_OUTPUT_BYTES // 2 + 5) + "\n"          # 2 bytes each: over the cap in bytes, under it in characters
+    assert len(wide) < fresh.MAKE_OUTPUT_BYTES < len(wide.encode())
+    assert fresh.cut_output(wide, entry) == "" and entry["make"] == "exit 0; output cut at 8 MB"
+    entry = {"make": "exit 0"}
+    fits = "\u00e9" * (fresh.MAKE_OUTPUT_BYTES // 2 - 10) + "\n"
+    assert fresh.cut_output(fits, entry) == fits and entry["make"] == "exit 0"
+
+
+def test_an_own_entry_that_cannot_be_split_is_logged_when_a_neighbour_is_borrowed(tmp_path, monkeypatch):
+    tree = make_pair(tmp_path, cmake=True) / "base"
+    build = tree / "_dawnr_build"
+
+    def handler(argv, cwd):
+        touch(tree, "_dawnr_build/compile_commands.json", json.dumps([
+            {"directory": str(build), "file": "../src/f.c", "command": "cc -DOWN 'unbalanced ../src/f.c"},
+            {"directory": str(build), "file": "../src/g.c", "arguments": ["cc", "-DNEIGHBOUR", "../src/g.c"]}]))
+        return Done("", 0)
+    Scripted(monkeypatch, loads=[ValueError("first"), "ok"])
+    log = []
+    unit, step, includes, defines = fresh.prepare_unit(tree, "src/f.c", "f", Runner(handler), log)
+    assert step == "P1" and defines == ["NEIGHBOUR"] and log[1]["own_command"] == "own command unparsed" and log[1]["borrowed_from"] == "src/g.c"
+    assert log[0]["own_command"] is None
+
+
+def test_step_flags_with_a_database_that_lacks_the_file_logs_where_it_borrowed_from(tmp_path):
+    tree = tmp_path / "tree"
+    build = tree / "_dawnr_build"
+    build.mkdir(parents=True)
+    (build / "compile_commands.json").write_text(json.dumps([{"directory": str(build), "file": "../src/g.c", "arguments": ["cc", "-DNEAR", "../src/g.c"]}]), encoding="utf-8")
+    entry = {}
+    flags = fresh.step_flags("P1", "compile_commands", tree, "src/f.c", Runner(lambda argv, cwd: ""), entry)
+    assert flags["defines"] == ["NEAR"] and entry["borrowed_from"] == "src/g.c" and "note" not in entry
+    entry = {}
+    (build / "compile_commands.json").write_text(json.dumps([{"directory": str(build), "file": "../src/f.c", "arguments": ["cc", "-DOWN", "../src/f.c"]}]), encoding="utf-8")
+    flags = fresh.step_flags("P1", "compile_commands", tree, "src/f.c", Runner(lambda argv, cwd: ""), entry)
+    assert flags["defines"] == ["OWN"] and entry["borrowed_from"] is None
+
+
+def test_table_copies_the_borrowed_from_of_the_base_sides_chosen_step(tmp_path):
+    work = tmp_path / "work"
+    write_jsonl(tmp_path / "sample.jsonl", [{"id": "o/m#1", "repo": "o/m", "number": 1, "stratum": "merged"}, {"id": "o/n#2", "repo": "o/n", "number": 2, "stratum": "merged"}])
+    write_jsonl(tmp_path / "labels.jsonl", [])
+    write_pair_result(work, "o/m#1", "kept")
+    write_pair_result(work, "o/n#2", "kept")
+    log = {"base": [{"step": "P0", "ok": False, "borrowed_from": "src/wrong.c"}, {"step": "P1", "ok": True, "borrowed_from": "src/g.c"}], "head": [{"step": "P1", "ok": True, "borrowed_from": "src/head.c"}]}
+    result_file = work / "o__m__1" / "result.json"
+    result_file.write_text(json.dumps({**json.loads(result_file.read_text()), "prepare_log": log}), encoding="utf-8")
+    fresh.table(tmp_path / "sample.jsonl", tmp_path / "labels.jsonl", work, tmp_path / "rows.jsonl")
+    rows = read_jsonl(tmp_path / "rows.jsonl")
+    assert [row["borrowed_from"] for row in rows] == ["src/g.c", None]

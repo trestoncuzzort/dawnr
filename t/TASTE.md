@@ -330,7 +330,9 @@ only the include folders and the `-D` macros are used; the macros are passed on 
 sandbox, and that is the step's outcome. When the build has no command for the file (a module that is not built by default has no entry), the command of the
 closest other `.c` file is borrowed, as LLVM's InterpolatingCompilationDatabase does for the same reason
 (https://github.com/llvm/llvm-project/blob/main/clang/lib/Tooling/InterpolatingCompilationDatabase.cpp): the most leading folders shared with the file, then the same
-file name without its extension, then the shortest path, then the first in sorted order; the step log says `borrowed_from`. Dry run lines that end in a backslash are
+file name without its extension, then the shortest path, then the first in sorted order; the step log says `borrowed_from`, and the table row carries it for the base side's chosen step. Generated sources under `_dawnr_build` (and `_dawnr_scan` and
+`.git`) and commands that set `-x` to another language are never borrowed from. A borrowed command at P1 or P1m is used before P2 and P3 are tried, because the
+steps stop at the first one where the file preprocesses. Dry run lines that end in a backslash are
 joined, a leading `ccache`, `distcc` or `libtool --mode=compile` is taken off, and the includes follow gcc's search order. The base's and the head's prepare steps,
 includes and defines are both kept, and a row says `prepare_differs` when they differ. The first line with `error:` is kept in the step log and in the drop detail. When GitHub says the hourly limit is
 exceeded, a call waits for the reset and goes on, and `sample` and `threads` look at the calls left before the first pull request and then every 100 and wait when fewer than 400 remain. The search API's limit is its

@@ -47,7 +47,8 @@ https://atamrawi.github.io/publications/symake-icse2012.pdf). Only `-I`, `-isyst
 no command for the file, the command of the closest other `.c` file is borrowed, after LLVM's InterpolatingCompilationDatabase
 (https://github.com/llvm/llvm-project/blob/main/clang/lib/Tooling/InterpolatingCompilationDatabase.cpp): "We 'borrow' the compile command for the closest available
 file", because "even a random one from the project will tend to get important flags like -I and -x right"; a module that is not built by default has no entry, and
-without its `-D` flags the file stops at an `#error`. The step log says `borrowed_from`. A dry run line that ends in a backslash is joined to the next, a leading
+without its `-D` flags the file stops at an `#error`. The step log says `borrowed_from`; a source under `_dawnr_build`, `_dawnr_scan` or `.git`, or a command with `-x` set to another language than C, is never borrowed
+from. A dry run line that ends in an odd number of backslashes is joined to the next, a leading
 `ccache`, `distcc` or `libtool --mode=compile` is taken off before the compiler is looked for, and a dry run cut at 8 MB or ended by the timeout is read as far as it
 went (the log says so). Every command runs in the sandbox, which has no network, so a configure that wants to download
 fails and that is the step's outcome. The step log and the drop detail keep the first line of a message that holds `error:`.
@@ -108,6 +109,8 @@ MAKE_SECONDS = 120
 MAKE_OUTPUT_BYTES = 8 * 1024 * 1024
 MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 C_COMPILERS = ("cc", "gcc", "clang")
+BORROW_SKIP = ("_dawnr_build", "_dawnr_scan", ".git")
+VALUE_OPTIONS = ("-o", "-MF", "-MT", "-MQ", "-include", "-I", "-isystem", "-iquote", "-D", "-U", "-x")
 MISSING_HEADER = re.compile(r"^(.+?):(\d+):(\d+): fatal error: (.+?): No such file or directory", re.M)
 MAKE_DIRECTORY = re.compile(r"^make(?:\[\d+\])?: (Entering|Leaving) directory [`'\u2018](.*?)['\u2019]\s*$")
 MIN_ROWS = 8
@@ -1022,6 +1025,26 @@ def compile_flags(arguments: list[str], directory, tree) -> dict:
     return {"includes": [*kinds["-iquote"], *kinds["-I"], *kinds["-isystem"]], "defines": defines, "ignored": ignored}
 
 
+def other_language(words: list[str]) -> bool:
+    """A compile command that sets the language with `-x` to something other than C (c++, assembler-with-cpp), which is not one to lend to a C file."""
+    words = [str(item) for item in words]
+    values = [words[index + 1] for index, item in enumerate(words[:-1]) if item == "-x"] + [item[2:] for item in words if item.startswith("-x") and len(item) > 2]
+    return any(value not in ("c", "c-header", "none") for value in values)
+
+
+def source_words(words: list[str]) -> list[str]:
+    """The words of a compile command that can name a source file: not an option, and not the value of an option that takes one."""
+    found, skip = [], False
+    for item in words[1:]:
+        if skip:
+            skip = False
+        elif item in VALUE_OPTIONS:
+            skip = True
+        elif not item.startswith("-"):
+            found.append(item)
+    return found
+
+
 def closest_command(candidates: list[tuple[str, list[str], object]], file: str):
     """The candidate (path relative to the tree, arguments, directory) to borrow for FILE: only `.c` files; the most leading folder parts shared with FILE, then
     the same file name without its extension, then the shortest path, then the first in sorted order. None when there is no `.c` candidate. After LLVM's
@@ -1037,14 +1060,16 @@ def closest_command(candidates: list[tuple[str, list[str], object]], file: str):
                 break
             shared += 1
         return (-shared, 0 if path.stem == stem else 1, len(item[0]), item[0])
-    pool = [item for item in candidates if item[0].endswith(".c") and item[0] != Path(file).as_posix() and not os.path.isabs(item[0]) and not item[0].startswith("/")]
+    pool = [item for item in candidates if item[0].endswith(".c") and item[0] != Path(file).as_posix() and not os.path.isabs(item[0]) and not item[0].startswith("/")
+            and PurePosixPath(item[0]).parts[0] not in BORROW_SKIP and not other_language(item[1])]
     return min(pool, key=rank) if pool else None
 
 
-def database_flags(database, tree, file: str, borrow: bool = True) -> dict | None:
+def database_flags(database, tree, file: str, borrow: bool = True, stats: dict | None = None) -> dict | None:
     """The flags of the compile command for FILE in a compile_commands.json, or None when it is missing, does not parse or has no command to use. An entry's
     file is resolved against its `directory`; the command is its `arguments`, or its `command` split as a shell does. With no entry for FILE the command of
-    the closest other `.c` file is borrowed (`closest_command`), and the flags carry `borrowed_from`."""
+    the closest other `.c` file is borrowed (`closest_command`), and the flags carry `borrowed_from`. STATS["own_unparsed"] is set when the file's own entry
+    is there but its command cannot be split."""
     try:
         entries = json.loads(Path(database).read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
@@ -1058,6 +1083,8 @@ def database_flags(database, tree, file: str, borrow: bool = True) -> dict | Non
         try:
             arguments = entry.get("arguments") or shlex.split(entry.get("command") or "")
         except ValueError:
+            if relative == Path(file).as_posix() and stats is not None:
+                stats["own_unparsed"] = True
             continue
         if relative == Path(file).as_posix():
             return compile_flags(arguments, directory, tree)
@@ -1067,8 +1094,24 @@ def database_flags(database, tree, file: str, borrow: bool = True) -> dict | Non
 
 
 def logical_lines(output: str) -> list[str]:
-    """The lines of a make dry run with each line that ends in a backslash joined to the next (make prints a recipe line as it was written)."""
-    return re.sub(r"\\\r?\n", " ", output).splitlines()
+    """The lines of a make dry run with each line that ends in an odd number of backslashes joined to the next, with nothing between them as sh does (make
+    prints a recipe line as it was written). A `make: Entering directory` or `Leaving directory` line is never joined to the one before it."""
+    joined, pending = [], None
+    for line in output.splitlines():
+        if pending is not None and MAKE_DIRECTORY.match(line):
+            joined.append(pending[:-1])          # the backslash goes, and the directory line stands alone
+            pending = None
+        if pending is not None:
+            line = pending[:-1] + line
+            pending = None
+        trailing = len(line) - len(line.rstrip("\\"))
+        if trailing % 2 == 1:
+            pending = line
+        else:
+            joined.append(line)
+    if pending is not None:
+        joined.append(pending)
+    return joined
 
 
 def split_line(line: str) -> list[str] | None:
@@ -1142,7 +1185,7 @@ def make_flags(output: str, tree, file: str, stats: dict | None = None, borrow: 
             elif segment:
                 command = compiler_words(segment)
                 if command is not None:
-                    sources = [os.path.normpath(os.path.join(current, item)) for item in command[1:] if not item.startswith("-")]
+                    sources = [os.path.normpath(os.path.join(current, item)) for item in source_words(command)]
                     if target in sources:
                         return compile_flags(command, current, tree)
                     for source in sources:
@@ -1184,13 +1227,24 @@ def policy_steps(tree: Path) -> list[tuple[str, list[list[str]], str | None]]:
     return steps
 
 
+def cut_output(text: str, entry: dict) -> str:
+    """TEXT cut at the last newline before MAKE_OUTPUT_BYTES bytes (UTF-8); the entry says so when it was cut."""
+    if len(text) > MAKE_OUTPUT_BYTES // 4 and len(text.encode("utf-8", "replace")) > MAKE_OUTPUT_BYTES:
+        text = text.encode("utf-8", "replace")[:MAKE_OUTPUT_BYTES].decode("utf-8", "ignore")
+        text = text[:text.rfind("\n") + 1]
+        entry["make"] += "; output cut at 8 MB"
+    return text
+
+
 def run_make(runner, tree: Path, entry: dict) -> str | None:
-    """The output of the make dry run, or None when it could not run. It is cut at the last newline before MAKE_OUTPUT_BYTES, and a dry run that timed out
-    gives the output it had written; the log entry says which happened."""
+    """The output of the make dry run, or None when it could not run. It is cut at the last newline before MAKE_OUTPUT_BYTES bytes, and a dry run that timed
+    out gives the output it had written up to its last newline (the process was killed in the middle of a write, so what follows is half a line); the log entry
+    says which happened."""
     try:
         done = runner(["make", "-n", "-B", "-k", "-w"], cwd=tree, timeout=MAKE_SECONDS)
     except subprocess.TimeoutExpired as error:
         partial = error.stdout.decode("utf-8", "replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
+        partial = partial[:partial.rfind("\n") + 1]
         entry["make"] = f"timeout after {MAKE_SECONDS} seconds" + (", partial output used" if partial else "")
         text = partial
     except OSError as error:
@@ -1199,11 +1253,7 @@ def run_make(runner, tree: Path, entry: dict) -> str | None:
     else:
         entry["make"] = f"exit {done.returncode}"
         text = done.stdout or ""
-    if len(text) > MAKE_OUTPUT_BYTES:
-        text = text[:MAKE_OUTPUT_BYTES]
-        text = text[:text.rfind("\n") + 1]
-        entry["make"] += "; output cut at 8 MB"
-    return text
+    return cut_output(text, entry)
 
 
 def step_flags(name: str, reads: str | None, tree: Path, file: str, runner, entry: dict) -> dict:
@@ -1212,7 +1262,10 @@ def step_flags(name: str, reads: str | None, tree: Path, file: str, runner, entr
     if reads is None:
         return {"includes": [], "defines": [], "ignored": []}
     if reads == "compile_commands":
-        flags = database_flags(tree / "_dawnr_build" / "compile_commands.json", tree, file)
+        stats = {}
+        flags = database_flags(tree / "_dawnr_build" / "compile_commands.json", tree, file, stats=stats)
+        if stats.get("own_unparsed"):
+            entry["own_command"] = "own command unparsed"
     else:
         flags = None
         if any((tree / item).is_file() for item in MAKEFILES):
@@ -1237,7 +1290,7 @@ def prepare_unit(tree: Path, file: str, function: str, runner=run_command, log: 
     last, loaded_without = "no prepare step ran", False
     for step, commands, reads in policy_steps(tree):
         entry = {"step": step, "ok": False, "error": None, "prepare": None, "header_search": [], "defines": [], "ignored": [], "note": None, "borrowed_from": None,
-                 "unparsed_lines": 0}
+                 "unparsed_lines": 0, "own_command": None}
         log.append(entry)
         if step == "P1m":
             shutil.rmtree(tree / "_dawnr_build", ignore_errors=True)          # P1 may have left its own build folder
@@ -1372,6 +1425,14 @@ def scan_pair(meta_file: Path, out: Path, runner=run_command) -> dict:
 
 # ----- table -----
 
+def borrowed_from(result: dict) -> str | None:
+    """Where the base side's chosen prepare step borrowed its compile command from, or None."""
+    for entry in (result.get("prepare_log") or {}).get("base", []):
+        if entry.get("step") == result.get("base_step") and entry.get("ok"):
+            return entry.get("borrowed_from")
+    return None
+
+
 def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
     """One row for each pair the rebuild kept, with its head verdict. A fix that is in the sample more than once (the same repository, file and function) is one row,
     the first in sample order; the others are written to `OUT.duplicates.jsonl` with `duplicate_of`."""
@@ -1399,7 +1460,7 @@ def table(sample_file: Path, labels_file: Path, work: Path, out: Path) -> dict:
             continue
         first_of[group] = row["id"]
         rows.append({"id": row["id"], "repo": row["repo"], "number": row["number"], "stratum": row["stratum"], "function": meta["function"], "file": meta["file"], "label": label,
-                     "base_sha": meta["base_sha"], "project": posix(folder / "base"), "scan": posix(folder / "base" / "_dawnr_scan"), "includes": result["includes"], "defines": result.get("defines") or [], "prepare_differs": bool(result.get("prepare_differs")),
+                     "base_sha": meta["base_sha"], "project": posix(folder / "base"), "scan": posix(folder / "base" / "_dawnr_scan"), "includes": result["includes"], "defines": result.get("defines") or [], "prepare_differs": bool(result.get("prepare_differs")), "borrowed_from": borrowed_from(result),
                      "step": result["base_step"], "head_verdict": (result.get("head_row") or {}).get("verdict")})
         counts["kept"] += 1
     write_jsonl(out, rows)
