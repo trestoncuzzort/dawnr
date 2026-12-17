@@ -461,6 +461,22 @@ def test_a_count_that_fails_is_kept_as_a_note_and_the_row_goes_on(tmp_path):
     assert row["decision"] == "show"
 
 
+def test_a_doubt_row_whose_count_failed_is_not_held_by_r3_and_its_reason_names_the_failure(tmp_path):
+    def broken(project, function, **options):
+        raise OSError("the project could not be read")
+    row = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last", doubt="a guess")]), counter=broken)["rows"][0]
+    assert row["decision"] == "show" and row["rule"] is None
+    assert "caller count failed" in row["reason"] and "the project could not be read" in row["reason"]
+    assert row["count"]["error"].startswith("OSError")
+
+
+def test_a_doubt_row_whose_count_succeeded_is_still_held_by_r3(tmp_path):
+    row = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last", doubt="a guess")]), counter=lambda project, function, **options: {
+        "function": function, "public": False, "static": False, "definition": None, "parameters": {}, "limits": []})["rows"][0]
+    assert (row["decision"], row["rule"]) == ("hold", "R3")
+    assert "caller count failed" not in row["reason"]
+
+
 def test_a_case_that_is_missing_makes_a_gate_error_row_and_not_a_crash(tmp_path):
     folder = make_scan(tmp_path / "scan-a", [scan_row("last")])
     shutil.rmtree(folder / "last")

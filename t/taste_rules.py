@@ -104,6 +104,9 @@ def _r3(row: dict):
     doubt = row.get("doubt")
     if not doubt or (row.get("gate") or {}).get("outcome") != "no_assumption":
         return None
+    # A count that failed read no caller, so "no caller supports the input" would be false: the row is left to the later steps.
+    if (row.get("count") or {}).get("error"):
+        return None
     return f"The scan marked its own draft as a guess ({doubt!r}) and no caller or domain fact supports the failing input.", [], []
 
 

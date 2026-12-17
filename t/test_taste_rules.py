@@ -84,6 +84,16 @@ def test_r3_holds_a_draft_guess_nothing_supports():
     assert "t/native_scaffold.py" in found["sources"]
 
 
+def test_r3_does_not_hold_a_row_whose_caller_count_failed():
+    failed = {"public": False, "parameters": {}, "error": "OSError: the project could not be read", "limits": ["the caller count failed for f"]}
+    assert rules.decide(row(doubt="a guess", count=failed)) is None
+
+
+def test_r3_still_holds_when_the_count_succeeded_and_found_nothing():
+    found = rules.decide(row(doubt="a guess", count={"public": False, "parameters": {}, "limits": []}))
+    assert (found["decision"], found["rule"]) == ("hold", "R3")
+
+
 def test_r3_does_not_fire_when_the_candidate_survived_the_domain():
     assert rules.decide(row(doubt="a guess", gate=gate("survives", assumption()))) is None
 

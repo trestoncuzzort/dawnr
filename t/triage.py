@@ -227,8 +227,9 @@ def _count(counter, project: Path, function: str, options: dict) -> dict:
     try:
         return counter(project, function, **options)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        return {"function": function, "public": False, "static": False, "definition": None, "parameters": {},
-                "limits": [f"the caller count failed for {function}: {type(error).__name__}: {error}"]}
+        what = f"{type(error).__name__}: {error}"
+        return {"function": function, "public": False, "static": False, "definition": None, "parameters": {}, "error": what,
+                "limits": [f"the caller count failed for {function}: {what}"]}
 
 
 def _senders(count: dict) -> list[dict]:
@@ -331,8 +332,11 @@ def triage(scan: Path, project: Path, *, includes=None, defines=None, compiler: 
             decided = _decision_from_check(taste)
         else:
             decided = {"decision": "show", "reason": NOT_RULED, "sources": [], "rule": None}
+        reason = decided["reason"]
+        if count.get("error"):
+            reason += ("" if reason.endswith(".") else ".") + f" The caller count failed ({count['error']}), so no caller was read for this row."
         return {"id": row_id(scan_row, report), "function": function, "source": shown, "scan": scan_row, "count": count, "gate": gate,
-                "rule": decided["rule"], "taste": taste, "decision": decided["decision"], "reason": decided["reason"], "sources": decided["sources"]}
+                "rule": decided["rule"], "taste": taste, "decision": decided["decision"], "reason": reason, "sources": decided["sources"]}
 
     def failed_row(scan_row, report, shown, stage, error):
         """The row a failure leaves: unknown, the error named in its reason. A failure before the rules or in the gate is a gate_error, so a
