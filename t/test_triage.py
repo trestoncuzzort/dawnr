@@ -477,22 +477,38 @@ def test_a_domain_file_that_names_no_sender_for_the_row_gives_r8_the_old_clause(
     assert row["rule"] == "R8" and "and no sender in the domain file sends them, so it depends" in row["reason"]
 
 
-def test_only_trusted_senders_named_in_the_domain_file_give_r8_the_trusted_clause(tmp_path):
+def test_only_senders_that_are_not_real_named_in_the_domain_file_give_r8_the_not_real_clause(tmp_path):
     domain = tmp_path / "domain.json"
     domain.write_text(json.dumps({"format": "dawnr-domain/1", "project": "example/project", "revision": "r", "public_headers": ["include"], "senders": [], "assume": [],
                                   "intended": []}), encoding="utf-8")
     trusted = [{"entry": "last", "input": "buf", "sender": "program", "trusted": True, "source": "https://example.org/a"}]
     row = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), domain_path=domain,
               counter=lambda project, function, **options: counted(function, senders=trusted))["rows"][0]
-    assert row["rule"] == "R8" and "names only trusted senders for them and does not show that they send a failing value" in row["reason"]
+    assert row["rule"] == "R8" and "names only senders that are not real for them (trusted, internal or tests)" in row["reason"]
 
 
 def test_a_gate_that_did_not_finish_says_so_in_the_r8_reason(tmp_path):
     folder = make_scan(tmp_path / "scan-a", [scan_row("last"), scan_row("first")])
-    report = run(tmp_path, folder, gater=gate_by({"last": "unknown_at_bound"}))
+    domain = tmp_path / "domain.json"
+    domain.write_text(json.dumps({"format": "dawnr-domain/1", "project": "example/project", "revision": "r", "public_headers": ["include"], "senders": [], "assume": [],
+                                  "intended": []}), encoding="utf-8")
+    report = run(tmp_path, folder, gater=gate_by({"last": "unknown_at_bound"}), domain_path=domain)
     by = {row["function"]: row for row in report["rows"]}
     assert by["last"]["rule"] == "R8" and "The check under the domain file did not finish (unknown_at_bound)" in by["last"]["reason"]
     assert "did not finish" not in by["first"]["reason"]
+    # with no domain file the sentence is about the callers' beliefs
+    bare = run(tmp_path, folder, out=tmp_path / "w2", gater=gate_by({"last": "unknown_at_bound"}))["rows"][0]
+    assert "The check did not finish (unknown_at_bound), so the callers' beliefs were not tested on this finding." in bare["reason"]
+    assert "under the domain file" not in bare["reason"]
+
+
+def test_a_row_the_callers_hold_is_held_by_r1_even_when_a_real_sender_sends_the_input(tmp_path):
+    decode = model_saying()
+    report = run(tmp_path, make_scan(tmp_path / "scan-a", [scan_row("last")]), gater=gate_by({"last": "held_by_domain"}), use_model=True,
+                 decode_factory=lambda: decode, counter=person_sends())
+    row = report["rows"][0]
+    assert (row["decision"], row["rule"], row["overruled"], row["taste"]) == ("hold", "R1", None, None)
+    assert report["model"]["asked"] == 0
 
 
 def test_a_trusted_senders_real_values_that_still_fail_show_the_row_by_r4(tmp_path):

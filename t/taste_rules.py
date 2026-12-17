@@ -4,8 +4,8 @@
 R1, R4 and R5 come from the pull request record: a maintainer closed, fixed or declined a report for that reason. R2 comes from a paper
 and R6 from a project's own comment in its source. R3 rests on the scan's own marking of a draft as a guess, and R7 on the engine's
 vacuity control (NATIVE-CASES.md); neither has a reply or a paper behind it. A rule decides, and later steps do not overrule it, except
-that the taste check may hold a row R4 showed (t/triage.py). When rules disagree, show wins, so a real bug is never hidden quietly: R7 and
-R4 show first, then R1, R3 and R6 hold, and R8 holds what none of them decided. The decision names the rule that decided and lists every
+that the taste check may hold a row R4 showed (t/triage.py). When rules disagree, R7 decides first (a domain file error is shown), then the holds that
+rest on stated facts (R1 and R6), then R4 (shown), then R3 (held); R8 holds what none of them decided. The decision names the rule that decided and lists every
 other rule that fired in `also`, then R2 when it fired.
 
     decide({"gate", "count", "doubt", "senders", "intended", "inputs", "domain"}) -> {"decision", "rule", "reason", "sources", "also"}
@@ -31,6 +31,10 @@ and the callers were read (a failed caller count leaves the row to the later ste
 INVENTED: R8's reason text, and R2 becoming a note. Searched the Pulse-X paper: its manifest criterion says a bug that depends on the
 calling context is not reported, so deviance alone does not show that a real input reaches the function. The paper has no domain file or
 sender, so naming a domain file sender as the thing that supplies the input is this filter's own mapping.
+INVENTED: the order R7, R1, R6, R4, R3. Searched the Pulse-X paper: a bug that depends on the calling context is latent, so when the check is
+complete under the callers' beliefs or the documented preconditions (R1) the failing value does not come through the callers, even if a real
+sender sends the input further up, and a behaviour the project lists as intended (R6) is held whoever sends the input. R4 beats R3 because R3's
+own reason says no domain fact supports the failing input, which is false when R4 fires. The paper gives no order between rules.
 INVENTED: R4's second case, and the three clauses of R8's reason. Searched the same paper: a bug that a real caller passes the failing input to
 is manifest, and a trusted sender's `real` values are this filter's stand-in for what a real caller passes. Which clause R8 uses is read from
 whether a domain file was given and whether every sender it names for the row is trusted.
@@ -71,8 +75,10 @@ RULES = [
      "sources": [PULSE_X]},
 ]
 BY_ID = {rule["id"]: rule for rule in RULES}
-# Show wins: this is the order the deciding rules are checked, and the order `also` is listed in. R2 is a note and is listed last.
-ORDER = ("R7", "R4", "R1", "R3", "R6")
+# The order the deciding rules are checked, and the order `also` is listed in. R7 first; then the holds that rest on stated facts (R1, R6),
+# which keep a finding held even when a real sender sends the input further up; then R4; then R3, which R4 must beat because R3's reason says
+# no domain fact supports the failing input. R2 is a note and is listed last.
+ORDER = ("R7", "R1", "R6", "R4", "R3")
 NOTES = ("R2",)
 
 
@@ -109,9 +115,10 @@ def _r4(row: dict):
                           + ("" if one["sender"] in domain_file.REAL_SENDERS else ", not trusted") + f" (source: {one['source']})" for one in found)
         reasons.append("A sender can send any value, so a failing value is a real one: " + named + ".")
     if real:
-        reasons.append("The values the domain file says the sender really sends still reach the failure: " + _lines(real) + ".")
+        reasons.append("The values the domain file says the sender really sends, for the inputs it names, still reach the failure: " + _lines(real) + ".")
         cited.append(PULSE_X)
-    return " ".join(reasons), [], cited
+    # the first case rests on the pull request replies; the second alone rests on Pulse-X only
+    return (" ".join(reasons), [], cited) if found else (" ".join(reasons), [], cited, [PULSE_X])
 
 
 def _sites(row: dict) -> list[str]:
@@ -163,8 +170,9 @@ def _r8_clause(row: dict) -> str:
     if not row.get("domain", True):
         return "there is no domain file to say who sends them"
     senders = row.get("senders") or []
-    if senders and all(one.get("trusted") for one in senders):
-        return "the domain file names only trusted senders for them and does not show that they send a failing value"
+    if senders and not any(_real_sender(one) for one in senders):
+        return ("the domain file names only senders that are not real for them (trusted, internal or tests), "
+                "and does not show that they send a failing value")
     return "no sender in the domain file sends them"
 
 
@@ -176,7 +184,10 @@ def _r8(row: dict, noted: bool) -> dict:
             f"To see it, name who sends {inputs} in the domain file.")
     outcome = (row.get("gate") or {}).get("outcome")
     if outcome in ("gate_error", "unknown_at_bound"):
-        body += f" The check under the domain file did not finish ({outcome}), so its assumptions were not tested on this finding."
+        if row.get("domain", True):
+            body += f" The check under the domain file did not finish ({outcome}), so its assumptions were not tested on this finding."
+        else:
+            body += f" The check did not finish ({outcome}), so the callers' beliefs were not tested on this finding."
     sources = list(BY_ID["R8"]["sources"])
     if noted:
         body += " These call sites do not guard the input, so check who sends their values: " + ", ".join(_sites(row)) + "."
@@ -201,11 +212,12 @@ def decide(row: dict) -> dict:
     if not fired:
         return _r8(row, "R2" in noted)
     rule = next(iter(fired))
-    body, extra, cited = fired[rule]
-    sources = list(BY_ID[rule]["sources"])
+    body, extra, cited, *own = fired[rule]
+    base = own[0] if own else BY_ID[rule]["sources"]      # a rule that fired on one of its cases may rest on that case's sources alone
+    sources = list(base)
     for source in extra + cited:
         if source not in sources:
             sources.append(source)
-    rule_from = list(BY_ID[rule]["sources"]) + [source for source in cited if source not in BY_ID[rule]["sources"]]
+    rule_from = list(base) + [source for source in cited if source not in base]
     return {"decision": DECISIONS[rule], "rule": rule, "reason": body + " Rule from: " + ", ".join(rule_from) + ".",
             "sources": sources, "also": [other for other in fired if other != rule] + noted}

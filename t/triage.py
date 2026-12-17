@@ -359,7 +359,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
         if fired is not None:
             decided = _decision_from_rule(fired)
             if fired["rule"] == "R4" and use_model:
-                # R4 shows a finding because a real sender sends the input; the checklist may still hold it (a wrong result nobody would see, intended behaviour)
+                # R4 shows a finding because a real sender sends the input, or a trusted sender's stated values still reach the failure; the checklist may still hold it (a wrong result nobody would see, intended behaviour)
                 try:
                     taste = _ask(scan_row, report, count, gate, senders)
                 except Exception as error:      # noqa: BLE001  a model that is down is not a hold: R4's show stands, and the row says the check did not run

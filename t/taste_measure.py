@@ -17,8 +17,8 @@ made under `--work` (in WSL, `/root/taste-work`), never inside the repository. E
                under that belief, which hides a real bug. `kept` means it stayed. `not_exercised` means no belief could be mapped.
     cards      the taste check over the pull request cards of the corpus, with the private texts, for one side of the split date.
     score      everything joined into the scorecard.
-               It refuses a triage row that failed, a card id given twice, a fixtures.json that is not the manifest's fixtures, and reports that mix
-               runs with and without the model. `scans` exits 1 when any row failed, so a failed row is never scored as a shown one.
+               It refuses a triage row that failed or could not be checked, a card id given twice, a fixtures.json that is not the manifest's fixtures, and reports that mix
+               runs with and without the model. `scans` exits 1 when any row failed or could not be checked, so such a row is never scored as a shown one.
 
 A model is reached only by `scans --model` and `cards`; `--replay` answers from the record and never asks a model. A reply the server fails
 to give is an error, never an empty reply kept in the record.
@@ -224,8 +224,9 @@ def _decode_factory(student: str | None, student_name: str, replay: bool):
 
 
 def row_failed(row: dict) -> bool:
-    """Whether triage gave up on a row: its reason says so, under either of the two words it uses."""
-    return str(row.get("reason", "")).startswith(FAILED_ROW)
+    """Whether triage gave up on a row, under either of the two words it uses, or the model could not answer it (`model_error`: R4's show stood
+    unchecked because the checklist could not run, so the row is not the one the measurement asked about)."""
+    return str(row.get("reason", "")).startswith(FAILED_ROW) or bool(row.get("model_error"))
 
 
 def _failed(report: dict) -> int:
@@ -472,8 +473,8 @@ def _reports(paths: list[Path], variant: str, plans: list[dict], split: str) -> 
         plan = by_name[name]
         for row in json.loads(Path(path).read_text(encoding="utf-8"))["rows"]:
             if row_failed(row):
-                raise MeasureError(f"{Path(path).name}: the row {row.get('id')} failed in triage ({str(row.get('reason'))[:200]}), so it has no decision "
-                                   "and would be scored as shown; run that scan again")
+                raise MeasureError(f"{Path(path).name}: the row {row.get('id')} failed or could not be checked ({str(row.get('reason'))[:200]}), so it has "
+                                   "no decision or an unchecked one and would be scored as if it were a real one; run that scan again")
             rows.append({"id": row["id"], "set": "scan", "split": "test" if plan["date"] >= split else "train", "label": plan["label"],
                          "decision": row["decision"], "decided_by": _decided_by(row)})
     return rows
@@ -628,8 +629,8 @@ def main(argv=None) -> int:
                      f"{counts['hold']} held, {item['failed']} failed -> {item['report']}")
             failed = [f"{item['scan']} ({item['failed']})" for item in done if item["failed"]]
             if failed:
-                print(f"taste_measure: rows failed in triage: {', '.join(failed)}; the reports are written, but a failed row has no decision and the "
-                      "score refuses it. Find the cause in the reasons and run that scan again.", file=sys.stderr)
+                print(f"taste_measure: rows failed or could not be checked: {', '.join(failed)}; the reports are written, but such a row has no decision "
+                      "or an unchecked one and the score refuses it. Find the cause in the reasons and run that scan again.", file=sys.stderr)
                 return 1
         elif args.command == "fixtures":
             for item in run_fixtures(manifest, fixtures=args.fixtures, work=args.work, out=args.out, cbmc=args.cbmc, timeout=args.timeout, compiler=args.compiler,

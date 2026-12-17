@@ -1016,3 +1016,37 @@ def test_the_fixtures_file_is_written_after_each_fixture_so_a_crash_keeps_the_ro
                              gater=None, repo_root=tmp_path / "repo")
     kept = json.loads((tmp_path / "out" / "fixtures.json").read_text(encoding="utf-8"))
     assert [row["case"] for row in kept] == ["toy"] and kept[0]["outcome"] == "not_exercised"
+
+
+# a row the model could not check (triage keeps R4's show and sets model_error) counts as failed for the measurement
+
+CHECK_ERROR = "ConnectionError: the model server went away"
+
+
+def unchecked_row(function: str) -> dict:
+    row = triage_row(function, "show", rule="R4", reason="A sender can send any value. The checklist could not run (" + CHECK_ERROR + "), so R4's show stands unchecked.")
+    row["model_error"] = CHECK_ERROR
+    return row
+
+
+def test_a_row_with_a_model_error_is_a_failed_row_and_is_counted_in_the_summary(tmp_path):
+    assert measure.row_failed(unchecked_row("u1")) and not measure.row_failed(triage_row("ok"))
+    assert measure._failed(triage_report([triage_row("ok"), unchecked_row("u1"), unchecked_row("u2")])) == 2
+    done = run_scans(tmp_path, Scans(rows=[unchecked_row("u1")]))
+    assert done[0]["failed"] == 1
+
+
+def test_score_refuses_a_row_with_a_model_error_and_names_the_row_and_the_file(tmp_path):
+    bad = write(tmp_path / "alpha-without.json", triage_report([triage_row("ok"), unchecked_row("u1")]))
+    good = write(tmp_path / "beta-without.json", triage_report([triage_row("b1")]))
+    with pytest.raises(measure.MeasureError, match=r"alpha-without\.json.*scan:o/x@012345678901:u1.*could not be checked"):
+        score_with(tmp_path, without=[bad, good])
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_a_replay_that_meets_a_model_error_raises(tmp_path):
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text("", encoding="utf-8")
+    fake = Scans(rows=[unchecked_row("u1")])
+    with pytest.raises(measure.MeasureError, match="replay"):
+        run_scans(tmp_path, fake, use_model=True, replay=True, student_name="qwen", corpus=corpus, record=tmp_path / "calls.jsonl")

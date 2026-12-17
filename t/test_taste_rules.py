@@ -163,9 +163,21 @@ def test_r7_shows_a_domain_file_error():
     assert "domain file" in found["reason"]
 
 
-def test_show_wins_r4_over_r1():
+def test_r1_beats_r4_and_lists_it():
+    # the check is complete under the callers' beliefs, so the failing value does not come through the callers (Pulse-X: latent)
     found = rules.decide(row(gate=gate("held_by_domain", assumption()), senders=[sender("person")]))
-    assert (found["decision"], found["rule"], found["also"]) == ("show", "R4", ["R1"])
+    assert (found["decision"], found["rule"], found["also"]) == ("hold", "R1", ["R4"])
+
+
+def test_r6_beats_r4_and_lists_it():
+    intended = {"function": "f", "what": "on purpose", "source": "f.c:1"}
+    found = rules.decide(row(intended=intended, senders=[sender("person")]))
+    assert (found["decision"], found["rule"], found["also"]) == ("hold", "R6", ["R4"])
+
+
+def test_r4_beats_r3():
+    found = rules.decide(row(doubt="a guess", senders=[sender("person")]))
+    assert (found["decision"], found["rule"], found["also"]) == ("show", "R4", ["R3"])
 
 
 def test_r7_beats_r4():
@@ -178,7 +190,7 @@ def test_r7_stays_first_when_every_other_rule_and_the_note_fire():
     count = {"public": False, "parameters": {"n": {"deviant": ["src/a.c:9"]}}}
     intended = {"function": "f", "what": "on purpose", "source": "f.c:1"}
     found = rules.decide(row(count=count, senders=[sender("person")], intended=intended, doubt="a guess", gate=gate("vacuous_domain", assumption())))
-    assert (found["decision"], found["rule"], found["also"]) == ("show", "R7", ["R4", "R6", "R2"])
+    assert (found["decision"], found["rule"], found["also"]) == ("show", "R7", ["R6", "R4", "R2"])
 
 
 def test_r3_holds_and_carries_r2():
@@ -191,7 +203,7 @@ def test_also_lists_every_other_rule_in_order():
     count = {"public": False, "parameters": {"n": {"deviant": ["src/a.c:9"]}}}
     intended = {"function": "f", "what": "on purpose", "source": "f.c:1"}
     found = rules.decide(row(count=count, senders=[sender("person")], intended=intended, gate=gate("held_by_domain", assumption())))
-    assert (found["rule"], found["also"]) == ("R4", ["R1", "R6", "R2"])
+    assert (found["rule"], found["also"]) == ("R1", ["R6", "R4", "R2"])
 
 
 def test_every_reason_is_plain_and_free_of_em_dashes():
@@ -213,10 +225,11 @@ def real_line() -> dict:
 def test_r4_shows_a_trusted_senders_stated_values_that_still_reach_the_failure():
     found = rules.decide(row(senders=[sender("program", trusted=True)], gate=gate("survives", real_line())))
     assert (found["decision"], found["rule"], found["also"]) == ("show", "R4", [])
-    assert found["reason"].startswith("The values the domain file says the sender really sends still reach the failure: mode < 4 (source: docs/p.md).")
+    assert found["reason"].startswith("The values the domain file says the sender really sends, for the inputs it names, still reach the failure: "
+                                      "mode < 4 (source: docs/p.md).")
     assert "A sender can send any value" not in found["reason"]
-    assert rules.PULSE_X in found["sources"] and rules.PX4_REAL in found["sources"]
-    assert found["reason"].endswith(f"{rules.PX4_REAL}, {rules.LIBCOAP}, {rules.PULSE_X}.")
+    assert found["sources"] == [rules.PULSE_X]
+    assert found["reason"].endswith(f" Rule from: {rules.PULSE_X}.")
 
 
 def test_r4_joins_both_reasons_with_a_space_when_both_cases_hold():
@@ -249,16 +262,20 @@ def test_r8_says_there_is_no_domain_file_when_none_was_given():
     assert "no sender in the domain file" not in found["reason"]
 
 
-def test_r8_says_the_domain_file_names_only_trusted_senders_when_all_of_them_are_trusted():
-    found = rules.decide(row(domain=True, senders=[sender("program", trusted=True), sender("internal", trusted=True)]))
-    assert ("and the domain file names only trusted senders for them and does not show that they send a failing value, so it depends"
-            in found["reason"])
+NOT_REAL = ("and the domain file names only senders that are not real for them (trusted, internal or tests), "
+            "and does not show that they send a failing value, so it depends")
 
 
-def test_r8_keeps_the_old_clause_when_a_domain_file_names_no_sender_or_an_untrusted_one_that_is_not_real():
-    for senders in ([], [sender("tests", trusted=False)], [sender("program", trusted=True), sender("internal", trusted=False)]):
+def test_r8_says_the_senders_are_not_real_when_all_of_them_are_trusted_internal_or_tests():
+    for senders in ([sender("program", trusted=True)], [sender("program", trusted=True), sender("internal", trusted=True)],
+                    [sender("internal", trusted=False)], [sender("tests", trusted=False)], [sender("tests", trusted=True), sender("internal", trusted=False)]):
         found = rules.decide(row(domain=True, senders=senders))
-        assert "and no sender in the domain file sends them, so it depends" in found["reason"], senders
+        assert found["rule"] == "R8" and NOT_REAL.replace("and the domain", "the domain", 1) in found["reason"], senders
+
+
+def test_r8_keeps_the_old_clause_when_a_domain_file_names_no_sender():
+    found = rules.decide(row(domain=True, senders=[]))
+    assert "and no sender in the domain file sends them, so it depends" in found["reason"]
 
 
 def test_r8_says_the_check_did_not_finish_for_a_gate_error_or_an_unknown_at_bound_and_before_the_r2_sentence():
@@ -270,3 +287,25 @@ def test_r8_says_the_check_did_not_finish_for_a_gate_error_or_an_unknown_at_boun
         assert found["reason"].index(tail) < found["reason"].index(" These call sites do not guard the input")
     for outcome in ("survives", "no_assumption"):
         assert "did not finish" not in rules.decide(row(gate=gate(outcome)))["reason"]
+
+
+def test_r8_without_a_domain_file_says_the_check_did_not_finish_about_the_callers_beliefs():
+    for outcome in ("gate_error", "unknown_at_bound"):
+        found = rules.decide(row(domain=False, gate=gate(outcome)))
+        assert f" The check did not finish ({outcome}), so the callers' beliefs were not tested on this finding." in found["reason"]
+        assert "under the domain file" not in found["reason"]
+    assert "did not finish" not in rules.decide(row(domain=False, gate=gate("survives")))["reason"]
+
+
+def test_the_order_is_r7_r1_r6_r4_r3_and_r2_is_a_note():
+    assert rules.ORDER == ("R7", "R1", "R6", "R4", "R3") and rules.NOTES == ("R2",)
+    count = {"public": False, "parameters": {"n": {"deviant": ["src/a.c:9"]}}}
+    intended = {"function": "f", "what": "on purpose", "source": "f.c:1"}
+    every = row(count=count, senders=[sender("person")], intended=intended, doubt="a guess", gate=gate("held_by_domain", assumption()))
+    assert (rules.decide(every)["rule"], rules.decide(every)["also"]) == ("R1", ["R6", "R4", "R2"])
+    every["gate"] = gate("no_assumption")
+    assert (rules.decide(every)["rule"], rules.decide(every)["also"]) == ("R6", ["R4", "R3", "R2"])
+    every["intended"] = None
+    assert (rules.decide(every)["rule"], rules.decide(every)["also"]) == ("R4", ["R3", "R2"])
+    every["senders"] = []
+    assert (rules.decide(every)["rule"], rules.decide(every)["also"]) == ("R3", ["R2"])
