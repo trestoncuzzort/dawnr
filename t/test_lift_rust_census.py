@@ -384,6 +384,26 @@ def test_the_command_says_so_when_there_is_no_sandbox_no_helper_or_no_folder(tmp
         census_mod.main([str(tmp_path / "nowhere"), "--out", str(tmp_path / "out")])
 
 
+def test_the_full_count_is_refused_while_the_reader_has_no_dafny_step(tmp_path, world, monkeypatch):
+    put(tmp_path, "src/a.rs", ADD)
+    monkeypatch.delattr(lift_rust, "lift")
+    with pytest.raises(SystemExit, match="--reading-only"):
+        command(world, monkeypatch, tmp_path)
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("clean", [True, False, None])
+def test_the_record_says_whether_the_collection_is_the_one_its_commit_names(tmp_path, world, monkeypatch, clean):
+    put(tmp_path, "src/a.rs", ADD)
+    monkeypatch.setattr(run_record, "clean_tree", lambda repo: clean)
+    for out, extra in (("out", ()), ("read", ("--reading-only",))):
+        monkeypatch.setattr(census_mod, "reading_only", lambda folder: {"files": 0, "functions": 0, "read": 0, "rows": [],
+                            "first refusal": {}, "with this one rule": {}, "files not read": []})
+        assert command(world, monkeypatch, tmp_path, "--out", str(tmp_path / out), *extra) == 0
+        r = json.loads((tmp_path / out / "run.json").read_text(encoding="utf-8"))
+        assert r["collection commit"] == "c0ffee" and r["collection tree clean"] is clean
+
+
 # ---------------------------------------------------------------- the reading alone
 
 CASES = Path(rust_syntax.CASES)
@@ -474,6 +494,23 @@ def test_reading_only_one_rule_table_credits_a_function_only_when_every_refusal_
     assert c["read"] == c["functions"] - 4
 
 
+def test_reading_only_puts_equal_counts_in_the_order_of_their_names(tmp_path, trees, monkeypatch):
+    put(tmp_path, "basics.rs", trees("basics"))
+    names = [f["name"] for f in rust_read.functions(trees("basics"))]
+    many = [("a", f"seen {i:02d}") for i in range(60)] + [(r, "x") for r in "zyxwv"]
+
+    def fake(tree, fn):
+        refusals = many if fn == names[0] else [("a", "seen 59")] if fn == names[1] else []
+        return lift_rust.Reading(fn, None if refusals else "method m()", refusals[0] if refusals else None, refusals)
+
+    monkeypatch.setattr(lift_rust, "read", fake)
+    c = census_mod.reading_only(tmp_path)
+    assert list(c["functions with the reason anywhere"]) == ["a", "v", "w", "x", "y", "z"]
+    shown = list(c["details"]["a"])
+    assert shown == ["seen 59"] + [f"seen {i:02d}" for i in range(census_mod.DETAILS - 1)]
+    assert c["details not shown"] == {"a": 60 - census_mod.DETAILS}
+
+
 def test_reading_only_lists_a_difference_with_the_self_checks_on_and_a_reader_fault_and_puts_the_switch_back(
         tmp_path, trees, monkeypatch):
     put(tmp_path, "basics.rs", trees("basics"))
@@ -547,6 +584,7 @@ def test_the_command_with_reading_only_needs_the_helper_and_nothing_else_and_wri
 @needs_rust
 @needs_dafny
 @needs_helper
+@pytest.mark.skipif(not hasattr(lift_rust, "lift"), reason="lift_rust.lift is not written yet")
 def test_a_small_folder_end_to_end(tmp_path):
     put(tmp_path, "src/small.rs",
         "pub fn count_up(n: u64) -> u64 {\n    let mut total = 0;\n    let mut i = 0;\n    while i < n {\n"

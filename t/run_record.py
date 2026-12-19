@@ -43,7 +43,7 @@ def commit_of(repo: Path) -> str | None:
     return _git(Path(repo), "rev-parse", "HEAD") or None
 
 
-def _clean(repo: Path) -> bool | None:
+def clean_tree(repo: Path) -> bool | None:
     """Whether `git status --porcelain` in `repo` is empty; None when git gives no answer."""
     said = _git(repo, "status", "--porcelain")
     return None if said is None else said == ""
@@ -72,7 +72,7 @@ class Record:
         self.began = self.commit = self.clean = None
 
     def __enter__(self) -> "Record":
-        self.commit, self.clean = commit_of(self.repo), _clean(self.repo)
+        self.commit, self.clean = commit_of(self.repo), clean_tree(self.repo)
         self.began = _now()
         self.out.mkdir(parents=True, exist_ok=True)
         return self

@@ -30,7 +30,13 @@ refusal has that one reason.
 
 `--reading-only` is the count of the reader alone, on the grammar helper's trees, with nothing compiled and no sandbox
 or Dafny: each function is read with the reader's self-checks off, as a person's run reads it, and once more with them
-on, and a difference or an exception there is a fault and is listed. It writes `DIR/reading.json`.
+on, and a difference or an exception there is a fault and is listed. It writes `DIR/reading.json`. It reads one
+function at a time, so --jobs, --edition and --any-rustc say nothing to it. The full count needs lift_rust.lift, the step
+that takes a reading on through Dafny, and is refused while that is not written.
+
+The same collection read by the same code gives the same bytes, so the sha256 in the record can be checked by counting
+again: equal counts are put in the order of their names. "Data structures such as [...] Python dictionaries and sets
+[...] will list their keys in a different order on every run" (https://reproducible-builds.org/docs/stable-outputs/).
 
 Both counts run inside run_record.Record, so `DIR/run.json` says which code, which collection and which compiler made
 them. The count refuses to run with a compiler other than rust_sandbox.RUSTC_PINNED unless --any-rustc is given, so two
@@ -68,6 +74,7 @@ SIGNATURE, READER, SYNTAX, LIFTER, COMPILE, COMPARE = "signature", "reader", "sy
 NO_STAGE = "none"           # the key of `by stage` for the rows with no stage: `agrees` and `other`
 SAME_NAME = "an earlier function in the file has the same name; `dawnr verify --fn` picks that one"
 READ = "read"
+DETAILS = 40                # how many of a reason's details the reading's record lists, the most seen first
 
 
 class _Source:
@@ -216,6 +223,12 @@ def _alone(reason_sets) -> Counter:
     return Counter(next(iter(s)) for s in reason_sets if len(s) == 1)
 
 
+def _ranked(counter: Counter, most: int | None = None) -> dict:
+    """The entries from the most counted down, equal counts by name: a counter filled from a set has no order of its
+    own, so `most_common` alone would list, and cut, them differently on every run."""
+    return dict(sorted(counter.items(), key=lambda item: (-item[1], str(item[0])))[:most])
+
+
 def _unread_note(unread: list) -> list:
     if not unread:
         return []
@@ -271,9 +284,8 @@ def _read_once(tree, why: str | None, fn: str) -> tuple:
 def reading_only(folder: Path) -> dict:
     """The count of the reader alone over every function of the folder (the same functions as `census`): {"files",
     "files not read", "functions", "read", "first refusal", "with this one rule", "functions with the reason anywhere",
-    "details" (per reason, what was seen and how often), "faults", "rows", "helper format"}. Needs the grammar helper
-    and nothing else."""
-    sys.setrecursionlimit(max(sys.getrecursionlimit(), 3000))
+    "details" (per reason, what was seen and how often, DETAILS of them), "details not shown" (per reason, how many more
+    there are), "faults", "rows"}. Needs the grammar helper and nothing else."""
     paths, sources, unread = _files(Path(folder))
     rows, faults = [], []
     for src in sources:
@@ -303,8 +315,10 @@ def reading_only(folder: Path) -> dict:
     alone = _alone({reason for reason, _ in r["refusals"]} for r in rows)
     return {"files": len(paths), "files not read": unread, "functions": len(rows), "read": first[READ],
             "first refusal": dict(first.most_common()), "with this one rule": dict(alone.most_common()),
-            "functions with the reason anywhere": dict(anywhere.most_common()),
-            "details": {k: dict(v.most_common(40)) for k, v in sorted(details.items())}, "faults": faults, "rows": rows}
+            "functions with the reason anywhere": _ranked(anywhere),
+            "details": {k: _ranked(v, DETAILS) for k, v in sorted(details.items())},
+            "details not shown": {k: len(v) - DETAILS for k, v in sorted(details.items()) if len(v) > DETAILS},
+            "faults": faults, "rows": rows}
 
 
 def reading_table(c: dict) -> str:
@@ -341,14 +355,17 @@ def main(argv: list | None = None) -> int:
         raise SystemExit(f"lift_rust_census: {a.folder} is not a folder")
     if not rust_syntax.available():
         raise SystemExit(f"lift_rust_census: {rust_syntax.why_unavailable()}")
-    collection = run_record.commit_of(a.folder)
+    collection = {"collection commit": run_record.commit_of(a.folder),
+                  "collection tree clean": run_record.clean_tree(a.folder)}
     if a.reading_only:
-        with run_record.Record(a.out, command, HERE.parent,
-                               {"collection commit": collection, "helper format": rust_syntax.FORMAT}):
+        with run_record.Record(a.out, command, HERE.parent, {**collection, "helper format": rust_syntax.FORMAT}):
             c = reading_only(a.folder)
             _save(a.out / "reading.json", c)
         print(reading_table(c))
         return 0
+    if not hasattr(lift_rust, "lift"):
+        raise SystemExit("lift_rust_census: the full count needs lift_rust.lift, which takes a reading on through Dafny "
+                         "and is not written yet; --reading-only counts what the reader does alone")
     if not rust_sandbox.available():
         raise SystemExit("lift_rust_census: Rust compiles and runs only in a sandbox here, and "
                          + rust_sandbox.why_unavailable())
@@ -356,7 +373,7 @@ def main(argv: list | None = None) -> int:
     if version != rust_sandbox.RUSTC_PINNED and not a.any_rustc:
         raise SystemExit(f"lift_rust_census: the compiler is rustc {version}, not {rust_sandbox.RUSTC_PINNED}; "
                          "pass --any-rustc to count with it anyway")
-    also = {"collection commit": collection, "rustc": version, "edition": a.edition, "jobs": a.jobs}
+    also = {**collection, "rustc": version, "edition": a.edition, "jobs": a.jobs}
     with run_record.Record(a.out, command, HERE.parent, also):
         c = census(a.folder, a.out, a.jobs, a.edition)
         _save(a.out / "census.json", c)
