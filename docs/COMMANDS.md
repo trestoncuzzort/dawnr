@@ -189,6 +189,17 @@ on. Rust files need
 Linux with bubblewrap for now, and `--certificate` is not available for them
 yet.
 
+For a plain function dawnr can read the program's body out of your Rust by
+rule, so that the model writes only the specification. That body is tried under
+each specification your function supports before the model is asked for one, and
+goes through the same checks; the output says so when it is the one shown. It
+needs Dafny and a small helper built once with `python3 t/rust_syntax.py
+--build` (this needs `cargo`). It reaches few functions so far: it reads 6 of
+the 731 in the collection named below
+([the record](../t/PREDICT-2026-12-15-rust-reader.md)), and a body with a loop
+is seldom proved this way, because the loop's invariants are still missing.
+Where it cannot read your function, everything goes on as without it.
+
 The Rust route was measured with two models that had never seen `t`, each
 given the language's reference with every question. On 161 documented
 functions from a public collection of algorithms in Rust, Qwen4-35B-A3B showed

@@ -24,6 +24,11 @@ The examples, when none is given with --test, are the direct assertions in the f
 hold when the file runs alone (at least two), else taken from the function on small inputs. A --test line may be
 Rust (`assert_eq!(f(1), 2);`, `assert!(f(1));`) with plain values, or the Python form verify_py reads.
 
+Where t/lift_rust.py can read the function, its body is read from the Rust by rule and tried under each specification
+the function supports before the model is asked for a body (t/reader_body.py); it goes through the same checks. This
+needs Dafny and the grammar helper (t/rust_syntax.py); without them, or for a function it cannot read, the route is
+the same as before and the result's "reader" says why.
+
 With --ask-again N, a function for which nothing was shown gets one more step: each reply the parser or the
 well-formed check refused is handed back to the model with what was said of it, at most N times, and its correction
 goes through every check a first reply goes through (t/ask_again.py; `verify` in t/verify_py.py). It is off unless
@@ -39,6 +44,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import python_beside                                            # noqa: E402
+import reader_body                                              # noqa: E402
 import rust_read                                                # noqa: E402
 import rust_sandbox                                             # noqa: E402
 import rust_subject                                             # noqa: E402
@@ -135,7 +141,8 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit(f"verify: {refused}")
         student = python_beside.api_decode("openai", [a.student], a.student_name)
         r = verify_py.verify(entry, function, python_beside.referenced(student) if a.reference else student, a.specs,
-                             a.answers, max_new=a.max_new, jobs=a.jobs, whole=a.whole, subject=subject, again=a.ask_again)
+                             a.answers, max_new=a.max_new, jobs=a.jobs, whole=a.whole, subject=subject, again=a.ask_again,
+                             reader=lambda: reader_body.read(source, function["fn"]))
     r["rustc"] = subject.rustc
     if from_file:
         print("\n".join(["No example was given, so these were taken from the file's own tests:"]

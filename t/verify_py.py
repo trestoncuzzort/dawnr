@@ -72,6 +72,7 @@ sys.path.insert(0, str(HERE))
 import answer as gate                                           # noqa: E402
 import ask_again                                                # noqa: E402
 import interp                                                   # noqa: E402
+import loop_dataset                                             # noqa: E402
 import proof_kind                                               # noqa: E402
 import py_sandbox                                               # noqa: E402
 import python_beside                                            # noqa: E402
@@ -617,10 +618,11 @@ def _answer(out: dict, c: dict, label: str, name: str, entry: dict, function: di
 
 
 def verify(entry: dict, function: dict, student, specs: int = 3, answers: int = 3, max_new: int = 1024,
-           prover=gate.prove, jobs: int = 2, whole: int = 5, subject=None, again: int = 0) -> dict:
+           prover=gate.prove, jobs: int = 2, whole: int = 5, subject=None, again: int = 0, reader=None) -> dict:
     """The whole of `verify` for one function: `by_answers` first, and `by_specification` when that shows nothing.
     `student` is a `decode` (python_beside.api_decode's shape). {"shown": {...} | None, "refused": [...], "why"?,
-    "route": which of the two showed the twin}. With a `subject`, the function is in that language.
+    "route": which of the two showed the twin}. With a `subject`, the function is in that language. `reader` gives a
+    body read from the function by rule, for `by_specification`.
 
     `again`, when not 0, adds a last step for a function both routes showed nothing for: each reply the parser or
     the well-formed check refused is handed back to the model with what was said of it, at most `again` times, and
@@ -642,7 +644,7 @@ def verify(entry: dict, function: dict, student, specs: int = 3, answers: int = 
     if first and first["shown"]:
         return _unasked(dict(first, route="answers"), again)
     try:
-        second = by_specification(entry, function, student, specs, answers, max_new, prover, jobs, subject, pending)
+        second = by_specification(entry, function, student, specs, answers, max_new, prover, jobs, subject, pending, reader)
     except Exception as error:
         if first:                                               # the first route's refusals come first
             error.reached = {"refused": first["refused"] + error.reached["refused"],
@@ -798,21 +800,27 @@ def _asked_again(out: dict, pending: dict, entry: dict, function: dict, student,
 
 
 def by_specification(entry: dict, function: dict, student, specs: int = 3, answers: int = 3, max_new: int = 1024,
-                     prover=gate.prove, jobs: int = 2, subject=None, pending: dict | None = None) -> dict:
+                     prover=gate.prove, jobs: int = 2, subject=None, pending: dict | None = None, reader=None) -> dict:
     """Run the specification-first route (`_by_specification`). An error it raises carries the refusals and stages
     reached so far (`_reached`). With a `subject` the model is shown the function in that language. `pending`, when
-    given, receives the replies the parser or the well-formed check refused (`verify`'s `again`)."""
+    given, receives the replies the parser or the well-formed check refused (`verify`'s `again`).
+
+    `reader`, when given, is called once there is a specification the function supports and gives t/reader_body.read's
+    result. The body it read is tried under each such specification before the model is asked for one, and the result
+    carries "reader": {"read": whether there was a body, "why": what stopped the reader, "shown": whether the twin has
+    that body}."""
     out = _language({"fn": entry["fn"], "tests": entry["rec"]["test_list"], "refused": [], "stages": [], "specifications": [],
                      "shown": None, "specifications asked": specs, "bodies asked": 0}, subject)
     try:
-        return _by_specification(out, entry, function, student, specs, answers, max_new, prover, jobs, subject, pending)
+        return _by_specification(out, entry, function, student, specs, answers, max_new, prover, jobs, subject, pending,
+                                 reader)
     except Exception as error:
         _reached(error, out)
         raise
 
 
 def _by_specification(out: dict, entry: dict, function: dict, student, specs: int, answers: int, max_new: int, prover, jobs: int,
-                      subject=None, pending: dict | None = None) -> dict:
+                      subject=None, pending: dict | None = None, reader=None) -> dict:
     """SAFE's two stages with the function shown (arXiv:2410.15756): specifications written from the function and
     its docstring, each held against the function, then bodies for a supported one, each proved.
     {"shown": {...} | None, "refused": [...], "why"?}."""
@@ -840,6 +848,8 @@ def _by_specification(out: dict, entry: dict, function: dict, student, specs: in
                     "either the model misread the docstring, or the function does not do what it says")
         return dict(out, why=why)
     seen = set() if pending is None else pending["body texts"]
+    if reader is not None and _read_body(out, supported, seen, reader(), entry, function, prover, jobs, subject):
+        return out
     if _bodies(out, supported, seen, entry, function, student, answers, max_new, prover, jobs, subject, pending=pending):
         return out
     return dict(out, why="no body the model wrote answered as your function does and was proved")
@@ -901,6 +911,34 @@ def _supported(out: dict, written: list[tuple[str, dict]], entry: dict, function
     return supported, false_at
 
 
+def _read_body(out: dict, supported: list[dict], seen: set, read: dict, entry: dict, function: dict, prover, jobs: int,
+               subject=None) -> bool:
+    """The body a reader took from the function by rule (t/reader_body.py), tried under each supported specification
+    the way a model's is: the cheap gate, then `_body`. True when it is shown. No model is asked."""
+    import reader_body                                          # and the lifter with it, for Rust only
+    out["reader"] = {"read": read["task"] is not None, "why": read["why"], "shown": False}
+    if read["task"] is None:
+        return False
+    language = "Python" if subject is None else subject.language
+    for n, s in enumerate(supported, 1):
+        label = f"{s['label']}, body read from your {language}"
+        task, why = reader_body.under(s["spec"], read["task"])
+        if task is None:
+            _refuse(out, "specification", label, "other", why)
+            continue
+        text, why = spec_first.accept(loop_dataset.fence(surface.print_task(task).strip()), s["spec"], entry)
+        if text is None:
+            _refuse(out, "specification", label, _gate_stage(why), why)
+            continue
+        seen.add(text)
+        if _body(out, s, text, label, f"read_{n}", entry, function, prover, jobs, subject,
+                 unless=reader_body.not_worth_proving):
+            out["shown"]["body"] = f"read from your {language}"
+            out["reader"]["shown"] = True
+            return True
+    return False
+
+
 def _bodies(out: dict, supported: list[dict], seen: set, entry: dict, function: dict, student, answers: int, max_new: int,
             prover, jobs: int, subject=None, pending: dict | None = None, again: int = 0, marks: dict | None = None,
             told: set | None = None) -> bool:
@@ -950,9 +988,10 @@ def _bodies(out: dict, supported: list[dict], seen: set, entry: dict, function: 
 
 
 def _body(out: dict, s: dict, text: str, label: str, name: str, entry: dict, function: dict, prover, jobs: int,
-          subject=None, **mark) -> bool:
+          subject=None, unless=None, **mark) -> bool:
     """One body the cheap gate took for the supported specification `s`: compared with the function, then proved
-    under `name`. True when it is shown; else it is refused with the stage. `mark` goes on the refusal."""
+    under `name`. True when it is shown; else it is refused with the stage. `unless`, asked between the two, gives a
+    reason not to start the provers, or None. `mark` goes on the refusal."""
     fn, code, tests = entry["fn"], function["code"], entry["rec"]["test_list"]
     task = surface.parse(text)
     same = _compared(task, code, fn, tests, entry, subject)
@@ -961,6 +1000,10 @@ def _body(out: dict, s: dict, text: str, label: str, name: str, entry: dict, fun
         _refuse(out, "specification", label, "same as the function",
                 same["why"] if same.get("abstained") else f"it does not answer as your function does{where}",
                 inputs=same.get("inputs"), first=same.get("first"), seeding=same.get("seeding", {}), **mark)
+        return False
+    why = unless(task) if unless else None
+    if why:
+        _refuse(out, "specification", label, "prover", why, **mark)
         return False
     named = se.rename_task(copy.deepcopy(task), f"{name}__{fn}")
     row = prover([named], jobs).get(named["name"])
@@ -1018,6 +1061,8 @@ def render(r: dict, drawn: bool = False) -> str:
         if s.get("set aside"):
             lines.append(f"Your function gave no answer on {s['set aside']} more inputs (a panic, an overflow, an error result, "
                          "a value its parameter type cannot hold, or the time limit); those were set aside.")
+        if s.get("body"):
+            lines.append(f"Its body was {s['body']} by rule; the model wrote only the specification.")
         lines += [f"Posed with an adapter: {sentence}." for sentence in s.get("adapters", [])]
         lines += [x for x in [proof_kind.said(s["program"], "verify")] if x]
         lines += _asked_line(r)
