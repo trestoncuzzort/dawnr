@@ -546,9 +546,7 @@ def test_the_cast_of_an_element_is_refused_beside_the_compiled_function():
 @needs_rust
 @needs_dafny
 def test_a_compiled_function_agrees_with_its_own_body(tmp_path):
-    lift_rust = pytest.importorskip("lift_rust")
-    if not hasattr(lift_rust, "lift"):
-        pytest.skip("lift_rust.lift, the reading taken on through Dafny, is not written yet")
+    import lift_rust
     import rust_subject
     source = (Path(__file__).resolve().parent / "rust_syntax_cases" / "basics.rs").read_text(encoding="utf-8")
     lifted = lift_rust.lift(source, "count_up", tmp_path)
@@ -557,3 +555,39 @@ def test_a_compiled_function_agrees_with_its_own_body(tmp_path):
     with rust_subject.RustSubject(function) as subject:
         r = check.compare(lifted["task"], function, subject, source)
     assert r["outcome"] == "agrees", r
+
+
+# Read by the rules, with too few answers to compare: three booleans, one boolean, and an index past any vector drawn.
+FEW_ANSWERS = {("basics", "logic"), ("types", "boolean"), ("literals", "index_literal")}
+
+
+@needs_rust
+@needs_dafny
+def test_every_function_the_reader_reads_agrees_with_the_compiled_function(tmp_path):
+    """Each rule of the reader beside Rust itself: a rule that reads a case another way than rustc compiles it fails
+    here. A function without a parameter is not posed, and a loop Dafny finds no measure for is not lifted."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import lift_rust
+    import rust_subject
+    import rust_syntax
+    from test_lift_rust import READ
+
+    def outcome(pair):
+        case, fn = pair
+        source = (rust_syntax.CASES / f"{case}.rs").read_text(encoding="utf-8")
+        lifted = lift_rust.lift(source, fn, tmp_path / case, tree=rust_syntax.recorded(case))
+        if lifted["outcome"] != "lifted":
+            return lifted["reason"]
+        try:
+            function = rust_read.read_function(source, fn)
+        except rust_read.Refused as refused:
+            return str(refused).rpartition("` ")[2]
+        with rust_subject.RustSubject(function) as subject:
+            return check.compare(lifted["task"], function, subject, source)["outcome"]
+
+    with ThreadPoolExecutor(4) as pool:
+        got = dict(zip(READ, pool.map(outcome, READ)))
+    other = {pair: said for pair, said in got.items() if said not in ("agrees", "takes no parameter")}
+    assert other == {**dict.fromkeys(FEW_ANSWERS, "too few answered"), ("basics", "flag_loop"): "uninferable-decreases"}
+    assert sum(said == "agrees" for said in got.values()) >= 100

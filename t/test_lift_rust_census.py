@@ -4,7 +4,6 @@ here, so they run where there is no Rust and no Dafny; the last test of the full
 collection must be traceable function by function, as a front end's failures are listed by reason in the evaluation
 at pereq.dev/hax/frontend/evaluation, and the reasons must add up to the functions counted."""
 import json
-import shutil
 import sys
 from pathlib import Path
 
@@ -20,10 +19,10 @@ import rust_read                                                # noqa: E402
 import rust_sandbox                                            # noqa: E402
 import rust_subject                                             # noqa: E402
 import rust_syntax                                              # noqa: E402
+from verifiers import dafny                                     # noqa: E402
 
 needs_rust = pytest.mark.skipif(not rust_sandbox.available(), reason="no sandbox for Rust here")
-needs_dafny = pytest.mark.skipif(shutil.which("dafny") is None and not Path.home().joinpath(".local/dafny/dafny").exists(),
-                                 reason="no Dafny here")
+needs_dafny = pytest.mark.skipif(not dafny.DAFNY, reason="no Dafny here")
 needs_helper = pytest.mark.skipif(not rust_syntax.available(), reason="the grammar helper is not built here")
 
 ADD = "pub fn add(a: i64, b: i64) -> i64 { a + b }\n"
@@ -90,7 +89,7 @@ def world(monkeypatch):
         return said
 
     monkeypatch.setattr(rust_syntax, "parse", parse)
-    monkeypatch.setattr(lift_rust, "lift", lift, raising=False)
+    monkeypatch.setattr(lift_rust, "lift", lift)
     monkeypatch.setattr(rust_subject, "RustSubject", Subject)
     monkeypatch.setattr(lift_check_rust, "compare", compare)
     monkeypatch.setattr(rust_sandbox, "toolchain", lambda: {"rustc": "rustc", "sysroot": "s", "version": "1.97.1"})
@@ -343,7 +342,8 @@ def test_the_table_is_ascii_and_has_no_second_table_rows_when_the_reader_refused
 
 # ---------------------------------------------------------------- the command
 
-def command(world, monkeypatch, tmp_path, *extra, rustc="1.97.1", sandbox=True):
+def command(world, monkeypatch, tmp_path, *extra, rustc="1.97.1", sandbox=True, dafny_at="/somewhere/dafny"):
+    monkeypatch.setattr(dafny, "DAFNY", dafny_at)
     monkeypatch.setattr(rust_sandbox, "available", lambda: sandbox)
     monkeypatch.setattr(rust_sandbox, "toolchain", lambda: {"rustc": "rustc", "sysroot": "s", "version": rustc})
     monkeypatch.setattr(rust_syntax, "available", lambda: True)
@@ -384,11 +384,10 @@ def test_the_command_says_so_when_there_is_no_sandbox_no_helper_or_no_folder(tmp
         census_mod.main([str(tmp_path / "nowhere"), "--out", str(tmp_path / "out")])
 
 
-def test_the_full_count_is_refused_while_the_reader_has_no_dafny_step(tmp_path, world, monkeypatch):
+def test_the_full_count_is_refused_where_dafny_is_not_installed(tmp_path, world, monkeypatch):
     put(tmp_path, "src/a.rs", ADD)
-    monkeypatch.delattr(lift_rust, "lift")
-    with pytest.raises(SystemExit, match="--reading-only"):
-        command(world, monkeypatch, tmp_path)
+    with pytest.raises(SystemExit, match="--reading-only.*dafny"):
+        command(world, monkeypatch, tmp_path, dafny_at="")
     assert not (tmp_path / "out").exists()
 
 
@@ -584,7 +583,6 @@ def test_the_command_with_reading_only_needs_the_helper_and_nothing_else_and_wri
 @needs_rust
 @needs_dafny
 @needs_helper
-@pytest.mark.skipif(not hasattr(lift_rust, "lift"), reason="lift_rust.lift is not written yet")
 def test_a_small_folder_end_to_end(tmp_path):
     put(tmp_path, "src/small.rs",
         "pub fn count_up(n: u64) -> u64 {\n    let mut total = 0;\n    let mut i = 0;\n    while i < n {\n"

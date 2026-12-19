@@ -1,6 +1,9 @@
 """t/lift_rust.py: read the body of a plain Rust function as the Dafny text t/lifter.py lifts.
 
-    python3 t/lift_rust.py FILE.rs --fn NAME
+    python3 t/lift_rust.py FILE.rs --fn NAME [--out DIR]
+
+It prints the Dafny text, or every refusal. With --out the text is written to DIR and taken on by t/lifter.py (this
+needs Dafny), and the `t` program is printed.
 
 Plain Rust has no contract, so the reading is a method with `ensures true`: the body alone. Nothing here is trusted
 on its word. The reading is compared with the compiled function on drawn inputs (t/lift_check_rust.py), and the
@@ -54,18 +57,29 @@ plain Rust and Verus are printed by one printer. The rules, with the Rust Refere
 Refusals are collected, not raised: `Reading.refusals` lists every one in source order, so a count over a collection
 can say which single rule would unlock a function. A value or a name that was refused raises nothing more.
 
+`lift` takes a reading on to a `t` program. t/lifter.py types it with Dafny's resolver and nothing is proved there, so
+a loop measure in the program is one Dafny guessed ("if the user completely omits a decreases clause, then Dafny will
+usually make a guess at one", dafny.org/dafny/DafnyRef/DafnyRef, "Termination"), not one that is known to hold. A loop
+it finds none for is the lifter's refusal, `uninferable-decreases`.
+
 Not read on purpose in these first rules: loops with `break` or `continue`, `loop`, `match`, closures, iterators,
 structs, tuples but as a result, strings, floats, bit operations, calls to other functions.
 """
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Optional
 
+import check_wf
 import lift_verus as lv
+import lifter
 import rust_syntax
+import surface
+from verifiers import dafny
 
 ORIGIN = "Rust by t/lift_rust.py"
 SELF_CHECK = False      # tests turn it on: the two ways of typing an expression must agree, and nothing is caught
@@ -2003,21 +2017,76 @@ def render(source: str, fn: str) -> Reading:
     return read(tree, fn)
 
 
+def _lifted(path: Path, out_dir: Path, timeout_s: float) -> tuple:
+    """(the task, the lifter's rule names, None) for a text the reader wrote, or (None, [], (reason, detail))."""
+    done = lifter.lift_file(path, out_dir, timeout_s=timeout_s, force=True, skip_check=True)
+    stopped = done.resolve_refusal or done.parse_refusal or next((m.refusal for m in done.methods if m.refusal), None)
+    if stopped:
+        return None, [], (stopped.reason, f"{stopped.token} (line {stopped.line} of the Dafny text)")
+    if len(done.methods) != 1:
+        return None, [], ("error", f"the lifter gave {len(done.methods)} programs for one function")
+    (method,) = done.methods
+    faults = check_wf.check_wf(method.task)
+    if faults:
+        return None, [], ("check-wf-failed", "; ".join(map(str, faults)))
+    return method.task, [r.rule for r in method.record.rewrites] if method.record else [], None
+
+
+def lift(source: str, fn: str, out_dir: Path, timeout_s: float = 120.0, tree: Optional[dict] = None) -> dict:
+    """Read the function `fn` of a Rust file's text and take the reading on to a `t` program. `tree` is the file's tree
+    for a caller that has it. The Dafny text and what t/lifter.py writes go to `out_dir`; a result from an earlier run
+    there is not used again. `timeout_s` is the time each run of Dafny gets.
+
+    `outcome` is "lifted", with `task`, or "refused", with `reason`, `detail` and the `stage` that refused: "syntax" (the
+    file does not parse), "reader" or "lifter". `refusals` holds all of the reader's. A refusal of the lifter keeps the
+    lifter's own reason; "no-dafny" says nothing of the function, only that Dafny is not installed here. `rewrites` are
+    the reader's rule names and then the lifter's. Raises rust_syntax.Unavailable as `render` does."""
+    reading = render(source, fn) if tree is None else read(tree, fn)
+    result = {"fn": fn, "outcome": "refused", "stage": None, "reason": None, "detail": None,
+              "refusals": [list(pair) for pair in reading.refusals], "rewrites": list(reading.rewrites),
+              "dafny": reading.dafny, "task": None, "params": reading.params, "returns": reading.returns}
+    if reading.dafny is None:
+        reason, detail = reading.refusal
+        return dict(result, stage="syntax" if reason == "not-parsed" else "reader", reason=reason, detail=detail)
+    if not dafny.DAFNY:
+        return dict(result, stage="lifter", reason="no-dafny", detail=dafny._DAFNY_WHY)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{fn}.dfy"
+    path.write_text(reading.dafny, encoding="utf-8", newline="\n")
+    task, rules, stopped = _lifted(path, out_dir, timeout_s)
+    if stopped:
+        return dict(result, stage="lifter", reason=stopped[0], detail=stopped[1])
+    return dict(result, outcome="lifted", task=task, rewrites=list(dict.fromkeys(result["rewrites"] + rules)))
+
+
 def main(argv: list) -> int:
-    if len(argv) != 3 or argv[1] != "--fn":
-        print(__doc__.split("\n\n")[1].strip(), file=sys.stderr)
-        return 2
+    ap = argparse.ArgumentParser(prog="python3 t/lift_rust.py", description=__doc__.split("\n\n")[0])
+    ap.add_argument("file", type=Path, metavar="FILE.rs")
+    ap.add_argument("--fn", required=True, metavar="NAME", help="the function to read")
+    ap.add_argument("--out", type=Path, metavar="DIR", help="take the reading on through Dafny, keep the files here, "
+                                                            "and print the t program")
+    a = ap.parse_args(argv)
     try:
-        with open(argv[0], encoding="utf-8") as f:
-            reading = render(f.read(), argv[2])
+        source = a.file.read_text(encoding="utf-8")
+        if a.out is None:
+            reading = render(source, a.fn)
+            text, refusals = reading.dafny, reading.refusals
+        else:
+            r = lift(source, a.fn, a.out)
+            if r["reason"] == "no-dafny":
+                print(f"lift_rust: {r['detail']}", file=sys.stderr)
+                return 2
+            text = surface.print_task(r["task"]) if r["task"] else None
+            refusals = r["refusals"] or [(r["reason"], r["detail"])]
     except (OSError, UnicodeDecodeError, rust_syntax.Unavailable) as e:
         print(f"lift_rust: {e}", file=sys.stderr)
         return 2
-    if reading.dafny is None:
-        for reason, detail in reading.refusals:
+    if text is None:
+        for reason, detail in refusals:
             print(f"refused: {reason}: {detail}", file=sys.stderr)
         return 1
-    print(reading.dafny, end="")
+    print(text.rstrip("\n"))
     return 0
 
 

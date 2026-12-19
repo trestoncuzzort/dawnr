@@ -31,8 +31,8 @@ refusal has that one reason.
 `--reading-only` is the count of the reader alone, on the grammar helper's trees, with nothing compiled and no sandbox
 or Dafny: each function is read with the reader's self-checks off, as a person's run reads it, and once more with them
 on, and a difference or an exception there is a fault and is listed. It writes `DIR/reading.json`. It reads one
-function at a time, so --jobs, --edition and --any-rustc say nothing to it. The full count needs lift_rust.lift, the step
-that takes a reading on through Dafny, and is refused while that is not written.
+function at a time, so --jobs, --edition and --any-rustc say nothing to it. The full count is refused where Dafny is not
+installed: every function that is read would be counted as one the lifter refuses.
 
 The same collection read by the same code gives the same bytes, so the sha256 in the record can be checked by counting
 again: equal counts are put in the order of their names. "Data structures such as [...] Python dictionaries and sets
@@ -62,6 +62,7 @@ import rust_read                                                # noqa: E402
 import rust_sandbox                                             # noqa: E402
 import rust_subject                                             # noqa: E402
 import rust_syntax                                              # noqa: E402
+from verifiers import dafny                                     # noqa: E402
 
 # A call to the compiled function is cut at one second and is then "no answer": the input is set aside. The body check's
 # own tests had inputs that ran into the 3 second limit of a call eight times in one function (24 s); a cut call can
@@ -363,9 +364,9 @@ def main(argv: list | None = None) -> int:
             _save(a.out / "reading.json", c)
         print(reading_table(c))
         return 0
-    if not hasattr(lift_rust, "lift"):
-        raise SystemExit("lift_rust_census: the full count needs lift_rust.lift, which takes a reading on through Dafny "
-                         "and is not written yet; --reading-only counts what the reader does alone")
+    if not dafny.DAFNY:
+        raise SystemExit("lift_rust_census: the full count takes each reading on through Dafny (--reading-only counts what "
+                         f"the reader does alone), and {dafny._DAFNY_WHY}")
     if not rust_sandbox.available():
         raise SystemExit("lift_rust_census: Rust compiles and runs only in a sandbox here, and "
                          + rust_sandbox.why_unavailable())
