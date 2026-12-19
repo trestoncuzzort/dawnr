@@ -1114,6 +1114,9 @@ DAFNY_RESERVED = {
     "provides", "reads", "real", "refines", "requires", "return", "returns", "reveal", "reveals",
     "seq", "set", "static", "string", "then", "this", "trait", "true", "twostate", "type", "unchanged",
     "var", "while", "witness", "yield", "yields", "least", "greatest", "older", "hide",
+    # the rest of the alphabetic strings of the grammar of the pinned Dafny (Dafny.atg at v4.11.0: "all alphabetic
+    # strings used in the grammar become reserved words automatically")
+    "assigned", "colemma", "copredicate", "for", "inductive", "nonincreases", "replaceable", "replaces",
 }
 
 
@@ -1308,6 +1311,9 @@ class Renderer:
             if op == "<==":
                 return "(" + self.expr(b, ghost) + " ==> " + self.expr(a, ghost) + ")"
             return "(" + self.expr(a, ghost, 6) + f" {op} " + self.expr(b, ghost, 6) + ")"
+        if tag == "euclid":
+            # Rust's div_euclid and rem_euclid (the plain Rust reader writes this tag): Dafny's own `/` and `%`
+            return "(" + self.expr(e[2], ghost, 6) + f" {e[1]} " + self.expr(e[3], ghost, 6) + ")"
         if tag == "quant":
             kind, binders, body = e[1], e[2], e[3]
             saved = dict(self.types)
@@ -1576,7 +1582,8 @@ class Renderer:
         if tag == "for":
             _, var, lo, hi, spec, body, _line = s
             lo_t, hi_t = self.expr(lo, self.body_ghost), self.expr(hi, self.body_ghost)
-            self.types[var] = VType("int", "int")
+            # `var_type` and `no_head_invariant` are set by the plain Rust reader only (t/lift_rust.py)
+            self.types[var] = spec.get("var_type") or VType("int", "int")
             dvar = var
             if var in self.declared:
                 k = 1
@@ -1596,8 +1603,10 @@ class Renderer:
                 lines.append(f"{ind}var {dn(hname)} := {hi_t};")
                 hi, hi_t = ("var", hname), dn(hname)
             spec = dict(spec)
-            # Verus's `for i in lo..hi` states `lo <= i <= hi` at the loop head itself
-            spec["invariant"] = [("chain", ["<=", "<="], [lo, ("var", var), hi])] + list(spec["invariant"])
+            # Verus's `for i in lo..hi` states `lo <= i <= hi` at the loop head itself. Plain Rust states nothing,
+            # and there the line would be false for a range that starts past its end, which runs no round.
+            if not spec.get("no_head_invariant"):
+                spec["invariant"] = [("chain", ["<=", "<="], [lo, ("var", var), hi])] + list(spec["invariant"])
             self.rewrites.append("for-range-as-while")
             self.loop_header(f"while {var} < {hi_t}", spec, ind, lines, default_dec=f"{hi_t} - {var}")
             lines.append(f"{ind}{{")
@@ -1796,7 +1805,10 @@ def render(text: str, target: Optional[str] = None, lemma: bool = False) -> Rend
         return Rendering(None, target, ("verus-unparsed", "nesting too deep"), file=vf)
 
 
-def _render_file(vf: VerusFile, target: str) -> Rendering:
+def _render_file(vf: VerusFile, target: str, *, origin: str = "Verus by t/lift_verus.py",
+                 contract_free: bool = False) -> Rendering:
+    """`origin` names the reader in the first line. `contract_free` is for a source that has no contract (plain
+    Rust, t/lift_rust.py): a function with no `ensures` is rendered with `ensures true`, not refused."""
     fn = vf.exec_fns.get(target)
     if fn is None and target in vf.failed:
         raise VerusRefusal(*vf.failed[target])
@@ -1806,7 +1818,7 @@ def _render_file(vf: VerusFile, target: str) -> Rendering:
         raise VerusRefusal("generics", target)
     if any(re.search(r"external|admit|assume_specification|uninterp|axiom", a) for a in fn.attrs):
         raise VerusRefusal("trust-hole", f"{target}: {[a for a in fn.attrs if not a.startswith('generics')]}")
-    if not fn.ensures:
+    if not fn.ensures and not contract_free:
         raise VerusRefusal("zero-ensures", target)
     if fn.ret.kind == "unit":
         if any(p.type.kind == "refuse" and p.type.reason == "mut-ref-param" for p in fn.params):
@@ -1879,7 +1891,7 @@ def _render_file(vf: VerusFile, target: str) -> Rendering:
                 dec = "\n  decreases " + ", ".join(srd.expr(d, True) for d in sf.decreases)
             fn_lines.append(f"{kind} {dn(name)}({ps}){ret}{dec}\n{{\n  {body}\n}}\n")
     params = ", ".join(f"{dn(p.name)}: {p.type.dafny()}" for p in fn.params)
-    out = [f"// rendered from Verus by t/lift_verus.py: fn {target}", ""]
+    out = [f"// rendered from {origin}: fn {target}", ""]
     out += fn_lines
     if fn.ret.kind == "pair":
         rets = ", ".join(f"{dn(ret_name)}_{k}: {fn.ret.parts[k].dafny()}" for k in (0, 1))
@@ -1891,6 +1903,8 @@ def _render_file(vf: VerusFile, target: str) -> Rendering:
         out.append(f"  requires {r}")
     for e in enss:
         out.append(f"  ensures {e}")
+    if contract_free and not enss:
+        out.append("  ensures true")
     if fn.decreases:
         out.append("  decreases " + ", ".join(dec_texts))
     out.append("{")
