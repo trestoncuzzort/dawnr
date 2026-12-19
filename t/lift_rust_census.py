@@ -26,7 +26,8 @@ issues." (https://pereq.dev/hax/frontend/evaluation/). Charon keeps "Tracking is
 macro"), so that the next feature to build is a line to pick. Here the first table has one line per first refusal with
 its stage, its rows add up to the functions counted, files that could not be read are named under it and not counted as
 functions, and the second table says what one more rule of the reader would buy: the functions whose every reader
-refusal has that one reason.
+refusal has that one reason. A function that stops at an adapter is not in the second table: the reader is not asked
+about it, so what else it would refuse there is not known. `--reading-only` asks it about every function.
 
 `--reading-only` is the count of the reader alone, on the grammar helper's trees, with nothing compiled and no sandbox
 or Dafny: each function is read with the reader's self-checks off, as a person's run reads it, and once more with them
@@ -162,9 +163,7 @@ def _stages(src: _Source, fn: str, out: Path, edition: str) -> dict:
         tree = src.tree()
     except rust_syntax.NotParsed as error:
         return dict(base, outcome=NOT_PARSED, stage=SYNTAX, detail=str(error)[:240])
-    folder = out / "lifted" / file.replace("/", "__")
-    folder.mkdir(parents=True, exist_ok=True)
-    lifted = lift_rust.lift(src.text, fn, folder, tree=_copy(tree))
+    lifted = lift_rust.lift(src.text, fn, out / "lifted" / file.replace("/", "__"), tree=_copy(tree))
     if lifted["outcome"] == "refused":
         return dict(base, outcome=lifted["reason"], stage=lifted["stage"] or READER, detail=lifted["detail"],
                     refusals=[list(r) for r in lifted["refusals"]], rewrites=list(lifted["rewrites"]))
@@ -248,10 +247,15 @@ def table(c: dict) -> str:
         lines.append(f"| {AGREES} |  | 0 |")
     lines += [f"| {outcome} | {stage or ''} | {n} |" for (outcome, stage), n in ordered]
     lines.append(f"| all |  | {c['functions']} |")
-    alone = _alone({reason for reason, _ in r["refusals"]} or {r["outcome"]} for r in c["rows"] if r["stage"] == READER)
+    stopped = [r for r in c["rows"] if r["stage"] == READER]
+    asked = [r for r in stopped if not r["outcome"].startswith("adapter: ")]
+    alone = _alone({reason for reason, _ in r["refusals"]} or {r["outcome"]} for r in asked)
     lines += ["", "would be read with this one rule (functions whose every reader refusal has that reason):",
               "| rule | functions |", "|---|---:|"]
     lines += [f"| {reason} | {n} |" for reason, n in alone.most_common()]
+    if len(asked) < len(stopped):
+        lines += ["", f"{len(stopped) - len(asked)} function(s) stopped at an adapter and are not in this table: the "
+                      "reader was not asked what else it would refuse in them (--reading-only asks it)"]
     return "\n".join(lines + _unread_note(c["files not read"]))
 
 

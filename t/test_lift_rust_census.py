@@ -279,7 +279,8 @@ def test_the_rows_are_the_same_with_four_jobs_as_with_one(tmp_path, world):
 def test_a_folder_named_like_a_rust_file_is_not_a_file_so_an_output_folder_inside_the_collection_is_safe(tmp_path, world):
     put(tmp_path, "a.rs", ADD)
     first = census_mod.census(tmp_path, tmp_path / "out")
-    assert (tmp_path / "out" / "lifted" / "a.rs").is_dir()
+    assert world.lifted[0][1] == tmp_path / "out" / "lifted" / "a.rs"
+    world.lifted[0][1].mkdir(parents=True)                      # as the real lift does
     again = census_mod.census(tmp_path, tmp_path / "out")
     assert (first["files"], first["functions"]) == (again["files"], again["functions"]) == (1, 1)
 
@@ -322,9 +323,11 @@ def test_the_second_table_credits_a_reason_only_to_functions_whose_every_reader_
     world.lift_says["two_reasons"] = refused("reader", "macro", "a", refusals=[["macro", "a"], ["loop-label", "b"]])
     world.lift_says["lifter_one"] = refused("lifter", "no-ensures")
     c = census_mod.census(tmp_path, tmp_path / "out")
-    second = rows_of(sections(census_mod.table(c))[2])
-    assert second == [["macro", "2"], ["adapter: generics", "1"]]
-    assert "would be read with this one rule" in sections(census_mod.table(c))[2].splitlines()[0]
+    parts = sections(census_mod.table(c))
+    assert rows_of(parts[2]) == [["macro", "2"]]
+    assert "would be read with this one rule" in parts[2].splitlines()[0]
+    # nobody asked the reader about the two with a type parameter, so no rule is credited with them
+    assert parts[3].startswith("2 function(s) stopped at an adapter") and "--reading-only" in parts[3]
 
 
 def test_a_reader_refusal_with_no_refusals_listed_is_credited_to_its_own_reason(tmp_path, world):
