@@ -12,6 +12,31 @@ permissions:
   contents: read
 
 jobs:
+  # tup's own checks: every override hooks a page, no placeholder is left, its
+  # tests, and that every script and module parses. The commands are the ones
+  # tup's separate repository runs. No disk, VM or network is touched.
+  tup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: tup
+    steps:
+      - name: check out the repository
+        uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 check_overrides.py
+      - run: python3 check_placeholders.py
+      - run: python3 -m unittest discover -s tests -v
+      - name: every shell script parses
+        run: |
+          git ls-files -z '*.sh' | while IFS= read -r -d '' f; do bash -n "$f" || exit 1; done
+      - name: every Python file compiles
+        run: git ls-files -z '*.py' | xargs -0 python3 -m py_compile
+
   # No provers (dafny/verus/spark/framac/lean/rocq/fstar), no torch, no GPU.
   # t/ and locallm/ are both designed to run without any of those -- the
   # tests that genuinely need one already abstain by name (self-skip with a

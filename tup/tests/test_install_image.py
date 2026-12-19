@@ -3,10 +3,13 @@ import os
 from pathlib import Path
 import platform
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
+# `tup` is a package of the repository root; make it importable when this module is run from tup/ as well
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tup.install import image
 from tup.boot.inputs import Refusal, canonical, digest, file_hash, inventory, load_json
 
