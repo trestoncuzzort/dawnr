@@ -105,6 +105,8 @@ if [ "$ARCH" = arm64 ] && command -v limactl >/dev/null; then
   echo "    cloned; build VM remounted"
   KERNEL=$(limactl shell lfs-host -- ls /mnt/lfs/boot 2>/dev/null | grep ^vmlinuz | head -1 || echo unknown)
 else
+  command -v fuser >/dev/null || {
+    echo "!!! fuser (package psmisc) is not installed, so nothing can say whether $DISK is in use" >&2; exit 1; }
   holder=$(fuser "$DISK" 2>/dev/null | tr -d ' ')
   [ -z "$holder" ] || { echo "!!! $DISK is open by pid(s) $holder; stop the build VM first" >&2; exit 1; }
   SRC="$DISK"; case "$DISK" in *.qcow2) SRCFMT=qcow2 ;; esac
