@@ -52,3 +52,29 @@ def test_a_signature_the_tests_do_not_fit_is_unscorable_and_not_kept():
 def test_a_specification_no_test_reaches_is_unscorable():
     s = spec_quality.scores(_task("r == n * n", "  requires n > 100\n"), ENTRY)
     assert s == {"unscorable": "no test inside the requires"}
+
+
+def _fib(step):
+    return surface.parse("t 1\ngate recursion\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  ensures r == fibs(n)\n"
+                         f"spec fun fibs(n: int): int\n  decreases n\n= if n <= 1 then 1 else {step}\n{{\n}}\n")
+
+
+FIB_ENTRY = _entry("assert f(0) == 1", "assert f(4) == 5", "assert f(20) == 10946", "assert f(60) == 2504730781961")
+
+
+def test_a_specification_that_repeats_its_calls_is_worked_out():
+    s = spec_quality.scores(_fib("fibs(n - 1) + fibs(n - 2)"), FIB_ENTRY)
+    assert s["correctness"] == 1.0 and s["completeness"] == 1.0 and spec_quality.keeps(s)
+    assert spec_quality.witnesses(_fib("fibs(n - 1) + fibs(n - 2)"), FIB_ENTRY) == []
+
+
+def test_one_that_never_ends_is_not_kept_and_the_model_is_not_told_it_is_undefined():
+    endless = _fib("fibs(n + 1)")
+    assert not spec_quality.keeps(spec_quality.scores(endless, FIB_ENTRY))
+    (said,) = spec_quality.witnesses(endless, FIB_ENTRY)
+    assert "could not be worked out" in said and "undefined" not in said and "false" not in said
+
+
+def test_one_with_no_value_at_a_test_is_told_so():
+    (said, *_rest) = spec_quality.witnesses(_task("r * (6 / n) == n * 6"), _entry("assert f(0) == 0", "assert f(3) == 9"))
+    assert "`ensures r * (6 / n) == n * 6` is undefined on it" in said

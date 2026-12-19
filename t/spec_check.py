@@ -774,7 +774,7 @@ def exploit(task: dict, entry: dict) -> dict:
             except (TypeError, KeyError, IndexError, ValueError, typed_values.Unreadable):
                 satisfied = -1
                 break
-            st = interp.St()
+            st = interp.St(memo=True)
             try:
                 if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                     continue
@@ -837,7 +837,7 @@ def check_points(task: dict, entry: dict) -> dict:
         env[name] = se.expected_value(task, point)
         if len(env) != len(task["params"]) + 1:
             continue                       # duplicate parameter names collapsed the env
-        st = interp.St()
+        st = interp.St(memo=True)
         try:
             if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                 # NOT nothing: the problem supplied this input, and the
@@ -1032,7 +1032,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             # it is incomplete on the input side. Timeouts are handled above and
             # deliberately do not reach here: not finishing is a different
             # failure from not being defined.
-            st_in = interp.St()
+            st_in = interp.St(memo=True)
             try:
                 admits = all(interp.ev(c, env, funs, st_in) is True
                              for c in task.get("requires", []))
@@ -1052,7 +1052,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
         except (TypeError, typed_values.Unreadable):
             skipped["reference result has no t value"] += 1
             continue
-        st = interp.St()
+        st = interp.St(memo=True)
         try:
             if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                 outside += 1                                    # outside the precondition, says nothing
@@ -1075,7 +1075,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                                    task["returns"][0]["type"]):
             probe = dict(env)
             probe[task["returns"][0]["name"]] = wrong
-            st2 = interp.St()
+            st2 = interp.St(memo=True)
             try:
                 holds = all(interp.ev(e, probe, funs, st2) is True
                             for e in task.get("ensures", []))
@@ -1096,7 +1096,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                 continue                   # the same answer is not a wrong one here
             probe = dict(env)
             probe[task["returns"][0]["name"]] = other
-            st3 = interp.St()
+            st3 = interp.St(memo=True)
             try:
                 holds = all(interp.ev(e, probe, funs, st3) is True for e in task.get("ensures", []))
             except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):

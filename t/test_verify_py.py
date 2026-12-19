@@ -146,6 +146,55 @@ def test_a_function_that_does_not_do_what_its_docstring_says_is_pointed_at_with_
     assert "either the model misread the docstring, or the function does not do what it says" in r["why"]
 
 
+FIB = ('def fib(n: int) -> int:\n    """The n-th of the numbers 1, 1, 2, 3, 5, 8, ..."""\n    a, b = 1, 1\n'
+       "    for _ in range(n):\n        a, b = b, a + b\n    return a\n")
+
+
+def fib(step: str, body: str = "") -> str:
+    """A reply whose specification is a spec function with this step."""
+    return ("```t\nt 1\ngate recursion\ntask fib(n: int) returns (r: int)\n  requires n >= 0\n  ensures r == fibs(n)\n"
+            f"spec fun fibs(n: int): int\n  decreases n\n= if n <= 1 then 1 else {step}\n{{\n{body}}}\n```")
+
+
+FIB_TESTS = [f"assert fib({n}) == {v}" for n, v in ((0, 1), (1, 1), (4, 5), (20, 10946), (30, 1346269), (60, 2504730781961))]
+FIB_BODY = ("  var a: int := 1;\n  var b: int := 1;\n  var i: int := 0;\n  while i < n\n    decreases n - i\n  {\n"
+            "    var c: int := a + b;\n    a := b;\n    b := c;\n    i := i + 1;\n  }\n  r := a;\n")
+
+
+@needs_sandbox
+def test_a_right_specification_that_calls_itself_twice_is_worked_out_and_kept():
+    """Two models wrote this for the Fibonacci functions of TheAlgorithms/Rust, and it was refused as false."""
+    f = function(FIB)
+    entry, _ = verify_py.entry_for(f, FIB_TESTS)
+    right = "fibs(n - 1) + fibs(n - 2)"
+    r = verify_py.by_specification(entry, f, student(fib(right), fib(right, FIB_BODY)), specs=1, answers=1,
+                                   prover=prover(lambda task: ALL))
+    assert r["specifications"][0]["verdict"] == "kept" and r["specifications"][0]["scores"]["correctness"] == 1.0, r["refused"]
+    assert r["shown"], r["refused"]
+
+
+@needs_sandbox
+def test_a_specification_that_could_not_be_worked_out_is_not_called_false_and_the_function_is_not_blamed():
+    f = function(FIB)
+    entry, _ = verify_py.entry_for(f, FIB_TESTS)
+    r = verify_py.by_specification(entry, f, student(fib("fibs(n + 1)")), specs=1, answers=1, prover=prover(lambda task: ALL))
+    assert r["shown"] is None and len(r["refused"]) == 1
+    assert "could not be worked out at your function's own answer `fib(4) == 5`" in r["refused"][0]
+    assert "false" not in r["refused"][0] and "docstring" not in r["why"], (r["refused"], r["why"])
+
+
+@pytest.mark.parametrize("ensures, want", [
+    ("r == 2 * n", None),
+    ("r == 2 * n + 1", ("false", "double(0) == 0")),
+    ("r * (6 / n) == 12", ("undefined", "double(0) == 0")),
+    ("r * (6 / n) == 13", ("false", "double(3) == 6"))],        # no value at 0, and false at 3: the one that says more
+    ids=["holds", "false", "no value", "false after no value"])
+def test_what_is_said_of_a_specification_at_an_example_is_what_was_found(ensures, want):
+    entry = verify_py.gate.entry_of("Twice the number.", ["assert double(0) == 0", "assert double(3) == 6"], typed=True)
+    spec = verify_py.surface.parse(t(ensures).strip("`").removeprefix("t\n"))
+    assert verify_py._unmet(spec, entry) == want
+
+
 @needs_sandbox
 def test_a_body_that_parts_from_the_function_on_one_input_is_refused_with_that_input_and_the_next_is_tried():
     entry, _ = verify_py.entry_for(function(), ["assert double(3) == 6", "assert double(0) == 0"])

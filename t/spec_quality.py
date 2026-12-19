@@ -77,7 +77,13 @@ def time_limit(seconds: float):
         signal.signal(signal.SIGALRM, old)
 
 
-_SKIP = (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError, Overtime)
+_LIMIT = (interp.Budget, RecursionError, Overtime)
+_SKIP = (interp.Undef, ZeroDivisionError, *_LIMIT)
+
+
+def _why(error: Exception) -> str:
+    """What to say of a clause that raised one of _SKIP on a test: a limit that was reached is no verdict."""
+    return "could not be worked out" if isinstance(error, _LIMIT) else "is undefined"
 
 
 def scores(task: dict, entry: dict) -> dict:
@@ -99,14 +105,14 @@ def scores(task: dict, entry: dict) -> dict:
         env[ret] = se.expected_value(task, point)
         if clock() <= 0:
             return {"unscorable": f"scoring over {SPEC_SECONDS} s"}
-        st = interp.St()
+        st = interp.St(memo=True)
         try:
             with time_limit(clock()):
                 if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                     continue                                    # outside the precondition: says nothing
                 ok = all(interp.ev(e, env, funs, st) is True for e in task.get("ensures", []))
         except _SKIP:
-            ok = False                                          # undefined on the right answer is not holding
+            ok = False                                          # undefined, or past a limit, is not shown to hold
         except Exception as e:                                  # noqa: BLE001
             return {"unscorable": f"{type(e).__name__}: {e}"[:120]}
         tests += 1
@@ -117,7 +123,7 @@ def scores(task: dict, entry: dict) -> dict:
             probe[ret] = wrong
             if clock() <= 0:
                 return {"unscorable": f"scoring over {SPEC_SECONDS} s"}
-            st2 = interp.St()
+            st2 = interp.St(memo=True)
             try:
                 with time_limit(clock()):
                     accepts = all(interp.ev(e, probe, funs, st2) is True for e in task.get("ensures", []))
@@ -222,13 +228,13 @@ def witnesses(task: dict, entry: dict, limit: int = 3) -> list[str]:
         env[ret] = se.expected_value(task, point)
         if clock() <= 0:
             break
-        outside = undefined_requires = None
+        outside = undefined_requires = stopped = None
         for c in task.get("requires", []):
             try:
                 with time_limit(clock()):
-                    holds = interp.ev(c, env, funs, interp.St())
-            except _SKIP:
-                undefined_requires = c
+                    holds = interp.ev(c, env, funs, interp.St(memo=True))
+            except _SKIP as e:
+                undefined_requires, stopped = c, _why(e)
                 break
             except Exception as e:                              # noqa: BLE001
                 return [f"the specification cannot be evaluated on `{call}`: {type(e).__name__}: {e}"[:200]]
@@ -237,7 +243,7 @@ def witnesses(task: dict, entry: dict, limit: int = 3) -> list[str]:
                 break
         if undefined_requires is not None:
             if rejected is None:
-                rejected = f"the test `{call}` is rejected: `requires {surface.pexpr(undefined_requires)}` is undefined on it"
+                rejected = f"the test `{call}` is rejected: `requires {surface.pexpr(undefined_requires)}` {stopped} on it"
             inside += 1
             continue
         if outside is not None:
@@ -247,13 +253,13 @@ def witnesses(task: dict, entry: dict, limit: int = 3) -> list[str]:
             for e in task.get("ensures", []):
                 try:
                     with time_limit(clock()):
-                        why = None if interp.ev(e, env, funs, interp.St()) is True else "false"
-                except _SKIP:
-                    why = "undefined"
+                        why = None if interp.ev(e, env, funs, interp.St(memo=True)) is True else "is false"
+                except _SKIP as e2:
+                    why = _why(e2)
                 except Exception as err:                        # noqa: BLE001
                     return [f"the specification cannot be evaluated on `{call}`: {type(err).__name__}: {err}"[:200]]
                 if why:
-                    rejected = f"the test `{call}` is rejected: `ensures {surface.pexpr(e)}` is {why} on it"
+                    rejected = f"the test `{call}` is rejected: `ensures {surface.pexpr(e)}` {why} on it"
                     break
         if accepted is None:
             for wrong in spec_check.wrong_answers(env[ret], typed_values.datatypes_of(task),
@@ -264,7 +270,7 @@ def witnesses(task: dict, entry: dict, limit: int = 3) -> list[str]:
                     break
                 try:
                     with time_limit(clock()):
-                        ok = all(interp.ev(e, probe, funs, interp.St()) is True for e in task.get("ensures", []))
+                        ok = all(interp.ev(e, probe, funs, interp.St(memo=True)) is True for e in task.get("ensures", []))
                 except Exception:                               # noqa: BLE001  (undefined on a wrong answer rejects it)
                     ok = False
                 if ok:

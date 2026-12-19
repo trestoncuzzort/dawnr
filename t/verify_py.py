@@ -462,27 +462,38 @@ def _ensures(spec: dict) -> str:
     return "`" + "; ".join(surface.pexpr(e) for e in spec.get("ensures", [])) + "`"
 
 
-def _false_at(spec: dict, entry: dict) -> str | None:
-    """The first example at which the specification does not hold of the recorded answer, or None."""
+# What was found of a specification at an example where it does not hold of the function's own answer. Only the first says
+# anything against the function: the interpreter's limits decide nothing (t/interp.py, "An input that exceeds one is
+# DISCARDED (no verdict)"), and neither does a clause that has no value there.
+UNMET = {"false": "is false at", "undefined": "has no value at", "unfinished": "could not be worked out at"}
+
+
+def _unmet(spec: dict, entry: dict) -> tuple[str, str] | None:
+    """(which of UNMET, the example) for a specification that does not hold at every example, or None. An example at
+    which it is false comes before one that says less."""
+    found: dict = {}
     try:
         funs = interp.funs_of(spec, [])
         ret = spec["returns"][0]["name"]
         for source, point in zip(entry["rec"]["test_list"], entry["points"]):
             env, refusal = se.bind_point(spec, point)
             if refusal is not None:
-                return None
+                break
             env[ret] = se.expected_value(spec, point)
-            st = interp.St()
+            st, how = interp.St(memo=True), None
             try:
-                if not all(interp.ev(c, env, funs, st) for c in spec.get("requires", [])):
-                    continue
-                if not all(interp.ev(e, env, funs, st) is True for e in spec.get("ensures", [])):
-                    return source.strip()[7:]
-            except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
-                return source.strip()[7:]
+                if all(interp.ev(c, env, funs, st) for c in spec.get("requires", [])):
+                    if not all(interp.ev(e, env, funs, st) is True for e in spec.get("ensures", [])):
+                        how = "false"
+            except (interp.Undef, ZeroDivisionError):
+                how = "undefined"
+            except (interp.Budget, RecursionError):
+                how = "unfinished"
+            if how:
+                found.setdefault(how, source.strip()[7:])
     except Exception:                                           # noqa: BLE001 -- the example is advice for the refusal line
-        return None
-    return None
+        pass
+    return next(((how, found[how]) for how in UNMET if how in found), None)
 
 
 def _match_verdict(fn: str, proved: int, inputs: int, language: str = "Python") -> str:
@@ -853,14 +864,16 @@ def _supported(out: dict, written: list[tuple[str, dict]], entry: dict, function
     for r in record:
         mark = marks.get(r["source"], {})
         if r["verdict"] in ("dropped", "unscorable"):
-            said, example = _ensures(tasks[r["source"]]), _false_at(tasks[r["source"]], entry)
+            said, unmet = _ensures(tasks[r["source"]]), _unmet(tasks[r["source"]], entry)
             if "unscorable" in r["scores"]:
                 _refuse(out, "specification", r["source"], "examples",
                         f"{said} cannot be judged on your examples ({r['scores']['unscorable']})", scores=r["scores"], **mark)
-            elif example:
-                false_at.append(example)
-                _refuse(out, "specification", r["source"], "examples", f"{said} is false at your function's own answer `{example}`",
-                        at=example, scores=r["scores"], **mark)
+            elif unmet:
+                how, example = unmet
+                if how == "false":
+                    false_at.append(example)
+                _refuse(out, "specification", r["source"], "examples",
+                        f"{said} {UNMET[how]} your function's own answer `{example}`", at=example, scores=r["scores"], **mark)
             else:
                 c = r["scores"].get("completeness")
                 _refuse(out, "specification", r["source"], "examples", f"{said} says too little"
