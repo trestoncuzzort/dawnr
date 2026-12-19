@@ -1171,13 +1171,29 @@ def _generate(args, d: Path) -> int:
 # --------------------------------------------------------------- extract --
 
 FENCE = re.compile(r"```(?:t|text)?\s*\n(.*?)```", re.S)
+# A whole fenced block in another language: a one-word tag that is not `t` or `text`, through the block's closing
+# fence. A fence followed by a t tag opens a block; it does not end this one, so such a block is not one of these.
+OTHER_FENCE = re.compile(r"```(?!(?:t|text)\s*\n)[A-Za-z0-9_+#.-]+[ \t]*\r?\n(?:(?!```).)*```(?!(?:t|text)\s*\n)", re.S)
 HEAD = re.compile(r"(?m)^t [01]\b")
 
 
 def find_block(reply: str) -> str | None:
-    m = FENCE.search(reply)
-    if m:
-        return m.group(1)
+    """The t program in a reply: its first fenced block that is untagged or tagged `t` or `text`, else the reply
+    from its first `t 0` / `t 1` line.
+
+    A block in another language that comes first is passed over whole (2026-12-09). FENCE does not match at
+    "```python", and it then matched at that block's CLOSING fence, which reads like an untagged opening one: the
+    "program" was whatever lay between the Python block and the next fence, and an answer that showed its Python
+    first and its t program second was graded as not parsing. A reply with no such block reads as it always did."""
+    at = 0
+    while True:
+        m = FENCE.search(reply, at)
+        if not m:
+            break
+        other = OTHER_FENCE.search(reply, at)
+        if other is None or m.start() < other.start():
+            return m.group(1)
+        at = other.end()
     m = HEAD.search(reply)
     if m:
         return reply[m.start():]
