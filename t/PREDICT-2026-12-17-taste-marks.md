@@ -170,3 +170,30 @@ Written after triage and before the sheet existed. It gives no decision and no c
   - The other 51 rows were triaged in a second call with the same options. That call skipped the 12 already done.
   - triage-all reported 63 of 63 rows done and 0 failed.
 - **Next.** The sheet is made after this commit, with the seed `taste-marks-1`.
+
+## Amendment 2: the seal of set 2, prepared early (2026-12-18)
+
+Set 2 is the extension that "When there are too few rows" describes. It was prepared while set 1 waited for its marks, because P2 says the extension is
+more likely than not. No mark of set 1 existed when set 2 was sealed. The rule does not change:
+
+- set 2 is marked and scored only if set 1 has fewer than 8 useful or fewer than 8 not useful marked rows;
+- its sheet is made only then;
+- if set 1 has enough, set 2 is not used for this test.
+
+This amendment gives no decision and no count of decisions.
+
+- **The digest.** Set 2's decisions file has the SHA-256 `96f4aa6d3d10c6be1a7ca9b66cac244cb41803693a77e125a9de18ca70b6b65d`.
+- **The code and the options** are set 1's:
+  - fetch, pick, scan, rows and triage ran from `d1b498b1`, and seal from the `taste_marks.py` of `13c80842`;
+  - the pick was `--start 8 --per-project 8` with the same seed, and it shares no file with set 1.
+- **The funnel**, from `taste_marks.py counts`:
+  - 24 projects and 191 files picked: nanopb had 7 files left, every other project gave 8.
+  - 136 files (71%) preprocessed and were scanned, 55 did not preprocess, 0 were not reached, and 0 scans failed.
+  - 1723 functions; the draft took 365 (21%) and refused 1358.
+  - 41 candidates, so 41 rows. They come from 6 projects, and 31 of them are from meta/zstd.
+- **The scan was interrupted once**, after 87 files, when the session that ran it ended. `scan --resume` did the rest with the same code and options.
+- **Domain files.** Two helpers (Sonnet, high effort) wrote one file for each of the 6 projects with rows, blind, as for set 1.
+- **15 rows were triaged twice.** A list of rows was incomplete, so 15 of zstd's rows were first triaged without their domain file.
+  - This was seen from the copy step's error, before any decision was looked at.
+  - Those 15 reports were set aside, and the rows were triaged again with the file and the same options.
+  - Every sealed row of both sets was then checked to have had a domain file.
