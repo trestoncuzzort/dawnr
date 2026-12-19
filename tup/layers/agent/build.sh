@@ -30,6 +30,7 @@ RECEIPTS_DIR="$(cd "$HERE/../../receipts" 2>/dev/null && pwd || echo /tmp)"
 TUP_DIR="$(cd "$HERE/../.." 2>/dev/null && pwd || echo /tmp)"
 
 fail() { echo "!!! agent layer: $*" >&2; exit 1; }
+. "$HERE/../inventory_diff.sh" || fail "layers/inventory_diff.sh is missing"
 
 [ -d "$LFS/usr/bin" ] || fail "no built tup at $LFS"
 grep -q "^ch11" "$LOG/driver.state" 2>/dev/null \
@@ -119,37 +120,7 @@ DIFF="$RECEIPTS_DIR/LAYER-$LAYER-$(date -u +%Y%m%dT%H%M%SZ).txt"
   echo "# before: $(basename "$BEFORE")"
   echo "# after : $(basename "$AFTER")"
   echo "#"
-  # Key on hash+path, not path alone. Keying on the filename makes MODIFIED
-  # files invisible, and this layer modifies /etc/profile (pages/01 appends the
-  # CA variables to it), and a diff that cannot see that is not a diff.
-  # A symlink's line is "-> <target> lnk - <path>", so $1 is the literal "->"
-  # for every symlink on the system: the old key gave them all the same value,
-  # and a link retargeted from /usr/bin/bash to /usr/bin/dash landed in no
-  # section at all: not added, not removed, not modified. A symlink's content
-  # IS its target, which is what it is keyed on now. The "->" prefix keeps a
-  # symlink and a regular file at one path from ever comparing equal.
-  key='NF { if ($1 == "->") {
-              v = ""; for (i = 2; i <= NF - 3; i++) v = v (i > 2 ? " " : "") $i
-              print $NF "\t->" v
-            } else print $NF "\t" $1 }'
-  b=$(mktemp); a=$(mktemp)
-  grep -v '^#' "$BEFORE" | awk "$key" | sort > "$b"
-  grep -v '^#' "$AFTER"  | awk "$key" | sort > "$a"
-  added=$(comm -13 <(cut -f1 "$b") <(cut -f1 "$a"))
-  removed=$(comm -23 <(cut -f1 "$b") <(cut -f1 "$a"))
-  modified=$(join -t"$(printf '\t')" "$b" "$a" 2>/dev/null \
-             | awk -F'\t' '$2 != $3 {print $1}')
-  n_added=$(printf '%s\n' "$added"    | grep -c . || true)
-  n_removed=$(printf '%s\n' "$removed"  | grep -c . || true)
-  n_modified=$(printf '%s\n' "$modified" | grep -c . || true)
-  echo "# files added:    $n_added"
-  echo "# files removed:  $n_removed"
-  echo "# files MODIFIED: $n_modified"
-  echo "#"
-  echo "## added"; printf '%s\n' "$added"
-  echo "## removed"; printf '%s\n' "$removed"
-  echo "## modified"; printf '%s\n' "$modified"
-  rm -f "$b" "$a"
+  tup_inventory_diff "$BEFORE" "$AFTER"
 } > "$DIFF"
 echo
 # `grep -c '^/' "$DIFF"` counted every path line in the file, the added, the
