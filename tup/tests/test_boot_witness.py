@@ -28,7 +28,7 @@ class BootWitnessTests(unittest.TestCase):
         # every tool of the machine but the two under test, so that "not installed" can be staged
         for folder in ("/usr/bin", "/bin"):
             for tool in Path(folder).iterdir():
-                if tool.name not in ("fuser", "limactl") and not (self.bin / tool.name).exists():
+                if tool.name not in ("fuser", "limactl") and not os.path.lexists(self.bin / tool.name):
                     (self.bin / tool.name).symlink_to(tool)
         self.script = self.root / "repo"
         self.script.mkdir()
