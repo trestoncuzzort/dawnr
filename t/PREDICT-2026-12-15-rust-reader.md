@@ -92,4 +92,20 @@ from the table "one rule alone" and from the sets of rules read together in the 
 first refusals. The grammar helper stopped on the two files of the collection that use a negative number as a
 pattern; their 5 functions are `not-parsed`. That fault is described in the evidence folder and is not fixed yet.
 
-Count B (P4 to P7) has not been run.
+## Count B, result, 2026-12-19 21:13Z
+
+Run from commit `9b488f8a` on a desk machine (Ubuntu under WSL, Python 3.12.3, rustc 1.97.1, Dafny 4.11.0). The
+record is in `release/evidence/rust-reader-2026-12-19/count-b/`. The reader's rules are those of count A. Two things
+changed in between: the grammar helper's fault on negative numbers is fixed, and `lift_rust.lift` was written, which
+this count needs.
+
+- **P4: right.** 5 functions agree with the compiled function (3 to 30 was registered, point guess 10). The sixth that
+  is read is in a file that does not compile alone. The lifter refused none.
+- **P5: right.** No function ends as `disagrees`.
+- **P6: wrong.** The three largest refusals of the reader, adapters aside, are `string` (69), `import` (23) and
+  `calls-other-method` (18). `iterator` (7) and `datatype` (10) are lower.
+- **P7: wrong.** 387 functions pass the signature, not 398. The 11 functions that take no parameter are refused there
+  too; the count of 2026-12-12 listed them among the refusals after the signature, and the sum above followed it.
+
+What it changes: the readings that reach the comparison are right on every input tried, so the next work is reach. The
+rules that free the most functions alone are a call to another function of the file (13) and the bit operations (11).

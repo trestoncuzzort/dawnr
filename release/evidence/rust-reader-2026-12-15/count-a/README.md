@@ -140,6 +140,9 @@ with the minus sign in its text (`parse_negative_lit` in its `src/lit.rs`: `repr
 `syn-serde` 0.3.2, which writes the tree, turns a literal's text back into tokens and expects the first to be a
 literal (`to_literal` in its `src/lit.rs`), which `-` is not. The helper was not fixed when this count was made.
 
+The helper stopped on a third file too, `math/elliptic_curve.rs`, which has `-1` as a generic argument. It has no free
+function, so it has no row here.
+
 Fixed on 2026-12-19: the helper writes a negative number as a minus and a number (`t/rust_syntax_helper/src/main.rs`).
 Over the same collection, the same reader still reads 6 functions, and the other 726 rows are the same. The five have
 reasons of their own now: `insert` and `remove` in `avl_tree.rs` are `generics`, `if-let` and `mut-ref-param`,
