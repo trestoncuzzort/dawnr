@@ -73,7 +73,9 @@ done < <(comm -23 <(git -C "$eng" ls-tree -r --name-only "$prev" -- t | sort) \
                   <(git -C "$eng" ls-tree -r --name-only "$commit" -- t | sort))
 
 when=$(git -C "$eng" show -s --format=%cs "$commit")
-sed -i "s/^Pinned commit: \`[0-9a-f]\{40\}\`.*/Pinned commit: \`$commit\` (t-language, $when)/" "$here/t/ENGINE.md"
+# into a file beside it and back: POSIX sed has no -i, and macOS's takes the next word as a suffix
+sed "s/^Pinned commit: \`[0-9a-f]\{40\}\`.*/Pinned commit: \`$commit\` (t-language, $when)/" "$here/t/ENGINE.md" > "$here/t/ENGINE.md.new"
+mv "$here/t/ENGINE.md.new" "$here/t/ENGINE.md"
 
 echo "t/ synced to t-language $commit ($when), previous pin ${prev:0:8}; $gone file(s) deleted, $kept the engine dropped stay here"
 git -C "$here" status --short -- t | head -40
