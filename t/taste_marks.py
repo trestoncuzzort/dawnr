@@ -20,7 +20,8 @@ The triage itself is not here: `taste_fresh.py triage-all` runs on the rows file
 2. `triage-all` runs the frozen filter on the rows. `seal` writes each row's decision to a file whose SHA-256 is published before any mark exists. It holds the
    decision of the run (the checklist's answer included), the decision before the checklist (run 5: a row R4 showed counts as shown, whatever the checklist said), the gate's
    outcome of each row, and a `triage` block (the frozen commit, the student model, model and domain files used). `seal` reads the run's run.json and refuses a run that did not use
-   the model or the domain files, did not end, or has another git head than `--head`; it also refuses a report about another scan row than the row's own.
+   the model or the domain files, did not end, or has another git head than `--head`; it also refuses a report about another scan row than the row's own,
+   and a report made without a domain file (`triage-all` goes on when a row has no file in the folder).
 3. `sheet` writes the findings for one person to mark, shown and held together in a shuffled order and with nothing from triage on them: the project, file, function,
    a link, what failed, the input and the sanitizer's line, all taken from the raw scan. `key.json` is the only file that links a card's number to a row. `sheet` will
    not write over a marks.csv that holds a mark or a key.json that differs from the new key.
@@ -474,7 +475,7 @@ def check_run(run: Path, head: str) -> dict:
 def seal_rows(rows: list[dict], run: Path, head: str) -> dict:
     """The sealed content: the run's `triage` block (frozen head, student model, model and domain files used), and for each row its run-4 decision (the decision of the
     run, the checklist's answer included), its run-5 decision (before the checklist), the gate's outcome and what the run says of it. A row with no report, a failed row,
-    an unchecked one, a report made without the model or about another scan row than the row's own makes this refuse (taste_fresh.read_run and more)."""
+    an unchecked one, a report made without the model, without a domain file or about another scan row than the row's own makes this refuse (taste_fresh.read_run and more)."""
     if not rows:
         raise FreshError("the rows file holds no rows")
     triage = check_run(run, head)
@@ -488,6 +489,8 @@ def seal_rows(rows: list[dict], run: Path, head: str) -> dict:
         entry = next(entry for entry in report["rows"] if entry.get("function") == row["function"])
         if not item["model_used"]:
             problems.append(("run4", row["id"], "the report says the model was not used"))
+        if not (report.get("domain") or {}).get("path"):          # triage-all goes on without a file that is not in its folder
+            problems.append(("run4", row["id"], "the report was made without a domain file for the row"))
         if entry.get("scan") != candidate_of(row):
             problems.append(("run4", row["id"], "the report's scan row is not the candidate in the row's scan folder (rows were made again after triage?)"))
         shown_by_r4 = item["rule"] == "R4" or item["overruled"] == "R4"

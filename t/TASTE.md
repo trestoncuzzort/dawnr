@@ -414,7 +414,8 @@ candidate in its row's scan folder and refuses a difference.
 - **seal** writes the decisions of run 4 (the filter with blind domain files and the model) and of run 5 (the same decisions before the checklist) to one
   file, with the gate's outcome of each row and a `triage` block (the frozen commit, the student model, model and domain files used), and prints its SHA-256.
   It reads the run's `run.json` and refuses a run that did not use the model or the domain files, did not end, or has a `git_head` that is not `--head` (a prefix
-  match either way, at least 7 hex characters). It also refuses a row with no report, a failed or unchecked row, and a report about another scan row than the row's own.
+  match either way, at least 7 hex characters). It also refuses a row with no report, a failed or unchecked row, a report
+  made without a domain file, and a report about another scan row than the row's own.
   The digest is published before the sheet exists, and `score` refuses a file with another digest.
 - **sheet** writes one card for each finding, in an order set by a hash, with the project, the file, the function, a link to the code, the failure,
   the input and the sanitizer's line, each value as code. It holds nothing from triage, and it reads only the ids of `--sealed`, which it needs to exist and to

@@ -380,7 +380,7 @@ class World:
         fresh.write_json(self.sealed_ids, {"rows": [{"id": row["id"]} for row in self.rows]})
 
     def report(self, row, decision, *, rule=None, overruled=None, used=True, parsed=True, model_error=None, extra=None):
-        return {"model": {"used": used}, "rows": [{"function": row["function"], "decision": decision, "rule": rule, "overruled": overruled, "model_error": model_error,
+        return {"model": {"used": used}, "domain": {"path": "/d.json"}, "rows": [{"function": row["function"], "decision": decision, "rule": rule, "overruled": overruled, "model_error": model_error,
                                                     "scan": marks.candidate_of(row), "taste": {"parsed": parsed, "decision": decision} if used else None,
                                                     "gate": {"outcome": "ok"}, **(extra or {})}]}
 
@@ -904,6 +904,19 @@ def test_seal_refuses_a_folder_with_no_run_json_a_report_without_the_model_and_a
     with pytest.raises(fresh.FreshError, match="no rows"):
         marks.seal_rows([], run, HEAD)
     assert marks.main(["seal", "--rows", str(empty), "--run", str(run), "--head", HEAD, "--out", str(tmp_path / "s.json")]) == 2
+
+
+@pytest.mark.parametrize("domain", [{"path": None, "project": None, "revision": None}, {}, None])
+def test_seal_refuses_a_report_made_without_the_rows_domain_file(tmp_path, monkeypatch, domain):
+    """The run had a folder of domain files (run.json says so), but one row had no file in it: triage goes on without one, and its report has no path."""
+    world, run = sealed_world(tmp_path, monkeypatch)
+    path = run / f"{fresh.slug(world.rows[1]['id'])}.json"
+    report = json.loads(path.read_text())
+    report["domain"] = domain
+    path.write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(fresh.ScoreRefused) as caught:
+        marks.seal_rows(world.rows, run, HEAD)
+    assert [(row_id, why) for _, row_id, why in caught.value.problems] == [(world.rows[1]["id"], "the report was made without a domain file for the row")]
 
 
 def test_gate_errors_are_counted_over_every_sealed_row_and_printed(tmp_path, capsys):
