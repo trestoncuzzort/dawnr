@@ -14,6 +14,15 @@ ordinary call to the reserved path `__dawnr_macro::NAME` with the macro's argume
 the tree sees inside it (`opened` reads such a call). Every other macro stays a macro node with raw tokens, which a
 reader can only refuse. A file that uses the reserved name itself is not parsed.
 
+A negative number is a minus and a number everywhere in the tree. Where the grammar takes a literal and no expression
+(a pattern, a bound of a range pattern, a generic argument: "LiteralPattern -> -? LiteralExpression",
+https://doc.rust-lang.org/reference/patterns.html), `syn` keeps the minus inside the literal and `syn-serde` 0.3.2
+stops on it. The helper writes the unary minus there, and for a pattern that is one such number, where no expression
+can stand, the reserved pattern `__dawnr_macro::negative(1)` (`negative` reads it).
+
+A file is not parsed when it has one of three forms `syn-serde` 0.3.2 has no node for: a C string (`c"..."`), `&raw
+const` or `&raw mut`, and a `use<...>` bound.
+
 What a tree does NOT tell: the helper does not resolve names. `vec!` is taken to be the standard one, so a reader
 must refuse a file that defines its own (see t/lift_rust.py), and a path such as `min` is only a spelling.
 
@@ -34,7 +43,7 @@ CRATE = HERE / "rust_syntax_helper"
 CASES = HERE / "rust_syntax_cases"
 NAME = "dawnr-rust-syntax"
 BUILD = "cargo build --release --locked"
-FORMAT = 1
+FORMAT = 2
 MARK = "__dawnr_macro"
 MAX_BYTES = 1 << 20
 # The calls the helper writes for a standard macro: vec![a, b] is vec_list, vec![x; n] is vec_repeat, and each of
@@ -149,6 +158,16 @@ def opened(expr: dict) -> tuple[str, list] | None:
     if len(names) == 2 and names[0] == MARK and names[1] in OPENED:
         return names[1], list(call.get("args", []))
     return None
+
+
+def negative(pat: dict) -> dict | None:
+    """The number after the minus, as {"int": TEXT} or {"float": TEXT}, when the pattern is a negative number, else
+    None."""
+    body = pat.get("tuple_struct") if isinstance(pat, dict) else None
+    path = body.get("path") if isinstance(body, dict) else None
+    if not isinstance(path, dict) or [s.get("ident") for s in path.get("segments", [])] != [MARK, "negative"]:
+        return None
+    return body["elems"][0]["lit"]
 
 
 def record(folder: Path = CASES) -> list[str]:

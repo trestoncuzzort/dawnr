@@ -3,7 +3,7 @@
 //! It reads the text of one Rust file on standard input and writes the file's syntax tree on standard output as one
 //! line of JSON. It only parses: nothing in the file is compiled, expanded or run.
 //!
-//! The tree is the one `syn-serde` prints for `syn`'s `File`, with one change. A use of one of the standard macros
+//! The tree is the one `syn-serde` prints for `syn`'s `File`, with two changes. The first: a use of one of the standard macros
 //! named in OPENED (or of `vec!`), written with its bare name and with no attribute on it, becomes an ordinary call
 //! to the reserved path `__dawnr_macro::NAME` whose arguments are the macro's own, so a reader of the tree sees
 //! inside it:
@@ -16,6 +16,16 @@
 //! of expressions. A file that already uses the reserved name is refused, so a call to that path in the tree can
 //! only have come from here.
 //!
+//! The second: a negative number is a minus and a number everywhere. Where the grammar takes a literal and not an
+//! expression, `syn` keeps the minus in the literal's text, and `syn-serde` 0.3.2 stops on such a text (`to_literal`
+//! in its src/lit.rs). A bound of a range pattern and a generic argument are expressions in the tree, so they get
+//! the unary minus they would have elsewhere. A pattern that is one negative number has no expression to hold it and
+//! becomes a pattern with the reserved path:
+//!
+//!     -1 => ...             __dawnr_macro::negative(1) => ...
+//!     -9..=-2 => ...        the range from -(9) to -(2)
+//!     Shift<-1>             Shift<{-(1)}>, without the braces
+//!
 //! Exit status: 0 with the JSON; 2 when standard input is not UTF-8 text; 3 for a file that does not parse (the
 //! message names the line); 4 for a file that uses the reserved name; 70 when the helper itself failed.
 use std::io::{self, Read, Write};
@@ -24,10 +34,13 @@ use std::{process, thread};
 use syn::parse::ParseStream;
 use syn::punctuated::Punctuated;
 use syn::visit_mut::{self, VisitMut};
-use syn::{Expr, ExprCall, ExprPath, Ident, Item, Macro, Path, PathSegment, Stmt, Token};
+use syn::{
+    Expr, ExprCall, ExprLit, ExprPath, ExprUnary, Ident, Item, Lit, Macro, Pat, PatTupleStruct, Path, PathSegment, Stmt,
+    Token, UnOp,
+};
 
 /// The version of what is written. t/rust_syntax.py refuses a helper that writes another.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const MARK: &str = "__dawnr_macro";
 /// Standard macros whose arguments are a comma-separated list of expressions. `vec!` has its two forms below.
 const OPENED: &[&str] = &[
@@ -56,13 +69,18 @@ fn bare_name(mac: &Macro) -> Option<String> {
     None
 }
 
-/// The call `__dawnr_macro::name(args)`.
-fn call(name: &str, args: Vec<Expr>) -> Expr {
+/// The path `__dawnr_macro::name`.
+fn reserved(name: &str) -> Path {
     let span = proc_macro2::Span::call_site();
     let mut segments = Punctuated::<PathSegment, Token![::]>::new();
     segments.push(PathSegment::from(Ident::new(MARK, span)));
     segments.push(PathSegment::from(Ident::new(name, span)));
-    let func = Expr::Path(ExprPath { attrs: Vec::new(), qself: None, path: Path { leading_colon: None, segments } });
+    Path { leading_colon: None, segments }
+}
+
+/// The call `__dawnr_macro::name(args)`.
+fn call(name: &str, args: Vec<Expr>) -> Expr {
+    let func = Expr::Path(ExprPath { attrs: Vec::new(), qself: None, path: reserved(name) });
     let mut list = Punctuated::<Expr, Token![,]>::new();
     for arg in args {
         list.push(arg);
@@ -95,6 +113,17 @@ fn open(mac: &Macro) -> Option<Expr> {
     None
 }
 
+/// The number after the minus, when a literal's text starts with one. Any other literal is None.
+fn after_minus(lit: &Lit) -> Option<ExprLit> {
+    let text = match lit {
+        Lit::Int(number) => number.to_string(),
+        Lit::Float(number) => number.to_string(),
+        _ => return None,
+    };
+    let lit = syn::parse_str::<Lit>(text.strip_prefix('-')?).ok()?;
+    Some(ExprLit { attrs: Vec::new(), lit })
+}
+
 struct Opener {
     count: usize,
 }
@@ -109,8 +138,28 @@ impl VisitMut for Opener {
             *e = new;
             self.count += 1;
         }
+        if let Expr::Lit(l) = e {
+            if let Some(number) = after_minus(&l.lit) {
+                let attrs = std::mem::take(&mut l.attrs);
+                let op = UnOp::Neg(Default::default());
+                *e = Expr::Unary(ExprUnary { attrs, op, expr: Box::new(Expr::Lit(number)) });
+            }
+        }
         // The arguments of an opened macro are visited here, so a macro inside one is opened too.
         visit_mut::visit_expr_mut(self, e);
+    }
+
+    fn visit_pat_mut(&mut self, p: &mut Pat) {
+        if let Pat::Lit(l) = p {
+            if let Some(number) = after_minus(&l.lit) {
+                let attrs = std::mem::take(&mut l.attrs);
+                let mut elems = Punctuated::new();
+                elems.push(Pat::Lit(number));
+                let path = reserved("negative");
+                *p = Pat::TupleStruct(PatTupleStruct { attrs, qself: None, path, paren_token: Default::default(), elems });
+            }
+        }
+        visit_mut::visit_pat_mut(self, p);
     }
 
     fn visit_stmt_mut(&mut self, s: &mut Stmt) {

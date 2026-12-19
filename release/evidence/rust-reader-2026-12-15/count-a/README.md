@@ -138,5 +138,12 @@ safe outcome. They are the only two files of the collection with a negative numb
 `(Side::Right, -1)` in the first, `-1 =>` in the second). `syn` 2.0.119 can read a negative number as one literal
 with the minus sign in its text (`parse_negative_lit` in its `src/lit.rs`: `repr.insert(0, '-');`), and
 `syn-serde` 0.3.2, which writes the tree, turns a literal's text back into tokens and expects the first to be a
-literal (`to_literal` in its `src/lit.rs`), which `-` is not. The helper is not fixed yet. Until it is, what else
-the reader would refuse in these five functions is not known.
+literal (`to_literal` in its `src/lit.rs`), which `-` is not. The helper was not fixed when this count was made.
+
+Fixed on 2026-12-19: the helper writes a negative number as a minus and a number (`t/rust_syntax_helper/src/main.rs`).
+Over the same collection, the same reader still reads 6 functions, and the other 726 rows are the same. The five have
+reasons of their own now: `insert` and `remove` in `avl_tree.rs` are `generics`, `if-let` and `mut-ref-param`,
+`take_min` is those three and `datatype`, `merge` is `calls-other-method`, `datatype`, `generics`, `reference` and
+`std-method`, and `find_eulerian_path` is `datatype`, `pattern`, `std-call`, `std-method`, `tuple` and `vec-repeat`. To
+count that way: `python3 t/lift_rust_census.py FOLDER --out DIR --reading-only`, which gives the 731 rows of this record
+with the helper as it was.

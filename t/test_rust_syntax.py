@@ -70,6 +70,22 @@ def test_any_other_macro_stays_a_macro():
     assert rs.opened(init(others[0])) is None
 
 
+def test_a_negative_number_is_a_minus_and_a_number_wherever_it_stands():
+    minus = lambda kind, text: {"unary": {"op": "-", "expr": {"lit": {kind: text}}}}       # noqa: E731
+    (tail,) = stmts("negative", "sign")
+    pats = [arm["pat"] for arm in tail["expr"][0]["match"]["arms"]]
+    assert rs.negative(pats[0]) == {"int": "1"}                                             # -1 =>
+    assert (pats[1]["range"]["start"], pats[1]["range"]["end"]) == (minus("int", "9"), minus("int", "2"))
+    assert pats[2] == {"lit": {"int": "5"}} and [rs.negative(p) for p in pats[1:]] == [None] * 3
+    (tail,) = stmts("negative", "below")
+    assert rs.negative(tail["expr"][0]["match"]["arms"][0]["pat"]) == {"float": "1.5"}      # -1.5 =>
+    (tail,) = stmts("negative", "shifted")                                                  # Shift::<-1>
+    last = tail["expr"][0]["path"]["segments"][-1]
+    assert last["arguments"]["angle_bracketed"]["args"] == [{"const": minus("int", "1")}]
+    (tail,) = stmts("negative", "negated")                                                  # -1 - x, as it always was
+    assert tail["expr"][0]["binary"]["left"] == minus("int", "1")
+
+
 def test_the_functions_come_with_their_lines():
     tree = rs.recorded("macros")
     text = (rs.CASES / "macros.rs").read_text(encoding="utf-8").splitlines()

@@ -157,6 +157,7 @@ EXPECT = {
     "std_glob": {"plain": "import"},
     "file_macro": {"plain": "file-macro"},
     "file_attribute": {"plain": "file-attribute"},
+    "negative": {"sign": "match", "below": "float", "shifted": "datatype", "negated": "ok"},
 }
 
 EVERY = [(case, fn, want) for case, fns in EXPECT.items() for fn, want in fns.items()]
