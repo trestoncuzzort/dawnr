@@ -278,15 +278,20 @@ so, a hidden file reads as one comment line that says so, and a line that names 
 
 `sysinfo` reads the build machine's live state: processes, memory, disk, installed
 packages and service status. It accepts only recognized read-only command shapes,
-including `df -h`, `free -m` and `systemctl status`. The parser rejects substitutions,
-background jobs and writing redirections, and reconstructs the command from quoted
-words. The shell and its utilities resolve through a PATH that excludes the
+including `df -h`, `free -m` and `systemctl status`. For each program the table in
+`locallm/dawnr_agent/system.py` names the options and the verbs that are allowed, by their
+whole names, and anything else is refused: programs take shortened names (`date --fil=F`
+reads F, `ip a a` adds an address), and `make version` is a target in somebody's Makefile.
+Only a filter (`grep`, `head`, `sort` and the like) may stand after a `|`. The parser rejects
+substitutions, background jobs and writing redirections, and reconstructs the command from
+quoted words. The shell and its utilities resolve through a PATH that excludes the
 repository roots and relative entries. File contents belong to the file tools
 and sandboxed `sh`.
 
 This is an allowlist, not a sandbox: a mistaken read-only classification is still
-a defect. Its negative controls include service stops, settings changes, output
-redirection and shell substitutions. No `pc` tool is registered, even when the
+a defect. Its negative controls (`locallm/test_dawnr_sysinfo.py`, `locallm/test_dawnr_cli.py`)
+include service stops, settings changes, output redirection, shell substitutions, programs
+run from the repository, files read through `/proc`, and other programs' environments. No `pc` tool is registered, even when the
 operator enables the network or supplies approval. Direct legacy `pc` calls return
 a refusal without starting a process.
 
