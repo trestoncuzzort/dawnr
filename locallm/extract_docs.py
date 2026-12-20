@@ -39,7 +39,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from fractions import Fraction
 from pathlib import Path
 
@@ -48,6 +48,7 @@ from locallm import cite_docs, doc_read, rag_cite, rag_rgb  # noqa: E402
 from locallm.dawnr_retrieval.bm25 import UNSPACED, tokenize_any  # noqa: E402
 
 NONE = "NONE"
+UNUSABLE = "the model's reply could not be used; this says nothing about the document"
 SYSTEM = ("You fill in one field from the numbered sentences of a document. Reply with the number of the sentence that "
           "states the field's value, then the exact words of that sentence that are the value and nothing more, like "
           "`S3: 4417`. If no sentence states it, reply " + NONE + ".")
@@ -61,19 +62,24 @@ VALUE_SYSTEM = ("You answer a question from a passage. Reply with JSON: {\"answe
 VALUE_SCHEMA = {"type": "object", "properties": {"answer": {"type": ["string", "null"]}}, "required": ["answer"]}
 WHOLE = 40                     # a document of at most this many sentences is read whole
 # a piece: a character of a script written without spaces (Han, kana, Hangul, Thai: any run of characters can be a
-# value there), else a word or number whole, else one other mark
+# value there), else a word or number whole, else one other mark. A minus sign (the hyphen or U+2212) that touches a
+# number and follows no word belongs to it: cut off as a mark, it left "The amount is -250 dollars" stating 250
 _SPACED = f"[^\\W{UNSPACED}]"
-PIECE = re.compile(f"[{UNSPACED}]|{_SPACED}+(?:[.,'’:/-]{_SPACED}+)*|[^\\w\\s]")
+_SIGN, _MONEY = "[-\u2212]", "[$\u20ac\u00a3\u00a5\u20b9]"
+_NO_WORD = f"(?<!{_SPACED})(?<![)\\]-])"
+PIECE = re.compile(f"[{UNSPACED}]|(?:{_NO_WORD}{_SIGN}(?=\\d))?{_SPACED}+(?:[.,'’:/-]{_SPACED}+)*|[^\\w\\s]")
+_MINUS_MONEY = re.compile(f"{_NO_WORD}{_SIGN}{_MONEY}\\s?(?=\\d)")      # -$250
 REPLY = re.compile(r"S(\d+): (.+)", re.S)
 FIELD = re.compile(r"\s*([^\W\d][\w -]*?)\s*(?:\((number|date|text)\))?\s*(?:[:：]\s*(.*))?$", re.S)     # a name in any script
-NUMBER = re.compile(r"-?\d[\d.,]*\d|-?\d")                  # a numeric piece: digits, with separators only inside
+NUMBER = re.compile(r"[-\u2212]?\d[\d.,]*\d|[-\u2212]?\d")      # a numeric piece: digits, with separators only inside
 # The two ways a number is written. 1,250.00 is English and 1.250,00 continental; 1.250 and 1,250 can be either.
 _ENGLISH = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 _CONTINENTAL = re.compile(r"-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?")
 _SURELY_CONTINENTAL = re.compile(r"-?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+,\d{2})")     # both separators, or a comma and two decimals
 _SURELY_ENGLISH = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+\.\d+|\d+\.\d{1,2})")
 _DATES = ("%Y-%m-%d", "%d %B %Y", "%B %d, %Y", "%B %d %Y", "%d %b %Y", "%b %d, %Y", "%b %d %Y", "%B %Y")
-_NUMERIC_DATE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})")
+_NUMERIC_DATE = re.compile(r"(?<![\w/.-])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?![\w/-])")
+TWO_WAYS = "the date can be read day first or month first"
 
 
 def read_field(text: str) -> dict:
@@ -109,6 +115,7 @@ def runs(sentence: str, longest: int = 7) -> list[str]:
 def read_number(text: str) -> tuple[Fraction | None, Fraction | None]:
     """(the English reading, the continental reading) of a numeric piece, None where it is not written that way:
     `1,250.00` is (1250, None), `1.250,00` is (None, 1250), `1.250` is (1.25, 1250), `1,2,3` is (None, None)."""
+    text = text.replace("\u2212", "-")
     english = Fraction(text.replace(",", "")) if _ENGLISH.fullmatch(text) else None
     continental = Fraction(text.replace(".", "").replace(",", ".")) if _CONTINENTAL.fullmatch(text) else None
     return english, continental
@@ -118,7 +125,7 @@ def convention(sentences: list[str]) -> str:
     """How the document writes numbers: `continental` when it has a number that can only be continental and of a
     sure kind (`1.250,00`, `12,50`) and none that is surely English (`1,250.00`, `12.5`); `mixed` when it has both;
     else `english`, which is also how a number is read when nothing in the document decides."""
-    seen = {p for s in sentences for p, _ in pieces(s) if p[0].isdigit() or p[0] == "-"}
+    seen = {p.lstrip("-\u2212") for s in sentences for p, _ in pieces(s) if p[0].isdigit() or p[0] in "-\u2212"} - {""}
     continental = any(_SURELY_CONTINENTAL.fullmatch(p) for p in seen)
     english = any(_SURELY_ENGLISH.fullmatch(p) for p in seen)
     return "mixed" if continental and english else "continental" if continental else "english"
@@ -126,11 +133,24 @@ def convention(sentences: list[str]) -> str:
 
 def typed_spans(kind: str, sentence: str) -> list[str]:
     """The runs of the sentence that read as the field's kind, the longest reading of each place only: for a number
-    its own piece (`1,250.00`, not `$1,250.00, payable`), for a date the whole date (`March 3, 2026`, not `3, 2026`)."""
+    its own piece (`1,250.00`, not `$1,250.00, payable`) with its minus sign (`-250`, `-$250`), for a date the whole
+    date (`March 3, 2026`, not `3, 2026`)."""
     if kind == "number":
-        return list(dict.fromkeys(p for p, _ in pieces(sentence) if NUMBER.fullmatch(p) and read_number(p) != (None, None)))
+        signed = {m.end(): m.start() for m in _MINUS_MONEY.finditer(sentence)}
+        return list(dict.fromkeys(sentence[signed.get(m.start(), m.start()):m.end()] for m in PIECE.finditer(sentence)
+                                  if NUMBER.fullmatch(m.group(0)) and read_number(m.group(0)) != (None, None)))
     good = [r for r in runs(sentence) if r[0].isalnum() and r[-1].isalnum() and typed(kind, r)[1] is None]
     return [r for r in good if not any(r != other and r in other for other in good)]
+
+
+def _bare(words: str) -> str:
+    """Words without what a model adds to a number or a date, or leaves off it: the sign, the currency, an end mark."""
+    return re.sub(f"^(?:{_SIGN}|{_MONEY}|\\s)+|(?:{_MONEY}|[\\s.,;])+$", "", words)
+
+
+def unread_dates(texts: list[str]) -> list[str]:
+    """The dates of the sentences that can be read day first or month first (`03/04/2026`)."""
+    return list(dict.fromkeys(m.group(0) for t in texts for m in _NUMERIC_DATE.finditer(t) if typed("date", m.group(0))[1] == TWO_WAYS))
 
 
 def grammar(sentences: list[str], kind: str = "text") -> str:
@@ -210,7 +230,7 @@ def typed(kind: str, words: str, numbers: str = "english") -> tuple[object, str 
     document's `convention`: it decides a number that can be read two ways (`1.250`), and where the document
     writes numbers both ways such a number is not taken."""
     if kind == "number":
-        m = NUMBER.search(words)
+        m = NUMBER.search(re.sub(f"^({_SIGN}){_MONEY}\\s?", "-", words))
         if not m:
             return None, "the words picked hold no number"
         english, continental = read_number(m.group(0))
@@ -233,13 +253,16 @@ def typed(kind: str, words: str, numbers: str = "english") -> tuple[object, str 
         m = _NUMERIC_DATE.fullmatch(text)
         if m:
             a, b, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
-            if a > 12 >= b:
-                return f"{year:04d}-{b:02d}-{a:02d}", None
-            if b > 12 >= a:
-                return f"{year:04d}-{a:02d}-{b:02d}", None
-            if a == b and a <= 12:
-                return f"{year:04d}-{a:02d}-{b:02d}", None
-            return None, "the date can be read day first or month first"
+            read = set()
+            for month, day in ((a, b), (b, a)):
+                try:
+                    read.add(date(year, month, day))
+                except ValueError:                              # 30/02/2026 is no day, read either way
+                    pass
+            if len(read) == 1:
+                return read.pop().isoformat(), None
+            if read:
+                return None, TWO_WAYS
         return None, "the words picked do not read as a date"
     return words, None
 
@@ -272,6 +295,8 @@ def candidates(sentences: list[dict], field: dict, whole: int = WHOLE, k: int = 
 
 
 def ask(host: str, field: dict, texts: list[str], post=rag_rgb._post) -> str:
+    """The source-span reading: `S<n>: words`, NONE when the model says no sentence states it, "" when its reply
+    cannot be used."""
     response_format = held_schema(texts, field["kind"])
     labels = response_format["json_schema"]["schema"]["properties"]["sentence"]["enum"]
     if labels == [NONE]:                                         # nothing of the field's kind: no model is asked
@@ -282,7 +307,7 @@ def ask(host: str, field: dict, texts: list[str], post=rag_rgb._post) -> str:
     reply = post(f"http://{host}/v1/chat/completions", body)["choices"][0]["message"]["content"] or ""
     try:
         result = json.loads(reply)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return ""
     if not isinstance(result, dict) or set(result) != {"sentence", "words"}:
         return ""
@@ -293,24 +318,28 @@ def ask(host: str, field: dict, texts: list[str], post=rag_rgb._post) -> str:
         return ""
     n = int(label[1:])
     words = words.strip()
+    if field["kind"] != "text":                                  # "250" or "$-250" for the sentence's "-250": take the span whole
+        spans = typed_spans(field["kind"], texts[n - 1])
+        same = [x for x in spans if x == words] or [x for x in spans if _bare(x) == _bare(words)]
+        return f"S{n}: {same[0]}" if len(same) == 1 else ""
     if not words or words not in texts[n - 1]:
-        return ""
-    if field["kind"] != "text" and words not in typed_spans(field["kind"], texts[n - 1]):
         return ""
     return f"S{n}: {words}"
 
 
 def ask_value(host: str, field: dict, texts: list[str], post=rag_rgb._post) -> str | None:
-    """The free reading: the value in as few words as state it, held only to a JSON Schema; None for null or a reply
-    that is not that JSON."""
+    """The free reading: the value in as few words as state it, held only to a JSON Schema; None when the model says
+    the passage does not state it, "" when its reply is not that JSON."""
     body = {"messages": value_messages(field, texts), "temperature": 0, "max_tokens": 120,
             "response_format": {"type": "json_schema", "json_schema": {"schema": VALUE_SCHEMA}}}
     reply = post(f"http://{host}/v1/chat/completions", body)["choices"][0]["message"]["content"] or ""
     try:
-        value = json.loads(reply).get("answer")
-    except (ValueError, AttributeError):
+        value = json.loads(reply)["answer"]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return ""
+    if value is None or (isinstance(value, str) and not value.strip()):
         return None
-    return " ".join(value.split()) if isinstance(value, str) and value.strip() else None
+    return " ".join(value.split()) if isinstance(value, str) else ""
 
 
 def show(x: Fraction) -> str:
@@ -337,6 +366,8 @@ def held(value: str | None, named: tuple[int, str] | None, texts: list[str]) -> 
     not taken. `value` is the free reading; `named` is the source-span reading, of which only the sentence is used."""
     if value is None:
         return "no sentence shown states it"
+    if not value:
+        return UNUSABLE
     holders = [n for n, s in enumerate(texts, 1) if stated_in(value, s)]
     if not holders:
         return "the words given for it are not in the document"
@@ -365,7 +396,11 @@ def extract(host: str, fields: list[dict], sentences: list[dict], post=rag_rgb._
             asked = free[i] is not None and any(stated_in(free[i], s) for s in texts[i])   # else `held` needs no second reading
             found = held(free[i], parse(ask(host, field, texts[i], post), texts[i]) if asked else None, texts[i])
         else:
-            found = parse(ask(host, field, texts[i], post), texts[i]) or "no sentence shown states it"
+            reply = ask(host, field, texts[i], post)
+            found = parse(reply, texts[i]) or ("no sentence shown states it" if reply == NONE else UNUSABLE)
+            two_ways = unread_dates(texts[i]) if field["kind"] == "date" and reply == NONE else []
+            if two_ways:
+                found += f", but for {', '.join(two_ways[:3])}, which can be read day first or month first"
         if isinstance(found, str):
             rows.append(dict(row, why=found))
             continue

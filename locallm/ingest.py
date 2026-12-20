@@ -673,14 +673,18 @@ class _TextOnly(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.out: list[str] = []
         self._drop = 0
+        self._up = 0              # how many sup and sub elements are open
+        self._raised = False      # whether the last text was inside one
 
     def handle_starttag(self, tag: str, attrs) -> None:
+        self._up += tag in ("sup", "sub")
         if tag in _DROP_CONTENT:
             self._drop += 1
         elif tag in _BLOCK_TAGS:
             self.out.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
+        self._up = max(0, self._up - (tag in ("sup", "sub")))
         if tag in _DROP_CONTENT:
             # Never below zero: html.parser is documented not to "check that end
             # tags match start tags", so a stray </script> in a badly written
@@ -691,11 +695,19 @@ class _TextOnly(HTMLParser):
             self.out.append("\n")
 
     def handle_data(self, data: str) -> None:
-        if not self._drop:
-            self.out.append(data)
+        if not self._drop and data:
+            self.out.append(data if self._raised == (self._up > 0) else after_seam(self.out, data))
+            self._raised = self._up > 0
 
     def text(self) -> str:
         return _tidy("".join(self.out))
+
+
+def after_seam(out: list[str], data: str) -> str:
+    """Text that follows a change to or from raised or lowered text, with a space before it only where two digits
+    would meet: 250 with the footnote mark 1 is not 2501, and ten to the sixth is not 106. `1st` and `H2O` stay whole."""
+    before = next((s for s in reversed(out) if s), "")
+    return " " + data if before[-1:].isdigit() and data[:1].isdigit() else data
 
 
 def _tidy(text: str, keep_tabs: bool = False) -> str:
@@ -798,6 +810,7 @@ def _local(tag: str) -> str:
 # is the reference implementation, and it is READ rather than depended on: it
 # pulls lxml, and the dependency claim here is PyTorch and Tk.
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _PKG_RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _RT_OFFICE_DOCUMENT = ("http://schemas.openxmlformats.org/officeDocument/2006/"
                        "relationships/officeDocument")
@@ -842,15 +855,27 @@ def _docx_text(root: ET.Element) -> str:
     from the file rather than from us: a table inside a table inside a text box
     is ordinary, and a file built to nest ten thousand deep would otherwise hit
     Python's recursion limit as a crash instead of a sentence.
+
+    ONCE EACH. Word writes a text box twice, as mc:Choice and as mc:Fallback for
+    an older reader, of which a reader takes one (ECMA-376 part 3, section
+    9.3); and tracked text that was moved is in w:moveFrom, where it was, and
+    in w:moveTo, where it is now.
     """
     out: list[str] = []
-    stack = [(root, iter(root))]
+    up = raised = False           # this run, and the last text, raised or lowered
+    stack = [(root, iter(root), 0)]
     while stack:
-        _, kids = stack[-1]
+        _, kids, start = stack[-1]
         for child in kids:
             tag = child.tag
+            if tag == _W + "moveFrom" or (tag == _MC + "Fallback" and "".join(out[start:]).strip()):
+                continue
             if tag == _W + "t":
-                out.append(child.text or "")
+                if child.text:
+                    out.append(child.text if up == raised else after_seam(out, child.text))
+                    raised = up
+            elif tag == _W + "vertAlign":
+                up = child.get(_W + "val") in ("superscript", "subscript")
             elif tag in (_W + "tab", _W + "ptab"):
                 out.append("\t")
             elif tag in (_W + "br", _W + "cr"):
@@ -860,10 +885,14 @@ def _docx_text(root: ET.Element) -> str:
                                        # escape because it is invisibly
                                        # different from "-" in source
             else:
-                stack.append((child, iter(child)))
+                if tag == _W + "txbxContent":      # a box inside a paragraph
+                    out.append("\n")
+                elif tag == _W + "r":
+                    up = False
+                stack.append((child, iter(child), len(out)))
                 break
         else:
-            done, _ = stack.pop()
+            done, _, _ = stack.pop()
             if done.tag == _W + "p":
                 out.append("\n")
     return _tidy("".join(out), keep_tabs=True)

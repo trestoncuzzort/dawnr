@@ -144,6 +144,34 @@ def test_the_command_shows_the_call_or_the_question(tmp_path, capsys, monkeypatc
     assert tc.main(["--host", "h:1", "--tools", str(tmp_path / "absent.json"), "Hi"]) == 2
 
 
+@pytest.mark.parametrize("text, want", [
+    ("Set the freezer to -5 degrees.", {-5}), ("Set it to \u22125.", {-5}), ("a change of -$1,200", {-1200}), ("set it to minus 5", {-5}), ("negative five degrees", {-5}),
+    ("minus twenty five", {-20, -25, 5}), ("10 minus 5", {10, 5, -5}), ("the price minus 5 dollars", {5, -5}), ("between 3 -5", {3, 5, -5}), ("5 - 10", {5, 10}),
+    ("- 2 eggs\n-3 pears", {2, 3, -3}), ("-4% growth", {-4, Fraction(-1, 25)}), ("to -5 thousand", {-5, 1000, -5000}), ("5 thousand", {5, 1000, 5000})])
+def test_a_minus_sign_is_part_of_the_number(text, want):
+    """"Set the freezer to -5 degrees" let a call with 5 through."""
+    assert tc.numbers(text) == want
+
+
+def test_a_call_with_the_other_sign_becomes_a_question():
+    freezer = {"type": "function", "function": {"name": "set", "parameters": {"type": "object", "required": ["celsius"], "properties": {"celsius": {"type": "integer"}}}}}
+    said = user("Set the freezer to -5 degrees.")
+    assert tc.check([freezer], said, call("set", celsius=-5))["action"] == "call" and tc.check([freezer], said, call("set", celsius=5))["action"] == "ask"
+
+
+@pytest.mark.parametrize("tool", [{"type": "function", "function": "oops"}, 5, {"name": 5}, {"name": "f", "parameters": [1]}, {"name": "f", "parameters": "x"},
+                                  {"name": "f", "parameters": {"properties": ["a"]}}, {"name": "f", "parameters": {"required": 3}}, {"name": "f", "parameters": {"required": [3]}}])
+def test_a_tool_in_no_shape_is_refused_by_name(tool, tmp_path, capsys):
+    with pytest.raises(ValueError):
+        tc.spec(tool)
+    (tmp_path / "tools.json").write_text(json.dumps([tool]))
+    assert tc.main(["--host", "h:1", "--tools", str(tmp_path / "tools.json"), "Hi"]) == 2 and "tools.json" in capsys.readouterr().err
+
+
+def test_content_parts_that_hold_no_text_are_passed_over():
+    assert tc.said([{"role": "user", "content": [{"type": "text", "text": "Lisbon"}, {"type": "text", "text": 5}, {"type": "image_url"}, 7]}, {"role": "user", "content": 5}]) == "Lisbon\n"
+
+
 def test_numbers_are_read_as_a_person_writes_them():
     assert tc.numbers("20% off, 1,250.50 dollars, minus -5, a dozen") >= {Fraction(20), Fraction(1, 5), Fraction("1250.5"), Fraction(-5), Fraction(5), Fraction(12)}
     assert Fraction(123) not in tc.numbers("items 1,2,3") and tc.numbers("from 5-10") == {Fraction(5), Fraction(10)}

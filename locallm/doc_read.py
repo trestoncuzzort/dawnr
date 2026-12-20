@@ -199,6 +199,19 @@ def _rows_text(rows: list) -> str:
     return "\n".join("\t".join(cell.replace("\t", " ").replace("\n", " ") for cell in row).rstrip("\t") for row in rows)
 
 
+def _runs(runs: list, tag: str) -> str:
+    """The text of runs, each (its element, whether it is raised or lowered): a footnote mark after a number is kept
+    apart from its digits (ingest.after_seam)."""
+    out: list = []
+    raised = False
+    for node, up in runs:
+        text = "".join(t.text or "" for t in node.iter(tag))
+        if text:
+            out.append(text if up == raised else ingest.after_seam(out, text))
+            raised = up
+    return "".join(out)
+
+
 def _xlsx(path: Path) -> tuple[list, str]:
     with _open(path, "a spreadsheet") as zf:
         book = _part(zf, "xl/workbook.xml")
@@ -210,7 +223,7 @@ def _xlsx(path: Path) -> tuple[list, str]:
         shared = _part(zf, "xl/sharedStrings.xml")
         strings = []
         for si in (shared.iter(_S + "si") if shared is not None else []):      # a string, or runs of one; not its phonetic guide
-            strings.append("".join(t.text or "" for node in si if node.tag != _S + "rPh" for t in ([node] if node.tag == _S + "t" else node.iter(_S + "t"))))
+            strings.append(_runs([(node, (node.find(f"{_S}rPr/{_S}vertAlign") is not None)) for node in si if node.tag != _S + "rPh"], _S + "t"))
         styles = _part(zf, "xl/styles.xml")
         codes = {int(f.get("numFmtId")): f.get("formatCode") or "" for f in (styles.iter(_S + "numFmt") if styles is not None else [])
                  if (f.get("numFmtId") or "").isdigit()}
@@ -267,7 +280,18 @@ def _drawing_text(root) -> list:
     """The paragraphs of a slide or a notes page, a line each; a line break inside one is a space."""
     lines = []
     for para in (root.iter(_A + "p") if root is not None else []):
-        text = "".join((node.text or "") if node.tag == _A + "t" else " " if node.tag in (_A + "br", _A + "tab") else "" for node in para.iter())
+        out: list = []
+        up = raised = False
+        for node in para.iter():
+            if node.tag == _A + "r":
+                mark = node.find(_A + "rPr")
+                up = mark is not None and mark.get("baseline", "0") != "0"
+            elif node.tag == _A + "t" and node.text:
+                out.append(node.text if up == raised else ingest.after_seam(out, node.text))
+                raised = up
+            elif node.tag in (_A + "br", _A + "tab"):
+                out.append(" ")
+        text = "".join(out)
         if text.strip():
             lines.append(text.strip())
     return lines

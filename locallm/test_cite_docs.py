@@ -33,9 +33,46 @@ def test_pick_ranks_by_shared_words_and_finds_nothing_for_an_unrelated_question(
 
 def test_render_shows_each_claim_with_its_quote_and_source_or_says_it_is_not_there(tmp_path):
     docs = [{"title": "notes.txt, part 1", "sentences": ["Its door code is 4417."]}]
-    out = cd.render("%<4417>%(Document 1)%[Its door code is 4417.]%", docs)
+    out = cd.render([("4417", 1, "Its door code is 4417.")], docs)
     assert out.splitlines() == ["4417", '    "Its door code is 4417."', "    (notes.txt, part 1)"]
-    assert cd.render(rc.REJECT, docs).startswith("NOT IN YOUR FILES")
+    assert cd.render([], docs).startswith("NOT IN YOUR FILES")
+    unusable = cd.render(None, docs)
+    assert unusable.startswith("NO USABLE REPLY") and "NOT IN YOUR FILES" not in unusable
+    assert "\x1b" not in cd.render([("a\x1b[2J", 1, "b\x1b[1A")], docs)     # nothing a file says moves the terminal's cursor
+
+
+def answering(content):
+    return lambda url, body: {"choices": [{"message": {"content": content if isinstance(content, str) else json.dumps(content)}}]}
+
+
+def test_a_quote_is_the_whole_sentence_and_a_claim_may_say_anything():
+    """The claims went through a `%<...>%(...)%[...]%` string and back, which cut `12[1]% last year` short and threw
+    away a claim with a percent sign in it as "not in your files"."""
+    said = ["Revenue grew 12[1]% last year.", "Costs fell by <5%."]
+    docs = [{"title": "rep.txt, part 1", "sentences": said}]
+    claims = [{"claim": "Revenue grew 12%\nlast year", "source": f"Document 1: {said[0]}"}, {"claim": "costs < 5% " + "x" * 200, "source": f"Document 1: {said[1]}"},
+              {"claim": "and again", "source": f"Document 1: {said[1]}"}]
+    got = cd.ask("h:1", "how did it go?", docs, post=answering({"refused": False, "claims": claims}))
+    assert got == [("Revenue grew 12% last year", 1, said[0]), ("costs < 5% " + "x" * 200, 1, said[1]), ("and again", 1, said[1])]
+    assert f'    "{said[0]}"' in cd.render(got, docs).splitlines()
+
+
+def test_a_reply_that_cannot_be_used_is_not_called_an_absent_answer(tmp_path, monkeypatch, capsys):
+    f = tmp_path / "notes.txt"
+    f.write_text(NOTES, encoding="utf-8")
+    docs = [{"title": "a", "sentences": ["Its door code is 4417."]}]
+    good = {"claim": "4417", "source": "Document 1: Its door code is 4417."}
+    for reply in ("", "The code is 4417.", {"refused": True, "claims": [good]}, {"refused": False, "claims": []}, {"refused": False, "claims": [good] * 9},
+                  {"refused": False, "claims": [dict(good, claim=" ")]}, {"refused": False, "claims": ["4417"]}, {"refused": 0, "claims": [good]}):
+        assert cd.ask("h:1", "door code?", docs, post=answering(reply)) is None, reply
+    for claims, code, start in ((None, 1, "NO USABLE REPLY"), ([], 0, "NOT IN YOUR FILES")):
+        monkeypatch.setattr(cd, "ask", lambda *_a, claims=claims, **_k: claims)
+        assert cd.main(["--host", "h:1", "what is the door code?", str(f)]) == code and capsys.readouterr().out.startswith(start)
+
+
+def test_a_fullwidth_decimal_point_is_not_the_end_of_a_sentence():
+    assert cd.sentences("\u5229\u7387\u306f\uff13\uff0e\uff15\uff05\u3067\u3059\u3002\u6b21\u306e\u6587\u3067\u3059\uff0e\u4ee5\u4e0a\u3067\u3059\u3002") == [
+        "\u5229\u7387\u306f\uff13\uff0e\uff15\uff05\u3067\u3059\u3002", "\u6b21\u306e\u6587\u3067\u3059\uff0e", "\u4ee5\u4e0a\u3067\u3059\u3002"]
 
 
 def test_ask_uses_a_json_schema_with_only_exact_source_sentences():
@@ -45,7 +82,7 @@ def test_ask_uses_a_json_schema_with_only_exact_source_sentences():
     def post(url, body):
         seen.update(body)
         return {"choices": [{"message": {"content": json.dumps({"refused": True, "claims": []})}}]}
-    assert cd.ask("h:1", "door code?", docs, post=post) == rc.REJECT
+    assert cd.ask("h:1", "door code?", docs, post=post) == []
     schema = seen["response_format"]["json_schema"]
     assert schema["name"] == cd.CITE_SCHEMA_NAME and schema["strict"] is True
     assert schema["schema"]["properties"]["claims"]["items"]["properties"]["source"]["enum"] == [
@@ -60,7 +97,7 @@ def test_ask_discards_claims_not_bound_to_one_of_the_source_sentences():
         return {"choices": [{"message": {"content": json.dumps({
             "refused": False, "claims": [{"claim": "4417", "source": "Document 1: The code is 1234."}],
         })}}]}
-    assert cd.ask("h:1", "door code?", docs, post=post) == ""
+    assert cd.ask("h:1", "door code?", docs, post=post) is None
 
 
 ZH = "发票编号为2291。应付总额为1250美元，须于2026年3月3日前支付。如有疑问，请联系accounts@harbor.example。货物将运至码头办公室。"

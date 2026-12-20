@@ -317,7 +317,10 @@ its page), in any script: sentences are found by
 Unicode's rules, so a Chinese, Arabic or Hindi document is read sentence by
 sentence, and an amount written `1.250,00` is read as a person there would
 read it. Only English has been measured. `cite` answers in claims that each quote
-one of your sentences word for word, or says the files do not hold the answer. `extract` fills each field
+one of your sentences word for word, or says the files do not hold the answer. When the model's reply cannot be
+used, both commands say that, and do not report it as missing from your files. A number is read as it is written: a
+minus sign counts, but a word after it does not (`1.2 million` is 1.2), nor do the brackets accounts put around a
+loss. `extract` fills each field
 with words that are in one of your sentences and prints that sentence
 beside it; a number or date field is offered only words that read as one; a
 field nothing states is left empty. Neither can write a value that is not in

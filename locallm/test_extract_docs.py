@@ -153,7 +153,7 @@ def test_each_field_comes_back_with_its_sentence_and_file_or_is_left_empty(tmp_p
     assert rows["due"]["value"] == "2026-03-03" and rows["vendor"]["value"] == "Harbor Supply" and rows["vendor"]["file"] == "invoice.txt"
     assert rows["vendor"]["n"] == 1 and rows["vendor"]["sentence"] == "Invoice 2291 from Harbor Supply."
     assert rows["po"] == {"name": "po", "kind": "text", "value": None, "why": "no sentence shown states it"}
-    assert rows["weight"]["value"] is None and rows["weight"]["why"] == "no sentence shown states it"
+    assert rows["weight"]["value"] is None and rows["weight"]["why"] == ex.UNUSABLE
     # every free reading is asked before any source-span reading, and the document is sent the same way within each
     # kind, so the server reads it once for each kind of reading
     assert all("response_format" in body for body in post.seen)
@@ -167,7 +167,7 @@ def test_each_field_comes_back_with_its_sentence_and_file_or_is_left_empty(tmp_p
     text = ex.render(list(rows.values()))
     assert 'total   1250.0\n            "The total due is $1,250.00, payable by March 3, 2026." (invoice.txt, sentence 2)' in text
     assert "po      NOT STATED: no sentence shown states it." in text
-    assert "weight  NOT STATED: no sentence shown states it." in text
+    assert f"weight  NOT STATED: {ex.UNUSABLE}." in text
 
 
 def test_a_reply_outside_the_grammar_is_never_shown(tmp_path):
@@ -175,7 +175,33 @@ def test_a_reply_outside_the_grammar_is_never_shown(tmp_path):
     f.write_text(NOTE)
     rows = ex.extract("h:1", [ex.read_field("total(number): the amount due")], ex.located([f]),
                       served({"total": "S2: 9,999.00"}))
-    assert rows[0]["value"] is None and rows[0]["why"] == "no sentence shown states it"
+    assert rows[0]["value"] is None and rows[0]["why"] == ex.UNUSABLE
+
+
+def test_a_number_keeps_its_minus_sign(tmp_path):
+    """`The amount is -250 dollars` was read as 250."""
+    for sentence, spans, value in (
+            ("The amount is -250 dollars.", ["-250"], -250), ("The amount is \u2212250 dollars.", ["\u2212250"], -250), ("It is -$1,250.50 now.", ["-$1,250.50"], -1250.5),
+            ("It is $-250 now.", ["-250"], -250), ("(-250)", ["-250"], -250), ("Rooms 5-10 are free.", [], None), ("Item A-250 is out.", [], None),
+            ("\u6c17\u6e29\u306f-5\u5ea6\u3067\u3059\u3002", ["-5"], -5), ("The total is $1,250.00, payable now.", ["1,250.00"], 1250.0)):
+        assert ex.typed_spans("number", sentence) == spans and all(s in sentence for s in spans), sentence
+        assert not spans or ex.typed("number", spans[0]) == (value, None)
+    f = tmp_path / "invoice.txt"
+    f.write_text("Invoice 77 is a credit. The amount is -$250 today.")
+    field = ex.read_field("amount(number): the amount")
+    for words in ("-$250", "250", "$250", "-250"):               # whatever the model copied, the span is taken whole
+        row = ex.extract("h:1", [field], ex.located([f]), served({"amount": f"S2: {words}"}))[0]
+        assert (row["value"], row["words"]) == (-250, "-$250"), words
+
+
+def test_a_date_that_is_no_day_is_not_taken_and_one_that_reads_two_ways_is_named(tmp_path):
+    for words in ("30/02/2026", "31/04/2026", "29/02/2027", "13/00/2026", "0/0/2026", "31/31/2026"):
+        assert ex.typed("date", words) == (None, "the words picked do not read as a date"), words
+    assert ex.typed("date", "29/02/2028") == ("2028-02-29", None) and ex.typed("date", "04/04/2026") == ("2026-04-04", None)
+    f = tmp_path / "invoice.txt"
+    f.write_text("Invoice 77 is due on 03/04/2026.")
+    row = ex.extract("h:1", [ex.read_field("due(date): when it is due")], ex.located([f]), served({"due": "NONE"}))[0]
+    assert row["value"] is None and "03/04/2026, which can be read day first or month first" in row["why"]
 
 
 @pytest.mark.parametrize("value, named, want", [
@@ -201,7 +227,7 @@ def test_words_are_in_a_sentence_only_as_words():
 def test_the_free_reading_is_null_or_words_and_a_reply_that_is_not_its_json_is_nothing():
     field, texts = ex.read_field("vendor: who sent it"), ["Invoice 2291 from Harbor Supply."]
     for reply, want in (('{"answer": " Harbor\\n Supply "}', "Harbor Supply"), ('{"answer": null}', None), ('{"answer": ""}', None),
-                        ("Harbor Supply", None), ('["Harbor Supply"]', None), ('{"answer": 7}', None), ('{"value": "Harbor Supply"}', None)):
+                        ("Harbor Supply", ""), ('["Harbor Supply"]', ""), ('{"answer": 7}', ""), ('{"value": "Harbor Supply"}', "")):
         seen = []
 
         def post(url, body, reply=reply):
