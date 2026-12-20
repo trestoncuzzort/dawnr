@@ -98,8 +98,11 @@ specification, runs the provers on their machine against the program and its
 sabotaged twin, and runs the Python beside the proved program. It prints
 `REPRODUCED`, `FAILED` with the first thing that did not hold, or
 `UNDECIDED HERE` when nothing failed and no prover there finished; a prover
-their machine lacks is named, never counted. A certificate that was altered
-fails. What a replay cannot tell them is whether the specification is what
+their machine lacks is named, never counted. A certificate
+whose program, specification, Python or recorded tests no longer agree with one
+another fails. The digests are in the same file, so they show a slip and not
+who made it: the question's words are not checked, and somebody can write a
+whole new certificate. What a replay cannot tell them is whether the specification is what
 you meant, and it says so.
 
 The Python that comes back refuses what was not proved: an input outside the
@@ -153,8 +156,9 @@ a function, its source hints can miss a boundary while the sandbox still calls
 the function the module actually binds. A trigger computed
 at run time or decoy literals inside the function can hide a wrong answer.
 Only the `t` program has a proof. The Python verdict says how many inputs were
-compared. On a desktop CPU a ten-line function took one and a half to four
-and a half minutes. It is
+compared. The texts dawnr draws for a Python function are plain ASCII, and `t`'s
+`upper` and `lower` change ASCII letters only: give an example with other text if
+your function meets any. It is
 not an easier way in than a question: on 111 held-out functions in one run it
 found a proved twin for 9, where `dawnr ask` showed an answer for 7 of the same
 questions ([the record](../t/PREDICT-2026-10-05-verify-python.md)). What it adds
@@ -426,10 +430,8 @@ as that kind of question and the reply is the gate's own.
 
 ## Time, provers and the sandbox
 
-A question took one to two minutes on an ordinary CPU (the two commands above
-took 130 and 92 seconds on a desktop's), and 11 to 27 seconds on that laptop's
-card in the historical bundled-model setup. These timings do not predict a
-local or hosted provider's latency. `dawnr doctor` shows what is installed and
+How long a question takes depends on your model provider and on which provers
+are installed: every draft that passes its tests waits for them. `dawnr doctor` shows what is installed and
 which provider profiles are configured. dawnr runs code the models write only inside a sandbox
 (bubblewrap on Linux, Apple's Seatbelt on macOS). On Ubuntu 23.10 and newer,
 which restrict the sandbox by default, run once: `sudo bash t/apparmor-bwrap.sh`.

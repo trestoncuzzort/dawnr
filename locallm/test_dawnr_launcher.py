@@ -600,3 +600,26 @@ def test_triage_needs_a_scan_and_a_project(tmp_path):
         result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), *args], cwd=tmp_path, env=env, capture_output=True,
                                 text=True, timeout=60)
         assert result.returncode == 2 and 'usage: dawnr triage' in result.stderr, (args, result.stderr)
+
+
+def test_a_file_option_written_with_an_equals_sign_is_the_callers_path_too(tmp_path):
+    # dawnr runs the Python from its own checkout, so `--json=report.json` wrote the report there and `--spec=my.t`
+    # was looked for there
+    text = (ROOT/'bin/dawnr').read_text(encoding='utf-8')
+    parts = [next(line for line in text.splitlines() if line.startswith('abspath()')),
+             text[text.index('own_paths() {'):text.index('gateway_up() {')]]
+    script = '\n'.join(parts) + '\nown_paths "$@"; printf "%s\\n" "${ARGS[@]}"'
+    def run(*args):
+        return subprocess.run(['bash', '-c', script, 'x', *args], cwd=tmp_path, capture_output=True, text=True, timeout=5)
+    here = run('--json', 'a b.json').stdout.splitlines()[1].removesuffix('/a b.json')
+    for option in ('--json', '--spec', '--save', '--save-t', '--save-python', '--certificate'):
+        assert run(f'{option}=a=b.json', '--test=x').stdout.splitlines() == [option, f'{here}/a=b.json', '--test=x']
+    assert run('--json=/tmp/x').stdout.splitlines() == ['--json', '/tmp/x']
+    empty = run('--json=')
+    assert empty.returncode == 2 and '--json needs a file name' in empty.stderr
+
+
+def test_every_command_the_help_lists_has_help_of_its_own(tmp_path):
+    env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'help', 'version'], input='', env=env, capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0 and 'Usage: dawnr version' in result.stdout, result.stderr

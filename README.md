@@ -14,7 +14,7 @@ CI can replay with no model at all.
   input on the old code, replayed as a real compiled program, and a complete bounded check of the new code.
 - **Beside the AI assistant you already use:** `dawnr mcp` gives Claude Code, Cursor or any MCP client
   a checker. Its verdict comes from provers, so the assistant cannot talk its way past it.
-- **In CI:** `dawnr check` fails the build when a proof no longer reproduces or a certificate was altered.
+- **In CI:** `dawnr check` fails the build when a proof no longer reproduces or a certificate's parts no longer match.
 
 ## Merged upstream: 36 fixes in 28 projects
 
@@ -137,7 +137,7 @@ dawnr ask "Return the larger of two integers." \
 
 `dawnr model connect` sets up OpenAI, OpenRouter, Gemini, Amazon Bedrock, Anthropic, Ollama, LM Studio or any
 OpenAI-compatible address. It reads the API key from an environment variable and never stores it. With Command A
-through Cohere's API, the question above took 44 seconds:
+through Cohere's API, the question above gave:
 
 ```text
 SHOWN: proved by 4 of 7 provers (dafny, fstar, lean, spark); none refutes it. Undecided: framac, rocq, verus.

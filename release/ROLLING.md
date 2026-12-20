@@ -1,8 +1,8 @@
 # dawnr releases
 
 Releases are numbered dawnr MAJOR.MINOR.PATCH and published as GitHub releases tagged vMAJOR.MINOR.PATCH. `dawnr
-version` prints the release a checkout is. `install.sh` installs the model of the latest release by default;
-`./install.sh --release v6.0.0` installs one release's model, and `--model FILE` uses a local file.
+version` prints the release a checkout is. `install.sh` does not install a model any more: dawnr uses the provider you
+connect with `dawnr model connect`. The next paragraph says how the installer of 6.0.2 and earlier read a release.
 
 Every release carries `dawnr.sha256`, the model manifest: one line per model file, its SHA-256 and either its name in
 the same release or the URL where an earlier release of this repository published it. A release that keeps its model

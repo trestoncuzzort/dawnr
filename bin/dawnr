@@ -162,6 +162,7 @@ HELP
     calc) printf '%s\n' 'Usage: dawnr calc "QUESTION WITH NUMBERS" [--json OUT.json]' 'Compare a numerical answer with separately evaluated workings.' ;;
     tools) printf '%s\n' 'Usage: dawnr tools TOOLS.json "REQUEST" [--json OUT.json]' 'Use tools that you supply in a tool-definition file.' ;;
     ui) printf '%s\n' 'Usage: dawnr ui' 'Open the local browser interface.' ;;
+    version) printf '%s\n' 'Usage: dawnr version' 'Print the release version.' ;;
     mcp) printf '%s\n' 'Usage: dawnr mcp' 'Expose Dawnr checks to an MCP client over standard input and output.' ;;
     forget) printf '%s\n' 'Usage: dawnr forget [--all]' 'Erase saved journals, jobs, triage records and marks, and run files. --all also removes provider settings and installed tools.' ;;
     *) printf 'dawnr: unknown command: %s\nTry: dawnr --help\n' "$1" >&2; return 2 ;;
@@ -282,6 +283,9 @@ own_paths() {
     case $1 in
       --save-python|--save-t|--save|--json|--certificate|--spec) [ $# -ge 2 ] || { echo "dawnr: $1 needs a file name" >&2; exit 2; }
         ARGS+=("$1" "$(abspath "$2")"); shift 2;;
+      --save-python=*|--save-t=*|--save=*|--json=*|--certificate=*|--spec=*)
+        [ -n "${1#*=}" ] || { echo "dawnr: ${1%%=*} needs a file name" >&2; exit 2; }
+        ARGS+=("${1%%=*}" "$(abspath "${1#*=}")"); shift;;
       *) ARGS+=("$1"); shift;;
     esac
   done

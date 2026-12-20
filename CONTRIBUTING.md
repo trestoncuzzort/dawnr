@@ -16,9 +16,12 @@ prose.
 
 ## Running the tests
 
+They need pytest 8.2 or newer (`python3 -m pip install "pytest>=8.2"`). Some files are plain functions and some are
+`unittest` classes; pytest runs both.
+
 ```bash
 cd t
-ls test_*.py | grep -v test_lab_gui | sed 's/\.py$//' | xargs python3 -m unittest
+python3 -m pytest --ignore=test_lab_gui.py
 ```
 
 And the model builder's own tests, which the command above does not reach
@@ -26,17 +29,17 @@ because it only looks inside `t/`:
 
 ```bash
 cd locallm
-ls test_*.py | sed 's/\.py$//' | xargs python3 -m unittest
+python3 -m pytest --continue-on-collection-errors
 ```
 
-On a machine without torch that reports 102 tests and 20 errors, and every one of
-the 20 is `ModuleNotFoundError: No module named 'torch'` raised while *importing*
-the test module, not a failure in anything. The two that cover the window's own
-look and its front page are written to need neither torch nor a display, so they
-run anywhere:
+On a machine without torch some files stop while being collected, with
+`ModuleNotFoundError: No module named 'torch'`: that is the missing package and
+not a failure in anything. The two that cover the window's own look and its front
+page need neither torch nor a display. They do need Tk, which Linux packages apart
+from Python (`python3-tk` on Debian and Ubuntu), and they are skipped without it:
 
 ```bash
-cd locallm && python3 -m unittest test_look test_home
+cd locallm && python3 -m pytest test_look.py test_home.py
 ```
 
 ### On macOS, and why it is not optional
