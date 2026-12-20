@@ -6,7 +6,11 @@
 **A local learning model: a small model that learns whatever your machine writes —
 trained from scratch, on your own hardware, from your own data.**
 
-No pretrained weights. No API. No account. Nothing leaves your computer.
+No pretrained weights. No API. No account. Nothing leaves your computer. That is the trainer: the files in
+[the table below](#what-this-actually-is). The folder also holds dawnr's own tools, and some of those send text to a
+hosted model when you run them with one (`model_gateway.py`, `bedrock_proxy.py`, `vision_pope.py`, `rag_rgb.py`, the
+`*_eval_native.py` files, `dawnr_teach.py`). The trainer uses none of them. The chat pane can fetch web pages only
+when its config has a `web` section, and it comes without one.
 
 The name is not short for "local language model." It is a **local learning model**:
 point it at the text-shaped data your life actually produces — notes, code, machine
@@ -99,7 +103,7 @@ A small, readable, from-scratch GPT and a GUI so you don't need a terminal to us
 
 | File | What it is |
 |---|---|
-| `model.py` | The transformer. Decoder-only GPT, written out in full: attention, MLP, blocks, weight tying, GPT-2 scaled init. ~460 lines. |
+| `model.py` | The transformer. Decoder-only GPT, written out in full: attention, MLP, blocks, weight tying, GPT-2 scaled init. ~650 lines. |
 | `data.py` | A character-level tokenizer built from *your* corpus, plus batching. No external tokenizer, nothing downloaded. |
 | `train.py` | The training loop. Random init → your weights. Cosine schedule, warmup, gradient clipping, bf16 autocast where it is measured to help (CUDA and Apple-silicon GPUs). |
 | `generate.py` | Sample from a model you trained. |
@@ -120,9 +124,20 @@ A small, readable, from-scratch GPT and a GUI so you don't need a terminal to us
 | `runlog.py` | Append only record of every run. `python runlog.py` to see them all. |
 | `start_studio.py` | Double click entry point: rebuilds the corpus from your files, opens the studio. |
 | `exp_lr_width.py` | A preregistered experiment harness (see below). |
+| `ingest.py` | The one reader of a file somebody else wrote: it decodes it and names the encoding, or refuses and says why. |
+| `fim.py` | Fill in the middle: cuts some documents in three, so the model also learns to write what belongs between two parts. Off unless asked for. |
+| `chat_pane.py` | The chat pane on the front page. |
+| `engine.py` | Generation in the chat format, with the model's tool calls answered as it writes. |
+| `chat.py` | The chat format: the special tokens and the loss mask. |
+| `chat_eval.py` | Scores a chat model on held-out questions. |
+| `heldout_gate.py` | Keeps held-out questions out of training text. |
+| `dawnr_persona.py` | What the chat pane has learned of how you like answers, in a file you can read and edit. |
+| `t_tool.py` | The chat model's tool for running a program in `t`. |
 | `verify_claims.py` | Checks this README's factual claims against the repo. `python verify_claims.py`, exits non-zero if any has drifted. |
 
-Dependencies: **PyTorch and Tk.** That's it. Tk ships with Python.
+Dependencies: **PyTorch and Tk.** Tk ships with Python. Three packages are optional, and each is loaded only by the
+step that wants it: `tokenizers` for the BPE tokenizer, `charset_normalizer` for text in an old encoding, and
+`tkinterdnd2` for dropping a file on the window.
 
 ## Install
 
@@ -239,9 +254,9 @@ months learning, at 8B scale, exactly how measurement lies:
   overwrites cannot show you a trend.
 - **This README is machine-checked.** `python verify_claims.py` re-derives every
   factual claim below from the repo itself and exits non-zero if one has drifted: that
-  the listed files exist, that `model.py` really is ~460 lines, that the dependency
+  the listed files exist, that `model.py` really is ~650 lines, that the dependency
   claim holds (against the interpreter's own stdlib list, not a hand-written one), that
-  nothing imports a network module, and that **every number in the worked result below
+  nothing in the trainer but the two downloaders imports a network module, and that **every number in the worked result below
   matches `exp_lr_width_result.json` to the digit**: means, ranges, gap, overlap and
   verdict. Its limits are stated in its own docstring: it cannot check the roadmap, it
   cannot check hardware timings on your machine, and it is a fixed list of checks rather

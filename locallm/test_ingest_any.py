@@ -490,6 +490,18 @@ class CheapCheck(unittest.TestCase):
         self.assertTrue(ingest.can_train_on(_docx(self.tmp)))
         self.assertTrue(ingest.can_train_on(_epub(self.tmp)))
 
+    def test_an_ignored_directory_is_one_below_the_folder_that_was_chosen(self):
+        chosen = self.tmp / ".vscode" / "notes"
+        (chosen / ".git").mkdir(parents=True)
+        text = _write(chosen, "a.txt", "A note a person wrote.".encode())
+        inside = _write(chosen / ".git", "b.txt", "What git wrote.".encode())
+        got = ingest.read_corpus([chosen])
+        self.assertEqual(got.text, "A note a person wrote.", got.say.why)
+        self.assertTrue(ingest.can_train_on(text, chosen) and not ingest.can_train_on(inside, chosen))
+        self.assertTrue(make_corpus.is_trainable_file(text, root=chosen)[0])
+        self.assertEqual(make_corpus.is_trainable_file(inside, root=chosen), (False, "in an ignored directory"))
+        self.assertTrue(ingest.can_train_on(inside), "a file chosen by itself is read wherever it is")
+
     def test_a_missing_file_is_a_no_rather_than_a_crash(self):
         self.assertFalse(ingest.can_train_on(self.tmp / "nothing.txt"))
         self.assertFalse(ingest.can_train_on(self.tmp))

@@ -52,7 +52,7 @@ nothing here can produce text with characters missing from it.
 WHAT IS REUSED RATHER THAN REWRITTEN. make_corpus.py was hardened on 2026-09-20
 and already owns the text rule: `text_is_readable` (no NUL, 90% printable),
 `trim_to_char_boundary` (a fixed-size probe ends mid-character), `BINARY_EXTS`
-and `SKIP_DIRS`. Those are imported, not copied. What is added here is
+and `in_ignored_directory`. Those are imported, not copied. What is added here is
 everything that happens BEFORE that rule can be applied — deciding which bytes
 are characters at all.
 
@@ -77,7 +77,7 @@ from typing import NamedTuple
 from urllib.parse import unquote
 
 import look
-from make_corpus import (BINARY_EXTS, SKIP_DIRS, text_is_readable,
+from make_corpus import (BINARY_EXTS, in_ignored_directory, text_is_readable,
                          trim_to_char_boundary)
 
 
@@ -1215,8 +1215,14 @@ def _read_container(name: str, data: bytes, kind: str, max_bytes: int) -> Read:
     return _accepted(text, kind, "utf-8", _read_say(name, text, kind, "utf-8"))
 
 
-def can_train_on(path) -> bool:
+def can_train_on(path, root=None) -> bool:
     """Cheap yes/no for a picker or a drop target. It decides nothing.
+
+    `root` is the folder the file was found under. An ignored directory is one
+    BELOW it: a folder a person points at is read, wherever it sits, and one
+    under ~/.vscode/notes used to be answered with "None of the files could be
+    read as text". Without a root the file itself was chosen, and no directory
+    rule applies to it.
 
     read_any decides, and read_any is the only thing allowed to say WHY — this
     exists so that choosing a 4 GB video does not read a 4 GB video, and it
@@ -1236,7 +1242,7 @@ def can_train_on(path) -> bool:
             return False
     except OSError:
         return False
-    if any(seg in SKIP_DIRS for seg in p.parts):
+    if root is not None and in_ignored_directory(p, Path(root)):
         return False
     suffix = p.suffix.lower()
     if suffix in _PDF_EXTS or suffix in _RTF_EXTS:
@@ -1300,13 +1306,16 @@ def read_corpus(paths, max_bytes: int = MAX_BYTES) -> Read:
     if isinstance(paths, (str, Path)):
         paths = [paths]
     files: list[Path] = []
+    under: dict[Path, Path] = {}          # the folder a file was found under
     roots = [Path(one) for one in paths]
     if not roots:
         return _refused("Nothing chosen",
                         "No file or folder was given to read.")
     for root in roots:
         if root.is_dir():
-            files.extend(sorted(q for q in root.rglob("*") if q.is_file()))
+            found = sorted(q for q in root.rglob("*") if q.is_file())
+            files.extend(found)
+            under.update(dict.fromkeys(found, root))
         else:
             files.append(root)
     where = roots[0].name if len(roots) == 1 else f"{len(roots)} places"
@@ -1330,7 +1339,7 @@ def read_corpus(paths, max_bytes: int = MAX_BYTES) -> Read:
     legacy = 0
     reasons: Counter = Counter()
     for f in files:
-        if not can_train_on(f):
+        if not can_train_on(f, under.get(f)):
             skipped += 1
             continue
         got = read_any(f, max_bytes)
