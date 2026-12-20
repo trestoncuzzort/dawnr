@@ -1070,6 +1070,35 @@ class FileTools(Env):
         self.assertIn("changed since", r.text)
         self.assertEqual((self.proj / "readme.txt").read_text(), "changed by someone else\n")
 
+    def test_an_edit_keeps_the_line_ends_of_the_file(self):
+        h, _ = self.build(permissions={"fs_edit": "allow"})
+        for before, after in ((b"a\r\nb\r\nc\r\n", b"a\r\nb1\r\nb2\r\nc\r\n"), (b"a\nb\nc\n", b"a\nb1\nb2\nc\n"),
+                              (b"a\r\nb\nc\n", b"a\r\nb1\nb2\nc\n")):
+            (self.proj / "f.txt").write_bytes(before)
+            self.assertFalse(h.call("fs_edit", {"path": "project/f.txt", "old": "b", "new": "b1\nb2"}).is_error)
+            self.assertEqual((self.proj / "f.txt").read_bytes(), after)
+
+    def test_searching_a_file_that_is_too_large_says_what_was_searched(self):
+        h, _ = self.build()
+        (self.proj / "big.txt").write_text("first NEEDLE\n" + "x" * 99 + "\n" * 1 + ("y" * 99 + "\n") * 12_000 + "last PIN\n")
+        r = h.call("fs_search", {"query": "PIN", "path": "project/big.txt"})
+        self.assertIn("0 matches", r.text)
+        self.assertIn("only the first 1048576 of the file's", r.text)
+        self.assertIn("1 matches", h.call("fs_search", {"query": "NEEDLE", "path": "project/big.txt"}).text)
+        self.assertNotIn("only the first", h.call("fs_search", {"query": "hello", "path": "project/readme.txt"}).text)
+
+    @unittest.skipIf(os.name == "nt", "a name's limit is in bytes on Linux")
+    def test_a_long_name_that_is_not_ascii_can_be_written_edited_and_undone(self):
+        h, _ = self.build(permissions={"fs_write": "allow", "fs_edit": "allow", "fs_undo": "allow"})
+        for name in ("\u4e2d" * 80 + ".txt", "\u00e9" * 125 + ".txt", "n" * 251 + ".txt"):
+            path = "project/" + name
+            self.assertFalse(h.call("fs_write", {"path": path, "content": "one\n"}).is_error)
+            r = h.call("fs_edit", {"path": path, "old": "one", "new": "two"})
+            self.assertFalse(r.is_error, r.text)
+            change = re.search(r"change (c-[0-9a-f]{10})", r.text).group(1)
+            self.assertFalse(h.call("fs_undo", {"change": change}).is_error)
+            self.assertEqual((self.proj / name).read_text(), "one\n")
+
     def test_make_dirs_and_undo_removes_what_it_made(self):
         h, _ = self.build(permissions={"fs_write": "allow", "fs_undo": "allow"})
         r = h.call("fs_write", {"path": "project/a/b/c.txt", "content": "x\n", "make_dirs": True})

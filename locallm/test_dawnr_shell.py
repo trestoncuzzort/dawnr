@@ -103,6 +103,33 @@ def test_approved_the_changes_are_applied_through_the_journal_and_go_back_togeth
         assert cli.undo(agent) == "nothing to undo"
 
 
+def test_what_undo_puts_back_has_the_permissions_it_had(tmp_path):
+    """A private file came back readable by everyone and a script came back not runnable, both called "restored"."""
+    work, harness, agent, _asked = agent_in(tmp_path, **{"run.sh": "#!/bin/sh\n", "key.txt": "k\n", "d/in.txt": "x\n", "late.sh": "echo\n"})
+    was = {"run.sh": 0o755, "key.txt": 0o600, "d": 0o700, "d/in.txt": 0o640, "late.sh": 0o640}
+
+    def modes(names):
+        return {name: (work / name).stat().st_mode & 0o777 for name in names}
+    for name, bits in was.items():
+        (work / name).chmod(bits)
+    with harness:
+        r = harness.call("sh", {"command": "rm run.sh key.txt && rm -r d && chmod 755 late.sh"})
+        assert not r.is_error and os.listdir(work) == ["late.sh"] and modes(["late.sh"]) == {"late.sh": 0o755}
+        assert "not undone" not in cli.undo(agent)
+    assert modes(was) == was
+
+
+def test_a_folder_a_command_makes_has_the_permissions_the_command_gave_it(tmp_path):
+    work, harness, agent, _asked = agent_in(tmp_path, **{"a.txt": "one\n"})
+    with harness:
+        r = harness.call("sh", {"command": "mkdir -m 700 private && cp a.txt private/ && mkdir shut && cp a.txt shut/ && chmod 500 shut"})
+        assert not r.is_error, r.text
+        assert [(work / d).stat().st_mode & 0o777 for d in ("private", "shut")] == [0o700, 0o500]
+        assert (work / "shut" / "a.txt").read_text() == "one\n"
+        (work / "shut").chmod(0o700)
+        assert "not undone" not in cli.undo(agent) and os.listdir(work) == ["a.txt"]
+
+
 def test_the_command_cannot_reach_the_network_write_outside_the_folder_or_read_a_secret(tmp_path, monkeypatch):
     # the sandbox puts an empty /tmp over the real one, so the pretend home is made beside the real one
     import tempfile

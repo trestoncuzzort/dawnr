@@ -91,7 +91,10 @@ def check_url(url: str, allow_private: bool) -> tuple[str, str]:
         raise FetchRefused("the URL has no host")
     if parts.username or parts.password:
         raise FetchRefused("URLs carrying credentials are not fetched")
-    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError as e:                                     # http://host:99999/
+        raise FetchRefused(f"the URL's port is not one: {e}") from None
     try:
         infos = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError) as e:
@@ -327,8 +330,10 @@ class SearxngBackend:
         page = fetch(url, self.cfg, allow_private=True, accept="application/json")
         try:
             data = json.loads(page["text"])
-        except ValueError:
-            raise FetchRefused("the search backend did not answer JSON (is format=json enabled?)") from None
+        except (ValueError, RecursionError):
+            data = None
+        if not isinstance(data, dict):
+            raise FetchRefused("the search backend did not answer JSON (is format=json enabled?)")
         return [{"title": str(r.get("title", "")), "url": str(r.get("url", "")), "snippet": str(r.get("content", ""))}
                 for r in (data.get("results") or [])[:n] if isinstance(r, dict)]
 
@@ -350,7 +355,7 @@ class CommandBackend:
             raise FetchRefused(f"the search command exited {p.returncode}: {p.stderr.strip()[:200]}")
         try:
             rows = json.loads(p.stdout)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise FetchRefused("the search command did not print a JSON list") from None
         return [{"title": str(r.get("title", "")), "url": str(r.get("url", "")), "snippet": str(r.get("snippet", ""))}
                 for r in (rows if isinstance(rows, list) else [])[:n] if isinstance(r, dict)]

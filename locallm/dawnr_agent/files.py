@@ -183,9 +183,11 @@ def _replaced(target: Target, text: str, old: str, new: str, every: bool) -> str
     """Return `text` with `old` replaced by `new`: once, or at every occurrence when `every` is true.
 
     `old` is looked for as given; in a CRLF file, with its line ends made CRLF; then by indentation (`_loose_edit`).
-    A miss raises EditMiss carrying the closest lines (`_closest`); several occurrences without `every` raise
-    PathRefused."""
+    Where every line of the file ends in CRLF, so do the lines put in. A miss raises EditMiss carrying the closest
+    lines (`_closest`); several occurrences without `every` raise PathRefused."""
     count = text.count(old)
+    if "\r\n" in text and text.count("\n") == text.count("\r\n"):
+        new = new.replace("\r\n", "\n").replace("\n", "\r\n")
     if count == 0 and "\r\n" in text and "\n" in old:
         old, new = old.replace("\r\n", "\n").replace("\n", "\r\n"), new.replace("\r\n", "\n").replace("\n", "\r\n")
         count = text.count(old)
@@ -315,6 +317,12 @@ def _refuse_child(space: Space, parent, target: Target, e: OSError) -> PathRefus
     if e.errno in (errno.ELOOP, getattr(errno, "EMLINK", -1)):
         return PathRefused(f"{target.display} is a symbolic link; links are not followed")
     return PathRefused(f"{target.display}: {e.strerror or e}")
+
+
+def _mode(row: dict) -> int | None:
+    """The permissions a change took away, from its journal row; None where it left them alone (or the row is older)."""
+    mode = row.get("mode")
+    return mode if isinstance(mode, int) else None
 
 
 def _refuse_unread(row: dict, change: str) -> None:
@@ -480,8 +488,10 @@ class FileOps:
             raise
 
     def write(self, target: Target, data: bytes, *, create_only: bool, expect: str | None = None,
-              make_dirs: bool = False, action: str = "write", session: str = "", extra: dict | None = None) -> dict:
-        """Create or replace one file. Returns the journal entry's fields (with its id)."""
+              make_dirs: bool = False, action: str = "write", session: str = "", extra: dict | None = None,
+              mode: int | None = None) -> dict:
+        """Create or replace one file. Returns the journal entry's fields (with its id). `mode` is the permissions it
+        is left with; with none, a new file gets the ordinary ones and a replaced file keeps its own."""
         if len(data) > self.limits.max_write_bytes:
             raise PathRefused(f"the content is over {self.limits.max_write_bytes} bytes; not written")
         if not target.parts:
@@ -540,6 +550,8 @@ class FileOps:
                 except OSError as e:
                     raise _refuse_child(self.space, parent, target, e) from None
                 try:
+                    if mode is not None and hasattr(os, "fchmod"):
+                        os.fchmod(fd, mode & 0o777)             # before the bytes: a private file is never readable
                     _write_fd(fd, data)
                 except BaseException:
                     os.close(fd)
@@ -549,12 +561,13 @@ class FileOps:
                 backup = None
             else:
                 backup = self.journal.keep(old) if old is not None else None
-                tmp = f".{target.name[:100]}.dawnr-{uuid.uuid4().hex[:8]}.tmp"
+                # a name may be 255 bytes long, not 255 characters: cut by characters, 80 of them in Chinese were over it
+                tmp = f".{os.fsencode(target.name)[:100].decode('utf-8', 'ignore')}.dawnr-{uuid.uuid4().hex[:8]}.tmp"
                 fd = paths.open_child(parent, tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | paths.O_BINARY, 0o600)
                 try:
                     _write_fd(fd, data)
                     if hasattr(os, "fchmod"):
-                        os.fchmod(fd, st.st_mode & 0o777)
+                        os.fchmod(fd, (st.st_mode if mode is None else mode) & 0o777)
                     os.close(fd)
                     fd = -1
                     now = paths.lstat_child(parent, target.name)
@@ -573,6 +586,8 @@ class FileOps:
             entry = {"root": target.root.name, "path": target.display, "action": action, "before": before,
                      "after": after, "bytes_before": None if old is None else len(old), "bytes_after": len(data),
                      "backup": backup, "dirs_created": created, "session": session, **(extra or {})}
+            if st is not None and mode is not None and mode & 0o777 != st.st_mode & 0o777:
+                entry["mode"] = st.st_mode & 0o777              # what it was, for undo
             if unread:
                 entry["unread"] = "the old file has a name outside the roots or a secret one; its bytes were not read"
             entry["id"] = self.journal.record(**entry)
@@ -584,26 +599,30 @@ class FileOps:
     # removed, a mode set. Each is journaled like a write, so `undo` puts it back.
 
     def delete(self, target: Target, *, action: str = "delete", session: str = "", extra: dict | None = None) -> dict:
-        """Remove one file, its bytes kept so that the change can be undone."""
+        """Remove one file, its bytes and its permissions kept so that the change can be undone."""
         self.space.check_names(target, write=True)
         now = self.current(target)
         if now is None:
             raise PathRefused(f"{target.display} does not exist; not removed")
         digest, backup = sha256(now), self.journal.keep(now)
-        self.remove_created(target, digest, [])
+        mode = self.remove_created(target, digest, [])
         entry = {"root": target.root.name, "path": target.display, "action": action, "before": digest, "after": None,
                  "bytes_before": len(now), "bytes_after": None, "backup": backup, "dirs_created": [], "session": session,
-                 **(extra or {})}
+                 "mode": mode, **(extra or {})}
         entry["id"] = self.journal.record(**entry)
         return entry
 
-    def make_dir(self, target: Target, *, session: str = "", extra: dict | None = None) -> dict | None:
-        """Create a folder and the missing ones above it; None when it was already there."""
+    def make_dir(self, target: Target, *, session: str = "", extra: dict | None = None,
+                 mode: int | None = None) -> dict | None:
+        """Create a folder, with the permissions `mode` if given, and the missing ones above it; None when it was
+        already there."""
         self.space.check_names(target, write=True)
         handle, created = self._walk_create(Target(target.root, tuple(target.parts) + ("_",)), True)
         paths.close(handle)
         if not created:
             return None
+        if mode is not None:
+            self.set_mode(target, mode)
         entry = {"root": target.root.name, "path": target.display, "action": "mkdir", "before": None, "after": None,
                  "bytes_before": None, "bytes_after": None, "backup": None, "dirs_created": created, "session": session,
                  **(extra or {})}
@@ -636,20 +655,27 @@ class FileOps:
         self.space.check_names(target, write=True)
         if not target.parts:
             raise PathRefused(f"{target.display} is a root directory; not removed")
+        parent = self.space.walk(target, len(target.parts) - 1, write=True)
+        try:
+            mode = paths.lstat_child(parent, target.name).st_mode & 0o777
+        except OSError:
+            mode = None
+        finally:
+            paths.close(parent)
         if self.remove_dirs(target.root, ["/".join(target.parts)]) != 1:
             raise PathRefused(f"{target.display} is not an empty folder; not removed")
         entry = {"root": target.root.name, "path": target.display, "action": "rmdir", "before": None, "after": None,
                  "bytes_before": None, "bytes_after": None, "backup": None, "dirs_created": [], "session": session,
-                 **(extra or {})}
+                 "mode": mode, **(extra or {})}
         entry["id"] = self.journal.record(**entry)
         return entry
 
     def set_mode(self, target: Target, mode: int) -> None:
-        """The permission bits of a file just written (a script a command made executable)."""
+        """The permission bits of a folder just made, as the command that made it left them."""
         parent = self.space.walk(target, len(target.parts) - 1, write=True)
         try:
             st = paths.lstat_child(parent, target.name)
-            if not paths.is_regular(st):
+            if not paths.is_dir(st):
                 return
             if isinstance(parent, int):
                 os.chmod(target.name, mode & 0o777, dir_fd=parent)
@@ -660,8 +686,9 @@ class FileOps:
         finally:
             paths.close(parent)
 
-    def remove_created(self, target: Target, expect: str, created_dirs: list) -> None:
-        """Remove a file a change created (undo), only if it is still exactly what the change wrote."""
+    def remove_created(self, target: Target, expect: str, created_dirs: list) -> int:
+        """Remove a file a change created (undo), only if it is still exactly what the change wrote. Returns the
+        permissions it had."""
         parent = self.space.walk(target, len(target.parts) - 1, write=True)
         try:
             fd = paths.open_child(parent, target.name, os.O_RDONLY | paths.O_NONBLOCK | paths.O_BINARY)
@@ -696,6 +723,7 @@ class FileOps:
                 pass                                            # not empty any more: left as it is
             finally:
                 paths.close(handle)
+        return st.st_mode & 0o777
 
 
 # ------------------------------------------------------------------ the tools --
@@ -950,12 +978,15 @@ class FileTools:
                 single = tops[0]
         matched_files = set()
         deadline = time.monotonic() + self.limits.search_seconds
-        stopped = ""
+        stopped, most = "", self.limits.max_read_bytes
+        if single is not None:
+            start, size = self.ops.read(single, most)
+            if size > most:                                     # "0 matches" of a part is not "not in the file"
+                stopped = f"only the first {most} of the file's {size} bytes were searched; a command (grep -n) searches all of it"
         # the roots' names of every file with more than one, searched for once per search and only if one turns up
         names = functools.lru_cache(maxsize=None)(self.space.names_in_roots)
         for top in tops:
-            found = ([(single, self.ops.read(single, self.limits.max_read_bytes)[0][:self.limits.max_read_bytes])]
-                     if single is not None else self._walk_files(top, pattern, skipped, names))
+            found = [(single, start[:most])] if single is not None else self._walk_files(top, pattern, skipped, names)
             for target, data in found:
                 files += 1
                 if files > self.limits.max_search_files:
@@ -1166,7 +1197,7 @@ class FileTools:
         self.space.check_names(target, write=True)
         if row.get("action") in ("mkdir", "rmdir"):             # a folder a command made or removed (shell.py)
             if row["action"] == "rmdir":
-                entry = self.ops.make_dir(target, session=session, extra={"undoes": change})
+                entry = self.ops.make_dir(target, session=session, extra={"undoes": change}, mode=_mode(row))
                 return f"undid {change}: the folder {target.display} is back" + (f"; change {entry['id']}" if entry else "")
             gone = self.ops.remove_dirs(target.root, row.get("dirs_created") or [])
             new_id = self.ops.journal.record(root=target.root.name, path=target.display, action="undo", before=None,
@@ -1183,7 +1214,7 @@ class FileTools:
             except JournalError as e:
                 raise PathRefused(str(e)) from None
             entry = self.ops.write(target, data, create_only=True, action="undo", session=session,
-                                   extra={"undoes": change})
+                                   extra={"undoes": change}, mode=_mode(row))
             return f"undid {change}: {target.display} restored ({len(data)} bytes); change {entry['id']}"
         if now is None:
             raise PathRefused(f"{target.display} no longer exists; change {change} not undone")
@@ -1191,18 +1222,18 @@ class FileTools:
             raise PathRefused(f"{target.display} changed since change {change} (sha256 {sha256(now)[:HASH_SHOWN]}, "
                               f"that change left {row['after'][:HASH_SHOWN]}); not undone")
         if row.get("before") is None:
-            self.ops.remove_created(target, row["after"], row.get("dirs_created") or [])
+            mode = self.ops.remove_created(target, row["after"], row.get("dirs_created") or [])
             new_id = self.ops.journal.record(root=target.root.name, path=target.display, action="undo",
                                              before=row["after"], after=None, bytes_before=len(now), bytes_after=None,
                                              backup=self.ops.journal.keep(now), dirs_created=[], session=session,
-                                             undoes=change)
+                                             undoes=change, mode=mode)
             return f"undid {change}: {target.display} removed (it was created by that change); change {new_id}"
         try:
             data = self.ops.journal.backup(row["before"])
         except JournalError as e:
             raise PathRefused(str(e)) from None
         entry = self.ops.write(target, data, create_only=False, expect=row["after"], action="undo",
-                               session=session, extra={"undoes": change})
+                               session=session, extra={"undoes": change}, mode=_mode(row))
         return f"undid {change}: {target.display} restored ({len(data)} bytes); change {entry['id']}"
 
     def fs_undo(self, args: dict, ctx: CallContext) -> ToolResult:

@@ -151,9 +151,9 @@ class Run:
 
 def _permissions_only(change: Change, data: bytes, real: str) -> Change:
     """A change of a file's permissions alone, as apply() would leave it. apply() carries a mode over only when it
-    makes the file executable (a script a command made runnable), and the journal keeps no modes to undo, so any
-    other (chmod -x, chmod 600) was listed, asked for and reported as applied while nothing happened. It is listed as
-    not applied instead, with the permissions it asked for."""
+    makes the file executable (a script a command made runnable), so any other (chmod -x, chmod 600) was listed, asked
+    for and reported as applied while nothing happened. It is listed as not applied instead, with the permissions it
+    asked for."""
     if change.kind != "write" or change.mode is None or change.mode & 0o111 or change.before != sha256(data):
         return change
     try:
@@ -579,7 +579,7 @@ class ShellTools:
                     if not real_is_dir:
                         if os.path.lexists(real):
                             self._removed(root, rel, out)
-                        out.append(Change("mkdir", display))
+                        out.append(Change("mkdir", display, mode=stat.S_IMODE(st.st_mode)))
                     elif _xattr(path, "opaque") == b"y":         # replaced whole: what the run did not put back is gone
                         for sub in sorted(set(os.listdir(real)) - set(os.listdir(path))):
                             self._removed(root, f"{rel}/{sub}", out)
@@ -633,7 +633,7 @@ class ShellTools:
                     if not (os.path.isdir(real) and not os.path.islink(real)):
                         if os.path.lexists(real):
                             self._removed(root, rel, out)
-                        out.append(Change("mkdir", display))
+                        out.append(Change("mkdir", display, mode=stat.S_IMODE(st.st_mode)))
                 elif stat.S_ISREG(st.st_mode):
                     if st.st_size > self.ops.limits.max_write_bytes:
                         try:
@@ -804,13 +804,15 @@ class ShellTools:
             raise
 
     def _apply(self, run: Run, session: str) -> list[str]:
-        done = []
+        done, closed = [], []
         extra = {"group": run.id, "command": run.command[:200]}
         for c in run.real:
             target = self.space.resolve(c.path)
             if c.kind == "mkdir":
-                if self.ops.make_dir(target, session=session, extra=extra) is not None:
+                # open to its owner until what goes into it is written
+                if self.ops.make_dir(target, session=session, extra=extra, mode=c.mode | 0o700) is not None:
                     done.append(c.line())
+                    closed += [(target, c.mode)] if c.mode & 0o700 != 0o700 else []
                 continue
             if c.kind == "rmdir":
                 self.ops.remove_dir(target, session=session, extra=extra)
@@ -824,10 +826,10 @@ class ShellTools:
                 self.ops.delete(target, action="sh", session=session, extra=extra)
             else:
                 self.ops.write(target, c.data, create_only=now is None, expect=c.before, make_dirs=True, action="sh",
-                               session=session, extra=extra)
-                if c.mode is not None and (now is None or c.mode & 0o111):
-                    self.ops.set_mode(target, c.mode)
+                               session=session, extra=extra, mode=c.mode if now is None or c.mode & 0o111 else None)
             done.append(c.line())
+        for target, mode in reversed(closed):
+            self.ops.set_mode(target, mode)
         run.applied = True
         _force_remove(run.scratch)
         return done
