@@ -90,13 +90,30 @@ def literal_oracle(session: py_sandbox.Session):
     return call
 
 
+SHAPED = """
+
+def _t_call_shaped(*args):
+    def shaped(v, shape):
+        if shape is None or not isinstance(v, list):
+            return v
+        inside = [shaped(x, shape[1]) for x in v]
+        return tuple(inside) if shape[0] else inside
+    return {fn}(*[shaped(a, s) for a, s in zip(args, {shapes})])
+"""
+
+
 def _session(code: str, entry: dict) -> tuple[py_sandbox.Session, object]:
     """The sandboxed function and the oracle that calls it: JSON for the kinds the plain reader reads, literal text
-    for the kinds it typed."""
+    for the kinds it typed. JSON has no tuple, so an argument the examples write as a tuple is made one again on the
+    other side: a function that does `p + (0,)` or `hash(p)` was called with a list and said not to run."""
     if typed_values.entry_is_typed(entry):
         session = py_sandbox.Session(code + typed_values.wrapper(entry["fn"]), typed_values.LITERAL_CALL)
         return session, literal_oracle(session)
-    session = py_sandbox.Session(code, entry["fn"])
+    shapes = spec_check.argument_shapes(entry["points"])
+    if any(map(spec_check.has_tuple, shapes)):
+        session = py_sandbox.Session(code + SHAPED.format(fn=entry["fn"], shapes=shapes), "_t_call_shaped")
+    else:
+        session = py_sandbox.Session(code, entry["fn"])
     return session, python_oracle(session)
 
 

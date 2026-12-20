@@ -64,6 +64,7 @@ import copy
 import json
 import random
 import sys
+import tokenize
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -71,16 +72,19 @@ sys.path.insert(0, str(HERE))
 
 import answer as gate                                           # noqa: E402
 import ask_again                                                # noqa: E402
+import fuzz_lower                                               # noqa: E402
 import interp                                                   # noqa: E402
 import loop_dataset                                             # noqa: E402
 import proof_kind                                               # noqa: E402
 import py_sandbox                                               # noqa: E402
 import python_beside                                            # noqa: E402
+import read_reply                                               # noqa: E402
 import score_levels                                             # noqa: E402
 import spec_experiment as se                                    # noqa: E402
 import spec_first                                               # noqa: E402
 import spec_first_rows                                          # noqa: E402
 import spec_gate                                                # noqa: E402
+import spec_given                                               # noqa: E402
 import surface                                                  # noqa: E402
 import to_python                                                # noqa: E402
 import typed_values                                             # noqa: E402
@@ -267,6 +271,16 @@ class Refused(Exception):
     """The file cannot be taken as it is; the message says what to change."""
 
 
+def source_text(path: Path) -> str:
+    """The file as Python reads it: UTF-8, with or without the mark some editors put first, or the encoding a comment
+    in its first two lines names (PEP 263, https://peps.python.org/pep-0263/)."""
+    try:
+        with tokenize.open(path) as file:
+            return file.read()
+    except (SyntaxError, UnicodeDecodeError) as error:          # an encoding Python does not know, or not the file's
+        raise Refused(f"the file's text cannot be decoded: {error}") from None
+
+
 def read_function(source: str, fn: str | None = None, entry: bool = False) -> dict:
     """{"fn", "kinds": [kind | None per parameter], "doc", "shown": the function and the file's functions it calls,
     "code": the file}. Refused with what to change when the file holds no function this reads. With `entry`, a
@@ -397,7 +411,24 @@ def entry_for(function: dict, tests: list[str], subject=None) -> tuple[dict, boo
         raise Refused(("the examples taken from the function are not values t holds: " if drawn else "") + str(error)) from None
     if entry["fn"] != function["fn"]:
         raise Refused(f"the examples call `{entry['fn']}`, and the function is `{function['fn']}`")
+    if subject is None:
+        arity = [_arity(kind, point_kind) for kind, (point_kind, _v) in zip(function["kinds"], entry["points"][0]["args"])]
+        if any(a != (None, None) for a in arity):
+            entry["arity"] = arity
     return entry, drawn
+
+
+def _arity(kind: str | None, read_as) -> tuple[int | None, int | None]:
+    """(the length, the length of each row) that an annotation fixes for a value read as a plain sequence: a
+    `tuple[int, int]` is a pair, and a sequence of any other length is no value of the function's."""
+    if kind is None or read_as not in ("seq", "seq-of-seq"):
+        return None, None
+    head, inner, variadic = _parts(kind)
+    length = len(inner) if head == "tuple" and not variadic else None
+    if read_as == "seq":
+        return length, None
+    rows = {len(i) if h == "tuple" and not v else None for h, i, v in map(_parts, inner)}
+    return length, rows.pop() if len(rows) == 1 else None
 
 
 def _not_compared(task: dict, entry: dict) -> str | None:
@@ -579,6 +610,11 @@ def _by_answers(out: dict, entry: dict, function: dict, student, answers: int, m
     return dict(out, why="no whole answer the model wrote held at your function's answers, answered as it does and was proved")
 
 
+def _of_yours(why: str) -> str:
+    """A reason of t/spec_gate.py, whose Python is here the person's own function, in whatever language."""
+    return why.replace("the Python's answer", "your function's answer")
+
+
 def _answer(out: dict, c: dict, label: str, name: str, entry: dict, function: dict, prover, jobs: int, subject=None,
             **mark) -> bool:
     """One whole answer the cheap gate took: its specification held to the function's answers, the program compared
@@ -594,7 +630,7 @@ def _answer(out: dict, c: dict, label: str, name: str, entry: dict, function: di
             _refuse(out, "answers", label, "specification check",
                     f"{_ensures(c['task'])} is false at your function's own answer `{call}`", at=call, **_held(v), **mark)
         else:
-            _refuse(out, "answers", label, "specification check", f"{_ensures(c['task'])}: {v['why']}", **_held(v), **mark)
+            _refuse(out, "answers", label, "specification check", f"{_ensures(c['task'])}: {_of_yours(v['why'])}", **_held(v), **mark)
         return False
     same = _compared(c["task"], code, fn, tests, entry, subject)
     if not same.get("agrees"):
@@ -685,18 +721,31 @@ def _whole(reply: str, entry: dict) -> tuple[dict | None, str]:
 
 def _specification_in(reply: str | None) -> tuple[dict | None, str]:
     """(the task in a reply to the specification question, "") or (None, why it is not read)."""
-    block = se.find_block(reply or "")
+    block = read_reply.block(reply)
     if block is None:
         return None, "no t task in the reply"
     try:
-        return surface.parse(block), ""
+        task = read_reply.parse(block)
     except Exception as error:                                  # noqa: BLE001 -- the parser's message is the reason
         return None, f"it does not parse ({str(error).split(': ', 1)[-1][:90]})"
+    broken = _rule_broken(task)
+    return (None, f"it is not well formed ({broken})") if broken else (task, "")
+
+
+def _rule_broken(spec: dict) -> str | None:
+    """The first rule of the language a specification breaks by itself, with no body: no program written for it can be
+    taken. Of 868 recorded ones 215 do. They were judged on the examples all the same, where a comparison of unlike
+    types reads as false and the length of a number as a crash, and for nine of them bodies were asked for."""
+    try:
+        errors = fuzz_lower.check_wf(dict(spec_given.without_idle_measure(dict(spec, body=[])), t=1))
+    except Exception as error:                                  # noqa: BLE001 -- a check that cannot finish has not taken it
+        errors = [f"{type(error).__name__}: {error}"]
+    return errors[0].split(" [SPEC:")[0][:110] if errors else None
 
 
 def _specification_stage(reason: str) -> str:
     """The stage of a reason `_specification_in` gives."""
-    return "parse" if reason.startswith("it does not parse") else "reply"
+    return "parse" if reason.startswith("it does not parse") else "well formed" if "not well formed" in reason else "reply"
 
 
 def _again(out: dict, info: dict, student, route: str, kind: str, label: str, stage: str, conversation: list[dict],
@@ -786,7 +835,8 @@ def _asked_again(out: dict, pending: dict, entry: dict, function: dict, student,
             return "specification"
     written, marks = [], {}
     for label, conversation, reply in pending["specifications"]:
-        task, k = _again(out, info, student, "specification", "specification", label, "parse", conversation, reply,
+        stage = _specification_stage(_specification_in(reply)[1])
+        task, k = _again(out, info, student, "specification", "specification", label, stage, conversation, reply,
                          _specification_in, ask_again.complaint, _specification_stage, limit, max_new, told)
         if task is not None:
             source = f"{label}, {ask_again.times(k)}"
@@ -906,7 +956,7 @@ def _supported(out: dict, written: list[tuple[str, dict]], entry: dict, function
             _refuse(out, "specification", k["source"], "specification check",
                     f"{_ensures(k['task'])} is false at your function's own answer `{call}`", at=call, **_held(v), **mark)
         else:
-            _refuse(out, "specification", k["source"], "specification check", f"{_ensures(k['task'])}: {v['why']}", **_held(v),
+            _refuse(out, "specification", k["source"], "specification check", f"{_ensures(k['task'])}: {_of_yours(v['why'])}", **_held(v),
                     **mark)
     return supported, false_at
 
@@ -1106,7 +1156,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     try:
-        function = read_function(a.file.read_text(encoding="utf-8"), a.fn)
+        function = read_function(source_text(a.file), a.fn)
         entry, drawn = entry_for(function, a.test)
     except OSError as error:
         raise SystemExit(f"verify: cannot read {a.file}: {error.strerror}")

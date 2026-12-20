@@ -448,3 +448,90 @@ def test_verify_writes_and_replays_the_examples_it_matched(tmp_path, monkeypatch
     statement = json.loads(out.read_text(encoding="utf-8"))
     replay = certificate.check(statement, prover=prover(lambda task: ALL))
     assert replay["verdict"] == certificate.REPRODUCED, [s for s in replay["steps"] if s["result"] == certificate.BAD]
+
+
+def test_a_gates_reason_speaks_of_the_persons_function_in_any_language():
+    """The gate was written for `dawnr ask`, where the answers come from a Python the model wrote. In nine refusals of
+    recorded runs a person who had given a Rust function was told of "the Python's answer"."""
+    said = verify_py._of_yours("the specification is false at the Python's answer on an input larger than the examples")
+    assert said == "the specification is false at your function's answer on an input larger than the examples"
+    assert verify_py._of_yours("weak specification") == "weak specification"
+
+
+@pytest.mark.parametrize("ensures, rule", [
+    ("r == s.count(1)", "count wants (seq, seq)"), ("len(r) == len(s)", "len of a non-seq, non-map"),
+    ("r == total(s)", "call of unknown fun total"), ("len(s) > 0 ==> s[i] <= r", "unbound var i")])
+def test_a_specification_that_breaks_a_rule_is_refused_by_that_rule(ensures, rule):
+    """Not by a crash on the examples (`object of type 'int' has no len()`), and not after bodies were asked for."""
+    said = verify_py._specification_in(f"```t\nt 1\ntask f(s: seq) returns (r: int)\n  ensures {ensures}\n{{\n}}\n```")
+    assert said[0] is None and said[1].startswith(f"it is not well formed ({rule}"), said
+    assert verify_py._specification_stage(said[1]) == "well formed"
+
+
+def test_a_specification_is_not_held_to_the_rules_of_a_body_it_does_not_have():
+    for body in ("{\n}\n", "{\n  r := missing;\n}\n"):
+        task, why = verify_py._specification_in("```t\nt 1\ntask f(s: seq) returns (r: int)\n  ensures r == len(s)\n"
+                                                "  decreases len(s)\n" + body + "```")
+        assert task is not None and why == ""
+
+
+@needs_sandbox
+@pytest.mark.parametrize("kind, body, ensures, result", [
+    ("tuple[int, ...]", "len(p + (0,))", "r == len(p) + 1", "len(p) + 1"),
+    ("tuple[int, ...]", "hash(p) % 1 + len(p)", "r == len(p)", "len(p)"),
+    ("tuple[int, int]", "p[0] + p[1] if isinstance(p, tuple) else -1", "r == p[0] + p[1]", "p[0] + p[1]"),
+    ("list[tuple[int, int]]", "len(set(p)) - len(set(p)) + len(p)", "r == len(p)", "len(p)")])
+def test_a_function_that_uses_its_tuple_as_a_tuple_is_given_one(kind, body, ensures, result):
+    """It was called with a list, and the person was told that `the reference does not run`."""
+    f = function(f"def f(p: {kind}) -> int:\n    return {body}\n")
+    seq = "seq<seq>" if kind.startswith("list") else "seq"
+    two = "  requires len(p) == 2\n" if kind == "tuple[int, int]" else ""
+    written = f"```t\nt 1\ntask f(p: {seq}) returns (r: int)\n{two}  ensures {ensures}\n{{\n  r := {result};\n}}\n```"
+    entry, _ = verify_py.entry_for(f, [])
+    r = verify_py.verify(entry, f, student(written), whole=1, specs=0, prover=prover(lambda task: ALL))
+    assert r["shown"] is not None, r["refused"]
+
+
+ACCENT = "def f(n: int) -> int:\n    return n + len('\u00e9')\n"
+
+
+@pytest.mark.parametrize("data", [b"\xef\xbb\xbf" + ACCENT.encode(), ("# -*- coding: latin-1 -*-\n" + ACCENT).encode("latin-1"),
+                                  ACCENT.replace("\n", "\r\n").encode()], ids=["a mark first", "latin-1, named", "Windows line ends"])
+def test_a_file_is_read_in_the_encoding_python_reads_it_in(data, tmp_path):
+    """A file Notepad saved was `not Python`, and one that names its encoding ended in a traceback."""
+    path = tmp_path / "f.py"
+    path.write_bytes(data)
+    f = verify_py.read_function(verify_py.source_text(path), None)
+    assert f["fn"] == "f" and "\u00e9" in f["code"] and "\r" not in f["code"]
+
+
+@needs_sandbox
+def test_a_text_read_in_its_own_encoding_runs_as_it_was_written(tmp_path):
+    path = tmp_path / "f.py"
+    path.write_bytes(("# -*- coding: latin-1 -*-\n" + ACCENT).encode("latin-1"))
+    entry, drawn = verify_py.entry_for(verify_py.read_function(verify_py.source_text(path), None), ["assert f(1) == 2"])
+    assert entry["fn"] == "f"
+
+
+@pytest.mark.parametrize("data", [b"# coding: no-such\nx = 1\n", b"def f(n):\n    return '\xff'\n"])
+def test_a_file_that_cannot_be_decoded_is_refused_in_words(data, tmp_path):
+    path = tmp_path / "f.py"
+    path.write_bytes(data)
+    with pytest.raises(verify_py.Refused, match="cannot be decoded"):
+        verify_py.source_text(path)
+
+
+def test_a_tuple_is_drawn_at_the_length_its_annotation_fixes():
+    import random
+
+    import spec_check
+    pair, free, rows = ("seq", [1, 5]), ("seq", [1, 2, 3]), ("seq-of-seq", [[4, 1], [2, 2]])
+    assert verify_py._arity("tuple[int, int]", "seq") == (2, None) and verify_py._arity("tuple[int, ...]", "seq") == (None, None)
+    assert verify_py._arity("list[tuple[int, int]]", "seq-of-seq") == (None, 2)
+    assert verify_py._arity("tuple[tuple[int, int], tuple[int, int]]", "seq-of-seq") == (2, 2)
+    assert verify_py._arity(None, "seq") == verify_py._arity("list[int]", "seq") == (None, None)
+    one, rnd = spec_check._fixed_lengths(spec_check.draw), random.Random(1)
+    for _ in range(200):
+        assert len(one(*pair[:1], rnd, pair[1], arity=(2, None))) == 2
+        assert all(len(row) == 2 for row in one(rows[0], rnd, rows[1], arity=(None, 2)))
+    assert {len(one(free[0], rnd, free[1], arity=(None, None))) for _ in range(200)} > {2, 3}

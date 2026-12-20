@@ -127,6 +127,8 @@ def scores(task: dict, entry: dict) -> dict:
             try:
                 with time_limit(clock()):
                     accepts = all(interp.ev(e, probe, funs, st2) is True for e in task.get("ensures", []))
+            except _LIMIT:                                      # past a limit nobody knows what it says of this one
+                continue
             except Exception:                                   # noqa: BLE001  (undefined on a wrong answer rejects it)
                 accepts = False
             mutants += 1

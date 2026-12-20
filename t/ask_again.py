@@ -30,9 +30,8 @@ sys.path.insert(0, str(HERE))
 
 import dafny_feedback                                           # noqa: E402
 import fuzz_lower                                               # noqa: E402
-import spec_experiment as se                                    # noqa: E402
+import read_reply                                               # noqa: E402
 import spec_given                                               # noqa: E402
-import surface                                                  # noqa: E402
 
 STAGES = ("parse", "well formed")       # of verify_py.STAGES: a reply refused at one of these is asked about again
 CUT = 4000                              # characters handed back at most (nfv/agent/translate.py cuts its diagnostics there)
@@ -67,11 +66,11 @@ def complaint(reply: str | None, spec: dict | None = None) -> str | None:
 
     `spec` is the specification a body was written for; a task that changed it is told that first. The order is
     the gates' own (t/proof_repair.py `cheap`, t/spec_first.py `accept`): parse, the given specification, the rules."""
-    block = se.find_block(reply or "")
+    block = read_reply.block(reply)
     if block is None:
         return None
     try:
-        task = surface.parse(block)
+        task = spec_given.without_idle_measure(read_reply.parse(block))
     except Exception as error:                                  # noqa: BLE001 -- the parser's message is what is handed back
         return (PARSE + _place(error, block))[:CUT]
     if spec is not None:
@@ -96,7 +95,7 @@ def question(conversation: list[dict], reply: str, said: str) -> list[dict]:
 
 def same(new: str, old: str) -> bool:
     """Whether a reply holds the task of the reply before it again, whatever is written around the task."""
-    return (se.find_block(new) or new).strip() == (se.find_block(old) or old).strip()
+    return (read_reply.block(new) or new).strip() == (read_reply.block(old) or old).strip()
 
 
 def times(k: int) -> str:

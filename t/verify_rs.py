@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         print("verify: a certificate for a Rust file is not built yet; nothing was written", file=sys.stderr)
         return 2
     try:
-        source = a.file.read_text(encoding="utf-8")
+        source = a.file.read_text(encoding="utf-8-sig")         # rustc takes the mark some editors put first off too
     except OSError as error:
         raise SystemExit(f"verify: cannot read {a.file}: {error.strerror}")
     except UnicodeDecodeError:

@@ -78,3 +78,23 @@ def test_one_that_never_ends_is_not_kept_and_the_model_is_not_told_it_is_undefin
 def test_one_with_no_value_at_a_test_is_told_so():
     (said, *_rest) = spec_quality.witnesses(_task("r * (6 / n) == n * 6"), _entry("assert f(0) == 0", "assert f(3) == 9"))
     assert "`ensures r * (6 / n) == n * 6` is undefined on it" in said
+
+
+def test_a_wrong_answer_the_check_ran_out_of_steps_on_is_no_rejection():
+    """This contract is true of every answer: the second half always holds, and takes more steps than there are. Read
+    as a rejection, running out made it look like a contract that refuses every wrong answer."""
+    import random
+
+    import answer
+    import spec_check
+    import surface
+    task = surface.parse("t 1\ntask double(n: int) returns (r: int)\n"
+                         "  ensures r == 2 * n or (forall i in [0, 100000) . i >= 0)\n{\n  r := 2 * n;\n}\n")
+    entry = answer.entry_of("Twice n.", ["assert double(3) == 6", "assert double(5) == 10"])
+    s = spec_quality.scores(task, entry)
+    assert s["correctness"] == 1.0 and s["completeness"] is None and s["mutants"] == 0
+    assert not spec_quality.keeps(s)
+    found = spec_check.check_task(task, entry, 20, random.Random(1), oracle=lambda n: 2 * n)
+    assert found["status"] == "agrees" and found["mutants_unjudged"] > 0
+    assert not found.get("mutants_rejected") and "completeness" not in found
+    assert spec_check.admission(found) is not None
