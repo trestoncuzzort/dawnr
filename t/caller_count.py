@@ -674,8 +674,9 @@ def address_taken(places: list[str]) -> str:
     return f"the function's address is taken at {shown}, so calls through it are not seen and nothing is assumed from the callers"
 
 
-def find_definition(project: Path, function: str, includes: list[str], defines: list[str], compiler: str, machine: str) -> dict | None:
-    """The first `.c` definition of the function under the project: {"file", "line", "static", "slots"}, or None."""
+def definitions(project: Path, function: str, includes: list[str], defines: list[str], compiler: str, machine: str) -> list[dict]:
+    """Every `.c` file under the project that defines a function of this name: [{"file", "line", "static", "slots"}]."""
+    found = []
     call = re.compile(r"\b" + re.escape(function) + r"\s*\(")
     for path in sorted(project.rglob("*.c")):
         if ".git" in path.relative_to(project).parts or not path.is_file() or not call.search(path.read_text(encoding="utf-8", errors="replace")):
@@ -687,9 +688,18 @@ def find_definition(project: Path, function: str, includes: list[str], defines: 
                 continue
             name = re.search(r"\b" + re.escape(function) + r"\s*\(", plain[start:brace])
             index = text.count("\n", 0, start + (name.start() if name else 0))
-            return {"file": path.relative_to(project).as_posix(), "line": numbers[index] if index < len(numbers) else index + 1,
-                    "static": bool(re.search(r"\bstatic\b", parts[0])), "slots": parameter_slots(parts[2])}
-    return None
+            found.append({"file": path.relative_to(project).as_posix(), "line": numbers[index] if index < len(numbers) else index + 1,
+                          "static": bool(re.search(r"\bstatic\b", parts[0])), "slots": parameter_slots(parts[2])})
+            break
+    return found
+
+
+def seen_from(file: str, meant: dict | None, defined: list[dict]) -> bool:
+    """Whether a name in `file` can be the function that was `meant`. C gives a `static` function to its own file and no other
+    (C17 6.2.2), so a static one is used there only, and a file with a static one of its own uses that."""
+    if meant is None or file == meant["file"]:
+        return True
+    return not meant["static"] and not any(one["static"] and one["file"] == file for one in defined)
 
 
 def add_senders(found: list[dict], rows: list[dict]) -> None:
@@ -699,15 +709,26 @@ def add_senders(found: list[dict], rows: list[dict]) -> None:
             found.append(row)
 
 
-def count(project: Path, function: str, *, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", domain: dict) -> dict:
+def count(project: Path, function: str, *, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", domain: dict,
+          source: Path | None = None) -> dict:
     """What every call of the function passes to each of its parameters, and the belief the callers share about it.
+
+    `source` is the file whose function is meant. Two files may each have a function of the name, and the callers of one say nothing
+    about the other. Without it the first definition under the project is taken, as is one when the source does not define it.
 
     A parameter's `senders` are the domain file's sender entries for the function itself and for each caller that passes one of its own
     parameters straight to it. A trusted sender's `real` expression replaces the constraint at a site that passes its parameter straight on."""
     project = Path(project)
-    definition = find_definition(project, function, includes, defines, compiler, machine)
+    defined = definitions(project, function, includes, defines, compiler, machine)
+    own = next((one for one in defined if source is not None and (project / one["file"]).resolve() == Path(source).resolve()), None)
+    definition = own or next(iter(defined), None)
     taken: list[str] = []
-    sites = call_sites(project, function, includes, defines, compiler, machine, taken)
+    sites = [site for site in call_sites(project, function, includes, defines, compiler, machine, taken)
+             if seen_from(site["file"], definition, defined)]
+    # A use as a value stops a belief, so one is set aside only where the file has a function of the name itself.
+    others = {one["file"] for one in defined if one is not definition}
+    taken = [place for place in taken if place.rsplit(":", 1)[0] not in others]
+    shared = [one["file"] for one in defined if not one["static"]]
     static = bool(definition and definition["static"])
     public = domain_file.is_public(function, project, domain, static)
     if definition:
@@ -739,4 +760,6 @@ def count(project: Path, function: str, *, includes: list[str], defines: list[st
                             "belief": found["belief"], "deviant": found["deviant"], "senders": senders,
                             "note": found["note"]}
     return {"function": function, "public": public, "static": static, "definition": f"{definition['file']}:{definition['line']}" if definition else None,
-            "parameters": parameters, "limits": [LIMITS] + ([f"{function}: {address_taken(taken)}; no belief was formed"] if taken else [])}
+            "parameters": parameters, "limits": [LIMITS] + ([f"{function}: {address_taken(taken)}; no belief was formed"] if taken else [])
+            + ([f"{function}: {len(shared)} files define a function of this name that other files can call ({', '.join(shared[:4])}); "
+                "a call in another file may be of any of them"] if len(shared) > 1 and not static else [])}

@@ -326,7 +326,7 @@ def _triage(scan: Path, project: Path, *, includes=None, defines=None, compiler:
     def one_row(scan_row, folder, data, report, path, shown, stage):
         function = scan_row["function"]
         stage["function"] = function
-        count = stage["count"] = _count(counter, project, function, options)
+        count = stage["count"] = _count(counter, project, function, {**options, "source": path})
         for line in count.get("limits") or []:
             if line not in limits:
                 limits.append(line)

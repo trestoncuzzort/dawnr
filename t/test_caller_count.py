@@ -623,3 +623,35 @@ def test_believe_with_places_taken_forms_none_and_says_why():
     assert got["belief"] is None and "a.c:6" in got["note"] and "address is taken" in got["note"]
     assert callers.believe(rows, False, [])["belief"] is not None
 
+
+TWO = {"include/lib.h": "int clamp(int v);\n",
+       "a.c": "static int clamp(int v) { return v; }\nint use_a(void) { return clamp(3) + clamp(5); }\n",
+       "b.c": '#include "include/lib.h"\nint use_b(int n) { return clamp(n * 2); }\n',
+       "lib.c": '#include "include/lib.h"\nint clamp(int v) { return v + 1; }\n'}
+
+
+def two(tmp_path, source):
+    for name, text in TWO.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    return callers.count(tmp_path, "clamp", includes=[], defines=[], domain=domain_file.empty_domain(), source=tmp_path / source)
+
+
+def test_the_callers_of_a_static_function_say_nothing_about_another_files_function_of_the_name(tmp_path):
+    """A real overflow in lib.c was held back because `the callers state v == 3 || v == 5`: a.c's, of a.c's own clamp."""
+    found = two(tmp_path, "lib.c")
+    assert found["definition"] == "lib.c:2" and not found["static"] and found["public"]
+    assert [site["file"] for site in found["parameters"]["v"]["sites"]] == ["b.c"] and not found["parameters"]["v"]["belief"]
+
+
+def test_a_static_functions_callers_are_those_in_its_own_file(tmp_path):
+    found = two(tmp_path, "a.c")
+    assert found["definition"] == "a.c:1" and found["static"]
+    assert [site["file"] for site in found["parameters"]["v"]["sites"]] == ["a.c", "a.c"]
+
+
+def test_two_functions_other_files_can_call_are_named_as_a_limit(tmp_path):
+    two(tmp_path, "lib.c")
+    (tmp_path / "tool.c").write_text("int clamp(int v) { return 0; }\nint main(void) { return clamp(7); }\n", encoding="utf-8")
+    found = callers.count(tmp_path, "clamp", includes=[], defines=[], domain=domain_file.empty_domain(), source=tmp_path / "lib.c")
+    assert any("2 files define a function of this name" in line for line in found["limits"])
