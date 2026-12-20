@@ -39,6 +39,8 @@ when present, must be this server's own; a POST must be application/json. Resear
 from __future__ import annotations
 
 import argparse
+import hashlib
+import http.client
 import json
 import os
 import queue
@@ -50,6 +52,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -69,6 +72,17 @@ class Bad(Exception):
     """A request that cannot be run; the message is the reply."""
 
 
+class Reused(Exception):
+    """An idempotency key sent again with another request; the message is the reply."""
+
+
+def _clean(value: str, what: str) -> str:
+    """The text, which a command line and a UTF-8 file can both hold: no NUL, no half of a surrogate pair."""
+    if "\0" in value or any("\ud800" <= c <= "\udfff" for c in value):
+        raise Bad(f"{what} holds a character that is not text (a NUL, or half of a surrogate pair)")
+    return value
+
+
 def _text(body: dict, key: str, limit: int, required: bool = True) -> str:
     value = body.get(key)
     if value is None and not required:
@@ -77,7 +91,7 @@ def _text(body: dict, key: str, limit: int, required: bool = True) -> str:
         raise Bad(f"`{key}` must be a non-empty string")
     if len(value) > limit:
         raise Bad(f"`{key}` is longer than {limit} characters")
-    return value
+    return _clean(value, f"`{key}`")
 
 
 def _tests(body: dict) -> list[str]:
@@ -86,7 +100,7 @@ def _tests(body: dict) -> list[str]:
         raise Bad("`tests` must be a list of at most 20 `assert f(arguments) == value` lines")
     if any(not t.strip().startswith("assert ") for t in tests):
         raise Bad("each test must be an `assert f(arguments) == value` line")
-    return [t.strip() for t in tests]
+    return [_clean(t.strip(), "a test") for t in tests]
 
 
 def _files(body: dict, job: Path) -> list[str]:
@@ -101,10 +115,11 @@ def _files(body: dict, job: Path) -> list[str]:
         if len(f["text"]) > 1_000_000:
             raise Bad(f"{f['name']!r} is longer than a million characters")
         name = _SAFE.sub("_", Path(f["name"]).name).strip("._") or "file"
-        while name in used:
+        name = name if len(name) <= 100 else name[:80] + "_" + name[-19:]       # its ending says how it is read
+        while name.lower() in used:
             name = "_" + name
-        used.add(name)
-        (job / "files" / name).write_text(f["text"], encoding="utf-8")
+        used.add(name.lower())
+        (job / "files" / name).write_text(_clean(f["text"], repr(name)), encoding="utf-8")
         out.append(str(job / "files" / name))
     return out
 
@@ -115,15 +130,18 @@ def command(kind: str, body: dict, job: Path, student: str, base: str, writer: s
     does not hold what that command needs. `writer` names a model, at `student`'s address, that is not the installed
     one: it is asked with the language's reference and given room to reason. `reference` asks the model at `student`
     the same way under its own name, as `dawnr serve api` does behind the provider gateway: the installed model that
-    was trained on t is gone, and a provider's model needs the reference."""
+    was trained on t is gone, and a provider's model needs the reference.
+
+    What the request says goes as `--option=TEXT`, or after `--`, so that a text which starts with a dash is never
+    read as an option (POSIX, Utility Syntax Guidelines 10): the question `--host=ADDRESS` sent the documents there."""
     py, result, cert = sys.executable, str(job / "result.json"), str(job / "certificate.json")
     wrote = (["--student-name", writer] if writer else []) + (["--reference", "--max-new", "3072"] if writer or reference else [])
-    tests = [x for t in (_tests(body) if kind in ("ask", "prove", "verify") else []) for x in ("--test", t)]
+    tests = [x for t in (_tests(body) if kind in ("ask", "prove", "verify") else []) for x in (f"--test={t}",)]
     if kind == "ask":
         if not tests:
             raise Bad("`tests` must hold at least one `assert f(arguments) == value` line")
         return [py, "t/answer.py", "--student", student, *wrote, "--python", base, "--consistency", "5",
-                "--text", _text(body, "question", 4000), *tests, "--json", result, "--certificate", cert]
+                "--text=" + _text(body, "question", 4000), *tests, "--json", result, "--certificate", cert]
     if kind == "prove":
         (job / "spec.t").write_text(_text(body, "specification", 20000), encoding="utf-8")
         return [py, "t/prove.py", "prove", "--student", student, *wrote, "--spec", str(job / "spec.t"), *tests,
@@ -139,12 +157,12 @@ def command(kind: str, body: dict, job: Path, student: str, base: str, writer: s
         fields = body.get("fields")
         if not isinstance(fields, list) or not 1 <= len(fields) <= 30 or not all(isinstance(f, str) and 0 < len(f) <= 300 for f in fields):
             raise Bad("`fields` must be a list of 1 to 30 strings like \"total(number): the amount due\"")
-        return [py, "locallm/extract_docs.py", "--host", base, *[x for f in fields for x in ("--field", f)],
-                "--json", result, *_files(body, job)]
+        return [py, "locallm/extract_docs.py", "--host", base, *["--field=" + _clean(f, "a field") for f in fields],
+                "--json", result, "--", *_files(body, job)]
     if kind == "cite":
-        return [py, "locallm/cite_docs.py", "--host", base, _text(body, "question", 4000), *_files(body, job)]
+        return [py, "locallm/cite_docs.py", "--host", base, "--", _text(body, "question", 4000), *_files(body, job)]
     if kind == "calc":
-        return [py, "locallm/calc.py", "--host", base, "--json", result, _text(body, "question", 4000)]
+        return [py, "locallm/calc.py", "--host", base, "--json", result, "--", _text(body, "question", 4000)]
     if kind == "check":
         certificate = body.get("certificate")
         if not isinstance(certificate, dict):
@@ -188,11 +206,21 @@ def checked_tools(base: str, body: dict) -> dict:
     if not isinstance(messages, list) or not messages or not all(isinstance(m, dict) for m in messages):
         raise Bad("`messages` must be the conversation so far")
     try:
+        for tool in tools:
+            tool_check.spec(tool)
+    except ValueError as error:
+        raise Bad(str(error)) from None
+    try:
         limit = max(16, min(2048, int(body.get("max_tokens") or 400)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise Bad("`max_tokens` must be a number") from None
-    reply = tool_check.ask_model(base, tools, messages, max_tokens=limit)
-    calls = reply.get("tool_calls") or []
+    try:
+        reply = tool_check.ask_model(base, tools, messages, max_tokens=limit)
+        calls = reply.get("tool_calls") or []
+        if not isinstance(calls, list) or not isinstance(reply.get("content") or "", str):
+            raise ValueError("it is not a chat message")
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, http.client.HTTPException) as error:
+        raise OSError(f"its reply could not be read: {type(error).__name__}") from None
     if not calls:
         return {"message": {"role": "assistant", "content": reply.get("content") or ""}, "finish": "stop", "dawnr": {"check": "no call was written"}}
     verdict = tool_check.check_all(tools, messages, calls)
@@ -212,13 +240,16 @@ def checked_tools(base: str, body: dict) -> dict:
 def _said(message: dict) -> str:
     content = message.get("content")
     if isinstance(content, list):                               # OpenAI's content parts: the text ones
-        content = "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+        texts = [p.get("text") for p in content if isinstance(p, dict) and p.get("type") == "text"]
+        content = "\n".join(t for t in texts if isinstance(t, str))
     return content if isinstance(content, str) else ""
 
 
 def from_chat(kind: str, messages: list) -> dict:
     """The job a conversation asks for: the last user message is the input, read by the kind's own convention (HOW);
     for cite and extract, earlier messages are documents when the last one carries none."""
+    if not isinstance(messages, list):
+        raise Bad("`messages` must be the conversation so far, a list")
     users = [_said(m) for m in messages if isinstance(m, dict) and m.get("role") in ("user", "system")]
     if not users or not users[-1].strip():
         raise Bad("there is no message to read")
@@ -237,7 +268,7 @@ def from_chat(kind: str, messages: list) -> dict:
     if kind == "check":
         try:
             return {"kind": kind, "certificate": json.loads(fenced.group(1) if fenced else last)}
-        except ValueError:
+        except (ValueError, RecursionError):
             raise Bad("that is not a certificate's JSON") from None
     head, cut, document = last.partition("\n---\n")
     files = ([{"name": "message.txt", "text": document}] if cut and document.strip()
@@ -250,7 +281,7 @@ def from_chat(kind: str, messages: list) -> dict:
 # what a command's exit status means, in a word a caller can branch on
 _OUTCOME = {"check": {0: "reproduced", 1: "failed", 2: "undecided here"}, "ask": {0: "shown", 1: "refused"},
             "prove": {0: "proved", 1: "not proved"}, "verify": {0: "verified", 1: "not verified"},
-            "calc": {0: "answered", 1: "refused"}, "extract": {0: "read"}, "cite": {0: "read"}}
+            "calc": {0: "answered", 1: "refused"}, "extract": {0: "read"}, "cite": {0: "read", 1: "no usable reply"}}
 
 
 class Jobs:
@@ -263,20 +294,29 @@ class Jobs:
         self.dir = home / "jobs"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.jobs: dict[str, dict] = {}
-        self.keys: dict[str, str] = {}
+        self.keys: dict[str, tuple[str, str]] = {}              # idempotency key: (the job, a hash of its request)
         self.lock = threading.Lock()
         self.waiting: queue.Queue = queue.Queue()
         self.process: dict[str, subprocess.Popen] = {}
         threading.Thread(target=self._work, daemon=True).start()
 
     def submit(self, body: dict, key: str | None) -> tuple[dict, bool]:
-        """(the job, whether it is new). The same idempotency key gives back the job it first made."""
+        """(the job, whether it is new). The same idempotency key gives back the job it first made, and is refused
+        with another request: a caller that reuses a key would otherwise read one request's answer as another's
+        (IETF draft-ietf-httpapi-idempotency-key-header, 2.6 and 2.7)."""
         kind = body.get("kind")
         if kind not in KINDS:
             raise Bad(f"`kind` must be one of {', '.join(KINDS)}")
+        try:
+            digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+        except RecursionError:
+            raise Bad("the request is nested too deeply") from None
         with self.lock:
-            if key and key in self.keys and self.keys[key] in self.jobs:
-                return self.public(self.jobs[self.keys[key]]), False
+            if key and key in self.keys and self.keys[key][0] in self.jobs:
+                jid, first = self.keys[key]
+                if first != digest:
+                    raise Reused("this Idempotency-Key was sent before with another request; use a new key for a new request")
+                return self.public(self.jobs[jid]), False
             if sum(1 for j in self.jobs.values() if j["state"] == "queued") >= MAX_QUEUE:
                 raise OverflowError
             jid = secrets.token_hex(8)
@@ -285,13 +325,13 @@ class Jobs:
             try:
                 argv = self.build(kind, body, job_dir, self.student, self.base, *([self.writer] if self.writer else []),
                                   **({"reference": True} if self.reference else {}))
-            except Bad:
+            except BaseException:
                 shutil.rmtree(job_dir, ignore_errors=True)
                 raise
             job = {"id": jid, "kind": kind, "state": "queued", "submitted": time.time(), "argv": argv, "dir": job_dir}
             self.jobs[jid] = job
             if key:
-                self.keys[key] = jid
+                self.keys[key] = (jid, digest)
         self.waiting.put(jid)
         return self.public(job), True
 
@@ -303,7 +343,11 @@ class Jobs:
                 if job is None or job["state"] != "queued":
                     continue
                 job.update(state="running", started=time.time())
-            code = self._run(jid, job)
+            try:
+                code = self._run(jid, job)
+            except Exception:                                   # noqa: BLE001 -- the one worker: if it ended, no job would run again
+                traceback.print_exc()
+                code = None
             with self.lock:
                 cancelled = job["state"] == "cancelled"
                 if cancelled:
@@ -339,7 +383,7 @@ class Jobs:
                 except subprocess.TimeoutExpired:
                     self._kill(p)
                     return None
-        except OSError as error:
+        except (OSError, ValueError) as error:
             try:
                 (job["dir"] / "stdout.txt").write_text(f"the command could not be started: {error}\n", encoding="utf-8")
             except OSError:
@@ -370,6 +414,7 @@ class Jobs:
         if p is not None:
             self._kill(p)
         shutil.rmtree(job["dir"], ignore_errors=True)
+        self._trim()
         return self.public(job)
 
     def _trim(self) -> None:
@@ -378,6 +423,7 @@ class Jobs:
             for job in ended[:-KEEP] if len(ended) > KEEP else []:
                 shutil.rmtree(job["dir"], ignore_errors=True)
                 del self.jobs[job["id"]]
+            self.keys = {key: made for key, made in self.keys.items() if made[0] in self.jobs}
 
     def public(self, job: dict) -> dict:
         out = {k: job[k] for k in ("id", "kind", "state", "submitted", "started", "finished", "exit", "outcome", "why") if k in job}
@@ -390,7 +436,7 @@ class Jobs:
             if (d / "result.json").exists():
                 try:
                     out["result"] = json.loads((d / "result.json").read_text(encoding="utf-8"))
-                except ValueError:
+                except (ValueError, RecursionError):
                     pass
         out["certificate"] = (d / "certificate.json").exists()
         if job["state"] == "queued":
@@ -474,8 +520,8 @@ def make_handler(jobs: Jobs, token: str, port: int, page: bytes):
             return None
 
         def _authorised(self) -> bool:
-            given = self.headers.get("Authorization", "")
-            return given.startswith("Bearer ") and secrets.compare_digest(given[7:].strip(), token)
+            given = self.headers.get("Authorization", "")        # as bytes: text outside ASCII is a TypeError here
+            return given.startswith("Bearer ") and secrets.compare_digest(given[7:].strip().encode("utf-8", "replace"), token.encode())
 
         def _gate(self) -> bool:
             why = self._refused()
@@ -512,6 +558,8 @@ def make_handler(jobs: Jobs, token: str, port: int, page: bytes):
         def _chat(self, body: dict):
             """OpenAI's chat completions over the gate: the model named is the kind of job; the reply is its text."""
             model = body.get("model")
+            if not isinstance(model, str):
+                return self._send(400, {"error": {"message": "`model` must be a string", "type": "invalid_request_error"}})
             if model == TOOLS_MODEL or (body.get("tools") and model not in CHAT_MODELS):
                 return self._tools(body)
             if body.get("tools"):
@@ -541,6 +589,10 @@ def make_handler(jobs: Jobs, token: str, port: int, page: bytes):
                     text += f"\n\n(Its certificate: GET /v1/jobs/{job['id']}/certificate)"
             except Bad as bad:
                 text = f"dawnr could not read that: {bad}.\n\n{HOW[kind]}"
+            except Reused as reused:
+                if not stream:
+                    return self._send(422, {"error": {"message": str(reused), "type": "invalid_request_error"}})
+                text = f"{reused}."
             except OverflowError:
                 text = f"{MAX_QUEUE} jobs are already waiting; try again when one has ended."
             if stream:
@@ -594,7 +646,7 @@ def make_handler(jobs: Jobs, token: str, port: int, page: bytes):
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise ValueError
-            except ValueError:
+            except (ValueError, RecursionError):
                 return self._send(400, {"error": "the request is not a JSON object"})
             if self.path.split("?", 1)[0] == "/v1/chat/completions":
                 return self._chat(body)
@@ -602,6 +654,8 @@ def make_handler(jobs: Jobs, token: str, port: int, page: bytes):
                 job, new = jobs.submit(body, self.headers.get("Idempotency-Key"))
             except Bad as bad:
                 return self._send(400, {"error": str(bad)})
+            except Reused as reused:
+                return self._send(422, {"error": str(reused)})
             except OverflowError:
                 return self._send(429, {"error": f"{MAX_QUEUE} jobs are already waiting; try again when one has ended"})
             return self._send(202 if new else 200, job)
