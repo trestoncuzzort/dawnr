@@ -64,6 +64,40 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith(digest + " ") and lines[0].endswith(" /a\\nb"), lines)
 
+    def test_names_that_differ_only_in_how_a_newline_is_written_stay_apart(self):
+        names = {"a\nb": "/a\\nb", "a\\nb": "/a\\\\nb", "a\\\nb": "/a\\\\\\nb", "t\tb": "/t\\tb", "t\\tb": "/t\\\\tb",
+                 "dev\\x2dsda": "/dev\\x2dsda"}
+        digests = {shown: self.write(name, name) for name, shown in names.items()}
+        lines = [line for line in self.inventory().splitlines() if not line.startswith("#")]
+        self.assertEqual(sorted(line.split(" ", 1)[0] + line[line.index(" /"):] for line in lines),
+                         sorted(f"{digest} {shown}" for shown, digest in digests.items()))
+
+    def test_a_newline_in_a_links_target_stays_on_its_line_and_a_diff_sees_it_move(self):
+        link = self.tree / "link"
+        self.write("file", "x")
+        texts = []
+        for target in ("one\ntwo", "one\nthree", "one\nthree\n"):
+            link.symlink_to(target)
+            texts.append(self.inventory())
+            self.assertIn("# totals: 1 files, 1 symlinks, 1 bytes hashed", texts[-1])
+            link.unlink()
+        for before, after in zip(texts, texts[1:]):
+            (self.base / "b.txt").write_text(before)
+            (self.base / "a.txt").write_text(after)
+            result = subprocess.run(["bash", "-c", '. "$1"; tup_inventory_diff "$2" "$3"', "-", str(ROOT / "layers" / "inventory_diff.sh"),
+                                     str(self.base / "b.txt"), str(self.base / "a.txt")], text=True, stdout=subprocess.PIPE)
+            self.assertIn("# files MODIFIED: 1", result.stdout)
+
+    def test_a_root_whose_path_holds_pattern_characters_is_excluded_and_cut_like_any_other(self):
+        for name in ("r[1]", "r*x", "r?", "r\\y"):
+            with self.subTest(root=name):
+                self.tree = self.base / name
+                self.write("etc/a", "a")
+                for left_out in ("proc/p", "tmp/t", "sources/s.tar"):
+                    self.write(left_out, "no")
+                lines = [line for line in self.inventory().splitlines() if not line.startswith("#")]
+                self.assertEqual([line[line.index(" /") + 1:] for line in lines], ["/etc/a"])
+
     def test_a_layer_diff_names_whole_paths(self):
         self.write("doc/Example One/README", "a")
         self.write("doc/Example Two/README", "b")

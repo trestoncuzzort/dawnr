@@ -167,6 +167,16 @@ class BundleEvidenceTests(unittest.TestCase):
                 (self.log / "receipts.jsonl").write_bytes(raw)
                 self.assert_rejected("receipts.jsonl")
 
+    def test_a_row_whose_page_exit_or_time_has_another_type_is_named_and_not_lost(self):
+        good = {"page": "ch08/01-test.sh", "exit": 0, "seconds": 2}
+        self.assertEqual(bundle.parse_receipts(json.dumps(good).encode()), [good])
+        for field, value in (("page", None), ("page", 3), ("exit", None), ("exit", "0"), ("exit", True),
+                             ("seconds", None), ("seconds", "2"), ("seconds", False)):
+            with self.subTest(field=field, value=value):
+                raw = (json.dumps(good) + "\n" + json.dumps({**good, field: value}) + "\n").encode()
+                with self.assertRaisesRegex(bundle.EvidenceError, f"receipts.jsonl:2: `{field}` is not"):
+                    bundle.parse_receipts(raw)
+
     def test_invalid_or_empty_manifests_are_rejected_before_output(self):
         for raw in (b"", b"\r\n", b"not a checksum\n", b"0" * 63 + b"  file\n",
                     b"0" * 64 + b"  \n"):
