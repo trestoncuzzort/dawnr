@@ -103,3 +103,62 @@ def test_checking_the_measures_looks_at_every_call():
     with pytest.raises(interp.MeasureViolation):
         value(broken, "fib(3)", memo=True, check_measures=True)
     assert value(FIB, "fib(10)", memo=True, check_measures=True)[1] == value(FIB, "fib(10)", memo=False, check_measures=True)[1]
+
+
+CALLS = """t 1
+gate recursion
+task f(n: int) returns (r: int)
+  requires n >= 0
+  ensures r >= 1
+  decreases n
+{
+  if n <= 1 {
+    r := 1;
+  } else {
+    var a: int := f(n - 1);
+    var b: int := f(n - 2);
+    r := a + b;
+  }
+}
+"""
+
+
+def run(source: str, n: int, memo: bool) -> int:
+    task = surface.parse(source)
+    env = {"n": n, "r": None}
+    interp.exec_body(task["body"], env, interp.funs_of(task, task["body"]), interp.St(memo=memo))
+    return env["r"]
+
+
+def test_a_task_that_calls_itself_twice_gets_an_answer_too():
+    """A body sees its parameters and its own variables and nothing else, so a self-call is a value like any other."""
+    with pytest.raises(interp.Budget):
+        run(CALLS, 25, memo=False)
+    assert run(CALLS, 25, memo=True) == 121393
+    for n in range(16):
+        assert run(CALLS, n, memo=True) == run(CALLS, n, memo=False)
+
+
+def test_the_depth_of_self_calls_is_bounded_as_before():
+    assert run(CALLS, 40, memo=True) == 165580141
+    with pytest.raises(interp.Budget, match="self-call depth"):
+        run(CALLS, 60, memo=True)
+
+
+def test_a_self_call_outside_the_requires_is_refused_every_time():
+    source = CALLS.replace("requires n >= 0", "requires n >= 0 and n != 3")
+    for memo in (False, True):
+        with pytest.raises(interp.Undef, match="violates its requires"):
+            run(source, 6, memo=memo)
+
+
+def test_an_example_is_judged_with_memory_when_asked_and_as_recorded_when_not():
+    """Two right programs of three recorded runs' kinds were refused as `fails a test` at n = 18 and beyond."""
+    import spec_experiment as se
+    point = {"ok": True, "fn": "f", "args": [["int", 25]], "expected": ["int", 121393]}
+    by_spec = surface.parse(FIB.replace("{\n}", "{\n  r := fib(n);\n}"))
+    for task in (by_spec, surface.parse(CALLS)):
+        assert se.run_point(task, point)["verdict"] == "budget"
+        assert se.run_point(task, point, memo=True)["verdict"] == "pass"
+        wrong = dict(point, expected=["int", 121394])
+        assert se.run_point(task, wrong, memo=True)["verdict"] == "fail"

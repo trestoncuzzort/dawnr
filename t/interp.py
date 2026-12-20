@@ -677,7 +677,8 @@ class St:
         self._measure_stack: list[tuple[str, object]] = []
         # 2026-12-19, opt-in like check_measures: remember what a spec_fun gave for its arguments ("Memo" functions,
         # Michie, Nature 218, 1968, https://doi.org/10.1038/218019a0). A spec_fun reads its parameters and nothing
-        # else, so a remembered value is the value. `fib(n - 1) + fib(n - 2)` as written takes more than MAX_STEPS at
+        # else, and a task's own body sees only its parameters and its variables, so a remembered value is the value.
+        # `fib(n - 1) + fib(n - 2)` as written takes more than MAX_STEPS at
         # n = 20, and a right specification had no verdict there. Not with check_measures, which wants to see every
         # call. One St serves one table of functions, so the function's name is enough of a key.
         self._memo: dict | None = {} if memo and not check_measures else None
@@ -814,6 +815,14 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                              f"{len(f['params'])} params")
         sub = {p["name"]: a for p, a in zip(f["params"], args)}
         if "_exec" in f:
+            key = None
+            if st._memo is not None:
+                key = (c["fun"], tuple(map(type, args)), tuple(args))   # the types, because True == 1
+                try:
+                    if key in st._memo:
+                        return st._memo[key]
+                except TypeError:                               # an argument Python cannot hash: worked out again
+                    key = None
             body, ret = f["_exec"]
             if ret in sub:
                 # `sub[ret] = None` below would destroy a parameter of the
@@ -833,6 +842,8 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                 exec_body(body, sub, funs, st)
                 if sub[ret] is None:
                     raise Undef("self-call returned no value", expr=e)
+                if key is not None:
+                    st._memo[key] = sub[ret]
                 return sub[ret]
             finally:
                 st.d -= 1
