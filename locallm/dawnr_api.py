@@ -174,7 +174,7 @@ def _assistant_turn(message: dict, tool_results: list[dict]) -> dict:
             raise ApiError(400, "a tool_calls entry's function needs a \"name\"", param="messages")
         try:
             args = json.loads(fn.get("arguments") or "{}")
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             raise ApiError(400, f"tool_calls[].function.arguments is not JSON: {e}", param="messages") from None
         if not isinstance(args, dict):
             raise ApiError(400, "tool_calls[].function.arguments must be a JSON object", param="messages")

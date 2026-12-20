@@ -131,7 +131,7 @@ def usage_cost(model: str, payload: bytes) -> dict:
         prompt, completion = usage["prompt_tokens"], usage["completion_tokens"]
         amount = usd(model, tier, prompt, completion)
         return {"tier": tier, "prompt_tokens": prompt, "completion_tokens": completion, "usd": amount}
-    except (ValueError, KeyError, TypeError, OverflowError):
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
         return {"usage_status": "missing_or_invalid"}
 
 
@@ -348,7 +348,7 @@ def make_handler(bedrock: Bedrock, ledger: Ledger, key: str, timeout: float):
                     return self.error(400, "incomplete request body")
                 body = json.loads(raw)
                 body, estimate = prepare_request(body)
-            except (ValueError, TypeError, UnicodeError, OverflowError):
+            except (ValueError, TypeError, UnicodeError, OverflowError, RecursionError):
                 return self.error(400, "invalid JSON, limits, prices, or unsupported text-completion request")
             except (TimeoutError, OSError):
                 return self.error(408, "request body could not be read")
