@@ -319,11 +319,16 @@ def show(x: Fraction) -> str:
 
 def stated_in(value: str, sentence: str) -> bool:
     """Whether the words are in the sentence as words: `art` is not in `party`, `12` is not in `2012`. An edge of
-    the value in a script written without spaces has no word boundary to respect, nor has an edge beside one."""
+    the value in a script written without spaces has no word boundary to respect, nor has an edge beside one.
+    A number is whole too: `250` is not in `1,250.00`, and `5` is not in `-5`."""
     if not value:
         return False
     before = f"(?<!{_SPACED})" if re.match(_SPACED, value[0]) else ""
     after = f"(?!{_SPACED})" if re.match(_SPACED, value[-1]) else ""
+    if value[0].isdecimal():
+        before += r"(?<!\d[.,])(?<!^[-\u2212])(?<![\s(][-\u2212])"
+    if value[-1].isdecimal():
+        after += r"(?![.,]\d)"
     return re.search(before + re.escape(value) + after, sentence) is not None
 
 

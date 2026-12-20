@@ -280,3 +280,10 @@ def test_a_continental_invoice_gives_the_amount_a_person_would_read(tmp_path):
     rows = {r["name"]: r for r in ex.extract("h:1", fields, ex.located([f]), served({"betrag": "S2: 1.250,00", "gewicht": "S3: 1.250"}))}
     assert rows["betrag"]["value"] == 1250.0 and rows["gewicht"]["value"] == 1250
 
+
+def test_a_part_of_a_number_is_not_the_number():
+    s = "The total is $1,250.00, or -5 points (\u22127 at the end), on pages 3-4 and at 0.5%."
+    assert ex.stated_in("1,250.00", s) and ex.stated_in("-5", s) and ex.stated_in("4", s) and ex.stated_in("0.5", s)
+    for part in ("250.00", "1,250", "250", "5", "7", "0"):
+        assert not ex.stated_in(part, s), part
+    assert ex.stated_in("2291", "Invoice 2291.") and ex.stated_in("3, 2026", "March 3, 2026, at noon")
