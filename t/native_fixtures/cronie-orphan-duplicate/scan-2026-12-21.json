@@ -1,0 +1,84 @@
+{
+  "format": "dawnr-native-scan",
+  "what": "dawnr's whole-file scan of the unchanged file, before the case was written",
+  "repository": "cronie-crond/cronie",
+  "revision": "eac3e3dddab58a3ac1fbb95c1db265091e38c1a2",
+  "source": "src/database.c",
+  "functions": 15,
+  "drafted": 2,
+  "verdicts": {
+    "out_of_memory": 2
+  },
+  "rows": [
+    {
+      "function": "find_orphan",
+      "verdict": "out_of_memory",
+      "reason": "a required CBMC stage ran out of its memory limit"
+    },
+    {
+      "function": "add_orphan",
+      "verdict": "out_of_memory",
+      "reason": "a required CBMC stage ran out of its memory limit"
+    }
+  ],
+  "refused": [
+    {
+      "function": "check_open",
+      "refused": "takes a pointer to an aggregate (pw: struct passwd)"
+    },
+    {
+      "function": "free_orphan",
+      "refused": "takes a pointer to an aggregate (o: orphan)"
+    },
+    {
+      "function": "check_orphans",
+      "refused": "takes a pointer to an aggregate (db: cron_db)"
+    },
+    {
+      "function": "process_crontab",
+      "refused": "takes a pointer to an aggregate (new_db: cron_db)"
+    },
+    {
+      "function": "cluster_host_is_local",
+      "refused": "reaches the operating system (fopen)"
+    },
+    {
+      "function": "check_inotify_database",
+      "refused": "takes a pointer to an aggregate (old_db: cron_db)"
+    },
+    {
+      "function": "overwrite_database",
+      "refused": "takes a pointer to an aggregate (old_db: cron_db)"
+    },
+    {
+      "function": "load_database",
+      "refused": "takes a pointer to an aggregate (old_db: cron_db)"
+    },
+    {
+      "function": "link_user",
+      "refused": "takes a pointer to an aggregate (db: cron_db)"
+    },
+    {
+      "function": "unlink_user",
+      "refused": "takes a pointer to an aggregate (db: cron_db)"
+    },
+    {
+      "function": "find_user",
+      "refused": "takes a pointer to an aggregate (db: cron_db)"
+    },
+    {
+      "function": "not_a_crontab",
+      "refused": "takes a pointer to an aggregate (dp: struct dirent)"
+    },
+    {
+      "function": "max_mtime",
+      "refused": "takes a pointer to an aggregate (max_st: struct stat)"
+    }
+  ],
+  "candidates": [],
+  "listed_the_defect": false,
+  "why_not": [
+    "check_orphans(), process_crontab() and the list functions take a pointer to a structure, which the scan refuses by name",
+    "the defect is in the order of several calls over more than one minute, with a user lookup that changes its answer; a draft of one function with one call does not reach it"
+  ]
+}

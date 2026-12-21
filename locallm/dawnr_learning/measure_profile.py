@@ -67,7 +67,7 @@ def main(argv=None) -> int:
     device = a.device or pick_device()
     people = [P.PERSONS[n] for n in a.persons.split(",")]
     everyone = [P.PERSONS[n] for n in a.eligible_persons.split(",")]
-    convs = [json.loads(line) for line in a.conversations.read_text(encoding="utf-8").splitlines() if line.strip()]
+    convs = [json.loads(line) for line in a.conversations.read_text(encoding="utf-8").split("\n") if line.strip()]
     chosen = M.choose(convs, everyone, a.sessions, a.per_session, a.heldout_train, a.problem_seed, a.guard_prompts)
     heldout = chosen["heldout_train"] + chosen["heldout_val"]
     ident = M.identity_of(a, chosen)

@@ -1,0 +1,19 @@
+# The grammar helper of t/rust_syntax.py: the text of one Rust file in, its syntax tree as JSON out.
+# It only parses. Build it with `cargo build --release --locked`; Cargo.lock pins every crate it is built from.
+[package]
+name = "dawnr-rust-syntax"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+syn = { version = "2", default-features = false, features = ["full", "parsing", "visit-mut"] }
+syn-serde = { version = "0.3", features = ["json"] }
+serde_json = "1"
+proc-macro2 = { version = "1", features = ["span-locations"] }
+
+[profile.release]
+opt-level = 1
+
+# This crate is its own workspace: cargo must not look for one in the folders above it.
+[workspace]

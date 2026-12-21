@@ -1,0 +1,203 @@
+{
+ "fn": "reverse_bits",
+ "tests": [
+  "assert reverse_bits(43261596) == 964176192",
+  "assert reverse_bits(1) == 2147483648",
+  "assert reverse_bits(4294967293) == 3221225471",
+  "assert reverse_bits(0) == 0",
+  "assert reverse_bits(2863311530) == 1431655765"
+ ],
+ "refused": [
+  "answer 1: does not parse ('if' does not start an expression [Expr])",
+  "answer 2: not well formed (call of unknown fun rev_partial)",
+  "answer 3: does not parse (unexpected character '^' [Id])",
+  "answer 4: fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 966677855)",
+  "answer 5: no prover proved it",
+  "specification 1: `0 <= r and r < 4294967296; r == rev32(n)` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+  "specification 2: `r >= 0; r < 4294967296; r == reverse_bits_spec(n)` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+  "specification 3: `0 <= r and r < 4294967296; r == reverse_bits_spec(n, 0, 32, 0)` is false at your function's own answer `reverse_bits(43261596) == 964176192`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun rev_partial)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 966677855)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "timeout / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`0 <= r and r < 4294967296; r == rev32(n)` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+   "at": "reverse_bits(43261596) == 964176192",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= 0; r < 4294967296; r == reverse_bits_spec(n)` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+   "at": "reverse_bits(43261596) == 964176192",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`0 <= r and r < 4294967296; r == reverse_bits_spec(n, 0, 32, 0)` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+   "at": "reverse_bits(43261596) == 964176192",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 0.9692307692307692,
+    "tests": 5,
+    "mutants": 65
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   },
+   "spec": "t 1\ngate loops\ntask f(n: int) returns (r: int)\n  requires 0 <= n and n < 4294967296\n  ensures 0 <= r and r < 4294967296\n  ensures r == rev32(n)\nspec fun rev32(n: int): int\n  decreases n\n= if n == 0 then 0 else n % 2 * 2147483648 + rev32(n / 2)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   },
+   "spec": "t 1\ngate loops\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  requires n < 4294967296\n  ensures r >= 0\n  ensures r < 4294967296\n  ensures r == reverse_bits_spec(n)\nspec fun reverse_bits_spec(n: int): int\n  decreases n\n= if n == 0 then 0 else (n - n / 2 * 2) * 2147483648 + reverse_bits_spec(n / 2)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 0.9692307692307692,
+    "tests": 5,
+    "mutants": 65
+   },
+   "spec": "t 1\ngate loops\ntask f(n: int) returns (r: int)\n  requires 0 <= n and n < 4294967296\n  ensures 0 <= r and r < 4294967296\n  ensures r == reverse_bits_spec(n, 0, 32, 0)\nspec fun reverse_bits_spec(n: int, i: int, count: int, acc: int): int\n  decreases i\n= if i >= count then acc else reverse_bits_spec(n, i + 1, count, if i < 32 then (if n - 2 * (n / 2) == 1 then acc + 1 else acc) * 2 else acc)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`reverse_bits(43261596) == 964176192`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 85,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1160,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 232,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 15,
+     "domain_admitted": 0,
+     "reference_ran": 85,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 29,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 406,
+      "mutants_accepted": 0,
+      "cross_rejected": 78,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 29,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 406,
+     "mutants_accepted": 0,
+     "cross_rejected": 78,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

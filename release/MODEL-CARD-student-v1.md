@@ -60,7 +60,7 @@ applies it to its program 8 times in 14. At Q8_0, the file published here, throu
 ## Limits
 
 It writes a wrong specification more often than a right one, and it has only been trained and measured on short
-programming problems over integers, booleans and sequences. See [../DISCLAIMERS.md](../DISCLAIMERS.md).
+programming problems over integers, booleans and sequences. See [../DISCLAIMERS.md](../docs/DISCLAIMERS.md).
 
 ## Licence
 

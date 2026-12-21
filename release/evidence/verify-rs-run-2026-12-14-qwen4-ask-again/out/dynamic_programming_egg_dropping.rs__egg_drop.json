@@ -1,0 +1,299 @@
+{
+ "fn": "egg_drop",
+ "tests": [
+  "assert egg_drop(2, 2) == 2",
+  "assert egg_drop(0, 0) == None",
+  "assert egg_drop(1, 1) == 1",
+  "assert egg_drop(5, 5) == 3",
+  "assert egg_drop(10, 10) == 4",
+  "assert egg_drop(3, 3) == 2"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'kw', found 'Option' [Type])",
+  "answer 2: does not parse (expected '=', found 'requires' [SpecFun])",
+  "answer 3: not well formed (unbound var Nothing)",
+  "answer 4: not well formed (unbound var Nothing)",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again: does not parse (expected '{', found 'end of input' [Stmt])",
+  "answer 1, asked again 2 times: does not parse (expected 'kw', found 'Option' [Type])",
+  "answer 2, asked again: not well formed (unbound var Nothing)",
+  "answer 2, asked again 2 times: fails a test (`assert egg_drop(2, 2) == 2`: it returns \"Option.Some(5)\")",
+  "answer 3, asked again: not well formed (f[...] := writes f, not an array parameter named in modifies)",
+  "answer 3, asked again 2 times: fails a test (`assert egg_drop(2, 2) == 2`: it returns \"Option.Some(3)\")",
+  "answer 4, asked again: the same task came back",
+  "answer 5, asked again: does not parse (expected ')', found 'v' [Expr])",
+  "answer 5, asked again 2 times: not well formed (unbound var Nothing)",
+  "specification 2, asked again: it does not parse (expected 'task', found 'gate' [Task])",
+  "specification 1, asked again: `eggs == 0 ==> r == -1; eggs > 0 ==> r >= 0; eggs > 0 ==> r == egg_drop_f(eggs, floors); eggs > 0 and (eggs == 1 or floors == 0 or floors == 1) ==> r == floors` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+  "specification 2, asked again 2 times: `eggs == 0 ==> r == -1; eggs > 0 ==> r >= 0; eggs > 0 and floors == 0 ==> r == 0; eggs > 0 and floors == 1 ==> r == 1; eggs > 0 and floors > 1 ==> r == egg_drop_min(eggs, floors)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+  "specification 3, asked again: `eggs == 0 ==> r == -1; eggs > 0 ==> r == min_f(eggs, floors)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'kw', found 'Option' [Type])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '=', found 'requires' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'end of input' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'kw', found 'Option' [Type])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert egg_drop(2, 2) == 2`: it returns \"Option.Some(5)\")",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (f[...] := writes f, not an array parameter named in modifies)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert egg_drop(2, 2) == 2`: it returns \"Option.Some(3)\")",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'v' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'gate' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`eggs == 0 ==> r == -1; eggs > 0 ==> r >= 0; eggs > 0 ==> r == egg_drop_f(eggs, floors); eggs > 0 and (eggs == 1 or floors == 0 or floors == 1) ==> r == floors` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "`eggs == 0 ==> r == -1; eggs > 0 ==> r >= 0; eggs > 0 and floors == 0 ==> r == 0; eggs > 0 and floors == 1 ==> r == 1; eggs > 0 and floors > 1 ==> r == egg_drop_min(eggs, floors)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`eggs == 0 ==> r == -1; eggs > 0 ==> r == min_f(eggs, floors)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(eggs: int, floors: int) returns (r: int)\n  requires eggs >= 0\n  requires floors >= 0\n  ensures eggs == 0 ==> r == -1\n  ensures eggs > 0 ==> r >= 0\n  ensures eggs > 0 ==> r == egg_drop_f(eggs, floors)\n  ensures eggs > 0 and (eggs == 1 or floors == 0 or floors == 1) ==> r == floors\nspec fun egg_drop_f(e: int, f: int): int\n  decreases e + f\n= if e <= 0 then 0 else if f == 0 then 0 else if f == 1 then 1 else if e == 1 then f else egg_drop_min(e, f)\nspec fun egg_drop_min(e: int, f: int): int\n  decreases e + f\n= if f == 1 then 1 else if e == 1 then f else egg_drop_min2(e, f, 1)\nspec fun egg_drop_min2(e: int, f: int, k: int): int\n  decreases e + f\n= if k > f then egg_drop_min2(e, f, k + 1) else if k == f then 1 + egg_drop_f(e - 1, f - k) else egg_drop_min3(1 + egg_drop_f(e - 1, k - 1), 1 + egg_drop_f(e, f - k), e, f, k + 1)\nspec fun egg_drop_min3(a: int, b: int, e: int, f: int, k: int): int\n  decreases e + f\n= if k > f then egg_drop_min3(a, b, e, f, k + 1) else if a <= b then egg_drop_min3(a, 1 + egg_drop_f(e, f - k), e, f, k + 1) else egg_drop_min3(b, 1 + egg_drop_f(e, f - k), e, f, k + 1)\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(eggs: int, floors: int) returns (r: int)\n  requires eggs >= 0\n  requires floors >= 0\n  ensures eggs == 0 ==> r == -1\n  ensures eggs > 0 ==> r >= 0\n  ensures eggs > 0 and floors == 0 ==> r == 0\n  ensures eggs > 0 and floors == 1 ==> r == 1\n  ensures eggs > 0 and floors > 1 ==> r == egg_drop_min(eggs, floors)\nspec fun egg_drop_min(e: int, f: int): int\n  decreases e + f\n= if f <= 1 then f else if e == 1 then f else 1 + egg_drop_min2(e, f, f)\nspec fun egg_drop_min2(e: int, f: int, n: int): int\n  decreases e + f\n= if n < 1 then 0 else if f >= n then 1 + egg_drop_min3(e, f, n) else egg_drop_min2(e, f, n - 1)\nspec fun egg_drop_min3(e: int, f: int, n: int): int\n  decreases e + f\n= if n < 1 then 0 else if f >= n then 1 + egg_drop_min2(e, f, n - 1) else egg_drop_min2(e, f, n - 1)\n{\n}\n",
+   "again": 2
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "spec": "t 1\ngate recursion\ntask f(eggs: int, floors: int) returns (r: int)\n  requires eggs >= 0\n  requires floors >= 0\n  ensures eggs == 0 ==> r == -1\n  ensures eggs > 0 ==> r == min_f(eggs, floors)\n  decreases eggs + floors\nspec fun drops(k: int, f: int): int\n  decreases k + f\n= if f == 0 then 0 else if f == 1 then 1 else if k == 1 then f else 1 + min_x(k, f)\nspec fun min_x(k: int, f: int): int\n  decreases k + f\n= if f == 1 then max2(drops(k - 1, 0), drops(k, f - 1)) else min2(drops(k - 1, 0), min_x(k, f - 1))\nspec fun max2(a: int, b: int): int\n= if a >= b then a else b\nspec fun min2(a: int, b: int): int\n= if a <= b then a else b\nspec fun min_f(k: int, f: int): int\n  decreases k + f\n= if k == 0 then 0 else drops(k, f)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 13,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

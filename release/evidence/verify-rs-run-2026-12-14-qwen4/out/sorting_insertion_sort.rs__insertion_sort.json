@@ -1,0 +1,345 @@
+{
+ "fn": "insertion_sort",
+ "tests": [
+  "assert insertion_sort([1, 2, 3]) == [1, 2, 3]",
+  "assert insertion_sort([]) == []",
+  "assert insertion_sort([1]) == [1]",
+  "assert insertion_sort([3, 1, 2]) == [1, 2, 3]",
+  "assert insertion_sort([2, 2]) == [2, 2]",
+  "assert insertion_sort([-1, 5, 0, 4]) == [-1, 0, 4, 5]"
+ ],
+ "refused": [
+  "answer 3: not well formed (call of unknown fun count_at)",
+  "answer 4: not well formed (r[...] := writes r, not an array parameter named in modifies)",
+  "answer 5: not well formed (len of a non-seq, non-map)",
+  "answer 1: refuted by framac",
+  "answer 2: no prover proved it",
+  "specification 1: it does not parse ('=>' does not start an expression [Expr])",
+  "specification 2: `len(r) == len(s); forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]; r == s.permutation` is false at your function's own answer `insertion_sort([1, 2, 3]) == [1, 2, 3]`",
+  "specification 3: `len(r) == len(s); forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]; r == perm(s)` is false at your function's own answer `insertion_sort([3, 1, 2]) == [1, 2, 3]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_at)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (r[...] := writes r, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (len of a non-seq, non-map)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "refuted by framac",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "refuted / refuted",
+    "lean": "timeout / timeout",
+    "rocq": "timeout / refuted",
+    "fstar": "timeout / timeout"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "timeout / refuted",
+    "fstar": "timeout / timeout"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]; r == s.permutation` is false at your function's own answer `insertion_sort([1, 2, 3]) == [1, 2, 3]`",
+   "at": "insertion_sort([1, 2, 3]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]; r == perm(s)` is false at your function's own answer `insertion_sort([3, 1, 2]) == [1, 2, 3]`",
+   "at": "insertion_sort([3, 1, 2]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]\n  ensures r == s.permutation\nspec fun permutation(a: seq, b: seq): bool\n  decreases len(a)\n= if len(a) == 0 then true else exists k in [0, len(a)) . a[k] == b[0] and permutation(a[1..len(a)], b[1..len(b)])\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]\n  ensures r == perm(s)\nspec fun perm(s: seq): seq\n  decreases 0\n= s\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`",
+  "the changed argument `arr` is returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`insertion_sort([1, 2, 3]) == [1, 2, 3]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 484,
+     "mutants_accepted": 22,
+     "completeness": 0.957,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        0,
+        1,
+        2,
+        4,
+        5
+       ]
+      ],
+      "reference_said": [
+       0,
+       1,
+       2,
+       4,
+       5
+      ],
+      "also_accepts": [
+       1,
+       1,
+       2,
+       4,
+       5
+      ]
+     },
+     "cross_rejected": 277,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.95,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 383,
+      "mutants_accepted": 20,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         -5,
+         -1,
+         5,
+         -1,
+         4,
+         -4,
+         0,
+         2,
+         5
+        ]
+       ],
+       "reference_said": [
+        -5,
+        -4,
+        -1,
+        -1,
+        0,
+        2,
+        4,
+        5,
+        5
+       ],
+       "also_accepts": [
+        -4,
+        -4,
+        -1,
+        -1,
+        0,
+        2,
+        4,
+        5,
+        5
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.95,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 383,
+     "mutants_accepted": 20,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        -5,
+        -1,
+        5,
+        -1,
+        4,
+        -4,
+        0,
+        2,
+        5
+       ]
+      ],
+      "reference_said": [
+       -5,
+       -4,
+       -1,
+       -1,
+       0,
+       2,
+       4,
+       5,
+       5
+      ],
+      "also_accepts": [
+       -4,
+       -4,
+       -1,
+       -1,
+       0,
+       2,
+       4,
+       5,
+       5
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 506,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 277,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 403,
+      "mutants_accepted": 0,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 403,
+     "mutants_accepted": 0,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

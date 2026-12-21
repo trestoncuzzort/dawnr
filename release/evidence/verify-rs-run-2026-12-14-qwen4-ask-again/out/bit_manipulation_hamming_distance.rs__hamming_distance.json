@@ -1,0 +1,531 @@
+{
+ "fn": "hamming_distance",
+ "tests": [
+  "assert hamming_distance(11, 2) == 2",
+  "assert hamming_distance(2, 0) == 1",
+  "assert hamming_distance(11, 0) == 3",
+  "assert hamming_distance(0, 0) == 0"
+ ],
+ "refused": [
+  "answer 1: not well formed (assign to a, not a return or local)",
+  "answer 2: fails a test (`assert hamming_distance(11, 2) == 2`: it returns 3)",
+  "answer 5: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: `r >= 0; r <= 64; a == 0 and b == 0 ==> r == 0; a == 11 and b == 2 ==> r == 2; a == 2 and b == 0 ==> r == 1; a == 11 and b == 0 ==> r == 3; a == 0 and b == 0 ==> r == 0`: weak specification",
+  "answer 4: `r >= 0; r <= 64; r == count_diff(a, b)` is false at your function's own answer `hamming_distance(12, 1) == 3`",
+  "specification 1: it does not parse (expected ')', found 'end of input' [Expr])",
+  "specification 3: it does not parse ('if' does not start an expression [Expr])",
+  "specification 2: `r == hd(a, b)` is false at your function's own answer `hamming_distance(2, 0) == 1`",
+  "answer 1, asked again: `r >= 0; r <= 64`: weak specification",
+  "answer 5, asked again: the same task came back",
+  "specification 1, asked again: the same task came back",
+  "specification 3, asked again, body 1: no prover proved it",
+  "specification 3, asked again, body 2: not well formed",
+  "specification 3, asked again, body 2, asked again: no prover proved it",
+  "specification 3, asked again, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (assign to a, not a return or local)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert hamming_distance(11, 2) == 2`: it returns 3)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= 64; a == 0 and b == 0 ==> r == 0; a == 11 and b == 2 ==> r == 2; a == 2 and b == 0 ==> r == 1; a == 11 and b == 0 ==> r == 3; a == 0 and b == 0 ==> r == 0`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 334,
+    "mutants_accepted": 496,
+    "completeness": 0.402,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      4,
+      0
+     ],
+     "reference_said": 1,
+     "also_accepts": 0
+    },
+    "cross_rejected": 28,
+    "cross_accepted": 177,
+    "cross_completeness": 0.137,
+    "cross_witness": {
+     "args": [
+      1,
+      2
+     ],
+     "reference_said": 2,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      4,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= 64; r == count_diff(a, b)` is false at your function's own answer `hamming_distance(12, 1) == 3`",
+   "at": "hamming_distance(12, 1) == 3",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      11,
+      0
+     ],
+     "expected": 3
+    },
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     12,
+     1
+    ],
+    "reference_said": 3,
+    "agreed_before": 10
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'end of input' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == hd(a, b)` is false at your function's own answer `hamming_distance(2, 0) == 1`",
+   "at": "hamming_distance(2, 0) == 1",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9411764705882353,
+    "tests": 4,
+    "mutants": 34
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= 64`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 4,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 269,
+    "mutants_accepted": 561,
+    "completeness": 0.324,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      4,
+      0
+     ],
+     "reference_said": 1,
+     "also_accepts": 0
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 205,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      1,
+      2
+     ],
+     "reference_said": 2,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      4,
+      0
+     ]
+    }
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 2",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9411764705882353,
+    "tests": 4,
+    "mutants": 34
+   },
+   "spec": "t 1\ngate loops\ntask f(a: int, b: int) returns (r: int)\n  requires 0 <= a and a < 18446744073709551616\n  requires 0 <= b and b < 18446744073709551616\n  ensures r == hd(a, b)\nspec fun hd(a: int, b: int): int\n  decreases a + b\n= if a < 2 and b < 2 then if a != b then 1 else 0 else if a >= 2 and b >= 2 then hd(a - 2 * (a - a / 2), b - 2 * (b - b / 2)) + (if a - 2 * (a - a / 2) != b - 2 * (b - b / 2) then 1 else 0) else if a < 2 then (if a != b - 2 * (b - b / 2) then 1 else 0) + hd(0, b - 2 * (b - b / 2)) else (if a - 2 * (a - a / 2) != b then 1 else 0) + hd(a - 2 * (a - a / 2), 0)\n{\n}\n"
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 34
+   },
+   "spec": "t 1\ntask f(a: int, b: int) returns (r: int)\n  requires a >= 0 and a <= 18446744073709551615\n  requires b >= 0 and b <= 18446744073709551615\n  ensures r == hamming_dist(a, b)\n  ensures r >= 0 and r <= 64\nspec fun hamming_dist(a: int, b: int): int\n  decreases a + b\n= if a == 0 and b == 0 then 0 else if a == 0 then hamming_dist(0, b / 2) + (if b % 2 == 1 then 1 else 0) else if b == 0 then hamming_dist(a / 2, 0) + (if a % 2 == 1 then 1 else 0) else hamming_dist(a / 2, b / 2) + (if a % 2 == b % 2 then 0 else 1)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 830,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 205,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 530,
+      "mutants_accepted": 0,
+      "cross_rejected": 126,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 530,
+     "mutants_accepted": 0,
+     "cross_rejected": 126,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`hamming_distance(2, 0) == 1`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 334,
+     "mutants_accepted": 496,
+     "completeness": 0.402,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       4,
+       0
+      ],
+      "reference_said": 1,
+      "also_accepts": 0
+     },
+     "cross_rejected": 28,
+     "cross_accepted": 177,
+     "cross_completeness": 0.137,
+     "cross_witness": {
+      "args": [
+       1,
+       2
+      ],
+      "reference_said": 2,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       4,
+       0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       11,
+       0
+      ],
+      "expected": 3
+     },
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      12,
+      1
+     ],
+     "reference_said": 3,
+     "agreed_before": 10
+    }
+   }
+  },
+  {
+   "source": "answer 1, asked again",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 269,
+     "mutants_accepted": 561,
+     "completeness": 0.324,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       4,
+       0
+      ],
+      "reference_said": 1,
+      "also_accepts": 0
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 205,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       1,
+       2
+      ],
+      "reference_said": 2,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       4,
+       0
+      ]
+     }
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 5,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3, asked again, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

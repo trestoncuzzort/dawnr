@@ -1,0 +1,225 @@
+{
+ "fn": "generate_knapsack_matrix",
+ "tests": [
+  "assert generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]",
+  "assert generate_knapsack_matrix(0, [], []) == [[0]]",
+  "assert generate_knapsack_matrix(1, [1], [1]) == [[0, 0], [0, 1]]",
+  "assert generate_knapsack_matrix(5, [3, 1, 2], [3, 1, 2]) == [[0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 3, 3], [0, 1, 1, 3, 4, 4], [0, 1, 2, 3, 4, 5]]",
+  "assert generate_knapsack_matrix(7, [], []) == [[0, 0, 0, 0, 0, 0, 0, 0]]",
+  "assert generate_knapsack_matrix(12, [1], [1]) == [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]]"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: does not parse (unexpected character '\\\\' [Id])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse (unexpected character '\\\\' [Id])",
+  "specification 1: `len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == max_value(i - 1, j, item_weights, item_values)` is false at your function's own answer `generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]`",
+  "specification 3: `len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == max_value(i - 1, j, item_weights, item_values)` is false at your function's own answer `generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]`",
+  "specification 2: `len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; forall i in [0, len(r)) . forall j in [0, len(r[i])) . r[i][j] >= 0; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == (if j == 0 then 0 else if item_weights[i - 1] <= j then max(item_values[i - 1] + r[i - 1][j - item_weights[i - 1]], r[i - 1][j]) else r[i - 1][j])`: the requires excludes most drawn inputs"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '\\\\' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '\\\\' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == max_value(i - 1, j, item_weights, item_values)` is false at your function's own answer `generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]`",
+   "at": "generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 22
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == max_value(i - 1, j, item_weights, item_values)` is false at your function's own answer `generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]`",
+   "at": "generate_knapsack_matrix(2, [1, 2, 3], [1, 2, 3]) == [[0, 0, 0], [0, 1, 1], [0, 1, 2], [0, 1, 2]]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 22
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(r) == len(item_weights) + 1; forall i in [0, len(r)) . len(r[i]) == capacity + 1; forall i in [0, len(r)) . forall j in [0, len(r[i])) . r[i][j] >= 0; r[0] == seq(capacity + 1, 0); forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == (if j == 0 then 0 else if item_weights[i - 1] <= j then max(item_values[i - 1] + r[i - 1][j - item_weights[i - 1]], r[i - 1][j]) else r[i - 1][j])`: the requires excludes most drawn inputs",
+   "passes": false,
+   "why": "the requires excludes most drawn inputs",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 10,
+    "outside_requires": 23,
+    "unjudged_draws": 0,
+    "mutants_rejected": 35,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 24,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 67,
+    "domain_admitted": 11,
+    "reference_ran": 33,
+    "pre_completeness": 0.836,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      6,
+      [
+       0,
+       1,
+       3,
+       4,
+       5
+      ],
+      [
+       4,
+       1,
+       -1,
+       2,
+       4
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 22
+   },
+   "spec": "t 1\ngate loops\ntask f(capacity: int, item_weights: seq, item_values: seq) returns (r: seq<seq>)\n  requires capacity >= 0\n  requires len(item_weights) == len(item_values)\n  ensures len(r) == len(item_weights) + 1\n  ensures forall i in [0, len(r)) . len(r[i]) == capacity + 1\n  ensures r[0] == seq(capacity + 1, 0)\n  ensures forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == max_value(i - 1, j, item_weights, item_values)\nspec fun max_value(i: int, j: int, weights: seq, values: seq): int\n  decreases i\n= if i == 0 then 0 else if j == 0 then max_value(i - 1, j, weights, values) else if weights[i - 1] <= j then max(values[i - 1] + max_value(i - 1, j - weights[i - 1], weights, values), max_value(i - 1, j, weights, values)) else max_value(i - 1, j, weights, values)\nspec fun max(a: int, b: int): int\n= if a >= b then a else b\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 22
+   },
+   "spec": "t 1\ntask f(capacity: int, item_weights: seq, item_values: seq) returns (r: seq<seq>)\n  requires capacity >= 0\n  requires len(item_weights) == len(item_values)\n  ensures len(r) == len(item_weights) + 1\n  ensures forall i in [0, len(r)) . len(r[i]) == capacity + 1\n  ensures forall i in [0, len(r)) . forall j in [0, len(r[i])) . r[i][j] >= 0\n  ensures r[0] == seq(capacity + 1, 0)\n  ensures forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == (if j == 0 then 0 else if item_weights[i - 1] <= j then max(item_values[i - 1] + r[i - 1][j - item_weights[i - 1]], r[i - 1][j]) else r[i - 1][j])\nspec fun max(a: int, b: int): int\n  decreases a + b\n= if a >= b then a else b\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes most drawn inputs",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 10,
+     "outside_requires": 23,
+     "unjudged_draws": 0,
+     "mutants_rejected": 35,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 24,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 67,
+     "domain_admitted": 11,
+     "reference_ran": 33,
+     "pre_completeness": 0.836,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       6,
+       [
+        0,
+        1,
+        3,
+        4,
+        5
+       ],
+       [
+        4,
+        1,
+        -1,
+        2,
+        4
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 22
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(capacity: int, item_weights: seq, item_values: seq) returns (r: seq<seq>)\n  requires capacity >= 0\n  requires len(item_weights) == len(item_values)\n  ensures len(r) == len(item_weights) + 1\n  ensures forall i in [0, len(r)) . len(r[i]) == capacity + 1\n  ensures r[0] == seq(capacity + 1, 0)\n  ensures forall i in [1, len(r)) . forall j in [0, capacity + 1) . r[i][j] == max_value(i - 1, j, item_weights, item_values)\nspec fun max_value(item_index: int, current_capacity: int, weights: seq, values: seq): int\n  decreases item_index\n= if item_index == 0 or current_capacity == 0 then 0 else if weights[item_index - 1] <= current_capacity then max(values[item_index - 1] + max_value(item_index - 1, current_capacity - weights[item_index - 1], weights, values), max_value(item_index - 1, current_capacity, weights, values)) else max_value(item_index - 1, current_capacity, weights, values)\nspec fun max(a: int, b: int): int\n= if a >= b then a else b\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

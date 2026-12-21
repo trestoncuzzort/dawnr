@@ -1,0 +1,292 @@
+{
+ "fn": "generate",
+ "tests": [
+  "assert generate([1, 2, 3], [1, 2, 3], [True, False], [[1, 2], [3, 4]]) == ([1, 2, 3], [True, False], [[1, 2], [3, 4], [1, 2, 3]])",
+  "assert generate([], [], [], []) == ([], [], [[]])",
+  "assert generate([1], [1], [True], [[1]]) == ([1], [True], [[1], [1]])",
+  "assert generate([3, 1, 2], [3, 1, 2], [True, True, False], [[3], [], [1, 2]]) == ([3, 1, 2], [True, True, False], [[3], [], [1, 2], [3, 1, 2]])",
+  "assert generate([2, 2], [2, 2], [False, False], [[1, 2], [3, 4]]) == ([2, 2], [False, False], [[1, 2], [3, 4], [2, 2]])",
+  "assert generate([-1, 5, 0, 4], [-1, 5, 0, 4], [False, True, True, True], []) == ([-1, 5, 0, 4], [False, True, True, True], [[-1, 5, 0, 4]])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: does not parse (unexpected character '!' [Id])",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again: not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+  "answer 1, asked again 2 times: not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+  "answer 2, asked again: not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+  "answer 2, asked again 2 times: the same task came back",
+  "answer 3, asked again: fails a test (`assert generate([1, 2, 3], [1, 2, 3], [True, False], [[1, 2], [3, 4]]) == ([1, 2, 3], [Tru`: type)",
+  "answer 4, asked again: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4, asked again 2 times: not well formed (== wants two values of one type, found 'int' and 'seq')",
+  "answer 5, asked again: not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+  "answer 5, asked again 2 times: not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+  "specification 1, asked again: `len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0); r[0..len(permutations)] == permutations; len(current) == len(nums) ==> r[len(permutations)..len(r)] == [current]; len(current) != len(nums) ==> r[len(permutations)..len(r)] == []` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+  "specification 2, asked again: `len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0); len(r) >= len(permutations); forall k in [0, len(permutations)) . r[k] == permutations[k]; len(current) == len(nums) ==> r[len(permutations)..len(r)] == [current]; len(current) < len(nums) ==> r == permutations` cannot be judged on your examples (used is seq, test passes seq<bool> (bool where an int is declared))",
+  "specification 3, asked again: `len(r) == len(permutations) + 1; forall i in [0, len(permutations)) . r[i] == permutations[i]; r[len(permutations)..len(r)] == [current]; len(current) < len(nums) ==> len(r) == len(permutations)` cannot be judged on your examples (used is seq, test passes seq<bool> (bool where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert generate([1, 2, 3], [1, 2, 3], [True, False], [[1, 2], [3, 4]]) == ([1, 2, 3], [Tru`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'seq')",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0); r[0..len(permutations)] == permutations; len(current) == len(nums) ==> r[len(permutations)..len(r)] == [current]; len(current) != len(nums) ==> r[len(permutations)..len(r)] == []` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0); len(r) >= len(permutations); forall k in [0, len(permutations)) . r[k] == permutations[k]; len(current) == len(nums) ==> r[len(permutations)..len(r)] == [current]; len(current) < len(nums) ==> r == permutations` cannot be judged on your examples (used is seq, test passes seq<bool> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "used is seq, test passes seq<bool> (bool where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == len(permutations) + 1; forall i in [0, len(permutations)) . r[i] == permutations[i]; r[len(permutations)..len(r)] == [current]; len(current) < len(nums) ==> len(r) == len(permutations)` cannot be judged on your examples (used is seq, test passes seq<bool> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "used is seq, test passes seq<bool> (bool where an int is declared)"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "spec": "t 1\ntask f(nums: seq, current: seq, used: seq<bool>, permutations: seq<seq>) returns (r: seq<seq>)\n  ensures len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0)\n  ensures r[0..len(permutations)] == permutations\n  ensures len(current) == len(nums) ==> r[len(permutations)..len(r)] == [current]\n  ensures len(current) != len(nums) ==> r[len(permutations)..len(r)] == []\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "used is seq, test passes seq<bool> (bool where an int is declared)"
+   },
+   "spec": "t 1\ntask f(nums: seq, current: seq, used: seq, permutations: seq) returns (r: seq)\n  ensures len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0)\n  ensures len(r) >= len(permutations)\n  ensures forall k in [0, len(permutations)) . r[k] == permutations[k]\n  ensures len(current) == len(nums) ==> r[len(permutations)..len(r)] == [current]\n  ensures len(current) < len(nums) ==> r == permutations\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "used is seq, test passes seq<bool> (bool where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq, current: seq, used: seq, permutations: seq) returns (r: seq)\n  requires len(used) == len(nums)\n  requires len(current) == len(nums)\n  requires forall i in [0, len(used)) . used[i] == 0 or used[i] == 1\n  requires forall i in [0, len(current)) . current[i] == nums[i]\n  requires forall i in [0, len(used)) . used[i] == 1 ==> current[i] == nums[i]\n  requires forall i in [0, len(current)) . forall j in [0, i) . nums[i] != nums[j] or used[j] == 1\n  ensures len(r) == len(permutations) + 1\n  ensures forall i in [0, len(permutations)) . r[i] == permutations[i]\n  ensures r[len(permutations)..len(r)] == [current]\n  ensures len(current) < len(nums) ==> len(r) == len(permutations)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed arguments `current`, `used` and `permutations` are returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 12,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

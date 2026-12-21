@@ -1,0 +1,139 @@
+{
+ "fn": "heapify",
+ "tests": [
+  "assert heapify([1, 2, 3], 2, True) == [1, 2, 3]",
+  "assert heapify([], 0, False) == []",
+  "assert heapify([1], 1, True) == [1]",
+  "assert heapify([3, 1, 2], 5, False) == [3, 1, 2]",
+  "assert heapify([-1, 5, 0, 4], 10, False) == [-1, 5, 0, 4]",
+  "assert heapify([10, -3, 7, 7, 0], 3, True) == [10, -3, 7, 7, 0]"
+ ],
+ "refused": [
+  "answer 1: not well formed (self-recursive body without a task decreases)",
+  "answer 2: not well formed (self-recursive body without a task decreases)",
+  "answer 3: not well formed (self-recursive body without a task decreases)",
+  "answer 4: does not parse (expected ')', found 'else' [Expr])",
+  "answer 5: not well formed (self-recursive body without a task decreases)",
+  "specification 1: `len(r) == len(arr); forall j in [0, len(r)) . forall k in [0, len(r)) . (if is_max_heap then r[j] >= r[k] else r[j] <= r[k]) ==> j == k` is false at your function's own answer `heapify([1, 2, 3], 2, True) == [1, 2, 3]`",
+  "specification 2: `len(r) == len(arr); forall j in [0, i) . is_max_heap ==> i == 0 or arr[j] <= arr[i]; forall j in [0, i) . not is_max_heap ==> i == 0 or arr[j] >= arr[i]; forall j in [i + 1, len(arr)) . is_max_heap ==> arr[i] >= arr[j]; forall j in [i + 1, len(arr)) . not is_max_heap ==> arr[i] <= arr[j]` is false at your function's own answer `heapify([1], 1, True) == [1]`",
+  "specification 3: `len(r) == len(arr); forall j in [0, len(r)) . forall k in [0, len(r)) . (if is_max_heap then r[j] >= r[k] else r[j] <= r[k]) or j == k or 2 * j + 1 != k and 2 * j + 2 != k` is false at your function's own answer `heapify([1, 2, 3], 2, True) == [1, 2, 3]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'else' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(arr); forall j in [0, len(r)) . forall k in [0, len(r)) . (if is_max_heap then r[j] >= r[k] else r[j] <= r[k]) ==> j == k` is false at your function's own answer `heapify([1, 2, 3], 2, True) == [1, 2, 3]`",
+   "at": "heapify([1, 2, 3], 2, True) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9,
+    "tests": 4,
+    "mutants": 20
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(arr); forall j in [0, i) . is_max_heap ==> i == 0 or arr[j] <= arr[i]; forall j in [0, i) . not is_max_heap ==> i == 0 or arr[j] >= arr[i]; forall j in [i + 1, len(arr)) . is_max_heap ==> arr[i] >= arr[j]; forall j in [i + 1, len(arr)) . not is_max_heap ==> arr[i] <= arr[j]` is false at your function's own answer `heapify([1], 1, True) == [1]`",
+   "at": "heapify([1], 1, True) == [1]",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.8,
+    "tests": 4,
+    "mutants": 20
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(arr); forall j in [0, len(r)) . forall k in [0, len(r)) . (if is_max_heap then r[j] >= r[k] else r[j] <= r[k]) or j == k or 2 * j + 1 != k and 2 * j + 2 != k` is false at your function's own answer `heapify([1, 2, 3], 2, True) == [1, 2, 3]`",
+   "at": "heapify([1, 2, 3], 2, True) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.8571428571428571,
+    "tests": 6,
+    "mutants": 35
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9,
+    "tests": 4,
+    "mutants": 20
+   },
+   "spec": "t 1\ntask f(arr: seq, i: int, is_max_heap: bool) returns (r: seq)\n  requires 0 <= i\n  requires i <= len(arr)\n  ensures len(r) == len(arr)\n  ensures forall j in [0, len(r)) . forall k in [0, len(r)) . (if is_max_heap then r[j] >= r[k] else r[j] <= r[k]) ==> j == k\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.8,
+    "tests": 4,
+    "mutants": 20
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq, i: int, is_max_heap: bool) returns (r: seq)\n  requires 0 <= i\n  requires i <= len(arr)\n  ensures len(r) == len(arr)\n  ensures forall j in [0, i) . is_max_heap ==> i == 0 or arr[j] <= arr[i]\n  ensures forall j in [0, i) . not is_max_heap ==> i == 0 or arr[j] >= arr[i]\n  ensures forall j in [i + 1, len(arr)) . is_max_heap ==> arr[i] >= arr[j]\n  ensures forall j in [i + 1, len(arr)) . not is_max_heap ==> arr[i] <= arr[j]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.8571428571428571,
+    "tests": 6,
+    "mutants": 35
+   },
+   "spec": "t 1\ntask f(arr: seq, i: int, is_max_heap: bool) returns (r: seq)\n  requires 0 <= i or i >= len(arr)\n  ensures len(r) == len(arr)\n  ensures forall j in [0, len(r)) . forall k in [0, len(r)) . (if is_max_heap then r[j] >= r[k] else r[j] <= r[k]) or j == k or 2 * j + 1 != k and 2 * j + 2 != k\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`",
+  "the changed argument `arr` is returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`heapify([1, 2, 3], 2, True) == [1, 2, 3]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

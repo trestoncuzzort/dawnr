@@ -1,0 +1,157 @@
+{
+ "fn": "find_previous_power_of_two",
+ "tests": [
+  "assert find_previous_power_of_two(2) == 2",
+  "assert find_previous_power_of_two(0) == 0",
+  "assert find_previous_power_of_two(1) == 1",
+  "assert find_previous_power_of_two(5) == 4",
+  "assert find_previous_power_of_two(10) == 8",
+  "assert find_previous_power_of_two(3) == 2"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (unexpected character '&' [Id])",
+  "answer 3: does not parse (unexpected character '&' [Id])",
+  "answer 4: does not parse (unexpected character '&' [Id])",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "specification 1: it does not parse (unexpected character '&' [Id])",
+  "specification 3: it does not parse (unexpected character '&' [Id])",
+  "specification 2: `r >= 0; r == 0 and number == 0 or r > 0 and (r <= number and r * 2 > number)`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r == 0 and number == 0 or r > 0 and (r <= number and r * 2 > number)`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "returns its first argument",
+    "lazy_programs_tried": 6,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 815,
+    "mutants_accepted": 128,
+    "completeness": 0.864,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 2,
+     "also_accepts": 3
+    },
+    "cross_rejected": 239,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.875,
+    "tests": 6,
+    "mutants": 56
+   },
+   "spec": "t 0\ntask f(number: int) returns (r: int)\n  requires number >= 0\n  ensures r >= 0\n  ensures r == 0 and number == 0 or r > 0 and (r <= number and r * 2 > number)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "returns its first argument",
+     "lazy_programs_tried": 6,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 815,
+     "mutants_accepted": 128,
+     "completeness": 0.864,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 2,
+      "also_accepts": 3
+     },
+     "cross_rejected": 239,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

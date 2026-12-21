@@ -58,7 +58,9 @@ from locallm import rag_rgb  # noqa: E402
 
 STOP = frozenset("a an and are as at be by for from i in is it me my of on or our that the this to us we with you your".split())
 RUN = re.compile(r"[^\W_]+")
-NUMBER = re.compile(r"(?<![\w.])(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*(?:%|percent\b))?")
+NUMBER = re.compile(r"(?<![\w.])([-\u2212]?)([$\u20ac\u00a3\u00a5\u20b9]?)((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*(?:%|percent\b))?")
+MINUS = ("minus", "negative")
+_SETS = ("", "to", "at", "is", "of", "be", "was", "by", "from", "below", "reach", "reaches")      # what a signed number follows
 WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
          "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
          "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
@@ -115,34 +117,50 @@ def value_words(text: str) -> list[str]:
 
 
 def numbers(text: str) -> set[Fraction]:
-    """The numbers a text states: each numeral, a percentage also as its fraction, and the number words."""
+    """The numbers a text states: each numeral with its sign, a percentage also as its fraction, and the number
+    words. `-5` states -5 and not 5, except where the dash may be a range's (`3 -5`) or a list's (two lines or more
+    that start with one), which state both; so does `minus 5` after a number or a word that may be taken from."""
+    def signed(x: Fraction, words_before: list[str]) -> set[Fraction]:
+        if words_before[-1:] and words_before[-1] in MINUS:
+            earlier = words_before[-2] if len(words_before) > 1 else ""
+            return {-x} if x > 0 and earlier in _SETS else {x, -x}
+        return {x}
+
     out: set[Fraction] = set()
+    listed = len(re.findall(r"(?m)^\s*[-\u2212]", text)) > 1
     for m in NUMBER.finditer(text):
-        x = Fraction(m.group(1).replace(",", ""))
-        out |= {x, abs(x)} | ({x / 100} if m.group(2) else set())
-    seen = re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+", fold(text))
+        x, start = Fraction(m.group(3).replace(",", "")), text[:m.start()]
+        both = m.group(1) and (re.search(r"\d\s+$", start) or (listed and re.search(r"(?:^|\n)\s*$", start)))
+        near = re.findall(r"[^\W_]+", fold(start[-40:])) if re.search(r"[^\W\d_]\s*$", start) else []
+        found = signed(-x if m.group(1) else x, near) | ({x} if both else set())
+        out |= found | ({y / 100 for y in found} if m.group(4) else set())
+    seen = re.findall(r"(?<![\w.])[-\u2212]\d+(?:\.\d+)?|\d+(?:\.\d+)?|[^\W\d_]+", fold(text))
     for i, w in enumerate(seen):
         if w not in WORDS:
             continue
         x = Fraction(WORDS[w])
-        out.add(x)
+        out |= signed(x, seen[:i])
         before = seen[i - 1] if i else ""
-        if x in (100, 1000, 1000000) and (before in WORDS or before[:1].isdigit()):      # two hundred, 5 thousand
-            out.add(x * (Fraction(WORDS[before]) if before in WORDS else Fraction(before)))
+        if x in (100, 1000, 1000000) and (before in WORDS or before[-1:].isdigit()):     # two hundred, 5 thousand
+            out |= signed(x * (Fraction(WORDS[before]) if before in WORDS else Fraction(before.replace("\u2212", "-"))), seen[:i - 1])
         elif 20 <= x <= 90 and x % 10 == 0 and i + 1 < len(seen) and 1 <= WORDS.get(seen[i + 1], 0) <= 9:
-            out.add(x + WORDS[seen[i + 1]])                                               # twenty-five
+            out |= signed(x + WORDS[seen[i + 1]], seen[:i])                               # twenty-five
     return out
 
 
 def spec(tool) -> dict:
     """A declared tool as {"name", "description", "properties", "required"}, from OpenAI's shape
-    ({"type": "function", "function": {...}}), the bare one, or either as a JSON string."""
+    ({"type": "function", "function": {...}}), the bare one, or either as a JSON string. ValueError when it is none."""
     if isinstance(tool, str):
         tool = json.loads(tool)
-    f = tool.get("function", tool)
-    params = f.get("parameters") or {}
-    return {"name": f.get("name", ""), "description": f.get("description", ""),
-            "properties": params.get("properties") or {}, "required": list(params.get("required") or f.get("required") or [])}
+    f = tool.get("function", tool) if isinstance(tool, dict) else None
+    params = (f.get("parameters") or {}) if isinstance(f, dict) else None
+    if not isinstance(params, dict):
+        raise ValueError("a tool is not in OpenAI's shape: {\"type\": \"function\", \"function\": {\"name\", \"parameters\"}}")
+    name, properties, required = f.get("name", ""), params.get("properties") or {}, params.get("required") or f.get("required") or []
+    if not isinstance(name, str) or not isinstance(properties, dict) or not isinstance(required, (list, tuple)) or not all(isinstance(r, str) for r in required):
+        raise ValueError(f"the tool {name!r}: `properties` is an object and `required` a list of names")
+    return {"name": name, "description": f.get("description", ""), "properties": properties, "required": list(required)}
 
 
 def said(messages: list[dict]) -> str:
@@ -151,7 +169,8 @@ def said(messages: list[dict]) -> str:
     for m in messages:
         if m.get("role") in ("user", "system", "tool"):
             c = m.get("content")
-            out.append(c if isinstance(c, str) else " ".join(p.get("text", "") for p in c or [] if isinstance(p, dict)))
+            parts = [p.get("text") for p in c if isinstance(p, dict)] if isinstance(c, list) else []
+            out.append(c if isinstance(c, str) else " ".join(t for t in parts if isinstance(t, str)))
     return "\n".join(out)
 
 
@@ -259,7 +278,7 @@ def read_call(call) -> tuple[str, dict | None]:
     if isinstance(args, str):
         try:
             args = json.loads(args) if args.strip() else {}
-        except ValueError:
+        except (ValueError, RecursionError):
             return f.get("name", ""), None
     return f.get("name", ""), args if isinstance(args, dict) else None
 
@@ -342,7 +361,11 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     try:
         tools = json.loads(a.tools.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+        if not isinstance(tools, list):
+            raise ValueError("it holds no list of tools")
+        for tool in tools:
+            spec(tool)
+    except (OSError, ValueError, RecursionError) as error:
         print(f"tool_check: {a.tools}: {error}", file=sys.stderr)
         return 2
     messages = [{"role": "user", "content": a.request}]

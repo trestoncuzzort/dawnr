@@ -1,0 +1,179 @@
+{
+ "fn": "rod_cut",
+ "tests": [
+  "assert rod_cut([1, 2, 3]) == 3",
+  "assert rod_cut([]) == 0",
+  "assert rod_cut([1]) == 1",
+  "assert rod_cut([3, 1, 2]) == 9",
+  "assert rod_cut([2, 2]) == 4"
+ ],
+ "refused": [
+  "answer 1: does not parse ('var' does not start an expression [Expr])",
+  "answer 2: does not parse ('if' does not start an expression [Expr])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 5: does not parse ('var' does not start an expression [Expr])",
+  "specification 2: `r == rod_cut_spec(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`",
+  "specification 3: `len(prices) == 0 ==> r == 0; len(prices) > 0 ==> r == max_rod_cut(prices, len(prices))` is false at your function's own answer `rod_cut([3, 1, 2]) == 9`",
+  "specification 1: `r == rod_cut_max(prices, len(prices))` is false at your function's own answer `rod_cut([0, 1, 2, 4, 5]) == 5`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == rod_cut_spec(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`",
+   "at": "rod_cut([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 50
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(prices) == 0 ==> r == 0; len(prices) > 0 ==> r == max_rod_cut(prices, len(prices))` is false at your function's own answer `rod_cut([3, 1, 2]) == 9`",
+   "at": "rod_cut([3, 1, 2]) == 9",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.98,
+    "tests": 5,
+    "mutants": 50
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r == rod_cut_max(prices, len(prices))` is false at your function's own answer `rod_cut([0, 1, 2, 4, 5]) == 5`",
+   "at": "rod_cut([0, 1, 2, 4, 5]) == 5",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      0,
+      1,
+      2,
+      4,
+      5
+     ]
+    ],
+    "reference_said": 5,
+    "agreed_before": 6
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 50
+   },
+   "spec": "t 1\ngate loops\ntask f(prices: seq) returns (r: int)\n  requires forall i in [0, len(prices)) . prices[i] >= 0\n  ensures r == rod_cut_max(prices, len(prices))\nspec fun rod_cut_max(prices: seq, n: int): int\n  decreases n\n= if n <= 0 then 0 else if n == 1 then prices[0] else rod_cut_max2(prices, n, 1)\nspec fun rod_cut_max2(prices: seq, n: int, i: int): int\n  decreases n - i\n= if i > n then 0 else if i == n then 0 else if prices[i - 1] + rod_cut_max(prices, n - i) > rod_cut_max2(prices, n, i + 1) then prices[i - 1] + rod_cut_max(prices, n - i) else rod_cut_max2(prices, n, i + 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       0,
+       1,
+       2,
+       4,
+       5
+      ]
+     ],
+     "reference_said": 5,
+     "agreed_before": 6
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 50
+   },
+   "spec": "t 1\ngate loops\ntask f(prices: seq) returns (r: int)\n  ensures r == rod_cut_spec(prices, len(prices))\nspec fun rod_cut_spec(prices: seq, n: int): int\n  decreases n\n= if n <= 0 then 0 else max3([if 1 <= n then prices[0] + rod_cut_spec(prices, n - 1) else 0, if 2 <= n then prices[1] + rod_cut_spec(prices, n - 2) else 0, if 3 <= n then prices[2] + rod_cut_spec(prices, n - 3) else 0, if 4 <= n then prices[3] + rod_cut_spec(prices, n - 4) else 0, if 5 <= n then prices[4] + rod_cut_spec(prices, n - 5) else 0, if 6 <= n then prices[5] + rod_cut_spec(prices, n - 6) else 0, if 7 <= n then prices[6] + rod_cut_spec(prices, n - 7) else 0, if 8 <= n then prices[7] + rod_cut_spec(prices, n - 8) else 0, if 9 <= n then prices[8] + rod_cut_spec(prices, n - 9) else 0, if 10 <= n then prices[9] + rod_cut_spec(prices, n - 10) else 0])\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.98,
+    "tests": 5,
+    "mutants": 50
+   },
+   "spec": "t 1\ngate loops\ntask f(prices: seq) returns (r: int)\n  requires forall i in [0, len(prices)) . prices[i] >= 0\n  ensures len(prices) == 0 ==> r == 0\n  ensures len(prices) > 0 ==> r == max_rod_cut(prices, len(prices))\nspec fun max_rod_cut(p: seq, n: int): int\n  decreases n\n= if n <= 0 then 0 else if n == 1 then p[0] else if p[n - 1] >= max_rod_cut(p, n - 1) then p[n - 1] else forall k in [1, n) . p[k - 1] + max_rod_cut(p, n - k)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`rod_cut([1, 2, 3]) == 3`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

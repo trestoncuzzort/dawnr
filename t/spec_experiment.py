@@ -1397,15 +1397,18 @@ def result_value(task, value, *, runtime=False):
     return read(value, task["returns"][0]["type"], typed_values.datatypes_of(task))
 
 
-def evaluate_point(task: dict, point: dict, *, env=None) -> dict:
-    """Check an example at its bound t input, reading the source arguments when no binding is supplied."""
+def evaluate_point(task: dict, point: dict, *, env=None, memo: bool = False) -> dict:
+    """Check an example at its bound t input, reading the source arguments when no binding is supplied.
+
+    `memo` remembers calls (interp.St), which turns some `budget` verdicts into an answer and changes no other. The
+    recorded gradings were made without it, so it is asked for."""
     if env is None:
         env, refusal = bind_point(task, point)
         if refusal is not None:
             return refusal
     ret = task["returns"][0]["name"]
     funs = interp.funs_of(task, task["body"])
-    st = interp.St()
+    st = interp.St(memo=memo)
     try:
         if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
             return {"verdict": "requires-excluded"}
@@ -1433,9 +1436,9 @@ def evaluate_point(task: dict, point: dict, *, env=None) -> dict:
     return {"verdict": "pass" if ok else "fail", "got": got, "expected": expected}
 
 
-def run_point(task: dict, point: dict) -> dict:
+def run_point(task: dict, point: dict, *, memo: bool = False) -> dict:
     """Report the typed comparison using the grading file's JSON representation."""
-    result = evaluate_point(task, point)
+    result = evaluate_point(task, point, memo=memo)
     result.pop("reason", None)
     if "got" in result:
         result["got"] = interp._j(result["got"])

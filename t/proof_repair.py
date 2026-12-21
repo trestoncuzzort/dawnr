@@ -47,6 +47,7 @@ import dafny_feedback                                           # noqa: E402
 import fuzz_lower                                               # noqa: E402
 import harness                                                  # noqa: E402
 import loop_dataset                                             # noqa: E402
+import read_reply                                               # noqa: E402
 import spec_experiment as se                                    # noqa: E402
 import spec_given                                               # noqa: E402
 import student_rows                                             # noqa: E402
@@ -90,11 +91,11 @@ def given_specification(question: list[dict]) -> dict | None:
 def cheap(reply: str, entry: dict, spec: dict | None) -> tuple[dict | None, str]:
     """(the parsed task, "ok") when a repair parses, keeps a given specification, is well formed
     and passes the problem's tests; else (None, the gate that refused it)."""
-    block = se.find_block(reply)
+    block = read_reply.block(reply)
     if block is None:
         return None, "no task block"
     try:
-        task = surface.parse(block)
+        task = spec_given.without_idle_measure(read_reply.parse(block))
     except Exception:                                           # noqa: BLE001
         return None, "does not parse"
     if spec is not None and spec_given.kept(spec, task) is not None:
@@ -107,7 +108,7 @@ def cheap(reply: str, entry: dict, spec: dict | None) -> tuple[dict | None, str]
         errs = [str(e)]
     if errs:
         return None, "not well formed"
-    if not all(se.run_point(task, p)["verdict"] == "pass" for p in entry["points"]):
+    if not all(se.run_point(task, p, memo=True)["verdict"] == "pass" for p in entry["points"]):
         return None, "fails a test"
     return task, "ok"
 

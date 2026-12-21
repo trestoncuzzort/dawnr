@@ -1,0 +1,83 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "predicate": {
+  "function": "clamp",
+  "kind": "ask",
+  "made": {
+   "at": "2026-12-16T11:44:50Z",
+   "dawnr": "531be41",
+   "provers": {
+    "dafny": "dafny 4.11.0+fcb2042d6d043a2634f0854338c08feeaaaf4ae2",
+    "fstar": "F* 2026.08.30 / platform=Linux_x86_64 / system=Unix / compiler=OCaml 5.3.0 / date=2026-08-30 16:26:18 +0000 / commit=2b82aefeff37f78509c876844954b07fcb8813ff",
+    "lean": "Lean (version 4.33.1",
+    "spark": "gnatprove FSF 16.1.0 / Why3 for gnatprove version 1.8.2+git"
+   }
+  },
+  "measured": {
+   "agrees with the Python on": 94,
+   "cross outputs rejected": 1.0,
+   "drawn inputs outside its requires": 6,
+   "mutated outputs rejected": 1.0,
+   "tests passed": 3
+  },
+  "program": "t 1\ntask clamp(x: int, lo: int, hi: int) returns (r: int)\n  requires lo <= hi\n  ensures lo <= r and r <= hi\n  ensures lo <= x and x <= hi ==> r == x\n  ensures x < lo ==> r == lo\n  ensures x > hi ==> r == hi\n{\n  if x < lo {\n    r := lo;\n  } else {\n    if x > hi {\n      r := hi;\n    } else {\n      r := x;\n    }\n  }\n}\n",
+  "proved": {
+   "by": [
+    "dafny",
+    "fstar",
+    "lean",
+    "spark"
+   ],
+   "cells": {
+    "dafny": "verified / refuted",
+    "framac": "\u2014",
+    "fstar": "verified / refuted",
+    "lean": "verified / refuted",
+    "rocq": "\u2014",
+    "spark": "verified / refuted",
+    "verus": "\u2014"
+   }
+  },
+  "python": {
+   "function": "clamp",
+   "inputs": 203,
+   "source": "def clamp(x, lo, hi):\n    \"\"\"The program dawnr proved in `t`, written in Python (checked against `t`, not itself proved).\n\n    requires lo <= hi\n    ensures  lo <= r and r <= hi\n    ensures  lo <= x and x <= hi ==> r == x\n    ensures  x < lo ==> r == lo\n    ensures  x > hi ==> r == hi\n\n    Outside its `requires` it raises ValueError: nothing was proved there.\n    \"\"\"\n    if not (_t_ints(x, 0)):\n        raise TypeError('clamp: `x` must be an integer; nothing was proved for anything else')\n    if not (_t_ints(lo, 0)):\n        raise TypeError('clamp: `lo` must be an integer; nothing was proved for anything else')\n    if not (_t_ints(hi, 0)):\n        raise TypeError('clamp: `hi` must be an integer; nothing was proved for anything else')\n    if not _t_requires(x, lo, hi):\n        raise ValueError('clamp: this input is outside what was proved (requires lo <= hi)')\n    _t_result = _t_core(x, lo, hi)\n    return _t_result\n\ndef _t_core(x, lo, hi):\n    if (x < lo):\n        r = lo\n    else:\n        if (x > hi):\n            r = hi\n        else:\n            r = x\n    return r\n\ndef _t_requires(x, lo, hi):\n    try:\n        return bool((lo <= hi))\n    except (IndexError, ZeroDivisionError):   # a `requires` with no value here admits nothing\n        return False\n\ndef _t_ints(v, depth):\n    if depth == 0:\n        return isinstance(v, int) and not isinstance(v, bool)\n    return isinstance(v, (list, tuple)) and all(_t_ints(x, depth - 1) for x in v)\n"
+  },
+  "question": "Clamp x into the range lo..hi.",
+  "reference python": "def clamp(x, lo, hi):\n    return max(lo, min(x, hi))\n",
+  "specification": [
+   "requires lo <= hi",
+   "ensures lo <= r and r <= hi",
+   "ensures lo <= x and x <= hi ==> r == x",
+   "ensures x < lo ==> r == lo",
+   "ensures x > hi ==> r == hi"
+  ],
+  "tests": [
+   "assert clamp(5, 0, 10) == 5",
+   "assert clamp(-3, 0, 10) == 0",
+   "assert clamp(42, 0, 10) == 10"
+  ],
+  "version": 1
+ },
+ "predicateType": "urn:dawnr:certificate:v1",
+ "subject": [
+  {
+   "digest": {
+    "sha256": "395c4089435acd964f8d80aa923ad1704486f89f61ef381364c76fa240ed6d0a"
+   },
+   "name": "program.t"
+  },
+  {
+   "digest": {
+    "sha256": "d3fc366c93879a73f8b9c286cc4bb0ff39d3444e311b365f4702baaec6864c71"
+   },
+   "name": "function.py"
+  },
+  {
+   "digest": {
+    "sha256": "80ccdff6924c5ec92318bbca2175b8a5c54c24e99fadf9c9ff9ab7261f72001c"
+   },
+   "name": "reference.py"
+  }
+ ]
+}

@@ -1,0 +1,118 @@
+{
+ "fn": "get_pisano_sequence_and_period",
+ "tests": [
+  "assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+  "assert get_pisano_sequence_and_period(1) == (0, [0, 1, 0, 0])",
+  "assert get_pisano_sequence_and_period(5) == (20, [0, 1, 1, 2, 3, 0, 3, 3, 1, 4, 0, 4, 4, 3, 2, 0, 2, 2, 4, 1])",
+  "assert get_pisano_sequence_and_period(-1) == (0, [0, 1, 0, 0])",
+  "assert get_pisano_sequence_and_period(10) == (60, [0, 1, 1, 2, 3, 5, 8, 3, 1, 4, 5, 9, 4, 3, 7, 0, 7, 7, 4, 1, 5, 6, 1, 7, 8, 5, 3, 8, 1, 9, 0, 9, 9, 8, 7, 5, 2, 7, 9, 6, 5, 1, 6, 7, 3, 0, 3, 3, 6, 9, 5, 4, 9, 3, 2, 5, 7, 2, 9, 1])",
+  "assert get_pisano_sequence_and_period(3) == (8, [0, 1, 1, 2, 0, 2, 2, 1])"
+ ],
+ "refused": [
+  "answer 1: does not parse ('/' does not start an expression [Expr])",
+  "answer 2: does not parse ('/' does not start an expression [Expr])",
+  "answer 3: does not parse (unexpected character '?' [Id])",
+  "answer 4: does not parse ('*' does not start an expression [Expr])",
+  "answer 5: does not parse ('/' does not start an expression [Expr])",
+  "specification 2: it does not parse (expected 'id', found 'seq' [SpecFun])",
+  "specification 1: `r.0 >= 0; len(r.1) == r.0 + 1; r.1[0] == 0; r.1[1] == 1; forall i in [2, len(r.1)) . r.1[i] == (r.1[i - 1] + r.1[i - 2]) % m; forall i in [0, len(r.1)) . exists j in [0, len(r.1)) . r.1[i] == r.1[j] and r.1[(i + 1) % len(r.1)] == r.1[(j + 1) % len(r.1)]` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+  "specification 3: `r.0 >= 0; len(r.1) == r.0 + 1; r.1[0] == 0; r.1[1] == 1; forall i in [2, len(r.1)) . r.1[i] == (r.1[i - 1] + r.1[i - 2]) % m; exists k in [0, len(r.1)) . r.1[k] == 0 and (k == 0 or r.1[k - 1] == 1) and (k == len(r.1) - 1 or r.1[k + 1] == 1)` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '?' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 'seq' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r.0 >= 0; len(r.1) == r.0 + 1; r.1[0] == 0; r.1[1] == 1; forall i in [2, len(r.1)) . r.1[i] == (r.1[i - 1] + r.1[i - 2]) % m; forall i in [0, len(r.1)) . exists j in [0, len(r.1)) . r.1[i] == r.1[j] and r.1[(i + 1) % len(r.1)] == r.1[(j + 1) % len(r.1)]` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+   "at": "get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9130434782608695,
+    "tests": 6,
+    "mutants": 46
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r.0 >= 0; len(r.1) == r.0 + 1; r.1[0] == 0; r.1[1] == 1; forall i in [2, len(r.1)) . r.1[i] == (r.1[i - 1] + r.1[i - 2]) % m; exists k in [0, len(r.1)) . r.1[k] == 0 and (k == 0 or r.1[k - 1] == 1) and (k == len(r.1) - 1 or r.1[k + 1] == 1)` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+   "at": "get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9130434782608695,
+    "tests": 6,
+    "mutants": 46
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9130434782608695,
+    "tests": 6,
+    "mutants": 46
+   },
+   "spec": "t 1\ntask f(m: int) returns (r: (int, seq))\n  ensures r.0 >= 0\n  ensures len(r.1) == r.0 + 1\n  ensures r.1[0] == 0\n  ensures r.1[1] == 1\n  ensures forall i in [2, len(r.1)) . r.1[i] == (r.1[i - 1] + r.1[i - 2]) % m\n  ensures forall i in [0, len(r.1)) . exists j in [0, len(r.1)) . r.1[i] == r.1[j] and r.1[(i + 1) % len(r.1)] == r.1[(j + 1) % len(r.1)]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9130434782608695,
+    "tests": 6,
+    "mutants": 46
+   },
+   "spec": "t 1\ntask f(m: int) returns (r: (int, seq))\n  ensures r.0 >= 0\n  ensures len(r.1) == r.0 + 1\n  ensures r.1[0] == 0\n  ensures r.1[1] == 1\n  ensures forall i in [2, len(r.1)) . r.1[i] == (r.1[i - 1] + r.1[i - 2]) % m\n  ensures exists k in [0, len(r.1)) . r.1[k] == 0 and (k == 0 or r.1[k - 1] == 1) and (k == len(r.1) - 1 or r.1[k + 1] == 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

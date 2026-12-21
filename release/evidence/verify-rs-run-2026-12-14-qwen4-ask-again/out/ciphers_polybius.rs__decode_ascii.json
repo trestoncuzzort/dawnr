@@ -1,0 +1,353 @@
+{
+ "fn": "decode_ascii",
+ "tests": [
+  "assert decode_ascii('') == ''",
+  "assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'",
+  "assert decode_ascii('\ud83d\ude42') == ''",
+  "assert decode_ascii('44\\n23\\t\\r24\\r\\n43   2443\\n 11 \\t 44\\r \\r15 \\n43 44') == 'THISISATEST'",
+  "assert decode_ascii('94 63 64 83 64 48 77 00 05 47 48 ') == ''",
+  "assert decode_ascii('11 22 33 4') == 'AGN'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 2: not well formed (local rows init type mismatch)",
+  "answer 3: not well formed (local pairs init type mismatch)",
+  "answer 4: fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [66, 67, 67, 66, 67, 66, 65, 66, 65, 66, 66])",
+  "answer 5: does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1: `r == decode_ascii_f(s)`: the requires excludes a supplied example",
+  "specification 2: `r == decode_ascii_f(s)` is false at your function's own answer `decode_ascii([33, 41, 19, 52, 41, 34, 49, 11, 52, 24, 54, 46, 53, 55, 11, 23, 18, 13, 16, 10, 20, 34, 9, 10, 47, 12, 39, 37, 39, 30, 13, 27, 9, 15, 41]) == 'D'`",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [54, 33, 34, 53, 34, 53, 21, 54, 25, 53, 54])",
+  "answer 3, asked again: fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [88, 89, 89, 76, 80])",
+  "answer 5, asked again: fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [])",
+  "specification 3, asked again: the same task came back"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (local rows init type mismatch)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (local pairs init type mismatch)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [66, 67, 67, 66, 67, 66, 65, 66, 65, 66, 66])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r == decode_ascii_f(s)`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 10,
+    "outside_requires": 80,
+    "unjudged_draws": 0,
+    "mutants_rejected": 10,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "domain_probes": 10,
+    "domain_admitted": 0,
+    "reference_ran": 90,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r == decode_ascii_f(s)` is false at your function's own answer `decode_ascii([33, 41, 19, 52, 41, 34, 49, 11, 52, 24, 54, 46, 53, 55, 11, 23, 18, 13, 16, 10, 20, 34, 9, 10, 47, 12, 39, 37, 39, 30, 13, 27, 9, 15, 41]) == 'D'`",
+   "at": "decode_ascii([33, 41, 19, 52, 41, 34, 49, 11, 52, 24, 54, 46, 53, 55, 11, 23, 18, 13, 16, 10, 20, 34, 9, 10, 47, 12, 39, 37, 39, 30, 13, 27, 9, 15, 41]) == 'D'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      33,
+      41,
+      19,
+      52,
+      41,
+      34,
+      49,
+      11,
+      52,
+      24,
+      54,
+      46,
+      53,
+      55,
+      11,
+      23,
+      18,
+      13,
+      16,
+      10,
+      20,
+      34,
+      9,
+      10,
+      47,
+      12,
+      39,
+      37,
+      39,
+      30,
+      13,
+      27,
+      9,
+      15,
+      41
+     ]
+    ],
+    "reference_said": "D",
+    "agreed_before": 60
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [54, 33, 34, 53, 34, 53, 21, 54, 25, 53, 54])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [88, 89, 89, 76, 80])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 26
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  requires forall i in [0, len(s)) . s[i] == 32 or s[i] == 10 or s[i] == 13 or s[i] == 9 or s[i] >= 48 and s[i] <= 57\n  ensures r == decode_ascii_f(s)\nspec fun decode_ascii_f(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if len(s) == 1 then [] else if is_valid_pair(s[0], s[1]) then [polybius_char(s[0], s[1])] + decode_ascii_f(s[2..len(s)]) else decode_ascii_f(s[1..len(s)])\nspec fun is_valid_pair(a: int, b: int): bool\n= (a == 49 or a == 50 or a == 51 or a == 52 or a == 53) and (b >= 48 and b <= 53)\nspec fun polybius_char(a: int, b: int): int\n= if a == 49 then if b == 49 then 65 else if b == 50 then 66 else if b == 51 then 67 else if b == 52 then 68 else if b == 53 then 69 else 0 else if a == 50 then if b == 49 then 70 else if b == 50 then 71 else if b == 51 then 72 else if b == 52 then 73 else if b == 53 then 75 else 0 else if a == 51 then if b == 49 then 76 else if b == 50 then 77 else if b == 51 then 78 else if b == 52 then 79 else if b == 53 then 80 else 0 else if a == 52 then if b == 49 then 81 else if b == 50 then 82 else if b == 51 then 83 else if b == 52 then 84 else if b == 53 then 85 else 0 else if b == 49 then 86 else if b == 50 then 87 else if b == 51 then 88 else if b == 52 then 89 else if b == 53 then 90 else 0\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 10,
+     "outside_requires": 80,
+     "unjudged_draws": 0,
+     "mutants_rejected": 10,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "domain_probes": 10,
+     "domain_admitted": 0,
+     "reference_ran": 90,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 27
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures r == decode_ascii_f(s)\nspec fun decode_ascii_f(s: seq): seq\n  decreases len(s)\n= decode_ascii_f(skip_ws(s))\nspec fun skip_ws(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if is_ws(s[0]) then skip_ws(s[1..len(s)]) else [s[0]] + skip_ws(s[1..len(s)])\nspec fun is_ws(c: int): bool\n= c == 32 or c == 9 or c == 10 or c == 13\nspec fun parse_chunk(a: int, b: int): int\n= if a >= 48 and a <= 57 then if b >= 48 and b <= 57 then (a - 48) * 10 + (b - 48) else 0 else 0\nspec fun lookup(n: int): int\n= if n == 11 then 65 else if n == 12 then 66 else if n == 13 then 67 else if n == 14 then 68 else if n == 15 then 69 else if n == 21 then 70 else if n == 22 then 71 else if n == 23 then 72 else if n == 24 then 73 else if n == 25 then 75 else if n == 31 then 76 else if n == 32 then 77 else if n == 33 then 78 else if n == 34 then 79 else if n == 35 then 80 else if n == 41 then 81 else if n == 42 then 82 else if n == 43 then 83 else if n == 44 then 84 else if n == 45 then 85 else if n == 51 then 86 else if n == 52 then 87 else if n == 53 then 88 else if n == 54 then 89 else if n == 55 then 90 else 0\nspec fun decode_chunks(w: seq): seq\n  decreases len(w)\n= if len(w) < 2 then [] else [lookup(parse_chunk(w[0], w[1]))] + decode_chunks(w[2..len(w)])\nspec fun decode_ascii_f(s: seq): seq\n= filter_nonzero(decode_chunks(skip_ws(s)))\nspec fun filter_nonzero(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else (if s[0] != 0 then [s[0]] else []) + filter_nonzero(s[1..len(s)])\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       33,
+       41,
+       19,
+       52,
+       41,
+       34,
+       49,
+       11,
+       52,
+       24,
+       54,
+       46,
+       53,
+       55,
+       11,
+       23,
+       18,
+       13,
+       16,
+       10,
+       20,
+       34,
+       9,
+       10,
+       47,
+       12,
+       39,
+       37,
+       39,
+       30,
+       13,
+       27,
+       9,
+       15,
+       41
+      ]
+     ],
+     "reference_said": "D",
+     "agreed_before": 60
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 5,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

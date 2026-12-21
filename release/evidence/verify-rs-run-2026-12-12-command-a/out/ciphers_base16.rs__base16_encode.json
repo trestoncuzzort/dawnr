@@ -1,0 +1,301 @@
+{
+ "fn": "base16_encode",
+ "tests": [
+  "assert base16_encode([1, 2, 3]) == '010203'",
+  "assert base16_encode([]) == ''",
+  "assert base16_encode([1]) == '01'",
+  "assert base16_encode([3, 1, 2]) == '030102'",
+  "assert base16_encode([2, 2]) == '0202'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert base16_encode([1, 2, 3]) == '010203'`: it returns [49, 50, 51])",
+  "answer 2: fails a test (`assert base16_encode([1, 2, 3]) == '010203'`: it returns [49, 50, 51])",
+  "answer 5: not well formed (call of unknown fun hex_digit)",
+  "answer 3: `len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i..2 * i + 2] == tostr(data[i]).upper()` is false at your function's own answer `base16_encode([2, 4, 2]) == '020402'`",
+  "answer 4: it does not answer as your function does (`base16_encode(*[[15]]) == '01'` is the program's answer, not yours)",
+  "specification 1: `len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i] * 16 + r[2 * i + 1] == data[i]; forall i in [0, len(r)) . 48 <= r[i] and r[i] <= 57 or 65 <= r[i] and r[i] <= 70` is false at your function's own answer `base16_encode([1, 2, 3]) == '010203'`",
+  "specification 2: `len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i..2 * i + 2] == tostr(data[i]).upper()` is false at your function's own answer `base16_encode([1, 2, 3]) == '010203'`",
+  "specification 3: `len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i] * 16 + r[2 * i + 1] == data[i]; forall i in [0, len(r)) . 48 <= r[i] and r[i] <= 57 or 65 <= r[i] and r[i] <= 70` is false at your function's own answer `base16_encode([1, 2, 3]) == '010203'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert base16_encode([1, 2, 3]) == '010203'`: it returns [49, 50, 51])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert base16_encode([1, 2, 3]) == '010203'`: it returns [49, 50, 51])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun hex_digit)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i..2 * i + 2] == tostr(data[i]).upper()` is false at your function's own answer `base16_encode([2, 4, 2]) == '020402'`",
+   "at": "base16_encode([2, 4, 2]) == '020402'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 4,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "expected": [
+      48,
+      49,
+      48,
+      50,
+      48,
+      51
+     ]
+    },
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": "020402",
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`base16_encode(*[[15]]) == '01'` is the program's answer, not yours)",
+   "inputs": 112,
+   "first": "assert base16_encode(*[[15]]) == '01'",
+   "seeding": {
+    "attempted": 254,
+    "already drawn": 54,
+    "added": 200,
+    "mined literals": 5,
+    "probed literals": 5,
+    "skipped literals": {},
+    "skipped inputs": {}
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i] * 16 + r[2 * i + 1] == data[i]; forall i in [0, len(r)) . 48 <= r[i] and r[i] <= 57 or 65 <= r[i] and r[i] <= 70` is false at your function's own answer `base16_encode([1, 2, 3]) == '010203'`",
+   "at": "base16_encode([1, 2, 3]) == '010203'",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 32
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i..2 * i + 2] == tostr(data[i]).upper()` is false at your function's own answer `base16_encode([1, 2, 3]) == '010203'`",
+   "at": "base16_encode([1, 2, 3]) == '010203'",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 32
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == 2 * len(data); forall i in [0, len(data)) . r[2 * i] * 16 + r[2 * i + 1] == data[i]; forall i in [0, len(r)) . 48 <= r[i] and r[i] <= 57 or 65 <= r[i] and r[i] <= 70` is false at your function's own answer `base16_encode([1, 2, 3]) == '010203'`",
+   "at": "base16_encode([1, 2, 3]) == '010203'",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 32
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 32
+   },
+   "spec": "t 1\ntask f(data: seq) returns (r: seq)\n  requires forall i in [0, len(data)) . 0 <= data[i] and data[i] <= 255\n  ensures len(r) == 2 * len(data)\n  ensures forall i in [0, len(data)) . r[2 * i] * 16 + r[2 * i + 1] == data[i]\n  ensures forall i in [0, len(r)) . 48 <= r[i] and r[i] <= 57 or 65 <= r[i] and r[i] <= 70\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 32
+   },
+   "spec": "t 1\ntask f(data: seq) returns (r: seq)\n  ensures len(r) == 2 * len(data)\n  ensures forall i in [0, len(data)) . r[2 * i..2 * i + 2] == tostr(data[i]).upper()\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 32
+   },
+   "spec": "t 1\ntask f(data: seq) returns (r: seq)\n  requires forall i in [0, len(data)) . 0 <= data[i] and data[i] <= 255\n  ensures len(r) == 2 * len(data)\n  ensures forall i in [0, len(data)) . r[2 * i] * 16 + r[2 * i + 1] == data[i]\n  ensures forall i in [0, len(r)) . 48 <= r[i] and r[i] <= 57 or 65 <= r[i] and r[i] <= 70\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`base16_encode([1, 2, 3]) == '010203'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 4,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ]
+      ],
+      "expected": [
+       48,
+       49,
+       48,
+       50,
+       48,
+       51
+      ]
+     },
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": "020402",
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 78,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 378,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 196,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 22,
+     "domain_admitted": 22,
+     "reference_ran": 78,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        0,
+        2,
+        4,
+        -1,
+        3
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 21,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 150,
+      "mutants_accepted": 0,
+      "cross_rejected": 57,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 21,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 150,
+     "mutants_accepted": 0,
+     "cross_rejected": 57,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

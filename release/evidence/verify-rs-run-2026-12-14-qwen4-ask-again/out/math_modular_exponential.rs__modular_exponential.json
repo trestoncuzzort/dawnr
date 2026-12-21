@@ -1,0 +1,241 @@
+{
+ "fn": "modular_exponential",
+ "tests": [
+  "assert modular_exponential(2, 3, 5) == 3",
+  "assert modular_exponential(7, 2, 13) == 10",
+  "assert modular_exponential(5, 5, 31) == 25",
+  "assert modular_exponential(10, 8, 11) == 1",
+  "assert modular_exponential(123, 45, 67) == 62",
+  "assert modular_exponential(0, 0, 1) == 0",
+  "assert modular_exponential(0, 10, 1) == 0",
+  "assert modular_exponential(10, 0, 1) == 0",
+  "assert modular_exponential(1, 1, 1) == 0",
+  "assert modular_exponential(-1, 2, 1) == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'in', found ':' [Expr])",
+  "answer 2: fails a test (`assert modular_exponential(2, 3, 5) == 3`: it returns 2)",
+  "answer 3: fails a test (`assert modular_exponential(0, 0, 1) == 0`: it returns 1)",
+  "answer 4: not well formed (call of unknown fun mod_inv)",
+  "answer 5: not well formed (task decreases without a self-call)",
+  "specification 1: `r >= 0 and r < modulus; power >= 0 ==> (forall k in [0, power) . r * powmod(base, modulus, k + 1) % modulus == powmod(base, modulus, k + 1) * powmod(base, modulus, power - k) % modulus); power >= 0 ==> (forall k in [0, power) . powmod(base, modulus, k + 1) == powmod(base, modulus, k) * base % modulus); power >= 0 ==> powmod(base, modulus, power) == r; power < 0 ==> modulus == 1 ==> r == 0; power < 0 ==> modulus > 1 ==> r * powmod(base, modulus, -power) % modulus == 1` is false at your function's own answer `modular_exponential(2, 3, 5) == 3`",
+  "specification 3: `r == mod_pow_result(base, power, modulus)` is false at your function's own answer `modular_exponential(2, 3, 5) == 3`",
+  "specification 2: `r >= 0; r < modulus; pow_mod_spec(base, power, modulus) == r` is false at your function's own answer `modular_exponential(-1, 1, 2) == -1`",
+  "answer 1, asked again: fails a test (`assert modular_exponential(2, 3, 5) == 3`: it returns 1)",
+  "answer 4, asked again: not well formed (call of unknown fun mod_inv)",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: fails a test (`assert modular_exponential(2, 3, 5) == 3`: it returns 2)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'in', found ':' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert modular_exponential(2, 3, 5) == 3`: it returns 2)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert modular_exponential(0, 0, 1) == 0`: it returns 1)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun mod_inv)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= 0 and r < modulus; power >= 0 ==> (forall k in [0, power) . r * powmod(base, modulus, k + 1) % modulus == powmod(base, modulus, k + 1) * powmod(base, modulus, power - k) % modulus); power >= 0 ==> (forall k in [0, power) . powmod(base, modulus, k + 1) == powmod(base, modulus, k) * base % modulus); power >= 0 ==> powmod(base, modulus, power) == r; power < 0 ==> modulus == 1 ==> r == 0; power < 0 ==> modulus > 1 ==> r * powmod(base, modulus, -power) % modulus == 1` is false at your function's own answer `modular_exponential(2, 3, 5) == 3`",
+   "at": "modular_exponential(2, 3, 5) == 3",
+   "scores": {
+    "correctness": 0.3,
+    "completeness": 1.0,
+    "tests": 10,
+    "mutants": 104
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == mod_pow_result(base, power, modulus)` is false at your function's own answer `modular_exponential(2, 3, 5) == 3`",
+   "at": "modular_exponential(2, 3, 5) == 3",
+   "scores": {
+    "correctness": 0.625,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 82
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < modulus; pow_mod_spec(base, power, modulus) == r` is false at your function's own answer `modular_exponential(-1, 1, 2) == -1`",
+   "at": "modular_exponential(-1, 1, 2) == -1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 10,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 10,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     -1,
+     1,
+     2
+    ],
+    "reference_said": -1,
+    "agreed_before": 53
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert modular_exponential(2, 3, 5) == 3`: it returns 1)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun mod_inv)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert modular_exponential(2, 3, 5) == 3`: it returns 2)",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3,
+    "completeness": 1.0,
+    "tests": 10,
+    "mutants": 104
+   },
+   "spec": "t 1\ngate loops\ntask f(base: int, power: int, modulus: int) returns (r: int)\n  requires modulus > 0\n  ensures r >= 0 and r < modulus\n  ensures power >= 0 ==> (forall k in [0, power) . r * powmod(base, modulus, k + 1) % modulus == powmod(base, modulus, k + 1) * powmod(base, modulus, power - k) % modulus)\n  ensures power >= 0 ==> (forall k in [0, power) . powmod(base, modulus, k + 1) == powmod(base, modulus, k) * base % modulus)\n  ensures power >= 0 ==> powmod(base, modulus, power) == r\n  ensures power < 0 ==> modulus == 1 ==> r == 0\n  ensures power < 0 ==> modulus > 1 ==> r * powmod(base, modulus, -power) % modulus == 1\nspec fun powmod(base: int, modulus: int, exp: int): int\n  decreases exp\n= if exp == 0 then 1 else powmod(base, modulus, exp - 1) * base % modulus\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 10,
+    "mutants": 104
+   },
+   "spec": "t 1\ngate loops\ntask f(base: int, power: int, modulus: int) returns (r: int)\n  requires modulus >= 1\n  requires power >= 0 or mod_inv_exists(base, modulus)\n  ensures r >= 0\n  ensures r < modulus\n  ensures pow_mod_spec(base, power, modulus) == r\nspec fun gcd(a: int, b: int): int\n  decreases a + b\n= if a == 0 then b else gcd(b % a, a)\nspec fun mod_inv_exists(b: int, m: int): bool\n= gcd(b, m) == 1\nspec fun pow_mod_spec(b: int, e: int, m: int): int\n  decreases e\n= if m == 1 then 0 else if e == 0 then 1 else if e < 0 then pow_mod_spec(mod_inv(b, m), -e, m) else pow_mod_spec(b * b % m, e / 2, m) * (if e % 2 == 1 then b % m else 1) % m\nspec fun mod_inv(b: int, m: int): int\n= if gcd(b, m) == 1 then (b % m + m) % m else 0\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 10,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 10,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      -1,
+      1,
+      2
+     ],
+     "reference_said": -1,
+     "agreed_before": 53
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.625,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 82
+   },
+   "spec": "t 1\ngate recursion\ntask f(base: int, power: int, modulus: int) returns (r: int)\n  requires modulus > 0\n  requires mod_pow_result(base, power, modulus) >= 0\n  ensures r == mod_pow_result(base, power, modulus)\n  decreases 0\nspec fun gcd(a: int, b: int): int\n  decreases a + b\n= if b == 0 then a else gcd(b, a - (a - b))\nspec fun mod_inv(b: int, m: int): int\n  decreases b + m\n= if b == 0 then 0 else if gcd(b, m) == 1 then mod_inv(b - m, m) + 1 else 0\nspec fun pow_mod(base: int, power: int, modulus: int): int\n  decreases power\n= if power == 0 then 1 else if power % 2 == 1 then base * pow_mod(base, power - 1, modulus) - modulus * (base * pow_mod(base, power - 1, modulus) - base * pow_mod(base, power - 1, modulus) / modulus) else pow_mod(base * base - modulus * (base * base / modulus), power / 2, modulus)\nspec fun mod_pow_result(base: int, power: int, modulus: int): int\n= if modulus == 1 then 0 else if power < 0 then pow_mod(mod_inv(base, modulus), -power, modulus) else pow_mod(base, power, modulus)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`modular_exponential(2, 3, 5) == 3`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 4,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -222,7 +222,9 @@ def _paired(text: str) -> str:
             i += 2
         elif c == "`":
             size = len(BACKTICKS.match(text, i).group())
-            starts, k = ticks[size], seen.get(size, 0)
+            # after an escaped backtick the rest of its run is a run of its own, of a length the table may not
+            # hold ("\```" leaves two): it opens a span only if a later run of that length closes it
+            starts, k = ticks.get(size, []), seen.get(size, 0)
             while k < len(starts) and starts[k] < i + size:     # the next run of this length closes the span
                 k += 1
             seen[size] = k

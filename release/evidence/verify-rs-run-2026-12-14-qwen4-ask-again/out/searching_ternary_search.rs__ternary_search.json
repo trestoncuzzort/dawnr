@@ -1,0 +1,274 @@
+{
+ "fn": "ternary_search",
+ "tests": [
+  "assert ternary_search(2, [1, 2, 3]) == 1",
+  "assert ternary_search(0, []) == None",
+  "assert ternary_search(1, [1]) == 0",
+  "assert ternary_search(5, [3, 1, 2]) == None",
+  "assert ternary_search(-1, [2, 2]) == None",
+  "assert ternary_search(10, [-1, 5, 0, 4]) == None"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again: fails a test (`assert ternary_search(0, []) == None`: type)",
+  "answer 2, asked again: not well formed (unbound var Nothing)",
+  "answer 2, asked again 2 times: the same task came back",
+  "answer 3, asked again: does not parse (expected ')', found ',' [Expr])",
+  "answer 3, asked again 2 times: fails a test (`assert ternary_search(0, []) == None`: type)",
+  "answer 4, asked again: fails a test (`assert ternary_search(0, []) == None`: type)",
+  "answer 5, asked again: fails a test (`assert ternary_search(0, []) == None`: type)",
+  "specification 1, asked again: `r == -1 ==> (forall i in [0, len(arr)) . arr[i] != item); r != -1 ==> r >= 0 and r < len(arr) and arr[r] == item` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+  "specification 2, asked again: `r == -1 or r >= 0 and r < len(arr) and arr[r] == item; r == -1 ==> (forall i in [0, len(arr)) . i < len(arr) ==> arr[i] != item); r != -1 ==> (forall i in [0, r) . i < len(arr) ==> arr[i] != item); r == ternary_search_spec(item, arr)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+  "specification 3, asked again: `r == -1 ==> (forall i in [0, len(arr)) . arr[i] != item); r != -1 ==> r >= 0 and r < len(arr) and arr[r] == item` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert ternary_search(0, []) == None`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert ternary_search(0, []) == None`: type)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert ternary_search(0, []) == None`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert ternary_search(0, []) == None`: type)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r == -1 ==> (forall i in [0, len(arr)) . arr[i] != item); r != -1 ==> r >= 0 and r < len(arr) and arr[r] == item` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r == -1 or r >= 0 and r < len(arr) and arr[r] == item; r == -1 ==> (forall i in [0, len(arr)) . i < len(arr) ==> arr[i] != item); r != -1 ==> (forall i in [0, r) . i < len(arr) ==> arr[i] != item); r == ternary_search_spec(item, arr)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r == -1 ==> (forall i in [0, len(arr)) . arr[i] != item); r != -1 ==> r >= 0 and r < len(arr) and arr[r] == item` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "spec": "t 1\ntask f(item: int, arr: seq) returns (r: int)\n  requires len(arr) == 0 ==> item == -999999999\n  requires len(arr) > 0 ==> (forall i in [0, len(arr) - 1) . arr[i] <= arr[i + 1] or arr[i] >= arr[i + 1])\n  ensures r == -1 ==> (forall i in [0, len(arr)) . arr[i] != item)\n  ensures r != -1 ==> r >= 0 and r < len(arr) and arr[r] == item\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "spec": "t 1\ntask f(item: int, arr: seq) returns (r: int)\n  requires len(arr) == 0 or is_asc(arr) and (forall i in [0, len(arr) - 1) . arr[i] <= arr[i + 1]) or is_desc(arr) and (forall i in [0, len(arr) - 1) . arr[i] >= arr[i + 1])\n  ensures r == -1 or r >= 0 and r < len(arr) and arr[r] == item\n  ensures r == -1 ==> (forall i in [0, len(arr)) . i < len(arr) ==> arr[i] != item)\n  ensures r != -1 ==> (forall i in [0, r) . i < len(arr) ==> arr[i] != item)\n  ensures r == ternary_search_spec(item, arr)\nspec fun is_asc(arr: seq): bool\n= len(arr) <= 1 or arr[0] < arr[len(arr) - 1]\nspec fun is_desc(arr: seq): bool\n= len(arr) <= 1 or arr[0] > arr[len(arr) - 1]\nspec fun find_asc(arr: seq, item: int, lo: int, hi: int): int\n  decreases hi - lo\n= if lo > hi then -1 else if arr[lo] == item then lo else find_asc(arr, item, lo + 1, hi)\nspec fun find_desc(arr: seq, item: int, lo: int, hi: int): int\n  decreases hi - lo\n= if lo > hi then -1 else if arr[lo] == item then lo else find_desc(arr, item, lo + 1, hi)\nspec fun ternary_search_spec(item: int, arr: seq): int\n= if len(arr) == 0 then -1 else if is_asc(arr) then find_asc(arr, item, 0, len(arr) - 1) else find_desc(arr, item, 0, len(arr) - 1)\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "spec": "t 1\ntask f(item: int, arr: seq) returns (r: int)\n  requires len(arr) > 1 ==> (forall i in [0, len(arr) - 1) . arr[i] <= arr[i + 1] or arr[i] >= arr[i + 1])\n  ensures r == -1 ==> (forall i in [0, len(arr)) . arr[i] != item)\n  ensures r != -1 ==> r >= 0 and r < len(arr) and arr[r] == item\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 10,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

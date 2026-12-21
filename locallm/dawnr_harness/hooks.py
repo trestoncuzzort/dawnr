@@ -235,7 +235,7 @@ class Hooks:
         if out.startswith("{") and out.endswith("}"):
             try:
                 parsed = json.loads(out)
-            except ValueError as e:
+            except (ValueError, RecursionError) as e:
                 parse_error = f"stdout is not JSON: {e}"
         stderr = p.stderr.strip()
         if p.returncode == 2:

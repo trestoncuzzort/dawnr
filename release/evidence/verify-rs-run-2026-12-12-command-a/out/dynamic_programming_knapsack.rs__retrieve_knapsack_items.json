@@ -1,0 +1,327 @@
+{
+ "fn": "retrieve_knapsack_items",
+ "tests": [
+  "assert retrieve_knapsack_items([], [], 0, 0) == []",
+  "assert retrieve_knapsack_items([2, 2], [[1]], 0, 7) == []"
+ ],
+ "refused": [
+  "answer 1: not well formed (at wants (a seq of any element type, int))",
+  "answer 2: not well formed (at wants (a seq of any element type, int))",
+  "answer 3: not well formed (at wants (a seq of any element type, int))",
+  "answer 4: not well formed (at wants (a seq of any element type, int))",
+  "answer 5: not well formed (at wants (a seq of any element type, int))",
+  "specification 1: `forall i in [0, len(r)) . r[i] < len(item_weights); forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity; len(r) <= item_index`: the requires excludes a supplied example",
+  "specification 2: `forall i in [0, len(r)) . r[i] >= 0 and r[i] < item_index; forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity; len(r) <= item_index`: the requires excludes a supplied example",
+  "specification 3: `item_index == 0 ==> r == []; item_index > 0 ==> (forall i in [0, len(r)) . r[i] < item_index); item_index > 0 ==> (forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity)`: the requires excludes a supplied example"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] < len(item_weights); forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity; len(r) <= item_index`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 4,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "skipped": {
+     "input has no t value": 73
+    },
+    "mutants_rejected": 4,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "domain_probes": 21,
+    "domain_admitted": 5,
+    "reference_ran": 6,
+    "pre_completeness": 0.762,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [],
+      1,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 0 and r[i] < item_index; forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity; len(r) <= item_index`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 4,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "mutants_rejected": 4,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "domain_probes": 86,
+    "domain_admitted": 5,
+    "reference_ran": 6,
+    "pre_completeness": 0.942,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [],
+      1,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`item_index == 0 ==> r == []; item_index > 0 ==> (forall i in [0, len(r)) . r[i] < item_index); item_index > 0 ==> (forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity)`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 4,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "skipped": {
+     "input has no t value": 73
+    },
+    "mutants_rejected": 4,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "domain_probes": 21,
+    "domain_admitted": 5,
+    "reference_ran": 6,
+    "pre_completeness": 0.762,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [],
+      1,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 1
+   },
+   "spec": "t 1\ngate recursion\ntask f(item_weights: seq, knapsack_matrix: seq<seq>, item_index: int, remaining_capacity: int) returns (r: seq)\n  requires item_index >= 0\n  requires remaining_capacity >= 0\n  requires len(item_weights) == len(knapsack_matrix)\n  requires forall i in [0, len(item_weights)) . knapsack_matrix[i][remaining_capacity] <= remaining_capacity\n  ensures forall i in [0, len(r)) . r[i] < len(item_weights)\n  ensures forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity\n  ensures len(r) <= item_index\n  decreases item_index\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 4,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "skipped": {
+      "input has no t value": 73
+     },
+     "mutants_rejected": 4,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "domain_probes": 21,
+     "domain_admitted": 5,
+     "reference_ran": 6,
+     "pre_completeness": 0.762,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [],
+       1,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 1
+   },
+   "spec": "t 1\ngate recursion\ntask f(item_weights: seq, knapsack_matrix: seq, item_index: int, remaining_capacity: int) returns (r: seq)\n  requires item_index >= 0\n  requires remaining_capacity >= 0\n  requires len(item_weights) == len(knapsack_matrix)\n  requires forall i in [0, len(item_weights)) . item_weights[i] >= 0\n  requires forall i in [0, len(knapsack_matrix)) . forall j in [0, len(knapsack_matrix[i])) . knapsack_matrix[i][j] >= 0\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] < item_index\n  ensures forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity\n  ensures len(r) <= item_index\nspec fun optimal_value(item_weights: seq, knapsack_matrix: seq, item_index: int, remaining_capacity: int): int\n  decreases item_index\n= if item_index == 0 then 0 else if item_weights[item_index - 1] > remaining_capacity then optimal_value(item_weights, knapsack_matrix, item_index - 1, remaining_capacity) else max(optimal_value(item_weights, knapsack_matrix, item_index - 1, remaining_capacity), knapsack_matrix[item_index - 1][remaining_capacity - item_weights[item_index - 1]] + optimal_value(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]))\nspec fun max(a: int, b: int): int\n= if a >= b then a else b\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 4,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 4,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "domain_probes": 86,
+     "domain_admitted": 5,
+     "reference_ran": 6,
+     "pre_completeness": 0.942,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [],
+       1,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 1
+   },
+   "spec": "t 1\ngate recursion\ntask f(item_weights: seq, knapsack_matrix: seq<seq>, item_index: int, remaining_capacity: int) returns (r: seq)\n  requires len(item_weights) == len(knapsack_matrix) or len(item_weights) == 0\n  requires item_index >= 0\n  requires remaining_capacity >= 0\n  requires len(knapsack_matrix) > 0 ==> len(knapsack_matrix[0]) > 0\n  ensures item_index == 0 ==> r == []\n  ensures item_index > 0 ==> (forall i in [0, len(r)) . r[i] < item_index)\n  ensures item_index > 0 ==> (forall i in [0, len(r)) . item_weights[r[i]] <= remaining_capacity)\n  decreases item_index\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 4,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "skipped": {
+      "input has no t value": 73
+     },
+     "mutants_rejected": 4,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "domain_probes": 21,
+     "domain_admitted": 5,
+     "reference_ran": 6,
+     "pre_completeness": 0.762,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [],
+       1,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

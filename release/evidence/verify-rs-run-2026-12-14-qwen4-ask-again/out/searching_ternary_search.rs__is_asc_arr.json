@@ -1,0 +1,9167 @@
+{
+ "fn": "is_asc_arr",
+ "tests": [
+  "assert is_asc_arr([1, 2, 3]) == True",
+  "assert is_asc_arr([]) == False",
+  "assert is_asc_arr([1]) == False",
+  "assert is_asc_arr([3, 1, 2]) == False",
+  "assert is_asc_arr([2, 2]) == False",
+  "assert is_asc_arr([-1, 5, 0, 4]) == True"
+ ],
+ "refused": [
+  "answer 1: does not parse ('forall' does not start an expression [Expr])",
+  "answer 2: does not parse (unexpected character '!' [Id])",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: fails a test (`assert is_asc_arr([-1, 5, 0, 4]) == True`: it returns false)",
+  "answer 5: does not parse ('forall' does not start an expression [Expr])",
+  "specification 3: it does not parse ('=>' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert is_asc_arr([-1, 5, 0, 4]) == True`: it returns false)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: bool)\n  ensures r == (len(arr) > 1 and arr[0] < arr[len(arr) - 1])\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 100,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 131,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 60,
+      "mutants_accepted": 0,
+      "cross_rejected": 63,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 60,
+     "mutants_accepted": 0,
+     "cross_rejected": 63,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "duplicate",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: bool)\n  ensures r == (len(arr) > 1 and arr[0] < arr[len(arr) - 1])\n{\n}\n"
+  }
+ ],
+ "shown": {
+  "program": "t 1\ngate quantifiers\ntask is_asc_arr(arr: seq) returns (r: bool)\n  ensures r == (len(arr) > 1 and arr[0] < arr[len(arr) - 1])\n{\n  if len(arr) > 1 {\n    r := arr[0] < arr[len(arr) - 1];\n  } else {\n    r := false;\n  }\n}\n",
+  "proved by": 6,
+  "verdict": "t program proved by 6 of 7 provers. Rust `is_asc_arr` matched it on 293 compared inputs.",
+  "provers": [
+   "dafny",
+   "framac",
+   "fstar",
+   "rocq",
+   "spark",
+   "verus"
+  ],
+  "undecided": [
+   "lean"
+  ],
+  "cells": {
+   "dafny": "verified / refuted",
+   "verus": "verified / refuted",
+   "spark": "verified / refuted",
+   "framac": "verified / refuted",
+   "lean": "unproved / refuted",
+   "rocq": "verified / refuted",
+   "fstar": "verified / refuted"
+  },
+  "specification": [
+   "ensures r == (len(arr) > 1 and arr[0] < arr[len(arr) - 1])"
+  ],
+  "behind the specification": {
+   "tests passed": 6,
+   "agrees with the Rust on": 100,
+   "drawn inputs outside its requires": 0,
+   "mutated outputs rejected": 1.0,
+   "cross outputs rejected": 1.0
+  },
+  "specification calls": [
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      3,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      2,
+      4,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -3,
+      3,
+      7,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      3,
+      0,
+      5,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      0,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -2,
+      -6,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      2,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      4,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      4,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -2,
+      -1,
+      5,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      2,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      4,
+      3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      3,
+      5,
+      0,
+      3,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      1,
+      3,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      4
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      5,
+      1,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      2,
+      3,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      1,
+      4,
+      2,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      4
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      7,
+      3,
+      5,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      5,
+      4,
+      0,
+      5,
+      7,
+      -3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      3,
+      5,
+      1,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      1,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      3,
+      -2,
+      -4
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      3,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -4,
+      6,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      2,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      6,
+      0,
+      4
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      1,
+      2,
+      2,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      6,
+      3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      -3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      1,
+      5,
+      4,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      -1,
+      4,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      1,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      6,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -5,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -4
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -2,
+      3,
+      3,
+      5,
+      1,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -3,
+      -3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      3,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      1,
+      2,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      3,
+      5,
+      3,
+      1,
+      2,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -5,
+      -1,
+      5,
+      -1,
+      4,
+      -4,
+      0,
+      2,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      0,
+      0,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      2,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      3,
+      -3,
+      -2,
+      0,
+      2,
+      -1,
+      7,
+      4,
+      7,
+      -3,
+      4,
+      -3,
+      -2,
+      -1,
+      0,
+      -3,
+      1,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      0,
+      2,
+      3,
+      4,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      1,
+      2,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -2,
+      5,
+      -5,
+      -6,
+      -5,
+      -4,
+      -3,
+      -5,
+      -6,
+      4,
+      -5
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      2,
+      2,
+      3,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      0,
+      1,
+      2,
+      2,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      0,
+      1,
+      1,
+      2,
+      3,
+      3,
+      4,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      7,
+      0,
+      4,
+      4,
+      1,
+      2,
+      6,
+      5,
+      -2,
+      3,
+      1,
+      -3,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      6,
+      4,
+      1,
+      2,
+      -1,
+      -1,
+      6,
+      5,
+      3,
+      4,
+      -1,
+      3,
+      5,
+      4,
+      1,
+      -1,
+      7,
+      1,
+      7,
+      3,
+      2,
+      3,
+      -3,
+      4,
+      6,
+      2,
+      7,
+      7,
+      5,
+      1,
+      4,
+      -1,
+      7,
+      0,
+      -3,
+      2,
+      5
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      0,
+      1,
+      1,
+      3,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      0,
+      0,
+      1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      4,
+      4,
+      0,
+      5,
+      2,
+      2,
+      3,
+      1,
+      0,
+      3,
+      -2,
+      -3,
+      2,
+      -2,
+      3,
+      3,
+      -3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      6,
+      -3,
+      6,
+      1,
+      7,
+      6,
+      0,
+      5,
+      1,
+      -2,
+      1,
+      2,
+      0,
+      6,
+      4,
+      3,
+      -3,
+      3,
+      -3,
+      7,
+      7,
+      6,
+      3,
+      0,
+      2,
+      4,
+      1,
+      -3,
+      6,
+      -1,
+      -1,
+      6,
+      6,
+      6,
+      7
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      3,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      3,
+      3,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      6,
+      3,
+      4,
+      1,
+      -3,
+      6,
+      3,
+      3,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      4,
+      0,
+      2,
+      4,
+      0,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      3,
+      2,
+      0,
+      1,
+      2,
+      0,
+      3,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      4,
+      0,
+      -1,
+      -2,
+      6,
+      -5,
+      4,
+      1,
+      -5,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      2,
+      2,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -6,
+      -3,
+      -2,
+      5,
+      2,
+      -3,
+      -2,
+      -6,
+      -4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      2,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      3,
+      3,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      4,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -4,
+      -5,
+      6,
+      3,
+      0,
+      3,
+      3,
+      2,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      3,
+      -5,
+      1,
+      1,
+      -6,
+      -4,
+      3,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      0,
+      1,
+      1,
+      3,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      5,
+      1,
+      2,
+      0,
+      1,
+      4,
+      2,
+      1,
+      1,
+      3,
+      4
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      0,
+      1,
+      1,
+      2,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      2,
+      2,
+      3,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      3,
+      3,
+      -2,
+      6,
+      -1,
+      2,
+      1,
+      2,
+      -3,
+      -3,
+      -3,
+      5,
+      3,
+      1,
+      1,
+      -1,
+      -3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      6,
+      7,
+      2,
+      3,
+      5,
+      -2,
+      -3,
+      3,
+      2,
+      0,
+      3,
+      1,
+      6,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      1,
+      1,
+      1,
+      2,
+      2,
+      3,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      1,
+      1,
+      2,
+      2,
+      2,
+      3,
+      3,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      6,
+      5,
+      -1,
+      0,
+      6,
+      -1,
+      4,
+      -3,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      0,
+      0,
+      1,
+      4,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      3,
+      4,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      2,
+      1,
+      5,
+      4,
+      5,
+      4,
+      4,
+      0,
+      4,
+      2,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      0,
+      1,
+      1,
+      2,
+      3,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      4,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      1,
+      2,
+      3,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      0,
+      1,
+      1,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -4,
+      -2,
+      -3,
+      6,
+      1,
+      1,
+      -6,
+      5,
+      1,
+      -3,
+      5,
+      -2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      5,
+      0,
+      -1,
+      -6,
+      3,
+      6,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      5,
+      4,
+      3,
+      1,
+      3,
+      -1,
+      1,
+      1,
+      0,
+      0,
+      2,
+      5,
+      5,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      0,
+      1,
+      3,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      1,
+      1,
+      2,
+      4,
+      5,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      -1,
+      -1,
+      -1,
+      0,
+      1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "draw": [
+     [
+      3,
+      2,
+      2,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "draw": [
+     [
+      -5,
+      2,
+      -6,
+      2,
+      2,
+      -4,
+      -2,
+      6,
+      0,
+      5,
+      4
+     ]
+    ],
+    "answer": true
+   }
+  ],
+  "same as yours on": 293,
+  "probes": [
+   {
+    "t args": [
+     {
+      "tuple": []
+     }
+    ],
+    "args": [
+     []
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -3
+      ]
+     }
+    ],
+    "args": [
+     [
+      -3
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       32
+      ]
+     }
+    ],
+    "args": [
+     [
+      32
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       97
+      ]
+     }
+    ],
+    "args": [
+     [
+      97
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       101
+      ]
+     }
+    ],
+    "args": [
+     [
+      101
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       65
+      ]
+     }
+    ],
+    "args": [
+     [
+      65
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       48
+      ]
+     }
+    ],
+    "args": [
+     [
+      48
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      -1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       -1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      -1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       -1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      -1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       -1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      -1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       -1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      -1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       -1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      -1,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       -1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      -1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      0,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      0,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       0,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      0,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      1,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       -1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      -1,
+      0
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       -1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      -1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       -1,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      -1,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       -1,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      -1,
+      2
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       2,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      2,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       2,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      2,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      0,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      0,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      1,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       0,
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      0,
+      1,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       1,
+       1,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       -1,
+       2,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      -1,
+      2,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "args": [
+     [
+      1,
+      2,
+      3
+     ]
+    ],
+    "answer": true,
+    "example": 0,
+    "t args": [
+     {
+      "tuple": [
+       1,
+       2,
+       3
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     []
+    ],
+    "answer": false,
+    "example": 1,
+    "t args": [
+     {
+      "tuple": []
+     }
+    ]
+   },
+   {
+    "args": [
+     [
+      1
+     ]
+    ],
+    "answer": false,
+    "example": 2,
+    "t args": [
+     {
+      "tuple": [
+       1
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     [
+      3,
+      1,
+      2
+     ]
+    ],
+    "answer": false,
+    "example": 3,
+    "t args": [
+     {
+      "tuple": [
+       3,
+       1,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     [
+      2,
+      2
+     ]
+    ],
+    "answer": false,
+    "example": 4,
+    "t args": [
+     {
+      "tuple": [
+       2,
+       2
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     [
+      -1,
+      5,
+      0,
+      4
+     ]
+    ],
+    "answer": true,
+    "example": 5,
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       5,
+       0,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      4
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      5
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6
+      ]
+     }
+    ],
+    "args": [
+     [
+      6
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8
+      ]
+     }
+    ],
+    "args": [
+     [
+      8
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9
+      ]
+     }
+    ],
+    "args": [
+     [
+      9
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7
+      ]
+     }
+    ],
+    "args": [
+     [
+      7
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11
+      ]
+     }
+    ],
+    "args": [
+     [
+      11
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12
+      ]
+     }
+    ],
+    "args": [
+     [
+      12
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10
+      ]
+     }
+    ],
+    "args": [
+     [
+      10
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13
+      ]
+     }
+    ],
+    "args": [
+     [
+      13
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14
+      ]
+     }
+    ],
+    "args": [
+     [
+      14
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      6,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       6
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      8,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       8
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      8
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      9,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       9
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      9
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      7,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       7
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      7
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      11,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       11
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      11
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      12,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       12
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      12
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      10,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       10
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      10
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      13,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       13
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      13
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      14,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       14
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      14
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      6,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      8,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      9,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      7,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      11,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      12,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      10,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      13,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      14,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       6
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       8
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      8
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       9
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      9
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       7
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      7
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       11
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      11
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       12
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      12
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       10
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      10
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       13
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      13
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       1,
+       14
+      ]
+     }
+    ],
+    "args": [
+     [
+      1,
+      14
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      6,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      8,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      9,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      7,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      11,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      12,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      10,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      13,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14,
+       -1
+      ]
+     }
+    ],
+    "args": [
+     [
+      14,
+      -1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       6
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       8
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      8
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       9
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      9
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       7
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      7
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       11
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      11
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       12
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      12
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       10
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      10
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       13
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      13
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -1,
+       14
+      ]
+     }
+    ],
+    "args": [
+     [
+      -1,
+      14
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      6,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      8,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      9,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      7,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      11,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      12,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      10,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      13,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14,
+       2
+      ]
+     }
+    ],
+    "args": [
+     [
+      14,
+      2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       6
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       8
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      8
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       9
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      9
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       7
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      7
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       11
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      11
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       12
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      12
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       10
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      10
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       13
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      13
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       14
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      14
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      6,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      8,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      9,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      7,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      11,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      12,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      10,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      13,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14,
+       -2
+      ]
+     }
+    ],
+    "args": [
+     [
+      14,
+      -2
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       6
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       8
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      8
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       9
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      9
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       7
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      7
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       11
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      11
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       12
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      12
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       10
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      10
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       13
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      13
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       -2,
+       14
+      ]
+     }
+    ],
+    "args": [
+     [
+      -2,
+      14
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       3,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      3,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       4,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      4,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       5,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      5,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      5
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      6,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       6,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      6,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       6
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      6
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      8,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       8,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      8,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       8
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      8
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      9,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       9,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      9,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       9
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      9
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      7,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       7,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      7,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       7
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      7
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      11,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       11,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      11,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       11
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      11
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      12,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       12,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      12,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       12
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      12
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      10,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       10,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      10,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       10
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      10
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      13,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       13,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      13,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       13
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      13
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14,
+       0,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      14,
+      0,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       14,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      14,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       0,
+       14
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      0,
+      14
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       3,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      3,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       4,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      4,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       5,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      5,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       6,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      6,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       6,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      6,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       8,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      8,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       8,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      8,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       9,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      9,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       9,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      9,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       7,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      7,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       7,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      7,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       11,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      11,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       11,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      11,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       12,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      12,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       12,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      12,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       10,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      10,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       10,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      10,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       13,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      13,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       13,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      13,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       14,
+       0,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      14,
+      0,
+      1
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       14,
+       1
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      14,
+      1
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       2,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      2,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       3,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      3,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       3
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      3
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       4,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      4,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       4
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      4
+     ]
+    ],
+    "answer": true
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       5,
+       1,
+       0
+      ]
+     }
+    ],
+    "args": [
+     [
+      5,
+      1,
+      0
+     ]
+    ],
+    "answer": false
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       0,
+       1,
+       5
+      ]
+     }
+    ],
+    "args": [
+     [
+      0,
+      1,
+      5
+     ]
+    ],
+    "answer": true
+   }
+  ],
+  "seeding": {
+   "attempted": 247,
+   "already drawn": 47,
+   "added": 200,
+   "mined literals": 14,
+   "probed literals": 14,
+   "skipped literals": {},
+   "skipped inputs": {}
+  },
+  "python": {
+   "source": "def is_asc_arr(arr):\n    \"\"\"The program dawnr proved in `t`, written in Python (checked against `t`, not itself proved).\n\n    ensures  r == (len(arr) > 1 and arr[0] < arr[len(arr) - 1])\n    \"\"\"\n    if not (_t_ints(arr, 1)):\n        raise TypeError('is_asc_arr: `arr` must be a list of integers; nothing was proved for anything else')\n    arr = _t_tuple(arr)\n    _t_result = _t_core(arr)\n    return _t_result\n\ndef _t_core(arr):\n    if (len(arr) > 1):\n        r = (arr[0] < arr[(len(arr) - 1)])\n    else:\n        r = False\n    return r\n\ndef _t_tuple(v):\n    return tuple(_t_tuple(x) for x in v) if isinstance(v, (list, tuple)) else v\n\ndef _t_ints(v, depth):\n    if depth == 0:\n        return isinstance(v, int) and not isinstance(v, bool)\n    return isinstance(v, (list, tuple)) and all(_t_ints(x, depth - 1) for x in v)\n",
+   "function": "is_asc_arr",
+   "inputs": 93,
+   "refused": 0,
+   "probes": [
+    {
+     "t args": [
+      {
+       "tuple": []
+      }
+     ],
+     "args": [
+      []
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -2
+       ]
+      }
+     ],
+     "args": [
+      [
+       -2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        3
+       ]
+      }
+     ],
+     "args": [
+      [
+       3
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -3
+       ]
+      }
+     ],
+     "args": [
+      [
+       -3
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        32
+       ]
+      }
+     ],
+     "args": [
+      [
+       32
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        97
+       ]
+      }
+     ],
+     "args": [
+      [
+       97
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        101
+       ]
+      }
+     ],
+     "args": [
+      [
+       101
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        65
+       ]
+      }
+     ],
+     "args": [
+      [
+       65
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        48
+       ]
+      }
+     ],
+     "args": [
+      [
+       48
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       0
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       2
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       2
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       2
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       2,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       2,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       2,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       2,
+       2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        -2
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       -2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        -2
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       -2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        -2
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       -2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        -2
+       ]
+      }
+     ],
+     "args": [
+      [
+       2,
+       -2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -2,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -2,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -2,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -2,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -2,
+       -1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -2,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       -2,
+       2
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        -1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       -1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        -1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       -1,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        -1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       -1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        -1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       -1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        -1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       -1,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        -1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       -1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       0,
+       0
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       0,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        0,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       0,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       1,
+       0
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       1,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        -1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       -1,
+       0
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        -1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       -1,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        -1,
+        -1
+       ]
+      }
+     ],
+     "args": [
+      [
+       -1,
+       -1,
+       -1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       2
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       2
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        -1,
+        2
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       -1,
+       2
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        2,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       2,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        2,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       2,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       0,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       1,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       0,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       1,
+       1
+      ]
+     ],
+     "answer": true
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0,
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0,
+       0,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0,
+       1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       0,
+       1,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1,
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1,
+       0,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1,
+       1,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      [
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        -1,
+        2,
+        -2
+       ]
+      }
+     ],
+     "args": [
+      [
+       0,
+       1,
+       -1,
+       2,
+       -2
+      ]
+     ],
+     "answer": false
+    },
+    {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "answer": true,
+     "example": 0,
+     "t args": [
+      {
+       "tuple": [
+        1,
+        2,
+        3
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      []
+     ],
+     "answer": false,
+     "example": 1,
+     "t args": [
+      {
+       "tuple": []
+      }
+     ]
+    },
+    {
+     "args": [
+      [
+       1
+      ]
+     ],
+     "answer": false,
+     "example": 2,
+     "t args": [
+      {
+       "tuple": [
+        1
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      [
+       3,
+       1,
+       2
+      ]
+     ],
+     "answer": false,
+     "example": 3,
+     "t args": [
+      {
+       "tuple": [
+        3,
+        1,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      [
+       2,
+       2
+      ]
+     ],
+     "answer": false,
+     "example": 4,
+     "t args": [
+      {
+       "tuple": [
+        2,
+        2
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      [
+       -1,
+       5,
+       0,
+       4
+      ]
+     ],
+     "answer": true,
+     "example": 5,
+     "t args": [
+      {
+       "tuple": [
+        -1,
+        5,
+        0,
+        4
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "language": "Rust",
+  "adapters": [
+   "posed with `i64` for `T`"
+  ],
+  "set aside": 0
+ },
+ "specifications asked": 3,
+ "bodies asked": 1,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "candidates": [],
+ "answers asked": 5,
+ "route": "specification",
+ "asked again": {
+  "rounds": 2,
+  "questions": 0,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": []
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,95 @@
+{
+ "fn": "clean_string",
+ "tests": [
+  "assert clean_string('ab') == 'ab'",
+  "assert clean_string('') == ''",
+  "assert clean_string('na\u00efve') == 'na\u00efve'",
+  "assert clean_string('a') == 'a'",
+  "assert clean_string('hello') == 'hello'",
+  "assert clean_string('Hello World') == 'helloworld'"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 2: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 3: not well formed (count wants (seq, seq))",
+  "answer 4: does not parse (.count takes exactly one argument, given 2 [Op])",
+  "answer 5: does not parse (a char literal holds exactly one code point, found 0 [Strings as sequences of code points (v1)])",
+  "specification 2: it does not parse (expected '{', found 'for' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 1: `len(r) == s.count(forall c in [0, len(s)) . s[c] != 32); forall i in [0, len(r)) . r[i] == s[i + s[0..i].count(forall c in [0, len(s)) . s[c] != 32)]; forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122` cannot be judged on your examples (TypeError: object of type 'bool' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (count wants (seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (.count takes exactly one argument, given 2 [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (a char literal holds exactly one code point, found 0 [Strings as sequences of code points (v1)])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'for' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == s.count(forall c in [0, len(s)) . s[c] != 32); forall i in [0, len(r)) . r[i] == s[i + s[0..i].count(forall c in [0, len(s)) . s[c] != 32)]; forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == s.count(forall c in [0, len(s)) . s[c] != 32)\n  ensures forall i in [0, len(r)) . r[i] == s[i + s[0..i].count(forall c in [0, len(s)) . s[c] != 32)]\n  ensures forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

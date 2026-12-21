@@ -95,6 +95,7 @@ class Harness:
         notes: list[str] = []
         untrusted_notes: list[str] = []
         if self.hooks.has("PreToolUse"):
+            before = decision
             pre = aggregate_pre(self.hooks.run("PreToolUse", self._payload(session, context, tool_name=name,
                                                                              tool_input=arguments), name))
             self._note_errors(pre.errors, pre.messages)
@@ -119,6 +120,12 @@ class Harness:
                     if again == "deny":
                         self._log(session, name, arguments, "deny", f"hook input: {again_why}", permission=again)
                         return ToolResult(f"denied: {again_why}", is_error=True, source="harness")
+                    # and its ask is asked, even after a hook's allow: that allow answered the ask the call had
+                    # before the hooks ran, not one only the rewritten input brings. Claude Code's hooks, which
+                    # these follow, evaluate permission rules "against the input your hook returns", and ask rules
+                    # "regardless of what the hook returns" (code.claude.com/docs/en/hooks)
+                    if again == "ask" and before != "ask" and decision != "ask":
+                        decision, why = "ask", f"hook input: {again_why}"
             # a note about an untrusted tool's own input (its arguments) is untrusted too: an attacker who gets
             # the model to echo a page's text into a call's arguments must not get an unmarked span out of it
             (untrusted_notes if tool.trust == "untrusted" else notes).extend(pre.contexts)

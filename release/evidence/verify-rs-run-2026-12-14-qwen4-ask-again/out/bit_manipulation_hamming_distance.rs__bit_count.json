@@ -1,0 +1,2649 @@
+{
+ "fn": "bit_count",
+ "tests": [
+  "assert bit_count(0) == 0",
+  "assert bit_count(11) == 3",
+  "assert bit_count(15) == 4"
+ ],
+ "refused": [
+  "answer 3: fails a test (`assert bit_count(11) == 3`: it returns 89)",
+  "answer 4: not well formed (task decreases without a self-call)",
+  "answer 1: `r >= 0; r <= 64`: weak specification",
+  "answer 2: no prover proved it",
+  "answer 5: no prover proved it",
+  "specification 1: it does not parse (maximum recursion depth exceeded)",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert bit_count(11) == 3`: it returns 89)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= 64`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 3,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 257,
+    "mutants_accepted": 596,
+    "completeness": 0.301,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": 1,
+     "also_accepts": 0
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 231,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      15
+     ],
+     "reference_said": 4,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (maximum recursion depth exceeded)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": {
+  "program": "t 1\ngate loops\ntask bit_count(value: int) returns (r: int)\n  requires value >= 0\n  requires value < 18446744073709551616\n  ensures r == popcount(value)\nspec fun popcount(v: int): int\n  decreases v\n= if v <= 0 then 0 else if v == 1 then 1 else v - 2 * (v / 2) + popcount(v / 2)\n{\n  r := 0;\n  var n: int := value;\n  while n > 0\n    invariant n >= 0\n    invariant n <= value\n    invariant r + popcount(n) == popcount(value)\n    decreases n\n  {\n    if n % 2 == 1 {\n      r := r + 1;\n    }\n    n := n / 2;\n  }\n}\n",
+  "proved by": 7,
+  "verdict": "t program proved by 7 of 7 provers. Rust `bit_count` matched it on 48 compared inputs.",
+  "provers": [
+   "dafny",
+   "framac",
+   "fstar",
+   "lean",
+   "rocq",
+   "spark",
+   "verus"
+  ],
+  "undecided": [],
+  "cells": {
+   "dafny": "verified / refuted",
+   "verus": "verified / refuted",
+   "spark": "verified / refuted",
+   "framac": "verified / refuted",
+   "lean": "verified / refuted",
+   "rocq": "verified / refuted",
+   "fstar": "verified / refuted"
+  },
+  "specification": [
+   "requires value >= 0",
+   "requires value < 18446744073709551616",
+   "ensures r == popcount(value)"
+  ],
+  "behind the specification": {
+   "tests passed": 3,
+   "agrees with the Rust on": 100,
+   "drawn inputs outside its requires": 0,
+   "mutated outputs rejected": 1.0,
+   "cross outputs rejected": 1.0
+  },
+  "specification calls": [
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     15
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     24
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     25
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     21
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     15
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     9
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     29
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     27
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     22
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     29
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     9
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     28
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     18
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     17
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     24
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     23
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     21
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     22
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     18
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     18
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     14
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     21
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     19
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     17
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     15
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     17
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     25
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     19
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     18
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     25
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     9
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     30
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     26
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     38
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": 1
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     31
+    ],
+    "answer": 5
+   },
+   {
+    "draw": [
+     44
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     14
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     65
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     65
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     26
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     52
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     44
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     38
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     41
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     37
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     74
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     55
+    ],
+    "answer": 5
+   },
+   {
+    "draw": [
+     56
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     37
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     78
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     279
+    ],
+    "answer": 5
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     36
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     58
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     83
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     9
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     53
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     38
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     77
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     366
+    ],
+    "answer": 6
+   },
+   {
+    "draw": [
+     377
+    ],
+    "answer": 6
+   },
+   {
+    "draw": [
+     58
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     49
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     416
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     523
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     44
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     255
+    ],
+    "answer": 8
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     69
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     74
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     62
+    ],
+    "answer": 5
+   },
+   {
+    "draw": [
+     55
+    ],
+    "answer": 5
+   },
+   {
+    "draw": [
+     63
+    ],
+    "answer": 6
+   },
+   {
+    "draw": [
+     46
+    ],
+    "answer": 4
+   },
+   {
+    "draw": [
+     35
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     9
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     160
+    ],
+    "answer": 2
+   },
+   {
+    "draw": [
+     49
+    ],
+    "answer": 3
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": 3
+   }
+  ],
+  "same as yours on": 48,
+  "probes": [
+   {
+    "t args": [
+     0
+    ],
+    "args": [
+     0
+    ],
+    "answer": 0
+   },
+   {
+    "t args": [
+     1
+    ],
+    "args": [
+     1
+    ],
+    "answer": 1
+   },
+   {
+    "t args": [
+     18446744073709551615
+    ],
+    "args": [
+     18446744073709551615
+    ],
+    "answer": 64
+   },
+   {
+    "t args": [
+     2
+    ],
+    "args": [
+     2
+    ],
+    "answer": 1
+   },
+   {
+    "t args": [
+     3
+    ],
+    "args": [
+     3
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     1000000
+    ],
+    "args": [
+     1000000
+    ],
+    "answer": 7
+   },
+   {
+    "t args": [
+     2147483648
+    ],
+    "args": [
+     2147483648
+    ],
+    "answer": 1
+   },
+   {
+    "t args": [
+     2147483647
+    ],
+    "args": [
+     2147483647
+    ],
+    "answer": 31
+   },
+   {
+    "t args": [
+     4
+    ],
+    "args": [
+     4
+    ],
+    "answer": 1
+   },
+   {
+    "t args": [
+     5
+    ],
+    "args": [
+     5
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     6
+    ],
+    "args": [
+     6
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     7
+    ],
+    "args": [
+     7
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     8
+    ],
+    "args": [
+     8
+    ],
+    "answer": 1
+   },
+   {
+    "t args": [
+     9
+    ],
+    "args": [
+     9
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     10
+    ],
+    "args": [
+     10
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     11
+    ],
+    "args": [
+     11
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     12
+    ],
+    "args": [
+     12
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     13
+    ],
+    "args": [
+     13
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     14
+    ],
+    "args": [
+     14
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     15
+    ],
+    "args": [
+     15
+    ],
+    "answer": 4
+   },
+   {
+    "t args": [
+     16
+    ],
+    "args": [
+     16
+    ],
+    "answer": 1
+   },
+   {
+    "t args": [
+     17
+    ],
+    "args": [
+     17
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     18
+    ],
+    "args": [
+     18
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     19
+    ],
+    "args": [
+     19
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     20
+    ],
+    "args": [
+     20
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     21
+    ],
+    "args": [
+     21
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     22
+    ],
+    "args": [
+     22
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     23
+    ],
+    "args": [
+     23
+    ],
+    "answer": 4
+   },
+   {
+    "t args": [
+     24
+    ],
+    "args": [
+     24
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     25
+    ],
+    "args": [
+     25
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     26
+    ],
+    "args": [
+     26
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     27
+    ],
+    "args": [
+     27
+    ],
+    "answer": 4
+   },
+   {
+    "t args": [
+     28
+    ],
+    "args": [
+     28
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     29
+    ],
+    "args": [
+     29
+    ],
+    "answer": 4
+   },
+   {
+    "t args": [
+     30
+    ],
+    "args": [
+     30
+    ],
+    "answer": 4
+   },
+   {
+    "t args": [
+     31
+    ],
+    "args": [
+     31
+    ],
+    "answer": 5
+   },
+   {
+    "t args": [
+     32
+    ],
+    "args": [
+     32
+    ],
+    "answer": 1
+   },
+   {
+    "t args": [
+     33
+    ],
+    "args": [
+     33
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     34
+    ],
+    "args": [
+     34
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     35
+    ],
+    "args": [
+     35
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     36
+    ],
+    "args": [
+     36
+    ],
+    "answer": 2
+   },
+   {
+    "t args": [
+     37
+    ],
+    "args": [
+     37
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     38
+    ],
+    "args": [
+     38
+    ],
+    "answer": 3
+   },
+   {
+    "t args": [
+     39
+    ],
+    "args": [
+     39
+    ],
+    "answer": 4
+   },
+   {
+    "t args": [
+     40
+    ],
+    "args": [
+     40
+    ],
+    "answer": 2
+   },
+   {
+    "args": [
+     0
+    ],
+    "answer": 0,
+    "example": 0,
+    "t args": [
+     0
+    ]
+   },
+   {
+    "args": [
+     11
+    ],
+    "answer": 3,
+    "example": 1,
+    "t args": [
+     11
+    ]
+   },
+   {
+    "args": [
+     15
+    ],
+    "answer": 4,
+    "example": 2,
+    "t args": [
+     15
+    ]
+   }
+  ],
+  "seeding": {
+   "attempted": 13,
+   "already drawn": 12,
+   "added": 0,
+   "mined literals": 7,
+   "probed literals": 7,
+   "skipped literals": {},
+   "skipped inputs": {
+    "outside requires": 1
+   }
+  },
+  "python": {
+   "source": "def bit_count(value):\n    \"\"\"The program dawnr proved in `t`, written in Python (checked against `t`, not itself proved).\n\n    requires value >= 0\n    requires value < 18446744073709551616\n    ensures  r == popcount(value)\n\n    Outside its `requires` it raises ValueError: nothing was proved there.\n    \"\"\"\n    if not (_t_ints(value, 0)):\n        raise TypeError('bit_count: `value` must be an integer; nothing was proved for anything else')\n    if not _t_requires(value):\n        raise ValueError('bit_count: this input is outside what was proved (requires value >= 0; value < 18446744073709551616)')\n    _t_result = _t_core(value)\n    return _t_result\n\ndef _t_core(value):\n    r = 0\n    n = value\n    # invariant: n >= 0\n    # invariant: n <= value\n    # invariant: r + popcount(n) == popcount(value)\n    # decreases: n\n    while (n > 0):\n        if (_t_mod(n, 2) == 1):\n            r = (r + 1)\n        n = _t_div(n, 2)\n    return r\n\ndef _t_fn_popcount(v):\n    return (0 if (v <= 0) else (1 if (v == 1) else ((v - (2 * _t_div(v, 2))) + _t_fn_popcount(_t_div(v, 2)))))\n\ndef _t_requires(value):\n    try:\n        return bool((value >= 0)) and bool((value < 18446744073709551616))\n    except (IndexError, ZeroDivisionError):   # a `requires` with no value here admits nothing\n        return False\n\ndef _t_ints(v, depth):\n    if depth == 0:\n        return isinstance(v, int) and not isinstance(v, bool)\n    return isinstance(v, (list, tuple)) and all(_t_ints(x, depth - 1) for x in v)\n\ndef _t_mod(x, y):\n    return x % abs(y)          # Euclidean, as t defines it (SPEC.md)\n\ndef _t_div(x, y):\n    return (x - x % abs(y)) // y\n",
+   "function": "bit_count",
+   "inputs": 48,
+   "refused": 44,
+   "probes": [
+    {
+     "t args": [
+      0
+     ],
+     "args": [
+      0
+     ],
+     "answer": 0
+    },
+    {
+     "t args": [
+      1
+     ],
+     "args": [
+      1
+     ],
+     "answer": 1
+    },
+    {
+     "t args": [
+      18446744073709551615
+     ],
+     "args": [
+      18446744073709551615
+     ],
+     "answer": 64
+    },
+    {
+     "t args": [
+      2
+     ],
+     "args": [
+      2
+     ],
+     "answer": 1
+    },
+    {
+     "t args": [
+      3
+     ],
+     "args": [
+      3
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      1000000
+     ],
+     "args": [
+      1000000
+     ],
+     "answer": 7
+    },
+    {
+     "t args": [
+      2147483648
+     ],
+     "args": [
+      2147483648
+     ],
+     "answer": 1
+    },
+    {
+     "t args": [
+      2147483647
+     ],
+     "args": [
+      2147483647
+     ],
+     "answer": 31
+    },
+    {
+     "t args": [
+      4
+     ],
+     "args": [
+      4
+     ],
+     "answer": 1
+    },
+    {
+     "t args": [
+      5
+     ],
+     "args": [
+      5
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      6
+     ],
+     "args": [
+      6
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      7
+     ],
+     "args": [
+      7
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      8
+     ],
+     "args": [
+      8
+     ],
+     "answer": 1
+    },
+    {
+     "t args": [
+      9
+     ],
+     "args": [
+      9
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      10
+     ],
+     "args": [
+      10
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      11
+     ],
+     "args": [
+      11
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      12
+     ],
+     "args": [
+      12
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      13
+     ],
+     "args": [
+      13
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      14
+     ],
+     "args": [
+      14
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      15
+     ],
+     "args": [
+      15
+     ],
+     "answer": 4
+    },
+    {
+     "t args": [
+      16
+     ],
+     "args": [
+      16
+     ],
+     "answer": 1
+    },
+    {
+     "t args": [
+      17
+     ],
+     "args": [
+      17
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      18
+     ],
+     "args": [
+      18
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      19
+     ],
+     "args": [
+      19
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      20
+     ],
+     "args": [
+      20
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      21
+     ],
+     "args": [
+      21
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      22
+     ],
+     "args": [
+      22
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      23
+     ],
+     "args": [
+      23
+     ],
+     "answer": 4
+    },
+    {
+     "t args": [
+      24
+     ],
+     "args": [
+      24
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      25
+     ],
+     "args": [
+      25
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      26
+     ],
+     "args": [
+      26
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      27
+     ],
+     "args": [
+      27
+     ],
+     "answer": 4
+    },
+    {
+     "t args": [
+      28
+     ],
+     "args": [
+      28
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      29
+     ],
+     "args": [
+      29
+     ],
+     "answer": 4
+    },
+    {
+     "t args": [
+      30
+     ],
+     "args": [
+      30
+     ],
+     "answer": 4
+    },
+    {
+     "t args": [
+      31
+     ],
+     "args": [
+      31
+     ],
+     "answer": 5
+    },
+    {
+     "t args": [
+      32
+     ],
+     "args": [
+      32
+     ],
+     "answer": 1
+    },
+    {
+     "t args": [
+      33
+     ],
+     "args": [
+      33
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      34
+     ],
+     "args": [
+      34
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      35
+     ],
+     "args": [
+      35
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      36
+     ],
+     "args": [
+      36
+     ],
+     "answer": 2
+    },
+    {
+     "t args": [
+      37
+     ],
+     "args": [
+      37
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      38
+     ],
+     "args": [
+      38
+     ],
+     "answer": 3
+    },
+    {
+     "t args": [
+      39
+     ],
+     "args": [
+      39
+     ],
+     "answer": 4
+    },
+    {
+     "t args": [
+      40
+     ],
+     "args": [
+      40
+     ],
+     "answer": 2
+    },
+    {
+     "args": [
+      0
+     ],
+     "answer": 0,
+     "example": 0,
+     "t args": [
+      0
+     ]
+    },
+    {
+     "args": [
+      11
+     ],
+     "answer": 3,
+     "example": 1,
+     "t args": [
+      11
+     ]
+    },
+    {
+     "args": [
+      15
+     ],
+     "answer": 4,
+     "example": 2,
+     "t args": [
+      15
+     ]
+    },
+    {
+     "t args": [
+      -1
+     ],
+     "args": [
+      -1
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      18446744073709551616
+     ],
+     "args": [
+      18446744073709551616
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      18446744073709551617
+     ],
+     "args": [
+      18446744073709551617
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -2
+     ],
+     "args": [
+      -2
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -1000000
+     ],
+     "args": [
+      -1000000
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -2147483649
+     ],
+     "args": [
+      -2147483649
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -3
+     ],
+     "args": [
+      -3
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -4
+     ],
+     "args": [
+      -4
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -5
+     ],
+     "args": [
+      -5
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -6
+     ],
+     "args": [
+      -6
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -7
+     ],
+     "args": [
+      -7
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -8
+     ],
+     "args": [
+      -8
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -9
+     ],
+     "args": [
+      -9
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -10
+     ],
+     "args": [
+      -10
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -11
+     ],
+     "args": [
+      -11
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -12
+     ],
+     "args": [
+      -12
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -13
+     ],
+     "args": [
+      -13
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -14
+     ],
+     "args": [
+      -14
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -15
+     ],
+     "args": [
+      -15
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -16
+     ],
+     "args": [
+      -16
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -17
+     ],
+     "args": [
+      -17
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -18
+     ],
+     "args": [
+      -18
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -19
+     ],
+     "args": [
+      -19
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -20
+     ],
+     "args": [
+      -20
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -21
+     ],
+     "args": [
+      -21
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -22
+     ],
+     "args": [
+      -22
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -23
+     ],
+     "args": [
+      -23
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -24
+     ],
+     "args": [
+      -24
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -25
+     ],
+     "args": [
+      -25
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -26
+     ],
+     "args": [
+      -26
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -27
+     ],
+     "args": [
+      -27
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -28
+     ],
+     "args": [
+      -28
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -29
+     ],
+     "args": [
+      -29
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -30
+     ],
+     "args": [
+      -30
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -31
+     ],
+     "args": [
+      -31
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -32
+     ],
+     "args": [
+      -32
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -33
+     ],
+     "args": [
+      -33
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -34
+     ],
+     "args": [
+      -34
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -35
+     ],
+     "args": [
+      -35
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -36
+     ],
+     "args": [
+      -36
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -37
+     ],
+     "args": [
+      -37
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -38
+     ],
+     "args": [
+      -38
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -39
+     ],
+     "args": [
+      -39
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -40
+     ],
+     "args": [
+      -40
+     ],
+     "refuses": true
+    }
+   ]
+  },
+  "language": "Rust",
+  "adapters": [],
+  "set aside": 0
+ },
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 257,
+     "mutants_accepted": 596,
+     "completeness": 0.301,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 1,
+      "also_accepts": 0
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 231,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       15
+      ],
+      "reference_said": 4,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       2
+      ]
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 853,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 231,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 562,
+      "mutants_accepted": 0,
+      "cross_rejected": 127,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 562,
+     "mutants_accepted": 0,
+     "cross_rejected": 127,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 853,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 231,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 562,
+      "mutants_accepted": 0,
+      "cross_rejected": 127,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 562,
+     "mutants_accepted": 0,
+     "cross_rejected": 127,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 4, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 853,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 231,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 562,
+      "mutants_accepted": 0,
+      "cross_rejected": 127,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 562,
+     "mutants_accepted": 0,
+     "cross_rejected": 127,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 1,
+  "bodies asked": 0,
+  "shown": true,
+  "chains": [
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   }
+  ],
+  "source": "answer 4, asked again",
+  "again": 1,
+  "without": "no specification the model wrote holds at your function's answers and pins them down"
+ },
+ "route": "answers",
+ "rustc": "1.97.1"
+}
