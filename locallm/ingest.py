@@ -1118,6 +1118,10 @@ def read_any(path, max_bytes: int = MAX_BYTES) -> Read:
             f"it is mostly characters that cannot be printed, which is what a "
             f"program, a database or a compressed file looks like when it is "
             f"read as text.")
+    # One kind of line ending, as Python's own text mode reads it (docs.python.org/3/library/functions.html#open,
+    # `newline`). data.documents splits at a blank line written "\n\n", so a file saved on Windows was ONE document: its
+    # validation split was empty, training stopped with "Use a bigger corpus", and "\r" was a letter of the vocabulary.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     return _accepted(text, "text", encoding,
                      _read_say(name, text, "text", encoding))
 

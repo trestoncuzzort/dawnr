@@ -931,5 +931,28 @@ class TheContract(unittest.TestCase):
                           f"error handler: {tok.line.strip()}")
 
 
+class ALineEndingIsNotText(unittest.TestCase):
+    """A file saved on Windows ends its lines with "\\r\\n". Read as it stands, its blank lines are not the "\\n\\n"
+    that data.documents splits at: the whole file was one document, no document was held out, training stopped with
+    "val split holds 0 tokens ... Use a bigger corpus", and "\\r" was a letter of the model's vocabulary."""
+
+    def test_the_three_line_endings_read_as_the_same_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+                for end in ("\n", "\r\n", "\r"):
+                    got = ingest.read_any(_write(d, "letters.txt", end.join(["Dear all,", "", "the pump ran.", ""]).encode(encoding)))
+                    self.assertEqual(got.text, "Dear all,\n\nthe pump ran.\n", (encoding, end))
+
+    def test_a_windows_file_keeps_its_documents_apart(self):
+        try:
+            from data import documents
+        except ModuleNotFoundError as exc:
+            self.skipTest(f"{exc.name} is not installed")
+        with tempfile.TemporaryDirectory() as d:
+            got = ingest.read_any(_write(pathlib.Path(d), "diary.txt", b"\r\n\r\n".join(b"day %d, rain" % i for i in range(20))))
+        self.assertEqual(len(documents(got.text)), 20)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
