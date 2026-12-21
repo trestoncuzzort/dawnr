@@ -5,7 +5,7 @@
 | Project | [linux-nvme/nvme-cli](https://github.com/linux-nvme/nvme-cli) |
 | Function | `uint128_to_str()` in `shared/uint128-util.c`, behind `uint128_t_to_l10n_string()` |
 | Revision | `fdbd7dc9de32ab241f8e63e795da2d45d1842496` (master on 2026-12-21). The tags `v2.6` and `v2.11` carry the same lines |
-| Sent upstream | not yet |
+| Sent upstream | [linux-nvme/nvme-cli#4557](https://github.com/linux-nvme/nvme-cli/pull/4557), 2026-12-21 |
 | Run on | 2026-12-21, CBMC 6.11.0, GCC 13.3.0, glibc 2.39, x86-64 |
 
 ## The defect
@@ -51,7 +51,9 @@ Swedish or Polish user sees in `nvme smart-log --verbose` and `nvme id-ctrl --hu
    rejected.
 5. **The published-case check** (`native_fixture_check.py`, the command of the `native gate` workflow): the four
    rows come back the same, the `complete` verdict has a checked LRAT proof, and the original's formula has a
-   solution.
+   solution. On GitHub's runner the same:
+   [run 50787131535](https://github.com/trestoncuzzort/dawnr/actions/runs/50787131535), 10 cases, 33 rows compared,
+   none moved.
 
 Two shapes of the case were given up before this one, because the model checker did not finish them: one that
 compared every digit with a second division chain in the harness (no answer in 5 minutes for 10 digits), and one
