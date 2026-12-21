@@ -157,15 +157,14 @@ FRONT_DOOR = (
 )
 LAUNCHERS = ("start-linux.sh", "start-macos.command", "start-windows.bat")
 
-# Taken from the repository root, not from locallm/. locallm/LICENSE is seven
-# lines saying the terms are "in the repository root (../LICENSE)", and there is
-# no ../LICENSE in a zip — so the release shipped a pointer to nothing while
-# START-HERE.md told the reader to read the terms before building anything on
-# this. The licence asks for both of these by name: "Every copy or derivative you
-# distribute must carry this license and the copyright notice above" (LICENSE
-# 3(a)) and "The copyright notice, this license and the provenance files ... must
-# not be removed from a copy or a derivative" (4(c)). NOTICE also carries the
-# only contact for a commercial licence, which a research-use download needs.
+# Taken from the repository root, not from locallm/: an earlier locallm/LICENSE
+# was seven lines saying the terms were "in the repository root (../LICENSE)",
+# and there is no ../LICENSE in a zip, so the release shipped a pointer to
+# nothing. The MIT License asks for the licence by name: "The above copyright
+# notice and this permission notice shall be included in all copies or
+# substantial portions of the Software" (LICENSE; opensource.org/license/mit).
+# NOTICE carries the notices of the MIT code locallm copies (charset-normalizer
+# in ingest.py, nanochat in chat.py and engine.py), whose licences ask the same.
 #
 # SHA256SUMS and its signature are the third provenance file and stay out: every
 # path in them is a repository path, so `sha256sum -c` over them inside this zip

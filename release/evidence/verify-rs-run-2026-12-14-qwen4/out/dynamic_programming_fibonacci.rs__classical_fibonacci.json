@@ -1,0 +1,213 @@
+{
+ "fn": "classical_fibonacci",
+ "tests": [
+  "assert classical_fibonacci(0) == 0",
+  "assert classical_fibonacci(1) == 1",
+  "assert classical_fibonacci(2) == 1",
+  "assert classical_fibonacci(3) == 2",
+  "assert classical_fibonacci(4) == 3",
+  "assert classical_fibonacci(5) == 5",
+  "assert classical_fibonacci(10) == 55",
+  "assert classical_fibonacci(20) == 6765",
+  "assert classical_fibonacci(21) == 10946",
+  "assert classical_fibonacci(100) == 354224848179261915075",
+  "assert classical_fibonacci(184) == 127127879743834334146972278486287885163"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert classical_fibonacci(20) == 6765`: budget)",
+  "answer 2: fails a test (`assert classical_fibonacci(20) == 6765`: budget)",
+  "answer 4: fails a test (`assert classical_fibonacci(20) == 6765`: budget)",
+  "answer 5: fails a test (`assert classical_fibonacci(20) == 6765`: budget)",
+  "answer 3: `r == fib(n)`: some supplied examples could not be checked",
+  "specification 1: `r == fib(n)` is false at your function's own answer `classical_fibonacci(20) == 6765`",
+  "specification 2: `r == fib(n)` is false at your function's own answer `classical_fibonacci(20) == 6765`",
+  "specification 3: `r == fib(n)` is false at your function's own answer `classical_fibonacci(20) == 6765`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert classical_fibonacci(20) == 6765`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert classical_fibonacci(20) == 6765`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert classical_fibonacci(20) == 6765`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert classical_fibonacci(20) == 6765`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r == fib(n)`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 7,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 11,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 71,
+    "outside_requires": 0,
+    "unjudged_draws": 24,
+    "mutants_rejected": 750,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 165,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 5,
+    "domain_admitted": 5,
+    "reference_ran": 95,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      194
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == fib(n)` is false at your function's own answer `classical_fibonacci(20) == 6765`",
+   "at": "classical_fibonacci(20) == 6765",
+   "scores": {
+    "correctness": 0.6363636363636364,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 124
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == fib(n)` is false at your function's own answer `classical_fibonacci(20) == 6765`",
+   "at": "classical_fibonacci(20) == 6765",
+   "scores": {
+    "correctness": 0.6363636363636364,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 124
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == fib(n)` is false at your function's own answer `classical_fibonacci(20) == 6765`",
+   "at": "classical_fibonacci(20) == 6765",
+   "scores": {
+    "correctness": 0.6363636363636364,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 124
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6363636363636364,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 124
+   },
+   "spec": "t 1\ngate recursion\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  ensures r == fib(n)\n  decreases n\nspec fun fib(n: int): int\n  decreases n\n= if n == 0 then 0 else if n == 1 then 1 else fib(n - 1) + fib(n - 2)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6363636363636364,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 124
+   },
+   "spec": "t 1\ngate recursion\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  ensures r == fib(n)\n  decreases n\nspec fun fib(n: int): int\n  decreases n\n= if n == 0 then 0 else if n == 1 then 1 else fib(n - 1) + fib(n - 2)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6363636363636364,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 124
+   },
+   "spec": "t 1\ngate recursion\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  ensures r == fib(n)\n  decreases n\nspec fun fib(n: int): int\n  decreases n\n= if n == 0 then 0 else if n == 1 then 1 else fib(n - 1) + fib(n - 2)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`classical_fibonacci(20) == 6765`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 7,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 11,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 71,
+     "outside_requires": 0,
+     "unjudged_draws": 24,
+     "mutants_rejected": 750,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 165,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 5,
+     "domain_admitted": 5,
+     "reference_ran": 95,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       194
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

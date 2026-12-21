@@ -1,0 +1,160 @@
+{
+ "fn": "gcd_extended",
+ "tests": [
+  "assert gcd_extended(2, 2) == (2, 1, 0)",
+  "assert gcd_extended(0, 0) == (0, 0, 1)",
+  "assert gcd_extended(1, 1) == (1, 1, 0)",
+  "assert gcd_extended(5, 5) == (5, 1, 0)",
+  "assert gcd_extended(-1, -1) == (-1, 1, 0)",
+  "assert gcd_extended(10, 10) == (10, 1, 0)"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found '=' [Stmt])",
+  "answer 2: does not parse (expected 'id', found 't' [Stmt])",
+  "answer 3: not well formed (task decreases without a self-call)",
+  "answer 4: does not parse (expected '{', found '=' [Stmt])",
+  "answer 5: not well formed (task decreases without a self-call)",
+  "specification 1: it does not parse (expected '{', found 'where' [Stmt])",
+  "specification 2: `len(r) == 3; r[0] >= 0; r[0] == gcd(a, m); a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(2, 2) == (2, 1, 0)`",
+  "specification 3: `r.0 == gcds(a, m); a * r.1 + m * r.2 == r.0` is false at your function's own answer `gcd_extended(-2, -1) == [-1, 0, 1]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found '=' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found '=' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'where' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == 3; r[0] >= 0; r[0] == gcd(a, m); a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(2, 2) == (2, 1, 0)`",
+   "at": "gcd_extended(2, 2) == (2, 1, 0)",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 43
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r.0 == gcds(a, m); a * r.1 + m * r.2 == r.0` is false at your function's own answer `gcd_extended(-2, -1) == [-1, 0, 1]`",
+   "at": "gcd_extended(-2, -1) == [-1, 0, 1]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     -2,
+     -1
+    ],
+    "reference_said": [
+     -1,
+     0,
+     1
+    ],
+    "agreed_before": 13
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 43
+   },
+   "spec": "t 1\ngate recursion\ntask f(a: int, m: int) returns (r: seq)\n  ensures len(r) == 3\n  ensures r[0] >= 0\n  ensures r[0] == gcd(a, m)\n  ensures a * r[1] + m * r[2] == r[0]\nspec fun gcd(a: int, m: int): int\n  decreases a.abs + m.abs\n= if a == 0 then m.abs else if m == 0 then a.abs else gcd(m % a, a)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8888888888888888,
+    "tests": 6,
+    "mutants": 36
+   },
+   "spec": "t 1\ngate recursion\ntask f(a: int, m: int) returns (r: (int, int, int))\n  ensures r.0 == gcds(a, m)\n  ensures a * r.1 + m * r.2 == r.0\nspec fun gcds(a: int, m: int): int\n  decreases a + m\n= if a == 0 then m else gcds(m % a, a)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      -2,
+      -1
+     ],
+     "reference_said": [
+      -1,
+      0,
+      1
+     ],
+     "agreed_before": 13
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`gcd_extended(2, 2) == (2, 1, 0)`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

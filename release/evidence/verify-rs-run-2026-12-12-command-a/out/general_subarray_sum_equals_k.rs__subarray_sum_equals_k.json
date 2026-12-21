@@ -1,0 +1,104 @@
+{
+ "fn": "subarray_sum_equals_k",
+ "tests": [
+  "assert subarray_sum_equals_k([1, 1, 1], 2) == 2",
+  "assert subarray_sum_equals_k([1, 2, 3], 3) == 2",
+  "assert subarray_sum_equals_k([1], 1) == 1",
+  "assert subarray_sum_equals_k([1], 0) == 0",
+  "assert subarray_sum_equals_k([], 0) == 0",
+  "assert subarray_sum_equals_k([], 5) == 0",
+  "assert subarray_sum_equals_k([-1, -1, 1], 0) == 1",
+  "assert subarray_sum_equals_k([1, -1, 0], 0) == 3",
+  "assert subarray_sum_equals_k([1, 2, 3], 10) == 0",
+  "assert subarray_sum_equals_k([1, 0, 1, 0, 1], 1) == 8"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ']', found 'where' [Expr])",
+  "answer 2: does not parse (expected '=', found 'requires' [SpecFun])",
+  "answer 3: does not parse (expected ']', found 'where' [Expr])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: not well formed (ctor of unknown datatype 'prefix_sums')",
+  "specification 1: it does not parse ('for' does not start an expression [Expr])",
+  "specification 2: it does not parse ('for' does not start an expression [Expr])",
+  "specification 3: `r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '=', found 'requires' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (ctor of unknown datatype 'prefix_sums')"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('for' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('for' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`",
+   "at": "subarray_sum_equals_k([1, 1, 1], 2) == 2",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.958904109589041,
+    "tests": 8,
+    "mutants": 73
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.958904109589041,
+    "tests": 8,
+    "mutants": 73
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq, k: int) returns (r: int)\n  requires forall i in [0, len(nums)) . nums[i] == 0 or nums[i] == 1 or nums[i] == -1\n  ensures r == count_subarrays(nums, k)\nspec fun count_subarrays(nums: seq, k: int): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else count_subarrays(nums[0..len(nums) - 1], k) + (if sum(nums[len(nums) - 1..len(nums)]) == k then 1 else 0)\nspec fun sum(nums: seq): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else nums[0] + sum(nums[1..len(nums)])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`subarray_sum_equals_k([1, 1, 1], 2) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

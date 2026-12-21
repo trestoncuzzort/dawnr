@@ -1,0 +1,81 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "subject": [
+  {
+   "name": "program.t",
+   "digest": {
+    "sha256": "8b9e4ec4579f16c63ef9bcd4af5499c920ae0bc6fb50b8f94d2303f6a9f9b6b6"
+   }
+  },
+  {
+   "name": "function.py",
+   "digest": {
+    "sha256": "c9e5b32ec84e494ecf7ae75ef2a2fc8ad2cb6f35f9876d72d9cb35005f6a2b87"
+   }
+  },
+  {
+   "name": "reference.py",
+   "digest": {
+    "sha256": "1ad33a03fea007404f0eae31be8e1ec42e0bd5839d2f473ce1edce5def94dc0f"
+   }
+  }
+ ],
+ "predicateType": "urn:dawnr:certificate:v1",
+ "predicate": {
+  "version": 1,
+  "kind": "ask",
+  "function": "larger",
+  "question": "Return the larger of two integers.",
+  "tests": [
+   "assert larger(3, 5) == 5",
+   "assert larger(-2, -1) == -1",
+   "assert larger(4, 4) == 4"
+  ],
+  "program": "t 0\ntask larger(a: int, b: int) returns (r: int)\n  ensures r == a or r == b\n  ensures r >= a\n  ensures r >= b\n{\n  if a >= b {\n    r := a;\n  } else {\n    r := b;\n  }\n}\n",
+  "specification": [
+   "ensures r == a or r == b",
+   "ensures r >= a",
+   "ensures r >= b"
+  ],
+  "proved": {
+   "by": [
+    "dafny",
+    "fstar",
+    "lean",
+    "spark"
+   ],
+   "cells": {
+    "dafny": "verified / refuted",
+    "verus": "\u2014",
+    "spark": "verified / refuted",
+    "framac": "\u2014",
+    "lean": "verified / refuted",
+    "rocq": "\u2014",
+    "fstar": "verified / refuted"
+   }
+  },
+  "python": {
+   "source": "def larger(a, b):\n    \"\"\"The program dawnr proved in `t`, written in Python (checked against `t`, not itself proved).\n\n    ensures  r == a or r == b\n    ensures  r >= a\n    ensures  r >= b\n    \"\"\"\n    if not (_t_ints(a, 0)):\n        raise TypeError('larger: `a` must be an integer; nothing was proved for anything else')\n    if not (_t_ints(b, 0)):\n        raise TypeError('larger: `b` must be an integer; nothing was proved for anything else')\n    _t_result = _t_core(a, b)\n    return _t_result\n\ndef _t_core(a, b):\n    if (a >= b):\n        r = a\n    else:\n        r = b\n    return r\n\ndef _t_ints(v, depth):\n    if depth == 0:\n        return isinstance(v, int) and not isinstance(v, bool)\n    return isinstance(v, (list, tuple)) and all(_t_ints(x, depth - 1) for x in v)\n",
+   "function": "larger",
+   "inputs": 203
+  },
+  "reference python": "def larger(a, b):\n    return a if a > b else b\n",
+  "measured": {
+   "tests passed": 3,
+   "agrees with the Python on": 100,
+   "drawn inputs outside its requires": 0,
+   "mutated outputs rejected": 1.0,
+   "cross outputs rejected": 1.0
+  },
+  "made": {
+   "at": "2026-12-16T11:44:34Z",
+   "provers": {
+    "dafny": "dafny 4.11.0+fcb2042d6d043a2634f0854338c08feeaaaf4ae2",
+    "spark": "gnatprove FSF 16.1.0 / Why3 for gnatprove version 1.8.2+git",
+    "lean": "Lean (version 4.33.1",
+    "fstar": "F* 2026.08.30 / platform=Linux_x86_64 / system=Unix / compiler=OCaml 5.3.0 / date=2026-08-30 16:26:18 +0000 / commit=2b82aefeff37f78509c876844954b07fcb8813ff"
+   },
+   "dawnr": "531be41"
+  }
+ }
+}

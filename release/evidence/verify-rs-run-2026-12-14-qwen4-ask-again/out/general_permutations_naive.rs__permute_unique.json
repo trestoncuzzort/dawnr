@@ -1,0 +1,327 @@
+{
+ "fn": "permute_unique",
+ "tests": [
+  "assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]",
+  "assert permute_unique([]) == [[]]",
+  "assert permute_unique([1]) == [[1]]",
+  "assert permute_unique([3, 1, 2]) == [[1, 2, 3], [2, 1, 3], [2, 3, 1], [3, 2, 1], [1, 3, 2], [3, 1, 2]]",
+  "assert permute_unique([2, 2]) == [[2, 2]]",
+  "assert permute_unique([-1, 5, 0, 4]) == [[5, 0, 4, -1], [0, 5, 4, -1], [0, 4, 5, -1], [4, 0, 5, -1], [5, 4, 0, -1], [4, 5, 0, -1], [4, 0, -1, 5], [0, 4, -1, 5], [0, -1, 4, 5], [-1, 0, 4, 5], [4, -1, 0, 5], [-1, 4, 0, 5], [5, 4, -1, 0], [4, 5, -1, 0], [4, -1, 5, 0], [-1, 4, 5, 0], [5, -1, 4, 0], [-1, 5, 4, 0], [5, 0, -1, 4], [0, 5, -1, 4], [0, -1, 5, 4], [-1, 0, 5, 4], [5, -1, 0, 4], [-1, 5, 0, 4]]"
+ ],
+ "refused": [
+  "answer 1: not well formed (self-recursive body without a task decreases)",
+  "answer 2: fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[3, 2, 3], [2, 3, 3], [2, 2, 3], [3, 2, 3], [1, 3, 3], [1, )",
+  "answer 3: does not parse (expected 'task', found 'gate' [Task])",
+  "answer 4: does not parse (expected 'task', found 'gate' [Task])",
+  "answer 5: fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [])",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: `len(r) > 0; forall i in [0, len(r)) . len(r[i]) == len(arr); forall i in [0, len(r)) . forall j in [0, len(arr)) . (exists k in [0, len(arr)) . k != j and arr[k] == arr[j]) ==> (forall k in [0, len(arr)) . r[i][k] != arr[j]); forall i in [0, len(r)) . forall j in [0, len(arr)) . (forall k in [0, len(arr)) . k != j ==> arr[k] != arr[j]) ==> (exists k in [0, len(arr)) . r[i][k] == arr[j]); forall p in [0, len(r)) . forall q in [0, len(r)) . p != q ==> r[p] != r[q]; len(arr) == 0 ==> len(r) == 1 and len(r[0]) == 0; len(arr) == 1 ==> len(r) == 1 and len(r[0]) == 1 and r[0][0] == arr[0]; len(arr) >= 2 ==> len(r) > 1` is false at your function's own answer `permute_unique([2, 2]) == [[2, 2]]`",
+  "answer 1, asked again: does not parse (expected 'task', found 'gate' [Task])",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 3, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3, asked again 2 times: does not parse (expected 'id', found 't' [SpecFun])",
+  "answer 4, asked again: fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[1, 2, 3]])",
+  "specification 3, asked again: the same task came back",
+  "specification 1, asked again: `len(r) == fact(len(arr)); forall i in [0, len(r)) . is_perm(r[i], arr); forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]` is false at your function's own answer `permute_unique([2, 4, 2]) == [[4, 2, 2], [2, 4, 2], [2, 2, 4]]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[3, 2, 3], [2, 3, 3], [2, 2, 3], [3, 2, 3], [1, 3, 3], [1, )"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) > 0; forall i in [0, len(r)) . len(r[i]) == len(arr); forall i in [0, len(r)) . forall j in [0, len(arr)) . (exists k in [0, len(arr)) . k != j and arr[k] == arr[j]) ==> (forall k in [0, len(arr)) . r[i][k] != arr[j]); forall i in [0, len(r)) . forall j in [0, len(arr)) . (forall k in [0, len(arr)) . k != j ==> arr[k] != arr[j]) ==> (exists k in [0, len(arr)) . r[i][k] == arr[j]); forall p in [0, len(r)) . forall q in [0, len(r)) . p != q ==> r[p] != r[q]; len(arr) == 0 ==> len(r) == 1 and len(r[0]) == 0; len(arr) == 1 ==> len(r) == 1 and len(r[0]) == 1 and r[0][0] == arr[0]; len(arr) >= 2 ==> len(r) > 1` is false at your function's own answer `permute_unique([2, 2]) == [[2, 2]]`",
+   "at": "permute_unique([2, 2]) == [[2, 2]]",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.42857142857142855,
+    "tests": 6,
+    "mutants": 21
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'gate' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [SpecFun])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3]`: it returns [[1, 2, 3]])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "specification check",
+   "reason": "`len(r) == fact(len(arr)); forall i in [0, len(r)) . is_perm(r[i], arr); forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]` is false at your function's own answer `permute_unique([2, 4, 2]) == [[4, 2, 2], [2, 4, 2], [2, 2, 4]]`",
+   "at": "permute_unique([2, 4, 2]) == [[4, 2, 2], [2, 4, 2], [2, 2, 4]]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       2,
+       2
+      ]
+     ],
+     "expected": [
+      [
+       2,
+       2
+      ]
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": [
+     [
+      4,
+      2,
+      2
+     ],
+     [
+      2,
+      4,
+      2
+     ],
+     [
+      2,
+      2,
+      4
+     ]
+    ],
+    "agreed_before": 2
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.42857142857142855,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(r) > 0\n  ensures forall i in [0, len(r)) . len(r[i]) == len(arr)\n  ensures forall i in [0, len(r)) . forall j in [0, len(arr)) . (exists k in [0, len(arr)) . k != j and arr[k] == arr[j]) ==> (forall k in [0, len(arr)) . r[i][k] != arr[j])\n  ensures forall i in [0, len(r)) . forall j in [0, len(arr)) . (forall k in [0, len(arr)) . k != j ==> arr[k] != arr[j]) ==> (exists k in [0, len(arr)) . r[i][k] == arr[j])\n  ensures forall p in [0, len(r)) . forall q in [0, len(r)) . p != q ==> r[p] != r[q]\n  ensures len(arr) == 0 ==> len(r) == 1 and len(r[0]) == 0\n  ensures len(arr) == 1 ==> len(r) == 1 and len(r[0]) == 1 and r[0][0] == arr[0]\n  ensures len(arr) >= 2 ==> len(r) > 1\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(r) == fact(len(arr))\n  ensures forall i in [0, len(r)) . is_perm(r[i], arr)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]\nspec fun fact(n: int): int\n  decreases n\n= if n <= 1 then 1 else n * fact(n - 1)\nspec fun is_perm(p: seq, a: seq): bool\n= len(p) == len(a) and (forall v in [0, len(a)) . exists j in [0, len(a)) . p[j] == a[v] and (forall v in [0, len(a)) . forall w in [0, len(a)) . v != w ==> p[v] != p[w]))\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        2,
+        2
+       ]
+      ],
+      "expected": [
+       [
+        2,
+        2
+       ]
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": [
+      [
+       4,
+       2,
+       2
+      ],
+      [
+       2,
+       4,
+       2
+      ],
+      [
+       2,
+       2,
+       4
+      ]
+     ],
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`permute_unique([2, 2]) == [[2, 2]]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

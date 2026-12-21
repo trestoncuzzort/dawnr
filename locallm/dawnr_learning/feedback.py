@@ -283,7 +283,9 @@ class PersonStore:
         if not self.path.is_file():
             return []
         out = []
-        for n, line in enumerate(self.path.read_text(encoding="utf-8").splitlines(), 1):
+        # JSON Lines ends each value with "\n" ("Line Terminator is '\n'", jsonlines.org). str.splitlines() also splits
+        # at U+2028, U+2029, U+0085 and others, which _write's ensure_ascii=False leaves inside the JSON strings
+        for n, line in enumerate(self.path.read_text(encoding="utf-8").split("\n"), 1):
             if line.strip():
                 row = json.loads(line)
                 if row.get("schema") != SCHEMA:
@@ -380,7 +382,7 @@ class PersonStore:
 
     def export(self) -> dict:
         """Everything kept about this person, in one JSON-ready object."""
-        tomb = ([json.loads(x) for x in self.tombstones.read_text(encoding="utf-8").splitlines() if x.strip()]
+        tomb = ([json.loads(x) for x in self.tombstones.read_text(encoding="utf-8").split("\n") if x.strip()]
                 if self.tombstones.is_file() else [])
         return {"schema": SCHEMA, "person": self.person, "records": self.records(), "erased": tomb,
                 "summary": self.summary()}

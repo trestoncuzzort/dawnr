@@ -612,6 +612,18 @@ class CraftedTextTest(unittest.TestCase):
             with self.subTest(text=text[:8]):
                 self.assertQuick([text])                                    # one reply, 64,000 characters
 
+    def test_an_escaped_backtick_before_more_backticks_is_read_without_a_crash(self):
+        # "\```": the backslash takes the first backtick, and the two left are a run of a length the table of runs
+        # never held, so the check raised KeyError and `dawnr do` crashed after printing its answer, before the
+        # history was saved (the locallm review of 2026-12-16, finding H-12). Escaped, the backtick opens no span,
+        # and the two after it open one only if a run of two closes it (CommonMark 0.31.2, 6.1)
+        read = "notes:\n\\``` and *star\nreal line of the file here\n"
+        answer = 'The file says "this passage is quoted from memory not the file".'
+        self.assertEqual(unfound_quotes(answer, [read]), ["this passage is quoted from memory not the file"])
+        self.assertEqual(unfound_quotes('It says "real line of the file here".', [read]), [])
+        closed = "a \\```b`` *star* c\n"
+        self.assertEqual(unfound_quotes('It says "a \\```b`` star c".', [closed]), [])
+
     def test_a_link_whose_address_holds_a_parenthesis_is_still_quoted_by_its_text(self):
         # Markdown allows balanced parentheses in a link's address (CommonMark 6.3), as Wikipedia's links have them
         for address in ("https://x.org/a_(b)", "https://en.wikipedia.org/wiki/Cache_(computing)#Writing", "a_(b)_(c)",

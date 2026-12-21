@@ -1,0 +1,120 @@
+{
+ "fn": "heap_permute",
+ "tests": [
+  "assert heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]",
+  "assert heap_permute([]) == [[]]",
+  "assert heap_permute([1]) == [[1]]",
+  "assert heap_permute([3, 1, 2]) == [[1, 2, 3], [1, 2, 3], [2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2]]",
+  "assert heap_permute([2, 2]) == [[2, 2], [2, 2]]",
+  "assert heap_permute([-1, 5, 0, 4]) == [[5, 0, 4, -1], [5, 0, 4, -1], [0, 4, 5, -1], [0, 4, 5, -1], [4, 5, 0, -1], [4, 5, 0, -1], [-1, 0, 4, 5], [-1, 0, 4, 5], [0, 4, -1, 5], [0, 4, -1, 5], [4, -1, 0, 5], [4, -1, 0, 5], [-1, 5, 4, 0], [-1, 5, 4, 0], [5, 4, -1, 0], [5, 4, -1, 0], [4, -1, 5, 0], [4, -1, 5, 0], [-1, 5, 4, 0], [-1, 5, 4, 0], [5, 4, -1, 0], [5, 4, -1, 0], [4, -1, 5, 0], [4, -1, 5, 0]]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], `: undefined)",
+  "answer 2: not well formed (task decreases without a self-call)",
+  "answer 3: does not parse (unexpected character '!' [Id])",
+  "answer 4: not well formed (call of unknown fun count_in)",
+  "answer 5: not well formed (call of unknown fun fact)",
+  "specification 2: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1: `len(r) == 0 ==> len(arr) == 0 and r == [[]]; len(arr) > 0 ==> len(r) == len(r) * len(arr) and len(r) > 0; len(arr) > 0 ==> (forall p in [0, len(r)) . len(r[p]) == len(arr)); len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . exists j in [0, len(arr)) . r[p][i] == arr[j]); len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . forall j in [0, len(arr)) . i != j ==> r[p][i] != r[p][j]); len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . r[p][i] == arr[i] ==> p == len(r) - 1)` is false at your function's own answer `heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]`",
+  "specification 3: `len(arr) == 0 and len(r) == 1 and r[0] == [] or len(arr) > 0 and len(r) == 2 * factorial(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr) and (forall j in [0, len(r[p])) . exists i in [0, len(arr)) . arr[i] == r[p][j]) and (forall i in [0, len(arr)) . exists j in [0, len(r[p])) . arr[i] == r[p][j])` is false at your function's own answer `heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], `: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_in)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun fact)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == 0 ==> len(arr) == 0 and r == [[]]; len(arr) > 0 ==> len(r) == len(r) * len(arr) and len(r) > 0; len(arr) > 0 ==> (forall p in [0, len(r)) . len(r[p]) == len(arr)); len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . exists j in [0, len(arr)) . r[p][i] == arr[j]); len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . forall j in [0, len(arr)) . i != j ==> r[p][i] != r[p][j]); len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . r[p][i] == arr[i] ==> p == len(r) - 1)` is false at your function's own answer `heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]`",
+   "at": "heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 18
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(arr) == 0 and len(r) == 1 and r[0] == [] or len(arr) > 0 and len(r) == 2 * factorial(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr) and (forall j in [0, len(r[p])) . exists i in [0, len(arr)) . arr[i] == r[p][j]) and (forall i in [0, len(arr)) . exists j in [0, len(r[p])) . arr[i] == r[p][j])` is false at your function's own answer `heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]`",
+   "at": "heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 18
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 18
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(r) == 0 ==> len(arr) == 0 and r == [[]]\n  ensures len(arr) > 0 ==> len(r) == len(r) * len(arr) and len(r) > 0\n  ensures len(arr) > 0 ==> (forall p in [0, len(r)) . len(r[p]) == len(arr))\n  ensures len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . exists j in [0, len(arr)) . r[p][i] == arr[j])\n  ensures len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . forall j in [0, len(arr)) . i != j ==> r[p][i] != r[p][j])\n  ensures len(arr) > 0 ==> (forall p in [0, len(r)) . forall i in [0, len(arr)) . r[p][i] == arr[i] ==> p == len(r) - 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 18
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(arr) == 0 and len(r) == 1 and r[0] == [] or len(arr) > 0 and len(r) == 2 * factorial(len(arr))\n  ensures forall p in [0, len(r)) . len(r[p]) == len(arr) and (forall j in [0, len(r[p])) . exists i in [0, len(arr)) . arr[i] == r[p][j]) and (forall i in [0, len(arr)) . exists j in [0, len(r[p])) . arr[i] == r[p][j])\nspec fun factorial(n: int): int\n  decreases n\n= if n <= 1 then 1 else n * factorial(n - 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

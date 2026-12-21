@@ -27,6 +27,24 @@ proof of the given contract. 15 of the 33 held-out questions built on 2026-10-01
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import check_wf                                                 # noqa: E402
+
+
+def without_idle_measure(task: dict) -> dict:
+    """The task without its own `decreases` when the body never calls the task; else the task itself.
+
+    The measure is "for a self-recursive body" (SPEC.md) and the well-formed check refuses an idle one. It is proof and
+    not specification (above), and on a body that does not call itself there is nothing it could prove, so the gates
+    that read a model's reply drop the line instead of the program, as they derive the format line. A model often
+    writes it because the specification it was given has it."""
+    if "decreases" not in task or check_wf._self_calls(task.get("body"), task.get("name")):
+        return task
+    return {k: v for k, v in task.items() if k != "decreases"}
 
 
 def _same(a, b) -> bool:

@@ -1,0 +1,958 @@
+{
+ "fn": "radix_sort",
+ "tests": [
+  "assert radix_sort([1, 2, 3]) == [1, 2, 3]",
+  "assert radix_sort([]) == []",
+  "assert radix_sort([3, 1, 2]) == [1, 2, 3]",
+  "assert radix_sort([2, 2]) == [2, 2]"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun count_in)",
+  "answer 2: not well formed (counts[...] := writes counts, not an array parameter named in modifies)",
+  "answer 3: not well formed (out[...] := writes out, not an array parameter named in modifies)",
+  "answer 4: not well formed (count[...] := writes count, not an array parameter named in modifies)",
+  "answer 5: refuted by dafny, verus",
+  "specification 3: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 1: `len(r) == len(arr); is_sorted(r); is_permutation(r, arr)` is false at your function's own answer `radix_sort([1, 2, 3]) == [1, 2, 3]`",
+  "specification 2, body 1: fails a test",
+  "specification 2, body 2: no prover proved it",
+  "specification 2, body 3: does not parse",
+  "answer 1, asked again: not well formed (call of unknown fun count_in)",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 2, asked again: refuted by dafny, verus, rocq, fstar",
+  "answer 3, asked again: fails a test (`assert radix_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+  "answer 4, asked again: fails a test (`assert radix_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+  "specification 2, body 3, asked again: refuted by dafny, verus",
+  "specification 3, asked again: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 3, asked again 2 times, body 1: not well formed",
+  "specification 3, asked again 2 times, body 1, asked again: specification changed: given spec fun count_in was redefined",
+  "specification 3, asked again 2 times, body 1, asked again 2 times: not well formed",
+  "specification 3, asked again 2 times, body 2: not well formed",
+  "specification 3, asked again 2 times, body 2, asked again: specification changed: given spec fun count_in was redefined",
+  "specification 3, asked again 2 times, body 2, asked again 2 times: not well formed",
+  "specification 3, asked again 2 times, body 3: not well formed",
+  "specification 3, asked again 2 times, body 3, asked again: specification changed: given spec fun count_in was redefined",
+  "specification 3, asked again 2 times, body 3, asked again 2 times: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_in)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (counts[...] := writes counts, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (out[...] := writes out, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (count[...] := writes count, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "prover",
+   "reason": "refuted by dafny, verus",
+   "cells": {
+    "dafny": "refuted / refuted",
+    "verus": "refuted / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(arr); is_sorted(r); is_permutation(r, arr)` is false at your function's own answer `radix_sort([1, 2, 3]) == [1, 2, 3]`",
+   "at": "radix_sort([1, 2, 3]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 20
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "timeout / timeout",
+    "spark": "timeout / timeout",
+    "framac": "timeout / refuted",
+    "lean": "timeout / timeout",
+    "rocq": "unproved / unproved",
+    "fstar": "timeout / timeout"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_in)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "prover",
+   "reason": "refuted by dafny, verus, rocq, fstar",
+   "cells": {
+    "dafny": "refuted / refuted",
+    "verus": "refuted / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "refuted / refuted",
+    "fstar": "refuted / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert radix_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert radix_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3, asked again",
+   "stage": "prover",
+   "reason": "refuted by dafny, verus",
+   "cells": {
+    "dafny": "refuted / refuted",
+    "verus": "refuted / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 1",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 1, asked again",
+   "stage": "well formed",
+   "reason": "specification changed: given spec fun count_in was redefined",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 4
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 2",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 2, asked again",
+   "stage": "well formed",
+   "reason": "specification changed: given spec fun count_in was redefined",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 4
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 3",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 3, asked again",
+   "stage": "well formed",
+   "reason": "specification changed: given spec fun count_in was redefined",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times, body 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 4
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 20
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq)\n  ensures len(r) == len(arr)\n  ensures is_sorted(r)\n  ensures is_permutation(r, arr)\nspec fun is_sorted(s: seq): bool\n= forall i in [0, len(s) - 1) . s[i] <= s[i + 1]\nspec fun is_permutation(a: seq, b: seq): bool\n= forall v in [0, 1000000) . count_in(a, v) == count_in(b, v)\nspec fun count_in(s: seq, v: int): int\n= if len(s) == 0 then 0 else if s[0] == v then 1 + count_in(s[1..len(s)], v) else count_in(s[1..len(s)], v)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 20
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq)\n  ensures len(r) == len(arr)\n  ensures forall i in [0, len(r)) . exists j in [0, len(arr)) . r[i] == arr[j]\n  ensures forall j in [0, len(arr)) . exists i in [0, len(r)) . r[i] == arr[j]\n  ensures (forall i in [0, len(r) - 1) . r[i] <= r[i + 1]) or len(r) == 0\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 22,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference did not finish": 5
+     },
+     "mutants_rejected": 86,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 49,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 11,
+     "domain_admitted": 11,
+     "reference_ran": 22,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 26,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 0.986,
+      "mutants_rejected": 166,
+      "mutants_accepted": 0,
+      "cross_rejected": 71,
+      "cross_accepted": 1,
+      "cross_witness": {
+       "args": [
+        [
+         0,
+         0,
+         0,
+         1,
+         1,
+         2,
+         3,
+         4
+        ]
+       ],
+       "reference_said": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        3,
+        4
+       ],
+       "also_accepts": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        3,
+        3,
+        4
+       ],
+       "which_is_the_answer_for": [
+        [
+         0,
+         1,
+         2,
+         2,
+         2,
+         3,
+         3,
+         4
+        ]
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 0.986,
+     "mutants_rejected": 166,
+     "mutants_accepted": 0,
+     "cross_rejected": 71,
+     "cross_accepted": 1,
+     "cross_witness": {
+      "args": [
+       [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      "reference_said": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       2,
+       3,
+       4
+      ],
+      "also_accepts": [
+       0,
+       1,
+       2,
+       2,
+       2,
+       3,
+       3,
+       4
+      ],
+      "which_is_the_answer_for": [
+       [
+        0,
+        1,
+        2,
+        2,
+        2,
+        3,
+        3,
+        4
+       ]
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 20
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq)\n  ensures len(r) == len(arr)\n  ensures is_sorted(r)\n  ensures is_permutation(r, arr)\nspec fun is_sorted(s: seq): bool\n= forall i in [0, len(s)) . forall j in [0, len(s)) . i < j ==> s[i] <= s[j]\nspec fun is_permutation(a: seq, b: seq): bool\n= len(a) == len(b) and (forall v in [0, len(a)) . count_in(v, a, 0, len(a)) == count_in(v, b, 0, len(b)))\nspec fun count_in(v: int, s: seq, lo: int, hi: int): int\n= if lo >= hi then 0 else if s[lo] == v then 1 + count_in(v, s, lo + 1, hi) else count_in(v, s, lo + 1, hi)\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 22,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference did not finish": 5
+     },
+     "mutants_rejected": 83,
+     "mutants_accepted": 3,
+     "completeness": 0.965,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        4,
+        5
+       ]
+      ],
+      "reference_said": [
+       4,
+       5
+      ],
+      "also_accepts": [
+       5,
+       5
+      ]
+     },
+     "cross_rejected": 49,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 11,
+     "domain_admitted": 11,
+     "reference_ran": 22,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 26,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 166,
+      "mutants_accepted": 0,
+      "cross_rejected": 72,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 166,
+     "mutants_accepted": 0,
+     "cross_rejected": 72,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [
+  "the changed argument `arr` is returned as the answer"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 22,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference did not finish": 5
+     },
+     "mutants_rejected": 86,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 49,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 11,
+     "domain_admitted": 11,
+     "reference_ran": 22,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 26,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 0.986,
+      "mutants_rejected": 166,
+      "mutants_accepted": 0,
+      "cross_rejected": 71,
+      "cross_accepted": 1,
+      "cross_witness": {
+       "args": [
+        [
+         0,
+         0,
+         0,
+         1,
+         1,
+         2,
+         3,
+         4
+        ]
+       ],
+       "reference_said": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        3,
+        4
+       ],
+       "also_accepts": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        3,
+        3,
+        4
+       ],
+       "which_is_the_answer_for": [
+        [
+         0,
+         1,
+         2,
+         2,
+         2,
+         3,
+         3,
+         4
+        ]
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 0.986,
+     "mutants_rejected": 166,
+     "mutants_accepted": 0,
+     "cross_rejected": 71,
+     "cross_accepted": 1,
+     "cross_witness": {
+      "args": [
+       [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      "reference_said": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       2,
+       3,
+       4
+      ],
+      "also_accepts": [
+       0,
+       1,
+       2,
+       2,
+       2,
+       3,
+       3,
+       4
+      ],
+      "which_is_the_answer_for": [
+       [
+        0,
+        1,
+        2,
+        2,
+        2,
+        3,
+        3,
+        4
+       ]
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 22,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference did not finish": 5
+     },
+     "mutants_rejected": 86,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 49,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 11,
+     "domain_admitted": 11,
+     "reference_ran": 22,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 26,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 0.986,
+      "mutants_rejected": 166,
+      "mutants_accepted": 0,
+      "cross_rejected": 71,
+      "cross_accepted": 1,
+      "cross_witness": {
+       "args": [
+        [
+         0,
+         0,
+         0,
+         1,
+         1,
+         2,
+         3,
+         4
+        ]
+       ],
+       "reference_said": [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        3,
+        4
+       ],
+       "also_accepts": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        3,
+        3,
+        4
+       ],
+       "which_is_the_answer_for": [
+        [
+         0,
+         1,
+         2,
+         2,
+         2,
+         3,
+         3,
+         4
+        ]
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 0.986,
+     "mutants_rejected": 166,
+     "mutants_accepted": 0,
+     "cross_rejected": 71,
+     "cross_accepted": 1,
+     "cross_witness": {
+      "args": [
+       [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        3,
+        4
+       ]
+      ],
+      "reference_said": [
+       0,
+       0,
+       0,
+       1,
+       1,
+       2,
+       3,
+       4
+      ],
+      "also_accepts": [
+       0,
+       1,
+       2,
+       2,
+       2,
+       3,
+       3,
+       4
+      ],
+      "which_is_the_answer_for": [
+       [
+        0,
+        1,
+        2,
+        2,
+        2,
+        3,
+        3,
+        4
+       ]
+      ]
+     },
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 14,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3, asked again 2 times, body 1",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 3, asked again 2 times, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 3, asked again 2 times, body 3",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

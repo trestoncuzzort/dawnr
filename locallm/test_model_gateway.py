@@ -282,6 +282,106 @@ def test_gateway_routes_model_alias_and_reports_configured_context(tmp_path, ups
         server.server_close()
 
 
+@pytest.fixture
+def running(tmp_path, upstream):
+    """A gateway in front of `upstream`, as a function: (method, path, headers, body) to (status, reply)."""
+    gateway.save_config(tmp_path, {"version": 1, "profiles": {"a": profile(url=upstream, key_env="MODEL_KEY")}, "roles": {"assistant": "a"}})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), gateway.make_handler(tmp_path, {"MODEL_KEY": "secret"}))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def call(method="POST", path="/v1/chat/completions", headers=None, body=b'{"messages": [{"role": "user", "content": "hi"}]}'):
+        import http.client
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=20)
+        connection.request(method, path, body=body if method == "POST" else None, headers={"Content-Type": "application/json", **(headers or {})})
+        reply = connection.getresponse()
+        found = reply.status, json.loads(reply.read())
+        connection.close()
+        return found
+    call.port = server.server_port
+    yield call
+    server.shutdown()
+    thread.join(timeout=3)
+    server.server_close()
+
+
+def test_a_web_page_cannot_spend_the_key(running):
+    """Any page the person had open could post to the gateway, and the provider was asked with their key."""
+    assert running()[0] == 200 and len(Upstream.seen) == 1
+    for headers in ({"Host": "evil.example"}, {"Host": f"evil.example:{running.port}"}, {"Origin": "https://evil.example"}, {"Origin": "null"},
+                    {"Sec-Fetch-Site": "cross-site"}, {"Host": "[::1"}):
+        assert running(headers=headers)[0] == 403 and running("GET", "/v1/models", headers)[0] == 403, headers
+    for kind in ("text/plain", "application/x-www-form-urlencoded", ""):
+        assert running(headers={"Content-Type": kind})[0] == 415, kind
+    assert len(Upstream.seen) == 1
+    own = f"localhost:{running.port}"
+    assert running(headers={"Host": own, "Origin": f"http://{own}", "Sec-Fetch-Site": "same-origin"})[0] == 200
+    assert running(headers={"Host": f"[::1]:{running.port}", "Content-Type": "application/json; charset=utf-8"})[0] == 200
+
+
+def test_a_nested_request_is_refused_in_words(running):
+    assert running(body=b"[" * 200_000)[0] == 400
+    assert running(body=b'{"messages": ' + b"[" * 200_000)[0] == 400
+
+
+def test_the_key_is_not_sent_on_to_where_a_redirect_points(upstream):
+    class Moved(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", upstream + "/models")
+            self.end_headers()
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.do_GET()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Moved)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        moved = gateway.validate_profile("moved", profile(url=f"http://127.0.0.1:{server.server_port}/v1", key_env="MODEL_KEY"))
+        adapter = gateway.ADAPTERS["openai-compatible"]
+        for ask in (lambda: adapter.list_models(moved, {"MODEL_KEY": "secret"}), lambda: adapter.complete(moved, {"messages": []}, {"MODEL_KEY": "secret"})):
+            with pytest.raises(gateway.ProviderConfigError, match="redirect") as caught:
+                ask()
+            assert "secret" not in str(caught.value)
+        assert Upstream.seen == []
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_key_with_a_line_break_is_trimmed_or_named_and_never_shown(upstream):
+    hosted = gateway.validate_profile("hosted", profile(url=upstream, key_env="MODEL_KEY"))
+    adapter = gateway.ADAPTERS["openai-compatible"]
+    assert adapter.list_models(hosted, {"MODEL_KEY": "secret\r\n"}) and Upstream.seen[-1][1] == "Bearer secret"
+    for key in ("sec\nret", "secr\xe9t", "sec\0ret"):
+        with pytest.raises(gateway.ProviderConfigError, match="MODEL_KEY holds no usable key") as caught:
+            adapter.list_models(hosted, {"MODEL_KEY": key})
+        assert key not in str(caught.value)
+    with pytest.raises(gateway.ProviderConfigError, match="is not set"):
+        adapter.list_models(hosted, {"MODEL_KEY": " \n"})
+
+
+@pytest.mark.parametrize("key", ["sk-live-0123456789abcdef", "0123456789abcdef", "gsk_0aB1cD2eF3gH4", "hf_AbCdEfGh", "AbCdEfGhIjKlMnOpQrStUvWxYz012345"])
+@pytest.mark.parametrize("command", [["add", "hosted", "--url", "https://models.example/v1"], ["connect", "--provider", "custom", "--name", "hosted", "--url", "https://models.example/v1"]])
+def test_a_key_given_in_place_of_its_variables_name_is_not_saved_or_shown(tmp_path, monkeypatch, capsys, key, command):
+    """A key with no dash in it was taken for a variable's name, written to the configuration and printed."""
+    monkeypatch.setenv("DAWNR_HOME", str(tmp_path))
+    with pytest.raises(SystemExit) as ended:
+        gateway.cli([*command, "--model", "m", "--api-key-env", key])
+    said = capsys.readouterr()
+    assert ended.value.code == 2 and key not in said.out + said.err and "takes the name" in said.err
+    assert not gateway.config_path(tmp_path).exists()
+
+
+def test_a_variable_with_an_unusual_name_is_taken_once_it_is_set(tmp_path, monkeypatch):
+    monkeypatch.setenv("DAWNR_HOME", str(tmp_path))
+    monkeypatch.setenv("mykey", "secret")
+    assert gateway.cli(["add", "hosted", "--url", "https://models.example/v1", "--model", "m", "--api-key-env", "mykey"]) == 0
+
+
 def test_gateway_refuses_unconfigured_model_without_exposing_provider_details(tmp_path):
     server = ThreadingHTTPServer(("127.0.0.1", 0), gateway.make_handler(tmp_path, {}))
     thread = threading.Thread(target=server.serve_forever, daemon=True)

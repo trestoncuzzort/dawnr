@@ -1,0 +1,287 @@
+{
+ "fn": "coin_change",
+ "tests": [
+  "assert coin_change([1, 2, 3], 2) == 1",
+  "assert coin_change([], 0) == 0",
+  "assert coin_change([1], 1) == 1",
+  "assert coin_change([3, 1, 2], 5) == 2",
+  "assert coin_change([], 7) == None",
+  "assert coin_change([1], 12) == 12"
+ ],
+ "refused": [
+  "answer 1: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 2: does not parse (unexpected character '~' [Id])",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 5: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 2, asked again: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2, asked again 2 times: fails a test (`assert coin_change([1, 2, 3], 2) == 1`: it returns 3)",
+  "answer 3, asked again: does not parse (expected '{', found ')' [Stmt])",
+  "answer 3, asked again 2 times: not well formed (unbound var dp)",
+  "answer 4, asked again: fails a test (`assert coin_change([1, 2, 3], 2) == 1`: it returns -1)",
+  "answer 5, asked again: the same task came back",
+  "specification 1, asked again: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1, asked again 2 times: it does not parse (expected ')', found ']' [Expr])",
+  "specification 2, asked again: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2, asked again 2 times: `r == -1 or r >= 0; r == 0 ==> amount == 0; r > 0 ==> amount > 0; r > 0 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount); r == 0 or r == 1 or (r > 1 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount and r - 1 >= 0)); r == -1 ==> (forall i in [0, len(coins)) . coins[i] <= 0 or coins[i] > amount); r != -1 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+  "specification 3, asked again: `r == -1 or r >= 0; r == -1 ==> (forall k in [0, len(coins)) . coins[k] <= 0 or (coins[k] <= amount ==> r == -1)); r >= 0 ==> (exists total in [0, len(coins)) . (forall k in [0, len(coins)) . total[k] >= 0) and (forall k in [0, len(coins)) . total[k] * coins[k] == amount) and (forall k in [0, len(coins)) . r == sum(total))); r >= 0 ==> (forall other in [0, len(coins)) . (forall k in [0, len(coins)) . other[k] >= 0) and (forall k in [0, len(coins)) . other[k] * coins[k] == amount) ==> r <= sum(other))` cannot be judged on your examples (TypeError: object of type 'int' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '~' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert coin_change([1, 2, 3], 2) == 1`: it returns 3)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var dp)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert coin_change([1, 2, 3], 2) == 1`: it returns -1)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "`r == -1 or r >= 0; r == 0 ==> amount == 0; r > 0 ==> amount > 0; r > 0 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount); r == 0 or r == 1 or (r > 1 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount and r - 1 >= 0)); r == -1 ==> (forall i in [0, len(coins)) . coins[i] <= 0 or coins[i] > amount); r != -1 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount)` cannot be judged on your examples (the result is int, the test expects Option (NoneType where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r == -1 or r >= 0; r == -1 ==> (forall k in [0, len(coins)) . coins[k] <= 0 or (coins[k] <= amount ==> r == -1)); r >= 0 ==> (exists total in [0, len(coins)) . (forall k in [0, len(coins)) . total[k] >= 0) and (forall k in [0, len(coins)) . total[k] * coins[k] == amount) and (forall k in [0, len(coins)) . r == sum(total))); r >= 0 ==> (forall other in [0, len(coins)) . (forall k in [0, len(coins)) . other[k] >= 0) and (forall k in [0, len(coins)) . other[k] * coins[k] == amount) ==> r <= sum(other))` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects Option (NoneType where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(coins: seq, amount: int) returns (r: int)\n  requires amount >= 0\n  ensures r == -1 or r >= 0\n  ensures r == 0 ==> amount == 0\n  ensures r > 0 ==> amount > 0\n  ensures r > 0 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount)\n  ensures r == 0 or r == 1 or (r > 1 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount and r - 1 >= 0))\n  ensures r == -1 ==> (forall i in [0, len(coins)) . coins[i] <= 0 or coins[i] > amount)\n  ensures r != -1 ==> (exists i in [0, len(coins)) . coins[i] > 0 and coins[i] <= amount)\n{\n}\n",
+   "again": 2
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate loops\ntask f(coins: seq, amount: int) returns (r: int)\n  requires amount >= 0\n  ensures r == -1 or r >= 0\n  ensures r == -1 ==> (forall k in [0, len(coins)) . coins[k] <= 0 or (coins[k] <= amount ==> r == -1))\n  ensures r >= 0 ==> (exists total in [0, len(coins)) . (forall k in [0, len(coins)) . total[k] >= 0) and (forall k in [0, len(coins)) . total[k] * coins[k] == amount) and (forall k in [0, len(coins)) . r == sum(total)))\n  ensures r >= 0 ==> (forall other in [0, len(coins)) . (forall k in [0, len(coins)) . other[k] >= 0) and (forall k in [0, len(coins)) . other[k] * coins[k] == amount) ==> r <= sum(other))\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 13,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

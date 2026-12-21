@@ -6,7 +6,8 @@ word, or say the files do not hold the answer (2026-10-02).
 The files are split into passages of a few sentences and the five that best match the question are picked with BM25
 (locallm/dawnr_retrieval/bm25.py). The provider gets a JSON Schema whose source choices are the exact sentences in
 those passages. The response is checked against those choices before it is rendered, so a displayed quote is always
-verbatim; the person decides whether it supports the claim.
+verbatim; the person decides whether it supports the claim. A reply that cannot be used is said to be that, and is
+not taken to mean that the files do not hold the answer.
 
 The earlier llama.cpp implementation used a GBNF grammar and was measured on HotpotQA with the base at 4 bits on a
 CPU (locallm/PREDICT-2026-10-01-retrieval-on-the-base.md, outcome 2026-10-02): it refused 286 of 300 questions
@@ -30,6 +31,7 @@ CITE_SYSTEM = ("Answer using only the supplied documents. For each claim, choose
                "allowed choices in the JSON Schema; it names a document and gives one of its sentences. If no document "
                "contains the answer, refuse with no claims. Return only the requested JSON.")
 CITE_SCHEMA_NAME = "dawnr_cited_claims"
+MOST_CLAIMS = 8
 
 # Where a sentence ends: a profile of Unicode's default rules (UAX #29, section 5.1; research receipt 6d3963f1027c).
 #  - After . ! ? and following whitespace, when the next character can open a sentence: for ASCII a capital, a digit
@@ -37,7 +39,8 @@ CITE_SCHEMA_NAME = "dawnr_cited_claims"
 #    until paid" is one sentence); beyond ASCII, read by Unicode category, any uppercase letter, any letter of a
 #    script without case (Arabic, Hebrew, Devanagari, Han, kana, Thai), a digit, an opening mark.
 #  - Right after a sentence terminal of another script (the ideographic full stop, the danda, the Arabic question
-#    mark and the rest of Sentence_Break=STerm, and the fullwidth full stop), whitespace or not.
+#    mark and the rest of Sentence_Break=STerm, and the fullwidth full stop), whitespace or not; but a fullwidth
+#    full stop before a digit is a decimal point (UAX #29's rule SB6 for an ATerm, which it is).
 #  - At an empty line, and before a list item.
 #  - Not between the day and the month of a date written `3. März 2026` (a day's number, a full stop, a capitalised
 #    word, a year), the one case of a full stop inside a sentence that needs no word list.
@@ -47,7 +50,7 @@ TERMINALS = ("\u0589\u061d\u061e\u061f\u06d4\u0700\u0701\u0702\u07f9\u0964\u0965
              "\u1803\u1809\u203c\u203d\u2047\u2048\u2049\u3002\ua4ff\ua60e\ua60f\ufe52\ufe56\ufe57\uff01\uff0e\uff1f\uff61")
 CLOSERS = "\"'”’)\\]」』）】》〉"
 _AFTER = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"'”’)\]»›」』）】》〉]))\s+")
-_HARD = re.compile(f"(?<=[{TERMINALS}])(?![{TERMINALS}{CLOSERS}])\\s*|(?<=[{TERMINALS}][{CLOSERS}])(?![{TERMINALS}{CLOSERS}])\\s*"
+_HARD = re.compile(f"(?<=[{TERMINALS}])(?![{TERMINALS}{CLOSERS}])(?!(?<=[\uff0e\ufe52])\\d)\\s*|(?<=[{TERMINALS}][{CLOSERS}])(?![{TERMINALS}{CLOSERS}])\\s*"
                    r"|\n\s*\n|\n(?=\s*[-*•]\s)")
 _ASCII_OPENS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\"'([")
 _DAY = re.compile(r"(?<![\w.])\d{1,2}\.$")                    # what a block ends on before the break
@@ -121,7 +124,9 @@ def pick(ps: list[dict], question: str, k: int = 5) -> list[dict]:
     return [ps[n] for n, _score in index.search(question, k)]
 
 
-def ask(host: str, question: str, docs: list[dict], post=rag_rgb._post) -> str:
+def ask(host: str, question: str, docs: list[dict], post=rag_rgb._post) -> list[tuple[str, int, str]] | None:
+    """The claims, each as (claim, document number, the sentence it quotes): none when the model says the documents do
+    not hold the answer, None when its reply cannot be used."""
     sources = {
         f"Document {n}: {sentence}": (n, sentence)
         for n, document in enumerate(docs, 1)
@@ -156,42 +161,40 @@ def ask(host: str, question: str, docs: list[dict], post=rag_rgb._post) -> str:
     }
     messages = rag_cite.messages(question, docs)
     messages[0] = {"role": "system", "content": CITE_SYSTEM}
-    body = {"messages": messages, "temperature": 0, "max_tokens": 400, "response_format": response_format}
+    body = {"messages": messages, "temperature": 0, "max_tokens": 1500, "response_format": response_format}
     reply = post(f"http://{host}/v1/chat/completions", body)["choices"][0]["message"]["content"] or ""
     try:
         result = json.loads(reply)
-    except (TypeError, ValueError):
-        return ""
+    except (TypeError, ValueError, RecursionError):
+        return None
     if (not isinstance(result, dict) or set(result) != {"refused", "claims"}
-            or not isinstance(result["refused"], bool) or not isinstance(result["claims"], list)):
-        return ""
-    if result["refused"]:
-        return rag_cite.REJECT if not result["claims"] else ""
-    if not result["claims"] or len(result["claims"]) > 2:
-        return ""
-    parts = []
+            or not isinstance(result["refused"], bool) or not isinstance(result["claims"], list)
+            or result["refused"] != (not result["claims"]) or len(result["claims"]) > MOST_CLAIMS):
+        return None
+    claims = []
     for item in result["claims"]:
         if not isinstance(item, dict) or set(item) != {"claim", "source"}:
-            return ""
+            return None
         claim, source = item["claim"], item["source"]
-        if (not isinstance(claim, str) or not claim.strip()
-                or not re.fullmatch(r"[^<>%\n]{1,160}", claim.strip())
-                or not isinstance(source, str) or source not in sources):
-            return ""
-        n, quote = sources[source]
-        parts.append(f"%<{claim.strip()}>%(Document {n})%[{quote}]%")
-    return " ".join(parts)
+        if not isinstance(claim, str) or not claim.strip() or not isinstance(source, str) or source not in sources:
+            return None
+        claims.append((" ".join(claim.split()), *sources[source]))
+    return claims
 
 
-def render(reply: str, docs: list[dict]) -> str:
-    claims = rag_cite.parse(reply)
-    if rag_cite.REJECT in reply or not claims:
+def _shown(text: str) -> str:
+    """Text as it goes to a terminal: a control character (an escape sequence starts with one) as U+FFFD."""
+    return "".join("\ufffd" if unicodedata.category(c) == "Cc" else c for c in text)
+
+
+def render(claims: list[tuple[str, int, str]] | None, docs: list[dict]) -> str:
+    if claims is None:
+        return ("NO USABLE REPLY: what the model wrote does not quote your files, so it is not shown. This says nothing "
+                "about what is in them; ask again, or ask in other words.")
+    if not claims:
         return "NOT IN YOUR FILES: none of the passages that best match the question states its answer."
-    lines = []
-    for claim, k, quote in claims:
-        title = docs[k - 1]["title"] if 1 <= k <= len(docs) else f"Document {k}"
-        lines += [claim, f'    "{quote}"', f"    ({title})"]
-    return "\n".join(lines)
+    return "\n".join(line for claim, k, quote in claims
+                     for line in (_shown(claim), f'    "{_shown(quote)}"', f"    ({docs[k - 1]['title']})"))
 
 
 def main(argv=None) -> int:
@@ -213,12 +216,12 @@ def main(argv=None) -> int:
         print("NOT IN YOUR FILES: no passage shares a word with the question.")
         return 0
     try:
-        reply = ask(a.host, a.question, docs)
+        claims = ask(a.host, a.question, docs)
     except OSError as error:
         print(f"cite: the model server at {a.host} did not answer ({error}).", file=sys.stderr)
         return 2
-    print(render(reply, docs))
-    return 0
+    print(render(claims, docs))
+    return 1 if claims is None else 0
 
 
 if __name__ == "__main__":

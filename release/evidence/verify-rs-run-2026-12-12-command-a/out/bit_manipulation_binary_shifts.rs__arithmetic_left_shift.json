@@ -1,0 +1,189 @@
+{
+ "fn": "arithmetic_left_shift",
+ "tests": [
+  "assert arithmetic_left_shift(2, 2) == '0b1000'",
+  "assert arithmetic_left_shift(0, 0) == '0b0'",
+  "assert arithmetic_left_shift(1, 1) == '0b10'",
+  "assert arithmetic_left_shift(5, 5) == '0b10100000'",
+  "assert arithmetic_left_shift(10, 10) == '0b10100000000000'",
+  "assert arithmetic_left_shift(3, 3) == '0b11000'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('<' does not start an expression [Expr])",
+  "answer 2: does not parse ('<' does not start an expression [Expr])",
+  "answer 3: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: does not parse ('*' does not start an expression [Expr])",
+  "answer 5: does not parse ('<' does not start an expression [Expr])",
+  "specification 1: it does not parse ('*' does not start an expression [Expr])",
+  "specification 3: it does not parse ('*' does not start an expression [Expr])",
+  "specification 2: `r.startswith([48, 98]); len(r) >= 3; forall i in [2, len(r)) . r[i] == 48 or r[i] == 49`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r.startswith([48, 98]); len(r) >= 3; forall i in [2, len(r)) . r[i] == 48 or r[i] == 49`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 705,
+    "mutants_accepted": 80,
+    "completeness": 0.898,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "also_accepts": [
+      48,
+      98,
+      49
+     ]
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 274,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      0,
+      1
+     ],
+     "reference_said": "0b0",
+     "also_accepts": "0b10",
+     "which_is_the_answer_for": [
+      2,
+      0
+     ]
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8936170212765957,
+    "tests": 6,
+    "mutants": 47
+   },
+   "spec": "t 1\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires shift_amount >= 0\n  ensures r.startswith([48, 98])\n  ensures len(r) >= 3\n  ensures forall i in [2, len(r)) . r[i] == 48 or r[i] == 49\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 705,
+     "mutants_accepted": 80,
+     "completeness": 0.898,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2,
+       0
+      ],
+      "reference_said": "0b10",
+      "also_accepts": [
+       48,
+       98,
+       49
+      ]
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 274,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       0,
+       1
+      ],
+      "reference_said": "0b0",
+      "also_accepts": "0b10",
+      "which_is_the_answer_for": [
+       2,
+       0
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

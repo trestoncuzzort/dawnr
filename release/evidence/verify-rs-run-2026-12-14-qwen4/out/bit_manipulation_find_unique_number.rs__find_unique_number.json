@@ -1,0 +1,138 @@
+{
+ "fn": "find_unique_number",
+ "tests": [
+  "assert find_unique_number([1, 2, 3]) == 0",
+  "assert find_unique_number([1]) == 1",
+  "assert find_unique_number([3, 1, 2]) == 0",
+  "assert find_unique_number([2, 2]) == 0",
+  "assert find_unique_number([-1, 5, 0, 4]) == -2",
+  "assert find_unique_number([10, -3, 7, 7, 0]) == -9"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'end of input' [Stmt])",
+  "answer 2: does not parse (';' does not start a statement [Stmt])",
+  "answer 3: not well formed (task decreases without a self-call)",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse ('end of input' does not start an expression [Expr])",
+  "specification 1: `r == arr[0]; forall i in [1, len(arr)) . arr[i] == arr[0] or arr[i] != arr[0]` is false at your function's own answer `find_unique_number([1, 2, 3]) == 0`",
+  "specification 2: `forall i in [0, len(arr)) . (exists j in [0, len(arr)) . j != i and arr[j] == arr[i]) ==> arr[i] == r; exists k in [0, len(arr)) . (forall i in [0, len(arr)) . arr[i] == arr[k] ==> i == k) and arr[k] == r` is false at your function's own answer `find_unique_number([1, 2, 3]) == 0`",
+  "specification 3: `forall j in [0, len(arr)) . arr[j] == r ==> j == r; forall j in [0, len(arr)) . j != r ==> (exists k in [0, len(arr)) . k != j and arr[k] == arr[j])` is false at your function's own answer `find_unique_number([1]) == 1`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == arr[0]; forall i in [1, len(arr)) . arr[i] == arr[0] or arr[i] != arr[0]` is false at your function's own answer `find_unique_number([1, 2, 3]) == 0`",
+   "at": "find_unique_number([1, 2, 3]) == 0",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 0.9487179487179487,
+    "tests": 4,
+    "mutants": 39
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(arr)) . (exists j in [0, len(arr)) . j != i and arr[j] == arr[i]) ==> arr[i] == r; exists k in [0, len(arr)) . (forall i in [0, len(arr)) . arr[i] == arr[k] ==> i == k) and arr[k] == r` is false at your function's own answer `find_unique_number([1, 2, 3]) == 0`",
+   "at": "find_unique_number([1, 2, 3]) == 0",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 0.8297872340425532,
+    "tests": 5,
+    "mutants": 47
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`forall j in [0, len(arr)) . arr[j] == r ==> j == r; forall j in [0, len(arr)) . j != r ==> (exists k in [0, len(arr)) . k != j and arr[k] == arr[j])` is false at your function's own answer `find_unique_number([1]) == 1`",
+   "at": "find_unique_number([1]) == 1",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.875,
+    "tests": 1,
+    "mutants": 8
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 0.9487179487179487,
+    "tests": 4,
+    "mutants": 39
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  requires len(arr) > 0\n  requires len(arr) % 2 == 1\n  requires forall x in arr . arr.count([x]) == 2 or arr.count([x]) == 1\n  requires exists x in arr . arr.count([x]) == 1\n  ensures r == arr[0]\n  ensures forall i in [1, len(arr)) . arr[i] == arr[0] or arr[i] != arr[0]\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 0.8297872340425532,
+    "tests": 5,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  requires len(arr) > 0\n  requires exists k in [0, len(arr)) . forall i in [0, len(arr)) . arr[i] == arr[k] ==> i == k\n  requires forall k in [0, len(arr)) . (exists j in [0, len(arr)) . j != k and arr[j] == arr[k]) ==> (forall i in [0, len(arr)) . arr[i] == arr[k] ==> i == k or i == j)\n  ensures forall i in [0, len(arr)) . (exists j in [0, len(arr)) . j != i and arr[j] == arr[i]) ==> arr[i] == r\n  ensures exists k in [0, len(arr)) . (forall i in [0, len(arr)) . arr[i] == arr[k] ==> i == k) and arr[k] == r\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.875,
+    "tests": 1,
+    "mutants": 8
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  requires len(arr) > 0\n  requires len(arr) % 2 == 1\n  requires exists u in [0, len(arr)) . (forall j in [0, len(arr)) . arr[j] == u ==> j == u) and (forall j in [0, len(arr)) . j != u ==> (exists k in [0, len(arr)) . k != j and arr[k] == arr[j]))\n  ensures forall j in [0, len(arr)) . arr[j] == r ==> j == r\n  ensures forall j in [0, len(arr)) . j != r ==> (exists k in [0, len(arr)) . k != j and arr[k] == arr[j])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`find_unique_number([1, 2, 3]) == 0`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

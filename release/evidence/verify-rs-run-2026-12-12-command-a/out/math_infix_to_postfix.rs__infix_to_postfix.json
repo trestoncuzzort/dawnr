@@ -1,0 +1,335 @@
+{
+ "fn": "infix_to_postfix",
+ "tests": [
+  "assert infix_to_postfix('ab') == 'ab'",
+  "assert infix_to_postfix('') == ''",
+  "assert infix_to_postfix('na\u00efve') == 'na\u00efve'",
+  "assert infix_to_postfix('a') == 'a'",
+  "assert infix_to_postfix('hello') == 'hello'",
+  "assert infix_to_postfix('a1b2') == 'a1b2'"
+ ],
+ "refused": [
+  "answer 1: no prover proved it",
+  "answer 2: no prover proved it",
+  "answer 4: no prover proved it",
+  "specification 1: `len(postfix) == len(infix); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94 or infix[i] == 40 or infix[i] == 41) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94 or postfix[i] == 40 or postfix[i] == 41); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit()) ==> postfix == infix` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 2: `len(postfix) == len(infix); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94 or infix[i] == 40 or infix[i] == 41) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94 or postfix[i] == 40 or postfix[i] == 41); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit()) ==> postfix == infix` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 3: `len(postfix) == len(infix); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 40 or infix[i] == 41 or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94); (forall i in [0, len(infix)) . infix[i] == 40) == (forall i in [0, len(postfix)) . postfix[i] == 40); (forall i in [0, len(infix)) . infix[i] == 41) == (forall i in [0, len(postfix)) . postfix[i] == 41)` cannot be judged on your examples (TypeError: object of type 'int' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(postfix) == len(infix); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94 or infix[i] == 40 or infix[i] == 41) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94 or postfix[i] == 40 or postfix[i] == 41); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit()) ==> postfix == infix` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(postfix) == len(infix); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94 or infix[i] == 40 or infix[i] == 41) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94 or postfix[i] == 40 or postfix[i] == 41); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit()) ==> postfix == infix` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(postfix) == len(infix); (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 40 or infix[i] == 41 or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94); (forall i in [0, len(infix)) . infix[i] == 40) == (forall i in [0, len(postfix)) . postfix[i] == 40); (forall i in [0, len(infix)) . infix[i] == 41) == (forall i in [0, len(postfix)) . postfix[i] == 41)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ntask f(infix: seq) returns (postfix: seq)\n  ensures len(postfix) == len(infix)\n  ensures (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94 or infix[i] == 40 or infix[i] == 41) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94 or postfix[i] == 40 or postfix[i] == 41)\n  ensures (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit()) ==> postfix == infix\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ntask f(infix: seq) returns (postfix: seq)\n  ensures len(postfix) == len(infix)\n  ensures (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94 or infix[i] == 40 or infix[i] == 41) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94 or postfix[i] == 40 or postfix[i] == 41)\n  ensures (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit()) ==> postfix == infix\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ntask f(infix: seq) returns (postfix: seq)\n  ensures len(postfix) == len(infix)\n  ensures (forall i in [0, len(infix)) . infix[i].isalpha() or infix[i].isdigit() or infix[i] == 40 or infix[i] == 41 or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94) ==> (forall i in [0, len(postfix)) . postfix[i].isalpha() or postfix[i].isdigit() or postfix[i] == 43 or postfix[i] == 45 or postfix[i] == 42 or postfix[i] == 47 or postfix[i] == 94)\n  ensures (forall i in [0, len(infix)) . infix[i] == 40) == (forall i in [0, len(postfix)) . postfix[i] == 40)\n  ensures (forall i in [0, len(infix)) . infix[i] == 41) == (forall i in [0, len(postfix)) . postfix[i] == 41)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

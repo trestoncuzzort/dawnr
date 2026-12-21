@@ -1,0 +1,124 @@
+{
+ "fn": "permute_unique",
+ "tests": [
+  "assert permute_unique([1, 2, 3]) == [[2, 3, 1], [3, 2, 1], [3, 1, 2], [1, 3, 2], [2, 1, 3], [1, 2, 3]]",
+  "assert permute_unique([]) == [[]]",
+  "assert permute_unique([1]) == [[1]]",
+  "assert permute_unique([3, 1, 2]) == [[1, 2, 3], [2, 1, 3], [2, 3, 1], [3, 2, 1], [1, 3, 2], [3, 1, 2]]",
+  "assert permute_unique([2, 2]) == [[2, 2]]",
+  "assert permute_unique([-1, 5, 0, 4]) == [[5, 0, 4, -1], [0, 5, 4, -1], [0, 4, 5, -1], [4, 0, 5, -1], [5, 4, 0, -1], [4, 5, 0, -1], [4, 0, -1, 5], [0, 4, -1, 5], [0, -1, 4, 5], [-1, 0, 4, 5], [4, -1, 0, 5], [-1, 4, 0, 5], [5, 4, -1, 0], [4, 5, -1, 0], [4, -1, 5, 0], [-1, 4, 5, 0], [5, -1, 4, 0], [-1, 5, 4, 0], [5, 0, -1, 4], [0, 5, -1, 4], [0, -1, 5, 4], [-1, 0, 5, 4], [5, -1, 0, 4], [-1, 5, 0, 4]]"
+ ],
+ "refused": [
+  "answer 1: not well formed (quantifier body is not bool)",
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: does not parse (unexpected character '!' [Id])",
+  "answer 4: does not parse (expected '{', found 'is_permutation_of' [Stmt])",
+  "answer 5: does not parse (expected ')', found '{' [Expr])",
+  "specification 1: `forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall p in [0, len(r)) . exists i in [0, len(nums)) . r[p][i] == nums[0]; forall p in [0, len(r)) . len(r[p]) == len(nums)` is false at your function's own answer `permute_unique([]) == [[]]`",
+  "specification 2: `forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall p in [0, len(r)) . forall i in [0, len(nums)) . nums.count(r[p][i]) == nums.count(nums[i]); forall p in [0, len(r)) . len(r[p]) == len(nums)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 3: `forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall p in [0, len(r)) . forall i in [0, len(nums)) . nums.count(r[p][i]) == nums.count(nums[i]); forall p in [0, len(r)) . len(r[p]) == len(nums)` cannot be judged on your examples (TypeError: object of type 'int' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier body is not bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'is_permutation_of' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found '{' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall p in [0, len(r)) . exists i in [0, len(nums)) . r[p][i] == nums[0]; forall p in [0, len(r)) . len(r[p]) == len(nums)` is false at your function's own answer `permute_unique([]) == [[]]`",
+   "at": "permute_unique([]) == [[]]",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.2857142857142857,
+    "tests": 6,
+    "mutants": 21
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall p in [0, len(r)) . forall i in [0, len(nums)) . nums.count(r[p][i]) == nums.count(nums[i]); forall p in [0, len(r)) . len(r[p]) == len(nums)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall p in [0, len(r)) . forall i in [0, len(nums)) . nums.count(r[p][i]) == nums.count(nums[i]); forall p in [0, len(r)) . len(r[p]) == len(nums)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.2857142857142857,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(nums: seq) returns (r: seq<seq>)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]\n  ensures forall p in [0, len(r)) . exists i in [0, len(nums)) . r[p][i] == nums[0]\n  ensures forall p in [0, len(r)) . len(r[p]) == len(nums)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(nums: seq) returns (r: seq<seq>)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]\n  ensures forall p in [0, len(r)) . forall i in [0, len(nums)) . nums.count(r[p][i]) == nums.count(nums[i])\n  ensures forall p in [0, len(r)) . len(r[p]) == len(nums)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ntask f(nums: seq) returns (r: seq<seq>)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]\n  ensures forall p in [0, len(r)) . forall i in [0, len(nums)) . nums.count(r[p][i]) == nums.count(nums[i])\n  ensures forall p in [0, len(r)) . len(r[p]) == len(nums)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

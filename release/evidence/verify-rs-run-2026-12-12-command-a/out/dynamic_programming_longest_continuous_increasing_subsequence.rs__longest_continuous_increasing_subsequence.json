@@ -1,0 +1,102 @@
+{
+ "fn": "longest_continuous_increasing_subsequence",
+ "tests": [
+  "assert longest_continuous_increasing_subsequence([1, 2, 3]) == [1, 2, 3]",
+  "assert longest_continuous_increasing_subsequence([]) == []",
+  "assert longest_continuous_increasing_subsequence([1]) == [1]",
+  "assert longest_continuous_increasing_subsequence([3, 1, 2]) == [1, 2]",
+  "assert longest_continuous_increasing_subsequence([2, 2]) == [2, 2]",
+  "assert longest_continuous_increasing_subsequence([-1, 5, 0, 4]) == [-1, 5]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert longest_continuous_increasing_subsequence([2, 2]) == [2, 2]`: it returns [2])",
+  "answer 2: does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])",
+  "answer 3: does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])",
+  "answer 4: fails a test (`assert longest_continuous_increasing_subsequence([]) == []`: undefined)",
+  "answer 5: fails a test (`assert longest_continuous_increasing_subsequence([2, 2]) == [2, 2]`: it returns [2])",
+  "specification 1: it does not parse (expected '{', found 'for' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'for' [Stmt])",
+  "specification 2: `r == lcis(arr)` is false at your function's own answer `longest_continuous_increasing_subsequence([2, 2]) == [2, 2]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_continuous_increasing_subsequence([2, 2]) == [2, 2]`: it returns [2])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_continuous_increasing_subsequence([]) == []`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_continuous_increasing_subsequence([2, 2]) == [2, 2]`: it returns [2])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'for' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'for' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == lcis(arr)` is false at your function's own answer `longest_continuous_increasing_subsequence([2, 2]) == [2, 2]`",
+   "at": "longest_continuous_increasing_subsequence([2, 2]) == [2, 2]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9655172413793104,
+    "tests": 6,
+    "mutants": 29
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9655172413793104,
+    "tests": 6,
+    "mutants": 29
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq) returns (r: seq)\n  ensures r == lcis(arr)\nspec fun lcis(arr: seq): seq\n  decreases len(arr)\n= if len(arr) <= 1 then arr else if arr[0] < arr[1] then [arr[0]] + lcis(arr[1..len(arr)]) else lcis(arr[1..len(arr)])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`longest_continuous_increasing_subsequence([2, 2]) == [2, 2]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

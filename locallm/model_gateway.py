@@ -7,6 +7,7 @@ services; credentials are read from the environment, never stored in config.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 from dataclasses import dataclass
 import json
 import os
@@ -14,11 +15,12 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 CONFIG_NAME = "providers.json"
@@ -27,6 +29,7 @@ MAX_REQUEST_BYTES = 2 << 20
 ROLES = ("assistant", "writer", "reference")
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 ENV_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 
 class ProviderConfigError(ValueError):
@@ -51,6 +54,17 @@ class ProviderAdapter(Protocol):
     def list_models(self, profile: Profile, environ: dict[str, str]) -> list[str]: ...
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    """A redirect is an error: urllib would send the key on to whatever address the reply names (RFC 9110, 15.4)."""
+
+    def redirect_request(self, *_args):
+        return None
+
+
+def urlopen(request: Request, timeout: float):
+    return build_opener(_NoRedirect).open(request, timeout=timeout)
+
+
 def _request_json(url: str, method: str, body: dict | None, headers: dict[str, str]) -> dict:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request = Request(url, data=data, headers=headers, method=method)
@@ -59,10 +73,13 @@ def _request_json(url: str, method: str, body: dict | None, headers: dict[str, s
             payload = json.loads(response.read())
     except HTTPError as error:
         error.close()
+        if 300 <= error.code < 400:
+            raise ProviderConfigError(f"the provider answered with a redirect (HTTP {error.code}), which is not followed because "
+                                      "it would take the key along; put the address it moved to in the profile") from None
         raise ProviderHTTPError(error.code) from None
-    except (URLError, TimeoutError, OSError):
+    except (URLError, TimeoutError, OSError, HTTPException):
         raise ProviderConnectionError from None
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         raise ProviderResponseError from None
     if not isinstance(payload, dict):
         raise ProviderResponseError
@@ -72,10 +89,23 @@ def _request_json(url: str, method: str, body: dict | None, headers: dict[str, s
 def _api_key(profile: Profile, environ: dict[str, str]) -> str | None:
     if not profile.api_key_env:
         return None
-    key = environ.get(profile.api_key_env)
+    key = (environ.get(profile.api_key_env) or "").strip()
     if not key:
         raise ProviderConfigError(f"environment variable {profile.api_key_env} is not set")
+    if not key.isascii() or not key.isprintable():              # http.client would name the whole header in its error
+        raise ProviderConfigError(f"environment variable {profile.api_key_env} holds no usable key: it has a line break "
+                                  "or a character outside ASCII in it")
     return key
+
+
+def key_variable(value: str | None, environ: Mapping[str, str]) -> str | None:
+    """The name given for the variable that holds the key. The key itself, typed there by mistake, would be saved in
+    the configuration and printed, and many keys have the shape of a variable's name."""
+    if not value or (ENV_RE.fullmatch(value) and (value in environ or re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+", value))):
+        return value or None
+    raise ProviderConfigError("the API-key setting takes the name of an environment variable, such as MY_PROVIDER_API_KEY, and "
+                              "what was given is neither set in the environment nor shaped like such a name. Nothing was "
+                              "saved. If it was the key itself, it may now be in your shell's history")
 
 
 def _openai_headers(profile: Profile, environ: dict[str, str]) -> dict[str, str]:
@@ -190,7 +220,7 @@ class Anthropic:
                         raise ProviderConfigError("tool calls need a function name and JSON arguments")
                     try:
                         parsed_arguments = json.loads(arguments)
-                    except json.JSONDecodeError:
+                    except (json.JSONDecodeError, RecursionError):
                         raise ProviderConfigError("tool call arguments must be valid JSON") from None
                     if not isinstance(parsed_arguments, dict):
                         raise ProviderConfigError("tool call arguments must be a JSON object")
@@ -445,7 +475,7 @@ def load_config(home: Path) -> dict:
         if path.stat().st_size > MAX_CONFIG_BYTES:
             raise ProviderConfigError("provider configuration is too large")
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
         raise ProviderConfigError(f"cannot read provider configuration: {type(error).__name__}") from None
     if not isinstance(data, dict) or set(data) != {"version", "profiles", "roles"} or data.get("version") != 1:
         raise ProviderConfigError("unsupported provider configuration format")
@@ -517,7 +547,24 @@ def make_handler(home: Path, environ: dict[str, str] | None = None):
             self.end_headers()
             self.wfile.write(body)
 
+        def refused(self) -> bool:
+            """Whether the request is a web page's and not a local program's. Any page a person opens can send to a
+            loopback port, and one that points its own name at 127.0.0.1 can read the reply too; here that would
+            spend the person's key and show the page what the model says."""
+            host = self.headers.get("Host") or ""
+            try:
+                name = urlsplit("//" + host).hostname
+            except ValueError:
+                name = None
+            if (name in LOOPBACK and self.headers.get("Origin") in (None, f"http://{host}")
+                    and self.headers.get("Sec-Fetch-Site") in (None, "same-origin", "none")):
+                return False
+            self.send_json(403, {"error": {"message": "this gateway answers programs on this machine, not web pages"}})
+            return True
+
         def do_GET(self):
+            if self.refused():
+                return
             if self.path == "/health":
                 self.send_json(200, {"ok": True, "service": "dawnr-model-gateway"})
                 return
@@ -542,8 +589,13 @@ def make_handler(home: Path, environ: dict[str, str] | None = None):
             self.send_json(404, {"error": {"message": "not found"}})
 
         def do_POST(self):
+            if self.refused():
+                return
             if self.path != "/v1/chat/completions":
                 self.send_json(404, {"error": {"message": "not found"}})
+                return
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                self.send_json(415, {"error": {"message": "send the request as application/json"}})
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -555,7 +607,7 @@ def make_handler(home: Path, environ: dict[str, str] | None = None):
                 return
             try:
                 body = json.loads(self.rfile.read(length))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+            except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
                 self.send_json(400, {"error": {"message": "request body must be valid JSON"}})
                 return
             if not isinstance(body, dict) or not isinstance(body.get("messages"), list):
@@ -590,7 +642,7 @@ def make_handler(home: Path, environ: dict[str, str] | None = None):
 
 
 def serve(home: Path, host: str = "127.0.0.1", port: int = 8712) -> None:
-    if host not in ("127.0.0.1", "localhost", "::1"):
+    if host not in LOOPBACK:
         raise ValueError("the model gateway must listen on loopback")
     load_config(home)
     server = ThreadingHTTPServer((host, port), make_handler(home))
@@ -686,7 +738,7 @@ def cli(argv: list[str] | None = None) -> int:
                 key_env = input("API-key environment variable (leave blank for none): ").strip() or None
             if not name or not model:
                 raise ProviderConfigError("connect needs --name and --model (or an interactive terminal)")
-            _connect_profile(provider, name, model, url, region, key_env,
+            _connect_profile(provider, name, model, url, region, key_variable(key_env, os.environ),
                              args.context_tokens, config)
             save_config(home, config)
             print(f"connected {provider} as {name}; it is selected for assistant, writer, and reference")
@@ -695,6 +747,7 @@ def cli(argv: list[str] | None = None) -> int:
                 print(f"set {key_env} using your shell or secret manager; Dawnr never stores the key")
             print(f"run `dawnr model test {name}` to verify chat, tool calling, and JSON Schema support")
         elif args.command == "add":
+            key_variable(args.api_key_env, os.environ)
             validate_profile(args.name, {"adapter": args.adapter, "base_url": args.url, "model": args.model,
                                          "api_key_env": args.api_key_env, "context_tokens": args.context_tokens})
             config["profiles"][args.name] = {"adapter": args.adapter, "base_url": validate_url(args.url),
@@ -775,7 +828,7 @@ def cli(argv: list[str] | None = None) -> int:
                         function = call.get("function") if isinstance(call, dict) else None
                         try:
                             arguments = json.loads(function.get("arguments", "")) if isinstance(function, dict) else None
-                        except (TypeError, json.JSONDecodeError):
+                        except (TypeError, json.JSONDecodeError, RecursionError):
                             arguments = None
                         if (isinstance(call, dict) and isinstance(call.get("id"), str) and call["id"]
                                 and isinstance(function, dict) and function.get("name") == "dawnr_ping"
@@ -795,7 +848,7 @@ def cli(argv: list[str] | None = None) -> int:
                 structured_message = _first_message(schema_response)
                 try:
                     structured_value = json.loads(structured_message.get("content", "")) if structured_message else None
-                except (TypeError, json.JSONDecodeError):
+                except (TypeError, json.JSONDecodeError, RecursionError):
                     structured_value = None
                 supported = isinstance(structured_value, dict) and structured_value.get("ok") is True
                 print(f"JSON Schema output: {'supported' if supported else 'not confirmed'}")

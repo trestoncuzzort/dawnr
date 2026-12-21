@@ -1,0 +1,676 @@
+{
+ "fn": "find_full_matches",
+ "tests": [
+  "assert find_full_matches([1, 2, 3], 2) == [1]",
+  "assert find_full_matches([], 0) == []",
+  "assert find_full_matches([1], 1) == [0]",
+  "assert find_full_matches([3, 1, 2], 5) == []",
+  "assert find_full_matches([], 7) == []",
+  "assert find_full_matches([1], 12) == []"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ']', found ')' [Expr])",
+  "answer 3: does not parse (unexpected character '\\\\' [Id])",
+  "answer 2: `forall i in [0, len(r)) . 0 <= i and i < len(z_array) and z_array[i] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+  "answer 4: no prover proved it",
+  "answer 5: `r == [] ==> pattern_size > len(z_array); r == [] ==> (forall i in [0, len(z_array)) . z_array[i] != pattern_size); r != [] ==> (exists i in [0, len(z_array)) . z_array[i] == pattern_size); forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(z_array) and z_array[r[i]] == pattern_size; len(r) == seq(0, pattern_size).count(z_array); forall i in [0, len(z_array)) . z_array[i] != pattern_size ==> (forall j in [0, len(r)) . r[j] != i)` is false at your function's own answer `find_full_matches([], 1) == []`",
+  "specification 1: `len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 3: `len(r) == z_array.count(pattern_size); forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(z_array) and z_array[r[i]] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists j in [0, len(r)) . r[j] == i); forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 2: `pattern_size <= 0 ==> len(r) == 0; pattern_size > 0 ==> len(r) == z_array.count([pattern_size]); pattern_size > 0 ==> (forall i in [0, len(r)) . z_array[i] == pattern_size)` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+  "answer 1, asked again: `forall k in [0, len(r)) . 0 <= r[k] and r[k] < len(z_array) and r[k] + pattern_size == len(z_array) and z_array[r[k]] == pattern_size; forall i in [0, len(z_array)) . i + pattern_size == len(z_array) and z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+  "answer 3, asked again: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '\\\\' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . 0 <= i and i < len(z_array) and z_array[i] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+   "at": "find_full_matches([0, 1, 3], 3) == [2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ],
+      2
+     ],
+     "expected": [
+      1
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     3
+    ],
+    "reference_said": [
+     2
+    ],
+    "agreed_before": 4
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "timeout / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r == [] ==> pattern_size > len(z_array); r == [] ==> (forall i in [0, len(z_array)) . z_array[i] != pattern_size); r != [] ==> (exists i in [0, len(z_array)) . z_array[i] == pattern_size); forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(z_array) and z_array[r[i]] == pattern_size; len(r) == seq(0, pattern_size).count(z_array); forall i in [0, len(z_array)) . z_array[i] != pattern_size ==> (forall j in [0, len(r)) . r[j] != i)` is false at your function's own answer `find_full_matches([], 1) == []`",
+   "at": "find_full_matches([], 1) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 4,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ],
+      2
+     ],
+     "expected": [
+      1
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 4,
+    "args": [
+     [],
+     1
+    ],
+    "reference_said": [],
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == z_array.count(pattern_size); forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(z_array) and z_array[r[i]] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists j in [0, len(r)) . r[j] == i); forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`pattern_size <= 0 ==> len(r) == 0; pattern_size > 0 ==> len(r) == z_array.count([pattern_size]); pattern_size > 0 ==> (forall i in [0, len(r)) . z_array[i] == pattern_size)` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+   "at": "find_full_matches([0, 1, 3], 3) == [2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ],
+      2
+     ],
+     "expected": [
+      1
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     3
+    ],
+    "reference_said": [
+     2
+    ],
+    "agreed_before": 4
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "specification check",
+   "reason": "`forall k in [0, len(r)) . 0 <= r[k] and r[k] < len(z_array) and r[k] + pattern_size == len(z_array) and z_array[r[k]] == pattern_size; forall i in [0, len(z_array)) . i + pattern_size == len(z_array) and z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+   "at": "find_full_matches([0, 1, 3], 3) == [2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     3
+    ],
+    "reference_said": [
+     2
+    ],
+    "agreed_before": 4
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "verified / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "timeout / refuted",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate loops\ntask f(z_array: seq, pattern_size: int) returns (r: seq)\n  ensures len(r) == z_array.count(pattern_size)\n  ensures forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size\n  ensures forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]\n  ensures forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.8333333333333334,
+    "tests": 6,
+    "mutants": 12
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(z_array: seq, pattern_size: int) returns (r: seq)\n  ensures pattern_size <= 0 ==> len(r) == 0\n  ensures pattern_size > 0 ==> len(r) == z_array.count([pattern_size])\n  ensures pattern_size > 0 ==> (forall i in [0, len(r)) . z_array[i] == pattern_size)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ],
+       2
+      ],
+      "expected": [
+       1
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      3
+     ],
+     "reference_said": [
+      2
+     ],
+     "agreed_before": 4
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate loops\ntask f(z_array: seq, pattern_size: int) returns (r: seq)\n  requires pattern_size >= 0\n  ensures len(r) == z_array.count(pattern_size)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(z_array) and z_array[r[i]] == pattern_size\n  ensures forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists j in [0, len(r)) . r[j] == i)\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ],
+       2
+      ],
+      "expected": [
+       1
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      3
+     ],
+     "reference_said": [
+      2
+     ],
+     "agreed_before": 4
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 70,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 110,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 62,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 30,
+     "domain_admitted": 30,
+     "reference_ran": 70,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        0,
+        2,
+        3,
+        4
+       ],
+       3
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 17,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 23,
+      "mutants_accepted": 0,
+      "cross_rejected": 6,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 17,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 23,
+     "mutants_accepted": 0,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 4,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ],
+       2
+      ],
+      "expected": [
+       1
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 4,
+     "args": [
+      [],
+      1
+     ],
+     "reference_said": [],
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 1, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      3
+     ],
+     "reference_said": [
+      2
+     ],
+     "agreed_before": 4
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 3, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 70,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 109,
+     "mutants_accepted": 1,
+     "completeness": 0.991,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        3,
+        3
+       ],
+       3
+      ],
+      "reference_said": [
+       0,
+       1
+      ],
+      "also_accepts": [
+       1,
+       0
+      ]
+     },
+     "cross_rejected": 62,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 30,
+     "domain_admitted": 30,
+     "reference_ran": 70,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        0,
+        2,
+        3,
+        4
+       ],
+       3
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 17,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.957,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 22,
+      "mutants_accepted": 1,
+      "cross_rejected": 6,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         0,
+         0,
+         0,
+         1,
+         1,
+         2,
+         2,
+         3,
+         4,
+         4,
+         4,
+         5
+        ],
+        2
+       ],
+       "reference_said": [
+        5,
+        6
+       ],
+       "also_accepts": [
+        6,
+        5
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 17,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.957,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 22,
+     "mutants_accepted": 1,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        0,
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        3,
+        4,
+        4,
+        4,
+        5
+       ],
+       2
+      ],
+      "reference_said": [
+       5,
+       6
+      ],
+      "also_accepts": [
+       6,
+       5
+      ]
+     },
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 2,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

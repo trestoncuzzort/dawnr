@@ -1,6 +1,6 @@
 """speech — dawnr hears and speaks, trained here, from random weights.
 
-Design: ../../DAWNR-SPEECH.md. That file is the plan (data, order, metrics);
+Design: ../../docs/DAWNR-SPEECH.md. That file is the plan (data, order, metrics);
 this package is what is actually built so far: a from-scratch CTC acoustic
 model for automatic speech recognition (ASR), the log-mel front end it reads,
 a character vocabulary and greedy decoder, WER/CER scoring, dataset and
