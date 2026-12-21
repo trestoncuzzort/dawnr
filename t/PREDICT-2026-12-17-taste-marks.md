@@ -197,3 +197,44 @@ This amendment gives no decision and no count of decisions.
   - This was seen from the copy step's error, before any decision was looked at.
   - Those 15 reports were set aside, and the rows were triaged again with the file and the same options.
   - Every sealed row of both sets was then checked to have had a domain file.
+
+## Amendment 3: the marker is a model (2026-12-20)
+
+Written before any mark exists: set 1's marks file is empty and set 2 has no sheet. This amendment changes who marks, and so what the result can say.
+Nothing else changes: the sealed files and their digests, the measures, the pass rule, the extension rule and predictions P2 to P5 stand as written.
+
+- **What changed.** "Marks" above names one person as the marker: the one who uses dawnr and who sent the corpus's pull requests. On 2026-12-20 that
+  person asked for the marks to be given for them ("mark them for me"). So the marks of this test are given by Claude, a language model, standing in
+  for that person.
+- **What the literature says of this.** It does not support it for this kind of label.
+  - Ahmed, Devanbu, Treude and Pradel, "Can LLMs Replace Manual Annotation of Software Engineering Artifacts?" (https://arxiv.org/abs/2408.05534),
+    compare model labels with people's on ten tasks. For labels of static analysis warnings their Table I gives a mean Krippendorff's alpha of 0.80
+    between two people, 0.15 between a person and a model, and 0.12 between models. They conclude: "These findings suggest that LLMs cannot safely
+    substitute for human ratings in this task." Where models do agree with each other, their advice is to replace one human rating per sample, not
+    all of them.
+  - Calderon, Reichart and Dror, "The Alternative Annotator Test for LLM-as-a-Judge" (https://arxiv.org/abs/2501.10970), give a test that
+    justifies replacing annotators with a model. It compares the model with at least three human annotators on 50 to 100 items. This test has no human
+    mark at all, so that check cannot be run here.
+- **How the marks are made.**
+  - The marker sees each card and the project's tree at the card's revision, and nothing else of this test: no sealed file, no triage report, no domain
+    file, no run folder. The session that marks has read no decision and no count of decisions.
+  - For each card a helper (Sonnet, high effort) reads the function and its callers in the tree, writes down what it finds with the lines it rests
+    on, and proposes a mark. Claude reads every one, checks the code itself where the evidence is thin, and gives the mark.
+  - The question stays the sheet's. The rule for answering it is fixed here, before any mark:
+    - **yes:** the failing input can reach the function in real use, through the project's public interface or its own callers with data a real sender
+      can supply, and what fails there is a defect the maintainers could be expected to fix;
+    - **no:** the input cannot reach the function in real use (every caller rules it out, or it breaks a condition that the code or its documentation
+      states), or the failure comes from how the scan called the function and not from the project's code;
+    - **skip:** the tree does not settle it.
+  - The marks go to a file of their own beside the sheet. The person's own marks file stays empty, so they can still mark.
+- **What the result can and cannot say.**
+  - It is the filter against a model's judgement of what the person would act on. It is not the measure this file registered. So the decision rule's
+    words "the target is reached on blind marks" are not used for it, whichever way run 4 comes out: a pass is reported as a pass on a model's marks, a
+    fail as a fail on a model's marks, and the target stays unmeasured on a person's marks.
+  - A model's marks can agree with a filter built from models for reasons a person would not share. The domain files were written by Sonnet helpers and
+    the checklist is a model. The marker is of the same family as those helpers, and it knows how the filter is built, though not what it decided. This
+    can raise sensitivity and specificity above what a person's marks would give, and nothing here measures by how much.
+  - The totals of set 1's decisions were printed once in an earlier session (2026-12-18), before any mark. They were not written down, and the session
+    that marks does not have them.
+- **What would check it.** The person's own marks on these cards, on any number of them: the share of cards on which the two markers agree is then a
+  measured fact. The sealed files stay, and the cards carry no decision. Once the score is published, though, its totals are known to that person.
