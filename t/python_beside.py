@@ -41,10 +41,10 @@ TEMPERATURE, TOP_P = 0.7, 0.95
 
 
 def _post(url: str, body: dict, timeout: float, key: str | None = None) -> dict:
-    headers = {"Content-Type": "application/json"}
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"})
     if key:
-        headers["Authorization"] = "Bearer " + key
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers)
+        # not repeated when the server answers with a redirect: urllib sends a request's other headers on to any host
+        req.add_unredirected_header("Authorization", "Bearer " + key)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
 

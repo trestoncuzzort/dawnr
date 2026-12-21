@@ -1,0 +1,3494 @@
+{
+ "fn": "infix_to_postfix",
+ "tests": [
+  "assert infix_to_postfix('ab') == 'ab'",
+  "assert infix_to_postfix('') == ''",
+  "assert infix_to_postfix('na\u00efve') == 'na\u00efve'",
+  "assert infix_to_postfix('a') == 'a'",
+  "assert infix_to_postfix('hello') == 'hello'",
+  "assert infix_to_postfix('a1b2') == 'a1b2'"
+ ],
+ "refused": [
+  "answer 1: no prover proved it",
+  "answer 2: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  }
+ ],
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": {
+  "program": "t 1\ngate loops\ntask infix_to_postfix(s: seq) returns (r: seq)\n  ensures r == s\n{\n  r := [];\n  var i: int := 0;\n  while i < len(s)\n    invariant 0 <= i\n    invariant i <= len(s)\n    invariant r == s[0..i]\n    decreases len(s) - i\n  {\n    r := r + [s[i]];\n    i := i + 1;\n  }\n}\n",
+  "proved by": 3,
+  "verdict": "t program proved by 3 of 7 provers. Rust `infix_to_postfix` matched it on 11 compared inputs.",
+  "provers": [
+   "dafny",
+   "fstar",
+   "spark"
+  ],
+  "undecided": [
+   "framac",
+   "lean",
+   "rocq",
+   "verus"
+  ],
+  "cells": {
+   "dafny": "verified / refuted",
+   "verus": "unproved / refuted",
+   "spark": "verified / refuted",
+   "framac": "abstain / abstain",
+   "lean": "unproved / refuted",
+   "rocq": "malformed / refuted",
+   "fstar": "verified / refuted"
+  },
+  "specification": [
+   "ensures r == s"
+  ],
+  "behind the specification": {
+   "tests passed": 6,
+   "agrees with the Rust on": 50,
+   "drawn inputs outside its requires": 0,
+   "mutated outputs rejected": 1.0,
+   "cross outputs rejected": 1.0
+  },
+  "specification calls": [
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      221
+     ]
+    ],
+    "answer": "\u00dd"
+   },
+   {
+    "draw": [
+     [
+      109,
+      105,
+      111,
+      102,
+      100,
+      106,
+      99
+     ]
+    ],
+    "answer": "miofdjc"
+   },
+   {
+    "draw": [
+     [
+      108,
+      111,
+      111,
+      99,
+      110,
+      106
+     ]
+    ],
+    "answer": "loocnj"
+   },
+   {
+    "draw": [
+     [
+      121,
+      176,
+      102
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      105,
+      110,
+      99
+     ]
+    ],
+    "answer": "inc"
+   },
+   {
+    "draw": [
+     [
+      95
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      107,
+      102,
+      104,
+      102,
+      109,
+      102,
+      111
+     ]
+    ],
+    "answer": "kfhfmfo"
+   },
+   {
+    "draw": [
+     [
+      113,
+      99,
+      105,
+      112
+     ]
+    ],
+    "answer": "qcip"
+   },
+   {
+    "draw": [
+     [
+      53,
+      58,
+      87,
+      93,
+      65
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      100,
+      100
+     ]
+    ],
+    "answer": "dd"
+   },
+   {
+    "draw": [
+     [
+      79,
+      100,
+      89
+     ]
+    ],
+    "answer": "OdY"
+   },
+   {
+    "draw": [
+     [
+      -2,
+      3
+     ],
+     [
+      108,
+      112,
+      99,
+      106,
+      102,
+      110
+     ]
+    ],
+    "answer": "lpcjfn"
+   },
+   {
+    "draw": [
+     [
+      109,
+      101,
+      104,
+      107,
+      113,
+      110
+     ]
+    ],
+    "answer": "mehkqn"
+   },
+   {
+    "draw": [
+     [
+      207
+     ]
+    ],
+    "answer": "\u00cf"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      -1,
+      1,
+      5
+     ],
+     [
+      95,
+      97,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      84,
+      72,
+      88,
+      57
+     ]
+    ],
+    "answer": "THX9"
+   },
+   {
+    "draw": [
+     [
+      -6
+     ],
+     [
+      0
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      83,
+      69
+     ]
+    ],
+    "answer": "SE"
+   },
+   {
+    "draw": [
+     [
+      109,
+      107,
+      108,
+      110
+     ]
+    ],
+    "answer": "mkln"
+   },
+   {
+    "draw": [
+     [
+      96,
+      99,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      82,
+      60,
+      74,
+      50,
+      77,
+      70
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      59,
+      79,
+      73,
+      78
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      183,
+      95,
+      232,
+      233,
+      179,
+      212
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      2
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      52
+     ]
+    ],
+    "answer": "4"
+   },
+   {
+    "draw": [
+     [
+      99,
+      63,
+      49,
+      100,
+      90,
+      51
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      163,
+      123,
+      142
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      112,
+      137,
+      135,
+      160
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      89
+     ]
+    ],
+    "answer": "Y"
+   },
+   {
+    "draw": [
+     [
+      211,
+      177,
+      222,
+      216
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      182,
+      202,
+      143,
+      161,
+      122,
+      159
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      85
+     ]
+    ],
+    "answer": "U"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      99,
+      110
+     ]
+    ],
+    "answer": "cn"
+   },
+   {
+    "draw": [
+     [
+      5,
+      2,
+      4
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      109,
+      111,
+      110
+     ]
+    ],
+    "answer": "mon"
+   },
+   {
+    "draw": [
+     [
+      61,
+      80,
+      88
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      97,
+      99,
+      100
+     ]
+    ],
+    "answer": "acd"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      149,
+      107
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      114
+     ]
+    ],
+    "answer": "r"
+   },
+   {
+    "draw": [
+     [
+      135,
+      201,
+      239,
+      159
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      49,
+      84,
+      99,
+      60,
+      83,
+      76
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      104,
+      100,
+      102
+     ]
+    ],
+    "answer": "hdf"
+   },
+   {
+    "draw": [
+     [
+      74,
+      84,
+      59,
+      78,
+      53
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      107,
+      106,
+      99,
+      104
+     ]
+    ],
+    "answer": "kjch"
+   },
+   {
+    "draw": [
+     [
+      72,
+      65,
+      48,
+      57,
+      59,
+      67
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      55,
+      68,
+      74,
+      60,
+      64,
+      90
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      97,
+      99,
+      100
+     ]
+    ],
+    "answer": "acd"
+   },
+   {
+    "draw": [
+     [
+      96,
+      81,
+      62
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      96
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      -2
+     ],
+     [
+      189,
+      181,
+      182,
+      124
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      220,
+      129,
+      236
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      98
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      96,
+      96,
+      97
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      98,
+      99,
+      99
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      83
+     ]
+    ],
+    "answer": "S"
+   },
+   {
+    "draw": [
+     [
+      97,
+      97
+     ]
+    ],
+    "answer": "aa"
+   },
+   {
+    "draw": [
+     [
+      54,
+      76,
+      64,
+      53
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      99
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      112
+     ]
+    ],
+    "answer": "p"
+   },
+   {
+    "draw": [
+     [
+      96
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      57,
+      54,
+      75
+     ]
+    ],
+    "answer": "96K"
+   },
+   {
+    "draw": [
+     [
+      -4
+     ],
+     [
+      97,
+      98,
+      99
+     ]
+    ],
+    "answer": "abc"
+   },
+   {
+    "draw": [
+     [
+      92,
+      77
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      148
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      210,
+      195,
+      175,
+      197,
+      111
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      98,
+      99
+     ]
+    ],
+    "answer": "bc"
+   },
+   {
+    "draw": [
+     [
+      96,
+      99
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      91,
+      77,
+      89,
+      69,
+      63,
+      58
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      66
+     ]
+    ],
+    "answer": "B"
+   },
+   {
+    "draw": [
+     [
+      -1
+     ],
+     [
+      95,
+      98
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      96,
+      97,
+      98,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      176,
+      172
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      -5,
+      2
+     ],
+     [
+      98,
+      85,
+      52,
+      62
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     []
+    ],
+    "answer": ""
+   },
+   {
+    "draw": [
+     [
+      -5,
+      -2,
+      2
+     ],
+     [
+      110,
+      112,
+      99,
+      107,
+      112,
+      108,
+      103,
+      105,
+      100,
+      101,
+      107,
+      110,
+      104,
+      103,
+      112,
+      112,
+      104,
+      100,
+      104
+     ]
+    ],
+    "answer": "npckplgideknhgpphdh"
+   },
+   {
+    "draw": [
+     [
+      163,
+      153,
+      233,
+      198,
+      138,
+      215,
+      200,
+      216,
+      220,
+      137,
+      95,
+      161,
+      181,
+      125,
+      115,
+      179,
+      97,
+      179,
+      142
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      110,
+      107,
+      107,
+      111,
+      113,
+      105,
+      101,
+      109,
+      108,
+      109,
+      101,
+      104,
+      105,
+      100,
+      107,
+      107,
+      99,
+      112,
+      99,
+      100
+     ]
+    ],
+    "answer": "nkkoqiemlmehidkkcpcd"
+   },
+   {
+    "draw": [
+     [
+      96,
+      96,
+      98,
+      99,
+      100,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      181,
+      188,
+      198,
+      125,
+      216,
+      189,
+      219,
+      167,
+      192,
+      120,
+      195,
+      224,
+      153,
+      101
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      83,
+      85,
+      91,
+      61,
+      50,
+      90,
+      99,
+      84,
+      97,
+      50,
+      79,
+      80,
+      71,
+      71,
+      59,
+      98,
+      75,
+      80,
+      90,
+      98,
+      70,
+      61,
+      53,
+      98,
+      89,
+      86,
+      63,
+      82,
+      94,
+      72,
+      47,
+      54,
+      59,
+      70,
+      56,
+      89,
+      98,
+      93,
+      94,
+      75
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      95,
+      95,
+      96,
+      96,
+      96,
+      97,
+      97,
+      97,
+      97,
+      97,
+      97,
+      97,
+      97,
+      97,
+      97,
+      98,
+      98,
+      98,
+      98,
+      98,
+      98,
+      99,
+      99,
+      99,
+      100,
+      100,
+      100,
+      100,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      95,
+      97,
+      98,
+      98,
+      99,
+      100,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      83,
+      96,
+      78,
+      51,
+      81,
+      59,
+      93,
+      82,
+      60,
+      82,
+      75,
+      59
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      52,
+      86,
+      52,
+      52,
+      86,
+      63,
+      61,
+      76,
+      90,
+      47,
+      97,
+      81,
+      84,
+      65
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      81,
+      47,
+      97,
+      83,
+      49,
+      60,
+      53,
+      60,
+      79,
+      70,
+      58,
+      55,
+      56,
+      63,
+      58,
+      76,
+      65,
+      91,
+      51,
+      50,
+      54,
+      58,
+      61,
+      52,
+      49,
+      99,
+      87,
+      52,
+      81,
+      62,
+      85,
+      87,
+      87,
+      68,
+      86,
+      90,
+      63
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      95,
+      98,
+      98,
+      99,
+      99
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      96,
+      189,
+      188,
+      186,
+      185,
+      104,
+      146,
+      113,
+      148,
+      127,
+      213,
+      196,
+      226,
+      164
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      95,
+      95,
+      96,
+      97,
+      97,
+      98,
+      99,
+      99,
+      100,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      55,
+      90,
+      94,
+      94,
+      59,
+      78,
+      76,
+      63,
+      69,
+      94,
+      85,
+      79,
+      53,
+      91
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      104,
+      100,
+      108,
+      108,
+      106,
+      103,
+      104,
+      101,
+      101,
+      108,
+      107,
+      105,
+      112
+     ]
+    ],
+    "answer": "hdlljgheelkip"
+   },
+   {
+    "draw": [
+     [
+      101,
+      113,
+      109,
+      103,
+      109,
+      105,
+      111,
+      112,
+      110,
+      110,
+      104,
+      105
+     ]
+    ],
+    "answer": "eqmgmiopnnhi"
+   },
+   {
+    "draw": [
+     [
+      95,
+      96,
+      96,
+      97,
+      97,
+      98,
+      99,
+      100,
+      100,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      67,
+      81,
+      67,
+      63,
+      53,
+      85,
+      58,
+      53,
+      84,
+      50
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      145,
+      99,
+      221,
+      180,
+      152,
+      101,
+      123,
+      140,
+      158,
+      194,
+      209
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      103,
+      102,
+      105,
+      100,
+      113,
+      99,
+      113,
+      104,
+      100,
+      105,
+      105,
+      99,
+      109,
+      110
+     ]
+    ],
+    "answer": "gfidqcqhdiicmn"
+   },
+   {
+    "draw": [
+     [
+      97,
+      99,
+      100,
+      100,
+      100
+     ]
+    ],
+    "answer": "acddd"
+   },
+   {
+    "draw": [
+     [
+      51,
+      66,
+      91,
+      95,
+      92,
+      70,
+      61,
+      84,
+      78,
+      72,
+      48
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      102,
+      112,
+      104,
+      113,
+      106,
+      103,
+      113,
+      99,
+      108,
+      111,
+      101,
+      101,
+      108,
+      108
+     ]
+    ],
+    "answer": "fphqjgqcloeell"
+   },
+   {
+    "draw": [
+     [
+      81,
+      67,
+      75,
+      100,
+      88,
+      74,
+      65
+     ]
+    ],
+    "answer": "QCKdXJA"
+   },
+   {
+    "draw": [
+     [
+      108,
+      184,
+      223,
+      197,
+      136,
+      236,
+      219,
+      137,
+      139,
+      168,
+      155,
+      229
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      230,
+      240,
+      175,
+      211,
+      148,
+      240,
+      199,
+      97,
+      140,
+      105,
+      237,
+      157,
+      125,
+      206,
+      133,
+      157,
+      212,
+      129,
+      200,
+      161,
+      178,
+      197,
+      166,
+      193,
+      127,
+      232,
+      223,
+      153,
+      192
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      95,
+      95,
+      97,
+      97,
+      97,
+      97,
+      99,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      99,
+      111,
+      99,
+      110,
+      102,
+      105,
+      109,
+      102,
+      106,
+      106,
+      99,
+      102,
+      103,
+      113,
+      112,
+      101,
+      108,
+      105
+     ]
+    ],
+    "answer": "cocnfimfjjcfgqpeli"
+   },
+   {
+    "draw": [
+     [
+      -4,
+      3,
+      5,
+      -3,
+      -5,
+      5,
+      1,
+      0,
+      4,
+      0
+     ],
+     [
+      219,
+      116,
+      203,
+      231,
+      133,
+      186,
+      180,
+      236,
+      231,
+      177,
+      192,
+      218,
+      232,
+      166,
+      96,
+      145,
+      142,
+      102
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      62,
+      63,
+      94,
+      80,
+      60,
+      65,
+      48
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      1,
+      3,
+      6,
+      4
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      -5,
+      0,
+      -4,
+      3,
+      -5
+     ],
+     [
+      188,
+      232,
+      126,
+      145,
+      110,
+      126,
+      120,
+      153,
+      138,
+      178,
+      111,
+      180,
+      142,
+      229,
+      199,
+      180,
+      142,
+      125
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      100,
+      100,
+      96,
+      58,
+      98,
+      73,
+      76,
+      67,
+      71,
+      83,
+      51,
+      78,
+      75,
+      50,
+      56
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      80,
+      95,
+      55,
+      59,
+      63,
+      99,
+      100,
+      70,
+      61,
+      62,
+      81,
+      100,
+      71,
+      77,
+      53,
+      68,
+      65,
+      78,
+      61,
+      64,
+      87,
+      74,
+      65,
+      70,
+      84,
+      89,
+      69,
+      49,
+      73,
+      75,
+      59,
+      93,
+      70
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      52,
+      61,
+      76,
+      50,
+      51,
+      83,
+      93,
+      91,
+      75,
+      51,
+      94,
+      54,
+      47,
+      72,
+      82,
+      55,
+      66
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      197,
+      196,
+      118,
+      135,
+      187,
+      171,
+      176,
+      98,
+      106
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      95,
+      95,
+      96,
+      98,
+      98,
+      99,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      54,
+      49,
+      74,
+      68,
+      61,
+      74,
+      96,
+      64,
+      83,
+      69,
+      83,
+      75,
+      54,
+      65,
+      96
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      47,
+      60,
+      68,
+      74,
+      65,
+      55,
+      52,
+      93,
+      88
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      112,
+      108,
+      103,
+      105,
+      103,
+      107,
+      105,
+      112,
+      104,
+      109,
+      103,
+      111,
+      101,
+      99,
+      101
+     ]
+    ],
+    "answer": "plgigkiphmgoece"
+   },
+   {
+    "draw": [
+     [
+      -4,
+      -3,
+      3,
+      -4,
+      5,
+      6,
+      1,
+      -6,
+      3,
+      -5,
+      1,
+      -3
+     ],
+     [
+      95,
+      95,
+      95,
+      96,
+      96,
+      97,
+      97,
+      98,
+      99,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      -6,
+      2,
+      6,
+      0,
+      4,
+      6,
+      -1
+     ],
+     [
+      150,
+      202,
+      166,
+      144,
+      116,
+      239,
+      102,
+      211,
+      169,
+      145,
+      97,
+      135,
+      183,
+      132,
+      139,
+      115,
+      178,
+      195,
+      219,
+      218
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      232,
+      224,
+      235,
+      113,
+      190,
+      101,
+      227,
+      172,
+      150,
+      148,
+      206,
+      104,
+      118,
+      100
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      -5,
+      -2,
+      3,
+      -3,
+      -6,
+      2,
+      1,
+      -2
+     ],
+     [
+      84,
+      76,
+      78,
+      67,
+      78,
+      61,
+      62,
+      78,
+      60,
+      65,
+      89,
+      51,
+      76,
+      60,
+      49,
+      76,
+      59
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      105,
+      99,
+      100,
+      103,
+      108,
+      112,
+      99,
+      102,
+      104,
+      112,
+      113,
+      110,
+      113,
+      113,
+      109,
+      105,
+      108,
+      105
+     ]
+    ],
+    "answer": "icdglpcfhpqnqqmili"
+   },
+   {
+    "draw": [
+     [
+      111,
+      101,
+      102,
+      104,
+      107,
+      102,
+      110,
+      110,
+      109,
+      113,
+      109,
+      108,
+      113
+     ]
+    ],
+    "answer": "oefhkfnnmqmlq"
+   },
+   {
+    "draw": [
+     [
+      77,
+      50,
+      91,
+      76,
+      62,
+      91,
+      65,
+      55,
+      53,
+      73,
+      85,
+      89,
+      94,
+      61
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      112,
+      105,
+      104,
+      107,
+      108,
+      108,
+      100,
+      111,
+      110,
+      107,
+      103,
+      107,
+      100,
+      103,
+      103,
+      102,
+      101,
+      105,
+      111,
+      111
+     ]
+    ],
+    "answer": "pihklldonkgkdggfeioo"
+   },
+   {
+    "draw": [
+     [
+      115,
+      134,
+      126,
+      176,
+      102,
+      151,
+      160,
+      156,
+      130,
+      190,
+      96,
+      172,
+      126,
+      201,
+      185,
+      169,
+      136,
+      157,
+      97
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      56,
+      86,
+      90,
+      60,
+      93,
+      49,
+      84,
+      79,
+      81,
+      67,
+      57,
+      92,
+      99,
+      65,
+      99,
+      78,
+      54,
+      80,
+      50,
+      81,
+      81,
+      55,
+      64,
+      98,
+      73,
+      92,
+      90,
+      61,
+      75
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      101,
+      102,
+      101,
+      111,
+      99,
+      102,
+      100,
+      112,
+      105,
+      104,
+      107,
+      101,
+      101,
+      112,
+      108,
+      111,
+      107,
+      104,
+      103,
+      103,
+      106,
+      102,
+      101,
+      103,
+      105,
+      106,
+      108,
+      102,
+      104,
+      112,
+      108,
+      106,
+      113,
+      99,
+      112,
+      99,
+      108,
+      102,
+      111
+     ]
+    ],
+    "answer": "efeocfdpihkeeplokhggjfegijlfhpljqcpclfo"
+   },
+   {
+    "draw": [
+     [
+      117,
+      182,
+      116,
+      139,
+      139,
+      219,
+      147,
+      113,
+      198,
+      213,
+      107,
+      155,
+      183,
+      108,
+      239,
+      142,
+      191,
+      204,
+      121,
+      114,
+      132,
+      189,
+      176,
+      138,
+      209,
+      164,
+      171,
+      213,
+      106,
+      216
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   },
+   {
+    "draw": [
+     [
+      106,
+      113,
+      111,
+      111,
+      104,
+      99,
+      107,
+      103,
+      99
+     ]
+    ],
+    "answer": "jqoohckgc"
+   },
+   {
+    "draw": [
+     [
+      108,
+      185,
+      105,
+      206,
+      140,
+      113,
+      147,
+      186,
+      118,
+      178,
+      156,
+      179,
+      237,
+      113,
+      222,
+      150
+     ]
+    ],
+    "raises": "CallError: returned Err"
+   }
+  ],
+  "same as yours on": 11,
+  "probes": [
+   {
+    "t args": [
+     {
+      "tuple": []
+     }
+    ],
+    "args": [
+     ""
+    ],
+    "answer": ""
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       97
+      ]
+     }
+    ],
+    "args": [
+     "a"
+    ],
+    "answer": "a"
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       101
+      ]
+     }
+    ],
+    "args": [
+     "e"
+    ],
+    "answer": "e"
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       65
+      ]
+     }
+    ],
+    "args": [
+     "A"
+    ],
+    "answer": "A"
+   },
+   {
+    "t args": [
+     {
+      "tuple": [
+       48
+      ]
+     }
+    ],
+    "args": [
+     "0"
+    ],
+    "answer": "0"
+   },
+   {
+    "args": [
+     "ab"
+    ],
+    "answer": "ab",
+    "example": 0,
+    "t args": [
+     {
+      "tuple": [
+       97,
+       98
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     ""
+    ],
+    "answer": "",
+    "example": 1,
+    "t args": [
+     {
+      "tuple": []
+     }
+    ]
+   },
+   {
+    "args": [
+     "na\u00efve"
+    ],
+    "answer": "na\u00efve",
+    "example": 2,
+    "t args": [
+     {
+      "tuple": [
+       110,
+       97,
+       239,
+       118,
+       101
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     "a"
+    ],
+    "answer": "a",
+    "example": 3,
+    "t args": [
+     {
+      "tuple": [
+       97
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     "hello"
+    ],
+    "answer": "hello",
+    "example": 4,
+    "t args": [
+     {
+      "tuple": [
+       104,
+       101,
+       108,
+       108,
+       111
+      ]
+     }
+    ]
+   },
+   {
+    "args": [
+     "a1b2"
+    ],
+    "answer": "a1b2",
+    "example": 5,
+    "t args": [
+     {
+      "tuple": [
+       97,
+       49,
+       98,
+       50
+      ]
+     }
+    ]
+   }
+  ],
+  "seeding": {
+   "attempted": 375,
+   "already drawn": 42,
+   "added": 178,
+   "mined literals": 4,
+   "probed literals": 0,
+   "skipped literals": {
+    "not in drawn domain": 4
+   },
+   "skipped inputs": {
+    "chr() arg not in range(0x110000)": 155
+   }
+  },
+  "python": {
+   "source": "def infix_to_postfix(s):\n    \"\"\"The program dawnr proved in `t`, written in Python (checked against `t`, not itself proved).\n\n    ensures  r == s\n    \"\"\"\n    if not (isinstance(s, str)):\n        raise TypeError('infix_to_postfix: `s` must be a string; nothing was proved for anything else')\n    s = tuple(ord(c) for c in s)\n    _t_result = _t_core(s)\n    return ''.join(chr(c) for c in _t_result)\n\ndef _t_core(s):\n    r = ()\n    i = 0\n    # invariant: 0 <= i\n    # invariant: i <= len(s)\n    # invariant: r == s[0..i]\n    # decreases: len(s) - i\n    while (i < len(s)):\n        r = (r + (s[i], ))\n        i = (i + 1)\n    return r\n",
+   "function": "infix_to_postfix",
+   "inputs": 54,
+   "refused": 0,
+   "probes": [
+    {
+     "t args": [
+      {
+       "tuple": []
+      }
+     ],
+     "args": [
+      ""
+     ],
+     "answer": ""
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000"
+     ],
+     "answer": "\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001"
+     ],
+     "answer": "\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2
+       ]
+      }
+     ],
+     "args": [
+      "\u0002"
+     ],
+     "answer": "\u0002"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        3
+       ]
+      }
+     ],
+     "args": [
+      "\u0003"
+     ],
+     "answer": "\u0003"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        32
+       ]
+      }
+     ],
+     "args": [
+      " "
+     ],
+     "answer": " "
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        97
+       ]
+      }
+     ],
+     "args": [
+      "a"
+     ],
+     "answer": "a"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        101
+       ]
+      }
+     ],
+     "args": [
+      "e"
+     ],
+     "answer": "e"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        65
+       ]
+      }
+     ],
+     "args": [
+      "A"
+     ],
+     "answer": "A"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        48
+       ]
+      }
+     ],
+     "args": [
+      "0"
+     ],
+     "answer": "0"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000"
+     ],
+     "answer": "\u0000\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001"
+     ],
+     "answer": "\u0000\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0000"
+     ],
+     "answer": "\u0001\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0001"
+     ],
+     "answer": "\u0001\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        2
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0002"
+     ],
+     "answer": "\u0000\u0002"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        2
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0002"
+     ],
+     "answer": "\u0001\u0002"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0002\u0000"
+     ],
+     "answer": "\u0002\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0002\u0001"
+     ],
+     "answer": "\u0002\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        2,
+        2
+       ]
+      }
+     ],
+     "args": [
+      "\u0002\u0002"
+     ],
+     "answer": "\u0002\u0002"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0000"
+     ],
+     "answer": "\u0000\u0000\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0001"
+     ],
+     "answer": "\u0000\u0000\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001\u0000"
+     ],
+     "answer": "\u0000\u0001\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001\u0001"
+     ],
+     "answer": "\u0000\u0001\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0000\u0000"
+     ],
+     "answer": "\u0001\u0000\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0000\u0001"
+     ],
+     "answer": "\u0001\u0000\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0001\u0000"
+     ],
+     "answer": "\u0001\u0001\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0001\u0001"
+     ],
+     "answer": "\u0001\u0001\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        2
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0002"
+     ],
+     "answer": "\u0000\u0000\u0002"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        2
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001\u0002"
+     ],
+     "answer": "\u0000\u0001\u0002"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        2,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0002\u0000"
+     ],
+     "answer": "\u0000\u0002\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        2,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0002\u0001"
+     ],
+     "answer": "\u0000\u0002\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0000\u0000"
+     ],
+     "answer": "\u0000\u0000\u0000\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0000\u0001"
+     ],
+     "answer": "\u0000\u0000\u0000\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0001\u0000"
+     ],
+     "answer": "\u0000\u0000\u0001\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0001\u0001"
+     ],
+     "answer": "\u0000\u0000\u0001\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001\u0000\u0000"
+     ],
+     "answer": "\u0000\u0001\u0000\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001\u0000\u0001"
+     ],
+     "answer": "\u0000\u0001\u0000\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001\u0001\u0000"
+     ],
+     "answer": "\u0000\u0001\u0001\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0001\u0001\u0001"
+     ],
+     "answer": "\u0000\u0001\u0001\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0000\u0000\u0000"
+     ],
+     "answer": "\u0001\u0000\u0000\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0000\u0000\u0001"
+     ],
+     "answer": "\u0001\u0000\u0000\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0000\u0001\u0000"
+     ],
+     "answer": "\u0001\u0000\u0001\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        0,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0000\u0001\u0001"
+     ],
+     "answer": "\u0001\u0000\u0001\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0001\u0000\u0000"
+     ],
+     "answer": "\u0001\u0001\u0000\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        0,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0001\u0000\u0001"
+     ],
+     "answer": "\u0001\u0001\u0000\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        1,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0001\u0001\u0000"
+     ],
+     "answer": "\u0001\u0001\u0001\u0000"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        1,
+        1,
+        1,
+        1
+       ]
+      }
+     ],
+     "args": [
+      "\u0001\u0001\u0001\u0001"
+     ],
+     "answer": "\u0001\u0001\u0001\u0001"
+    },
+    {
+     "t args": [
+      {
+       "tuple": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      }
+     ],
+     "args": [
+      "\u0000\u0000\u0000\u0000\u0000"
+     ],
+     "answer": "\u0000\u0000\u0000\u0000\u0000"
+    },
+    {
+     "args": [
+      "ab"
+     ],
+     "answer": "ab",
+     "example": 0,
+     "t args": [
+      {
+       "tuple": [
+        97,
+        98
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      ""
+     ],
+     "answer": "",
+     "example": 1,
+     "t args": [
+      {
+       "tuple": []
+      }
+     ]
+    },
+    {
+     "args": [
+      "na\u00efve"
+     ],
+     "answer": "na\u00efve",
+     "example": 2,
+     "t args": [
+      {
+       "tuple": [
+        110,
+        97,
+        239,
+        118,
+        101
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      "a"
+     ],
+     "answer": "a",
+     "example": 3,
+     "t args": [
+      {
+       "tuple": [
+        97
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      "hello"
+     ],
+     "answer": "hello",
+     "example": 4,
+     "t args": [
+      {
+       "tuple": [
+        104,
+        101,
+        108,
+        108,
+        111
+       ]
+      }
+     ]
+    },
+    {
+     "args": [
+      "a1b2"
+     ],
+     "answer": "a1b2",
+     "example": 5,
+     "t args": [
+      {
+       "tuple": [
+        97,
+        49,
+        98,
+        50
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "language": "Rust",
+  "adapters": [
+   "inputs where it returns an error are not covered"
+  ],
+  "set aside": 221
+ },
+ "answers asked": 5,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "route": "answers",
+ "asked again": {
+  "rounds": 2,
+  "questions": 0,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": []
+ },
+ "rustc": "1.97.1"
+}

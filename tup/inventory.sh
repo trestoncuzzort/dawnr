@@ -83,9 +83,17 @@ if [ "$SCRATCH_PHYS" != "$SCRATCH_DIR" ]; then
   SCRATCH+=("$SCRATCH_PHYS/$(basename "$SCAN")" "$SCRATCH_PHYS/$(basename "$ERRS")")
 fi
 
+# `find -path` reads its argument as a pattern, so a root whose own path holds a
+# "[", a "*" or a "?" matched nothing: with a root of /mnt/r[1], /proc, /tmp and
+# /sources were inventoried while the header said they were not.
+literal() {
+  local p="${1//\\/\\\\}"
+  p="${p//\*/\\*}"; p="${p//\?/\\?}"; p="${p//\[/\\[}"
+  printf '%s' "$p"
+}
 PRUNE=()
-for d in "${EXCLUDE[@]}"; do PRUNE+=(-path "$BASE/$d" -prune -o); done
-for s in "${SCRATCH[@]}"; do PRUNE+=(-path "$s" -prune -o); done
+for d in "${EXCLUDE[@]}"; do PRUNE+=(-path "$(literal "$BASE/$d")" -prune -o); done
+for s in "${SCRATCH[@]}"; do PRUNE+=(-path "$(literal "$s")" -prune -o); done
 
 # find's verdict used to be discarded twice over: `2>/dev/null` threw away what
 # it said, and the pipe into `sort` threw away that it had said anything at all,
@@ -101,7 +109,7 @@ for s in "${SCRATCH[@]}"; do PRUNE+=(-path "$s" -prune -o); done
 # scan this was. GNU find exits nonzero if ANY path could not be read, which is
 # exactly the condition that makes the completeness claim false. (The scratch
 # files it writes into were made, and excluded from the walk, above.)
-find "$ROOT" "${PRUNE[@]}" \( -type f -o -type l \) -print > "$SCAN" 2> "$ERRS"
+find "$ROOT" "${PRUNE[@]}" \( -type f -o -type l \) -print0 > "$SCAN" 2> "$ERRS"
 FIND_RC=$?
 
 {
@@ -131,13 +139,29 @@ if [ "$FIND_RC" -ne 0 ]; then
   sed 's/^/    /' "$ERRS" >&2
 fi
 
-LC_ALL=C sort "$SCAN" \
-| while read -r f; do
-    rel="${f#$BASE}"
+# A name may hold any byte but "/" and NUL: spaces at either end, which `read`
+# strips unless IFS is empty; a backslash, which makes sha256sum NAME print one
+# before the digest, so the file is hashed on stdin; and a newline or a tab,
+# written as \n and \t, because one line is one file and a layer's diff puts a
+# tab after the path. A symlink's target is the same kind of string and gets the
+# same treatment: a newline in one used to split its line in two, the totals
+# counted the second half as a file, and a diff missed the link when it moved.
+# A name that itself holds \n, \t or \\ has its backslashes doubled, so that no
+# two names print alike; any other backslash (systemd's "\x2d") stays as it is.
+one_line() {
+  local s="$1"
+  case "$s" in *$'\n'*|*$'\t'*|*'\n'*|*'\t'*|*'\\'*) s="${s//\\/\\\\}" ;; esac
+  s="${s//$'\n'/\\n}"
+  printf '%s' "${s//$'\t'/\\t}"
+}
+LC_ALL=C sort -z "$SCAN" \
+| while IFS= read -r -d '' f; do
+    rel="$(one_line "${f#"$BASE"}")"
     if [ -L "$f" ]; then
-      printf -- "-> %-58s %s %8s %s\n" "$(readlink "$f")" "lnk" "-" "$rel"
+      target="$(readlink -n -- "$f"; echo .)"     # the dot keeps a newline at its end
+      printf -- "-> %-58s %s %8s %s\n" "$(one_line "${target%.}")" "lnk" "-" "$rel"
     else
-      read -r h _ <<< "$(sha256sum "$f" 2>/dev/null)"
+      read -r h _ <<< "$({ sha256sum < "$f"; } 2>/dev/null)"
       m=$(stat -c %a "$f" 2>/dev/null || echo "???")
       s=$(stat -c %s "$f" 2>/dev/null || echo 0)
       printf "%s %s %8s %s\n" "${h:-UNREADABLE}" "$m" "$s" "$rel"

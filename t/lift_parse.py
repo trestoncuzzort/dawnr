@@ -1515,29 +1515,22 @@ class _Parser:
         return left
 
     def _parse_orand(self) -> Expr:
-        left = self._parse_not()
+        left = self._parse_rel()
         if self.at("&&"):
             line = self.cur.line
             args = [left]
             while self.at("&&"):
                 self.advance()
-                args.append(self._parse_not())
+                args.append(self._parse_rel())
             return NaryBool(line, "&&", tuple(args))
         if self.at("||"):
             line = self.cur.line
             args = [left]
             while self.at("||"):
                 self.advance()
-                args.append(self._parse_not())
+                args.append(self._parse_rel())
             return NaryBool(line, "||", tuple(args))
         return left
-
-    def _parse_not(self) -> Expr:
-        if self.at("!"):
-            line = self.cur.line
-            self.advance()
-            return Unary(line, "!", self._parse_not())
-        return self._parse_rel()
 
     def _at_disjoint_op(self) -> bool:
         """Set/multiset disjointness ("A !! B") is two adjacent "!"
@@ -1593,10 +1586,12 @@ class _Parser:
         return left
 
     def _parse_unary(self) -> Expr:
-        if self.at("-"):
+        # `!` binds as tightly as `-` (Reference Manual, "Unary Operators"): `!a == b == c` is `(!a == b) && (b == c)`.
+        # It stood above the relations until 2026-12-19, which read that chain as `!(a == b == c)` and refused `a == !b`.
+        if self.cur.text in ("-", "!"):
             line = self.cur.line
-            self.advance()
-            return Unary(line, "-", self._parse_unary())
+            op = self.advance().text
+            return Unary(line, op, self._parse_unary())
         return self._parse_primary()
 
     def _type_args_then_call(self) -> int:

@@ -1,8 +1,8 @@
 # dawnr releases
 
 Releases are numbered dawnr MAJOR.MINOR.PATCH and published as GitHub releases tagged vMAJOR.MINOR.PATCH. `dawnr
-version` prints the release a checkout is. `install.sh` installs the model of the latest release by default;
-`./install.sh --release v6.0.0` installs one release's model, and `--model FILE` uses a local file.
+version` prints the release a checkout is. `install.sh` does not install a model any more: dawnr uses the provider you
+connect with `dawnr model connect`. The next paragraph says how the installer of 6.0.2 and earlier read a release.
 
 Every release carries `dawnr.sha256`, the model manifest: one line per model file, its SHA-256 and either its name in
 the same release or the URL where an earlier release of this repository published it. A release that keeps its model
@@ -29,7 +29,7 @@ manifest lists the model files 6.0.0 published, so nothing was uploaded twice.
 
 **dawnr 6.0.0** (tag `v6.0.0`) was the first versioned release. Its model is the October 5 model, byte for byte, under version
 names ([card](MODEL-CARD-dawnr-6.0.md)); what is new is the application at that tag, the version it carries, the
-installer, and the correction of the October 22 to 23 readings ([CORRECTIONS.md](../CORRECTIONS.md)). Weight
+installer, and the correction of the October 22 to 23 readings ([CORRECTIONS.md](../docs/CORRECTIONS.md)). Weight
 experiment A and its inputs remain recorded. The current two-seed model candidate
 is training on the audited Cohere-curated dataset
 ([registration](../t/PREDICT-2026-10-29-cohere-curated-candidate.md)).

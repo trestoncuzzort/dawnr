@@ -330,7 +330,7 @@ def main(argv=None) -> int:
     started = time.monotonic()
     if a.rescore:
         earlier = json.loads(a.rescore.with_name(a.rescore.name.replace(".rows.jsonl", ".json")).read_text())
-        old_rows = [json.loads(line) for line in a.rescore.read_text(encoding="utf-8").splitlines() if line.strip()]
+        old_rows = [json.loads(line) for line in a.rescore.read_text(encoding="utf-8").split("\n") if line.strip()]
         dev_rows = {r["task_id"]: r for r in old_rows if r["set"] == "dev"}
         val_rows = [r for r in old_rows if r["set"] == "val"]
         out: dict = {"model": earlier["model"], "max_tokens": earlier["max_tokens"], "decoding": "greedy",
@@ -440,7 +440,7 @@ def main(argv=None) -> int:
                       "proof": "not asked (the proof tiers need Dafny; rl_reward.prove)"}
 
     if a.conversations is not None:
-        convs = [json.loads(line) for line in a.conversations.read_text(encoding="utf-8").splitlines() if line.strip()]
+        convs = [json.loads(line) for line in a.conversations.read_text(encoding="utf-8").split("\n") if line.strip()]
         val = [c for c in convs if c.get("split") == "val"]
         if a.val:
             val = val[:a.val]

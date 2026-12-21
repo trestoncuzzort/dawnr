@@ -1,0 +1,99 @@
+{
+ "fn": "bfs",
+ "tests": [
+  "assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])",
+  "assert bfs([[3], [], [1, 2]], 0, 0, [1]) == (False, [18446744073709551615])",
+  "assert bfs([[1]], 0, 7, [1]) == (False, [18446744073709551615])"
+ ],
+ "refused": [
+  "answer 1: does not parse ('forall' does not start an expression [Expr])",
+  "answer 2: does not parse ('forall' does not start an expression [Expr])",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse ('forall' does not start an expression [Expr])",
+  "answer 5: does not parse ('forall' does not start an expression [Expr])",
+  "specification 1: it does not parse (unexpected character '!' [Id])",
+  "specification 2: it does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 3: `found.0 ==> (exists i in [0, len(graph)) . graph[i][sink] > 0 and parent[sink] == i); found.0 ==> (forall i in [0, len(graph)) . i != sink ==> (exists j in [0, len(graph)) . graph[j][i] > 0 and parent[i] == j)); not found.0 ==> (forall i in [0, len(graph)) . graph[parent[i]][i] == 0 or parent[i] == len(graph))` is false at your function's own answer `bfs([[1]], 0, 7, [1]) == (False, [18446744073709551615])`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`found.0 ==> (exists i in [0, len(graph)) . graph[i][sink] > 0 and parent[sink] == i); found.0 ==> (forall i in [0, len(graph)) . i != sink ==> (exists j in [0, len(graph)) . graph[j][i] > 0 and parent[i] == j)); not found.0 ==> (forall i in [0, len(graph)) . graph[parent[i]][i] == 0 or parent[i] == len(graph))` is false at your function's own answer `bfs([[1]], 0, 7, [1]) == (False, [18446744073709551615])`",
+   "at": "bfs([[1]], 0, 7, [1]) == (False, [18446744073709551615])",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 5
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 5
+   },
+   "spec": "t 1\ntask f(graph: seq<seq>, source: int, sink: int, parent: seq) returns (found: (bool, seq))\n  requires source >= 0\n  requires sink >= 0\n  requires len(graph) > 0\n  requires len(parent) == len(graph)\n  ensures found.0 ==> (exists i in [0, len(graph)) . graph[i][sink] > 0 and parent[sink] == i)\n  ensures found.0 ==> (forall i in [0, len(graph)) . i != sink ==> (exists j in [0, len(graph)) . graph[j][i] > 0 and parent[i] == j))\n  ensures not found.0 ==> (forall i in [0, len(graph)) . graph[parent[i]][i] == 0 or parent[i] == len(graph))\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the answer is the returned value with the changed argument `parent`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`bfs([[1]], 0, 7, [1]) == (False, [18446744073709551615])`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

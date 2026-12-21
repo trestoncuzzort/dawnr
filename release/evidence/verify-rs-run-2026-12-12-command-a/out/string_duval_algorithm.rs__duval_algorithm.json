@@ -1,0 +1,93 @@
+{
+ "fn": "duval_algorithm",
+ "tests": [
+  "assert duval_algorithm('ab') == ['ab']",
+  "assert duval_algorithm('') == []",
+  "assert duval_algorithm('na\u00efve') == ['n', 'a\u00efve']",
+  "assert duval_algorithm('a') == ['a']",
+  "assert duval_algorithm('hello') == ['h', 'ello']",
+  "assert duval_algorithm('Hello World') == ['Hello', ' World']"
+ ],
+ "refused": [
+  "answer 1: does not parse ('t' does not start an expression [Expr])",
+  "answer 2: does not parse (expected ']', found ')' [Expr])",
+  "answer 3: not well formed (>= compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))",
+  "answer 4: not well formed (< compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))",
+  "answer 5: does not parse (expected ')', found 'for' [Expr])",
+  "specification 1: it does not parse (expected ')', found 'for' [Expr])",
+  "specification 2: it does not parse (expected ')', found 'for' [Expr])",
+  "specification 3: `s == [].join(r); forall i in [0, len(r)) . forall j in [1, len(r[i])) . r[i][0] <= r[i][j]; forall i in [0, len(r)) . (forall j in [1, len(r[i])) . r[i][0] == r[i][j]) ==> len(r[i]) == 1 or i + 1 == len(r)` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('t' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (>= compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (< compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'for' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'for' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'for' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`s == [].join(r); forall i in [0, len(r)) . forall j in [1, len(r[i])) . r[i][0] <= r[i][j]; forall i in [0, len(r)) . (forall j in [1, len(r[i])) . r[i][0] == r[i][j]) ==> len(r[i]) == 1 or i + 1 == len(r)` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: seq<seq>)\n  ensures s == [].join(r)\n  ensures forall i in [0, len(r)) . forall j in [1, len(r[i])) . r[i][0] <= r[i][j]\n  ensures forall i in [0, len(r)) . (forall j in [1, len(r[i])) . r[i][0] == r[i][j]) ==> len(r[i]) == 1 or i + 1 == len(r)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

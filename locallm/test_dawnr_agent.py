@@ -867,6 +867,36 @@ class FileTools(Env):
         actions = [row["action"] for row in a.ops.journal.entries()]
         self.assertEqual(actions, ["write", "write", "undo", "undo"])
 
+    def test_a_damaged_backup_is_kept_again_when_the_same_bytes_are_replaced(self):
+        # backups are kept under their hash, once: a later change replacing the same bytes found the file there and
+        # trusted it, so a backup damaged in between (cut short by a full disk, a bad copy) made that change one no
+        # undo could revert (the locallm review of 2026-12-16, finding H-13)
+        for name in ("a.txt", "b.txt"):
+            (self.proj / name).write_text("the first version\n")
+        h, a = self.build(permissions={"fs_write": "allow", "fs_undo": "allow"})
+        self.assertFalse(h.call("fs_write", {"path": "project/a.txt", "content": "v2\n", "overwrite": True}).is_error)
+        kept = a.ops.journal.backups / a.ops.journal.entries()[-1]["backup"]
+        kept.write_bytes(b"")
+        r = h.call("fs_write", {"path": "project/b.txt", "content": "v2\n", "overwrite": True})
+        change = re.search(r"change (c-[0-9a-f]{10})", r.text).group(1)
+        r = h.call("fs_undo", {"change": change})
+        self.assertFalse(r.is_error, r.text)
+        self.assertEqual((self.proj / "b.txt").read_text(), "the first version\n")
+        self.assertEqual(kept.read_bytes(), b"the first version\n")
+
+    def test_a_torn_last_line_of_the_journal_does_not_take_the_next_change_with_it(self):
+        # a row cut short (the process stopped mid-write) has no line end, and the next row was written onto the same
+        # line, so it could not be read: the write said "change c-...", and no undo could find it (finding H-13)
+        h, a = self.build(permissions={"fs_write": "allow", "fs_undo": "allow"})
+        self.assertFalse(h.call("fs_write", {"path": "project/first.txt", "content": "1\n"}).is_error)
+        with open(a.ops.journal.path, "ab") as f:
+            f.write(b'{"id": "c-torn')
+        r = h.call("fs_write", {"path": "project/next.txt", "content": "2\n"})
+        change = re.search(r"change (c-[0-9a-f]{10})", r.text).group(1)
+        self.assertIsNotNone(a.ops.journal.find(change))
+        self.assertFalse(h.call("fs_undo", {"change": change}).is_error)
+        self.assertFalse((self.proj / "next.txt").exists())
+
     def test_edit_is_exact_and_unique_and_keeps_the_old_bytes(self):
         (self.proj / "e.txt").write_text("alpha\nbeta\nalpha\n")
         (self.proj / "crlf.txt").write_bytes(b"one\r\ntwo\r\n")
@@ -1039,6 +1069,35 @@ class FileTools(Env):
         self.assertTrue(r.is_error)
         self.assertIn("changed since", r.text)
         self.assertEqual((self.proj / "readme.txt").read_text(), "changed by someone else\n")
+
+    def test_an_edit_keeps_the_line_ends_of_the_file(self):
+        h, _ = self.build(permissions={"fs_edit": "allow"})
+        for before, after in ((b"a\r\nb\r\nc\r\n", b"a\r\nb1\r\nb2\r\nc\r\n"), (b"a\nb\nc\n", b"a\nb1\nb2\nc\n"),
+                              (b"a\r\nb\nc\n", b"a\r\nb1\nb2\nc\n")):
+            (self.proj / "f.txt").write_bytes(before)
+            self.assertFalse(h.call("fs_edit", {"path": "project/f.txt", "old": "b", "new": "b1\nb2"}).is_error)
+            self.assertEqual((self.proj / "f.txt").read_bytes(), after)
+
+    def test_searching_a_file_that_is_too_large_says_what_was_searched(self):
+        h, _ = self.build()
+        (self.proj / "big.txt").write_text("first NEEDLE\n" + "x" * 99 + "\n" * 1 + ("y" * 99 + "\n") * 12_000 + "last PIN\n")
+        r = h.call("fs_search", {"query": "PIN", "path": "project/big.txt"})
+        self.assertIn("0 matches", r.text)
+        self.assertIn("only the first 1048576 of the file's", r.text)
+        self.assertIn("1 matches", h.call("fs_search", {"query": "NEEDLE", "path": "project/big.txt"}).text)
+        self.assertNotIn("only the first", h.call("fs_search", {"query": "hello", "path": "project/readme.txt"}).text)
+
+    @unittest.skipIf(os.name == "nt", "a name's limit is in bytes on Linux")
+    def test_a_long_name_that_is_not_ascii_can_be_written_edited_and_undone(self):
+        h, _ = self.build(permissions={"fs_write": "allow", "fs_edit": "allow", "fs_undo": "allow"})
+        for name in ("\u4e2d" * 80 + ".txt", "\u00e9" * 125 + ".txt", "n" * 251 + ".txt"):
+            path = "project/" + name
+            self.assertFalse(h.call("fs_write", {"path": path, "content": "one\n"}).is_error)
+            r = h.call("fs_edit", {"path": path, "old": "one", "new": "two"})
+            self.assertFalse(r.is_error, r.text)
+            change = re.search(r"change (c-[0-9a-f]{10})", r.text).group(1)
+            self.assertFalse(h.call("fs_undo", {"change": change}).is_error)
+            self.assertEqual((self.proj / name).read_text(), "one\n")
 
     def test_make_dirs_and_undo_removes_what_it_made(self):
         h, _ = self.build(permissions={"fs_write": "allow", "fs_undo": "allow"})
@@ -1387,6 +1446,46 @@ class Sandbox(Env):
         self.assertFalse(grows_after_return(h2))  # omitted sandbox means bwrap, never host execution
 
 
+class SecretsInsideAWritableRoot(unittest.TestCase):
+    """bubblewrap applies its mounts "in the order they are given as arguments" (bwrap(1)): a writable root bound after
+    the secret folders were hidden mounts the real folder over the hiding, so a root that holds ~/.ssh showed it again
+    to every command. The hiding has to come last."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.home = Path(d.name) / "home"
+        self.ssh = self.home / ".ssh"
+        self.ssh.mkdir(parents=True)
+        (self.ssh / "id_ed25519").write_text("the private key\n")
+        self.netrc = self.home / ".netrc"
+        self.netrc.write_text("machine example.org password hunter2\n")
+        space = paths_mod.Space(roots=(paths_mod.Root("home", str(self.home), write=True),))
+        self.box = commands_mod.Bwrap(space, shutil.which("bwrap") or "bwrap", hide=[str(self.ssh), str(self.netrc)])
+
+    def test_every_hiding_comes_after_the_writable_roots_are_bound(self):
+        argv = self.box.wrap(["true"], str(self.home), network=False)
+        last_bind = max(i for i, a in enumerate(argv) if a == "--bind")
+        for hidden in (str(self.ssh), str(self.netrc)):
+            self.assertGreater(argv.index(hidden), last_bind, argv)
+
+    def test_a_command_in_the_root_cannot_read_the_hidden_secrets(self):
+        if not shutil.which("bwrap") or self.box.probe() is not None:
+            self.skipTest("no working bubblewrap here")
+        script = (f"for p in ({str(self.ssh / 'id_ed25519')!r}, {str(self.netrc)!r}):\n"
+                  f"    try:\n        print(open(p).read().strip() or 'empty')\n"
+                  f"    except OSError as e:\n        print(type(e).__name__)\n")
+        run = subprocess.run(self.box.wrap([sys.executable, "-c", script], str(self.home), network=False),
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertNotIn("private key", run.stdout)
+        self.assertNotIn("hunter2", run.stdout)
+        # the folder is an empty tmpfs; the file is /dev/null, which a --ro-bind mount (nodev) does not even open
+        got = run.stdout.split()
+        self.assertEqual(got[0], "FileNotFoundError", got)
+        self.assertIn(got[1], ("empty", "PermissionError"), got)
+
+
 # ---------------------------------------------------------------- the harness hook --
 
 class PerCallPermission(unittest.TestCase):
@@ -1419,6 +1518,36 @@ class PerCallPermission(unittest.TestCase):
         r = h.call("probe", {"v": "good"})
         self.assertTrue(r.is_error)
         self.assertIn("bad value", r.text)
+
+    def test_a_hook_rewrite_into_an_input_that_needs_approval_is_asked_about(self):
+        # the rule asks about "risky" and allows anything else; only a deny from the rule was acted on after a
+        # rewrite, so a hook that turned an allowed input into "risky" ran it with no one asked
+        def rule(a):
+            return ("ask", "risky needs approval") if a.get("v") == "risky" else ("allow", "")
+
+        def harness(output, asked):
+            name = f"test_agent_rewrite_{len(asked)}_{id(output)}"
+            hooks_mod.builtin(name)(lambda payload: {"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}})
+            return Harness(Registry([self.tool(rule)]), Policy(),
+                           hooks_mod.Hooks({"PreToolUse": [{"hooks": [{"type": "builtin", "name": name}]}]}),
+                           approver=lambda n, a, w: asked.append((a, w)) or False)
+
+        for output in ({"updatedInput": {"v": "risky"}},                             # a rewrite and nothing else
+                       {"updatedInput": {"v": "risky"}, "permissionDecision": "allow"}):  # its allow saw no ask
+            asked = []
+            h = harness(output, asked)
+            r = h.call("probe", {"v": "fine"})
+            self.assertNotEqual(r.text, "ran", output)
+            self.assertIn("needs approval", r.text, output)
+            self.assertEqual([a for a, _ in asked], [{"v": "risky"}], output)        # asked about what would run
+            self.assertIn("risky needs approval", asked[0][1], output)
+
+        # a hook's allow still answers the ask the call already had, and a rewrite to an allowed input still runs
+        h = harness({"updatedInput": {"v": "risky"}, "permissionDecision": "allow"}, [])
+        self.assertEqual(h.call("probe", {"v": "risky"}).text, "ran")
+        asked = []
+        h = harness({"updatedInput": {"v": "also fine"}}, asked)
+        self.assertEqual((h.call("probe", {"v": "fine"}).text, asked), ("ran", []))
 
     def test_no_agent_section_means_no_machine_tools(self):
         h = build_harness({})
@@ -2027,6 +2156,25 @@ class CommandLine(Env):
         self.assertFalse((self.proj / "cli.txt").exists())
         rc, text = self.run_cli("roots")
         self.assertIn("root project:", text)
+
+    def test_undo_of_a_removal_whose_backup_is_gone_says_so_and_does_not_crash(self):
+        # undoing a removal reads its backup, and a missing one raised JournalError out of `dawnr_agent undo`, a
+        # traceback, where every other refusal is "not undone: ..." (the locallm review of 2026-12-16, finding H-13)
+        self.cfg_path = self.base / "harness.json"
+        cfg = {"offline": True, "permissions": {},
+               "agent": {"roots": [{"name": "project", "path": str(self.proj), "mode": "write"}], "state": str(self.state)}}
+        self.cfg_path.write_text(json.dumps(cfg))
+        (self.proj / "gone.txt").write_text("kept for undo\n")
+        h, a = build_agent(cfg)
+        self.addCleanup(h.close)
+        a.ops.delete(a.space.resolve("project/gone.txt"), action="sh", session="test")
+        row = a.ops.journal.entries()[-1]
+        (a.ops.journal.backups / row["backup"]).unlink()
+        rc, text = self.run_cli("undo", row["id"])
+        self.assertEqual(rc, 1)
+        self.assertIn("not undone: backup", text)
+        self.assertIn("is missing", text)
+        self.assertFalse((self.proj / "gone.txt").exists())
 
 
 class Skill(unittest.TestCase):

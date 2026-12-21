@@ -1,0 +1,135 @@
+{
+ "fn": "rod_cut",
+ "tests": [
+  "assert rod_cut([1, 2, 3]) == 3",
+  "assert rod_cut([]) == 0",
+  "assert rod_cut([1]) == 1",
+  "assert rod_cut([3, 1, 2]) == 9",
+  "assert rod_cut([2, 2]) == 4"
+ ],
+ "refused": [
+  "answer 1: not well formed (dp[...] := writes dp, not an array parameter named in modifies)",
+  "answer 2: not well formed (dp[...] := writes dp, not an array parameter named in modifies)",
+  "answer 3: not well formed (dp[...] := writes dp, not an array parameter named in modifies)",
+  "answer 4: not well formed (dp[...] := writes dp, not an array parameter named in modifies)",
+  "answer 5: not well formed (dp[...] := writes dp, not an array parameter named in modifies)",
+  "specification 1: `r >= 0; r == max_profit(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`",
+  "specification 2: `r >= 0; r == max_profit(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`",
+  "specification 3: `r >= 0; r == max_profit(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (dp[...] := writes dp, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (dp[...] := writes dp, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (dp[...] := writes dp, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (dp[...] := writes dp, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (dp[...] := writes dp, not an array parameter named in modifies)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= 0; r == max_profit(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`",
+   "at": "rod_cut([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.96,
+    "tests": 5,
+    "mutants": 50
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= 0; r == max_profit(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`",
+   "at": "rod_cut([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.96,
+    "tests": 5,
+    "mutants": 50
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r >= 0; r == max_profit(prices, len(prices))` is false at your function's own answer `rod_cut([1, 2, 3]) == 3`",
+   "at": "rod_cut([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.96,
+    "tests": 5,
+    "mutants": 50
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.96,
+    "tests": 5,
+    "mutants": 50
+   },
+   "spec": "t 1\ngate loops\ntask f(prices: seq) returns (r: int)\n  requires forall i in [0, len(prices)) . prices[i] >= 0\n  ensures r >= 0\n  ensures r == max_profit(prices, len(prices))\nspec fun max_profit(prices: seq, n: int): int\n  decreases n\n= if n == 0 then 0 else prices[n - 1] + max_profit(prices, n - 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.96,
+    "tests": 5,
+    "mutants": 50
+   },
+   "spec": "t 1\ngate loops\ntask f(prices: seq) returns (r: int)\n  requires forall i in [0, len(prices)) . prices[i] >= 0\n  ensures r >= 0\n  ensures r == max_profit(prices, len(prices))\nspec fun max_profit(prices: seq, n: int): int\n  decreases n\n= if n == 0 then 0 else prices[n - 1] + max_profit(prices, n - 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.96,
+    "tests": 5,
+    "mutants": 50
+   },
+   "spec": "t 1\ngate loops\ntask f(prices: seq) returns (r: int)\n  requires forall i in [0, len(prices)) . prices[i] >= 0\n  ensures r >= 0\n  ensures r == max_profit(prices, len(prices))\nspec fun max_profit(prices: seq, n: int): int\n  decreases n\n= if n == 0 then 0 else prices[n - 1] + max_profit(prices, n - 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`rod_cut([1, 2, 3]) == 3`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

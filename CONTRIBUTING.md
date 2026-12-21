@@ -1,25 +1,27 @@
 # Contributing
 
-This is a research repository under a research-use license (see LICENSE), not an open-source project taking
-feature work. What is genuinely useful:
+dawnr is open source under the MIT License (see LICENSE). Issues and pull requests are welcome; for a larger
+change, open an issue first so the approach can be agreed before the work. What helps most:
 
 - **A number you could not reproduce.** Say which script, which machine, and what you got instead.
 - **A counterexample.** A task all seven checkers accept whose specification does not hold, or a twin they fail
   to refute. That is the highest-value bug report here.
 - **A lowering gap with a witness.** An abstain or a timeout that should be a verdict, with the task attached.
 
-If you open a pull request, you agree that your contribution is licensed under LICENSE like the rest of the
-Work, that you have the right to license it, and that the copyright holder may also relicense it as part of a
-commercial license of the whole Work. Contributions that cannot be licensed on those terms cannot be merged.
+A pull request is licensed under the MIT License like the rest of the repository (GitHub's terms of service say
+the same, section D.6). Send only what you have the right to license that way.
 
 Two conventions the repository holds to: no number without the script that measured it, and no em-dashes in
 prose.
 
 ## Running the tests
 
+They need pytest 8.2 or newer (`python3 -m pip install "pytest>=8.2"`). Some files are plain functions and some are
+`unittest` classes; pytest runs both.
+
 ```bash
 cd t
-ls test_*.py | grep -v test_lab_gui | sed 's/\.py$//' | xargs python3 -m unittest
+python3 -m pytest --ignore=test_lab_gui.py
 ```
 
 And the model builder's own tests, which the command above does not reach
@@ -27,17 +29,17 @@ because it only looks inside `t/`:
 
 ```bash
 cd locallm
-ls test_*.py | sed 's/\.py$//' | xargs python3 -m unittest
+python3 -m pytest --continue-on-collection-errors
 ```
 
-On a machine without torch that reports 102 tests and 20 errors, and every one of
-the 20 is `ModuleNotFoundError: No module named 'torch'` raised while *importing*
-the test module, not a failure in anything. The two that cover the window's own
-look and its front page are written to need neither torch nor a display, so they
-run anywhere:
+On a machine without torch some files stop while being collected, with
+`ModuleNotFoundError: No module named 'torch'`: that is the missing package and
+not a failure in anything. The two that cover the window's own look and its front
+page need neither torch nor a display. They do need Tk, which Linux packages apart
+from Python (`python3-tk` on Debian and Ubuntu), and they are skipped without it:
 
 ```bash
-cd locallm && python3 -m unittest test_look test_home
+cd locallm && python3 -m pytest test_look.py test_home.py
 ```
 
 ### On macOS, and why it is not optional

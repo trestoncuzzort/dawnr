@@ -1,0 +1,142 @@
+{
+ "fn": "gcd_extended",
+ "tests": [
+  "assert gcd_extended(2, 2) == (2, 1, 0)",
+  "assert gcd_extended(0, 0) == (0, 0, 1)",
+  "assert gcd_extended(1, 1) == (1, 1, 0)",
+  "assert gcd_extended(5, 5) == (5, 1, 0)",
+  "assert gcd_extended(-1, -1) == (-1, 1, 0)",
+  "assert gcd_extended(10, 10) == (10, 1, 0)"
+ ],
+ "refused": [
+  "answer 1: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 2: does not parse (expected 'id', found 't' [Stmt])",
+  "answer 3: does not parse ('var' does not start an expression [Expr])",
+  "answer 4: fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: it returns [2, -1, 1])",
+  "answer 5: not well formed (unbound var b)",
+  "specification 2: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 1: `len(r) == 3; r[0] == a or r[0] == m or a == 0 and r[0] == m or m == 0 and r[0] == a; a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(7, 10) == [1, 3, -2]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: it returns [2, -1, 1])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var b)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`len(r) == 3; r[0] == a or r[0] == m or a == 0 and r[0] == m or m == 0 and r[0] == a; a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(7, 10) == [1, 3, -2]`",
+   "at": "gcd_extended(7, 10) == [1, 3, -2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     7,
+     10
+    ],
+    "reference_said": [
+     1,
+     3,
+     -2
+    ],
+    "agreed_before": 2
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 43
+   },
+   "spec": "t 1\ntask f(a: int, m: int) returns (r: seq)\n  ensures len(r) == 3\n  ensures r[0] == a or r[0] == m or a == 0 and r[0] == m or m == 0 and r[0] == a\n  ensures a * r[1] + m * r[2] == r[0]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      7,
+      10
+     ],
+     "reference_said": [
+      1,
+      3,
+      -2
+     ],
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`gcd_extended(7, 10) == [1, 3, -2]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,869 @@
+{
+ "fn": "mod_pow",
+ "tests": [
+  "assert mod_pow(4, 13, 497) == 445",
+  "assert mod_pow(2, 10, 1000) == 24",
+  "assert mod_pow(3, 5, 7) == 5"
+ ],
+ "refused": [
+  "answer 1: not well formed (task decreases without a self-call)",
+  "answer 2: not well formed (task decreases without a self-call)",
+  "answer 3: not well formed (task decreases without a self-call)",
+  "answer 4: does not parse (expected 'else', found 'mod' [Expr])",
+  "answer 5: not well formed (task decreases without a self-call)",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1, body 1: no prover proved it",
+  "specification 1, body 2: no prover proved it",
+  "specification 1, body 3: no prover proved it",
+  "specification 3, body 1: no prover proved it",
+  "specification 3, body 2: no prover proved it",
+  "specification 3, body 3: no prover proved it",
+  "answer 1, asked again: no prover proved it",
+  "answer 2, asked again: it does not answer as your function does (`mod_pow(*[0, 0, 1]) == 1` is the program's answer, not yours)",
+  "answer 3, asked again: it does not answer as your function does (`mod_pow(*[0, 0, 1]) == 1` is the program's answer, not yours)",
+  "answer 4, asked again: not well formed (task decreases without a self-call)",
+  "answer 4, asked again 2 times: it does not answer as your function does (`mod_pow(*[0, 0, 1]) == 1` is the program's answer, not yours)",
+  "answer 5, asked again: no prover proved it",
+  "specification 2, asked again, body 1: no prover proved it",
+  "specification 2, asked again, body 2: no prover proved it",
+  "specification 2, asked again, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'else', found 'mod' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "timeout / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "timeout / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "timeout / timeout",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "timeout / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "timeout / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`mod_pow(*[0, 0, 1]) == 1` is the program's answer, not yours)",
+   "inputs": 262,
+   "first": "assert mod_pow(*[0, 0, 1]) == 1",
+   "seeding": {
+    "attempted": 381,
+    "already drawn": 21,
+    "added": 200,
+    "mined literals": 32,
+    "probed literals": 32,
+    "skipped literals": {},
+    "skipped inputs": {
+     "outside requires": 160
+    }
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`mod_pow(*[0, 0, 1]) == 1` is the program's answer, not yours)",
+   "inputs": 331,
+   "first": "assert mod_pow(*[0, 0, 1]) == 1",
+   "seeding": {
+    "attempted": 381,
+    "already drawn": 17,
+    "added": 200,
+    "mined literals": 32,
+    "probed literals": 32,
+    "skipped literals": {},
+    "skipped inputs": {
+     "outside requires": 164
+    }
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`mod_pow(*[0, 0, 1]) == 1` is the program's answer, not yours)",
+   "inputs": 331,
+   "first": "assert mod_pow(*[0, 0, 1]) == 1",
+   "seeding": {
+    "attempted": 381,
+    "already drawn": 17,
+    "added": 200,
+    "mined literals": 32,
+    "probed literals": 32,
+    "skipped literals": {},
+    "skipped inputs": {
+     "outside requires": 164
+    }
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / unproved",
+    "verus": "timeout / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 40
+   },
+   "spec": "t 1\ngate loops\ntask f(base: int, exp: int, modulus: int) returns (r: int)\n  requires modulus > 1\n  requires exp >= 0\n  requires base >= 0\n  ensures r >= 0\n  ensures r < modulus\n  ensures r == pow_mod(base, exp, modulus)\nspec fun pow_mod(b: int, e: int, m: int): int\n  decreases e\n= if e == 0 then 1 else if e % 2 == 0 then pow_mod(b * b % m, e / 2, m) else b % m * pow_mod(b * b % m, (e - 1) / 2, m) % m\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 96,
+     "outside_requires": 3,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1058,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 252,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 58,
+      "outside_requires": 2,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 737,
+      "mutants_accepted": 0,
+      "cross_rejected": 164,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 58,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 737,
+     "mutants_accepted": 0,
+     "cross_rejected": 164,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 40
+   },
+   "spec": "t 1\ntask f(base: int, exp: int, modulus: int) returns (r: int)\n  requires modulus > 1\n  requires exp >= 0\n  ensures r == powmod(base, exp, modulus)\nspec fun powmod(b: int, e: int, m: int): int\n  decreases e\n= if e == 0 then 1 else if e % 2 == 0 then powmod(b * b % m, e / 2, m) else b * powmod(b * b % m, (e - 1) / 2, m) % m\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 96,
+     "outside_requires": 3,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1058,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 252,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 58,
+      "outside_requires": 2,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 737,
+      "mutants_accepted": 0,
+      "cross_rejected": 164,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 58,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 737,
+     "mutants_accepted": 0,
+     "cross_rejected": 164,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 40
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(base: int, exp: int, modulus: int) returns (r: int)\n  requires modulus >= 1\n  requires base >= 0\n  requires exp >= 0\n  ensures r == pow_mod(base, exp, modulus)\n  ensures r >= 0\n  ensures r < modulus\nspec fun pow_mod(b: int, e: int, m: int): int\n  decreases e\n= if m == 1 then 0 else if e == 0 then 1 else if e % 2 == 0 then pow_mod(b * b % m, e / 2, m) else b * pow_mod(b, e - 1, m) % m\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1085,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 260,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 755,
+      "mutants_accepted": 0,
+      "cross_rejected": 170,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 755,
+     "mutants_accepted": 0,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 9,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1085,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 260,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 755,
+      "mutants_accepted": 0,
+      "cross_rejected": 170,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 755,
+     "mutants_accepted": 0,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1085,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 260,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 755,
+      "mutants_accepted": 0,
+      "cross_rejected": 170,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 755,
+     "mutants_accepted": 0,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 3, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1085,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 260,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 755,
+      "mutants_accepted": 0,
+      "cross_rejected": 170,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 755,
+     "mutants_accepted": 0,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 4, asked again 2 times",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1085,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 260,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 755,
+      "mutants_accepted": 0,
+      "cross_rejected": 170,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 755,
+     "mutants_accepted": 0,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1085,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 260,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 1,
+     "domain_admitted": 0,
+     "reference_ran": 99,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 755,
+      "mutants_accepted": 0,
+      "cross_rejected": 170,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 755,
+     "mutants_accepted": 0,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

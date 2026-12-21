@@ -1,0 +1,274 @@
+{
+ "fn": "steinhaus_johnson_trotter_permute",
+ "tests": [
+  "assert steinhaus_johnson_trotter_permute([1, 2, 3]) == [[1, 2, 3], [2, 1, 3], [3, 1, 2], [1, 3, 2], [2, 3, 1], [3, 2, 1]]",
+  "assert steinhaus_johnson_trotter_permute([]) == [[]]",
+  "assert steinhaus_johnson_trotter_permute([1]) == [[1]]",
+  "assert steinhaus_johnson_trotter_permute([3, 1, 2]) == [[3, 1, 2], [1, 3, 2], [2, 3, 1], [3, 2, 1], [1, 2, 3], [2, 1, 3]]",
+  "assert steinhaus_johnson_trotter_permute([2, 2]) == [[2, 2], [2, 2]]",
+  "assert steinhaus_johnson_trotter_permute([-1, 5, 0, 4]) == [[-1, 5, 0, 4], [5, -1, 0, 4], [0, -1, 5, 4], [-1, 0, 5, 4], [5, 0, -1, 4], [0, 5, -1, 4], [4, 5, -1, 0], [5, 4, -1, 0], [-1, 4, 5, 0], [4, -1, 5, 0], [5, -1, 4, 0], [-1, 5, 4, 0], [-1, 0, 4, 5], [0, -1, 4, 5], [4, -1, 0, 5], [-1, 4, 0, 5], [0, 4, -1, 5], [4, 0, -1, 5], [4, 0, 5, -1], [0, 4, 5, -1], [5, 4, 0, -1], [4, 5, 0, -1], [0, 5, 4, -1], [5, 0, 4, -1]]"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 2: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 3: fails a test (`assert steinhaus_johnson_trotter_permute([1, 2, 3]) == [[1, 2, 3], [2, 1, 3], [3, 1, 2], [`: undefined)",
+  "answer 4: not well formed (direction[...] := writes direction, not an array parameter named in modifies)",
+  "answer 5: does not parse (expected 'id', found '(' [Stmt])",
+  "specification 1: `forall i in [0, len(r)) . len(r[i]) == len(a); forall i in [0, len(r)) . forall j in [0, len(a)) . exists k in [0, len(a)) . r[i][j] == a[k]; forall i in [0, len(r)) . forall j in [0, len(a)) . forall k in [0, len(a)) . r[i][j] == a[k] and j != k ==> (exists l in [0, len(r)) . r[l] == r[i][0..j] + [a[k]] + r[i][j + 1..len(r[i])])` says too little: it accepts 76% of the wrong results tried on your examples",
+  "specification 3: `forall i in [0, len(r)) . len(r[i]) == len(a); forall i in [0, len(r)) . forall j in [0, len(a)) . exists k in [0, len(a)) . r[i][j] == a[k]; forall i in [0, len(r)) . forall j in [0, len(a)) . forall k in [0, len(a)) . r[i][j] == r[i][k] ==> j == k or (forall l in [0, len(r)) . r[l][j] == r[l][k])` says too little: it accepts 76% of the wrong results tried on your examples",
+  "specification 2: `len(r) == factorial(len(a)); forall i in [0, len(r)) . len(r[i]) == len(a); forall i in [0, len(r)) . is_permutation(a, r[i]); forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]` is false at your function's own answer `steinhaus_johnson_trotter_permute([2, 4, 2]) == [[2, 4, 2], [4, 2, 2], [2, 2, 4], [2, 2, 4], [4, 2, 2], [2, 4, 2]]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert steinhaus_johnson_trotter_permute([1, 2, 3]) == [[1, 2, 3], [2, 1, 3], [3, 1, 2], [`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (direction[...] := writes direction, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . len(r[i]) == len(a); forall i in [0, len(r)) . forall j in [0, len(a)) . exists k in [0, len(a)) . r[i][j] == a[k]; forall i in [0, len(r)) . forall j in [0, len(a)) . forall k in [0, len(a)) . r[i][j] == a[k] and j != k ==> (exists l in [0, len(r)) . r[l] == r[i][0..j] + [a[k]] + r[i][j + 1..len(r[i])])` says too little: it accepts 76% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.23809523809523808,
+    "tests": 6,
+    "mutants": 21
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . len(r[i]) == len(a); forall i in [0, len(r)) . forall j in [0, len(a)) . exists k in [0, len(a)) . r[i][j] == a[k]; forall i in [0, len(r)) . forall j in [0, len(a)) . forall k in [0, len(a)) . r[i][j] == r[i][k] ==> j == k or (forall l in [0, len(r)) . r[l][j] == r[l][k])` says too little: it accepts 76% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.23809523809523808,
+    "tests": 6,
+    "mutants": 21
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(r) == factorial(len(a)); forall i in [0, len(r)) . len(r[i]) == len(a); forall i in [0, len(r)) . is_permutation(a, r[i]); forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]` is false at your function's own answer `steinhaus_johnson_trotter_permute([2, 4, 2]) == [[2, 4, 2], [4, 2, 2], [2, 2, 4], [2, 2, 4], [4, 2, 2], [2, 4, 2]]`",
+   "at": "steinhaus_johnson_trotter_permute([2, 4, 2]) == [[2, 4, 2], [4, 2, 2], [2, 2, 4], [2, 2, 4], [4, 2, 2], [2, 4, 2]]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       2,
+       2
+      ]
+     ],
+     "expected": [
+      [
+       2,
+       2
+      ],
+      [
+       2,
+       2
+      ]
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": [
+     [
+      2,
+      4,
+      2
+     ],
+     [
+      4,
+      2,
+      2
+     ],
+     [
+      2,
+      2,
+      4
+     ],
+     [
+      2,
+      2,
+      4
+     ],
+     [
+      4,
+      2,
+      2
+     ],
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "agreed_before": 2
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.23809523809523808,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(a: seq) returns (r: seq<seq>)\n  ensures forall i in [0, len(r)) . len(r[i]) == len(a)\n  ensures forall i in [0, len(r)) . forall j in [0, len(a)) . exists k in [0, len(a)) . r[i][j] == a[k]\n  ensures forall i in [0, len(r)) . forall j in [0, len(a)) . forall k in [0, len(a)) . r[i][j] == a[k] and j != k ==> (exists l in [0, len(r)) . r[l] == r[i][0..j] + [a[k]] + r[i][j + 1..len(r[i])])\nspec fun is_permutation(a: seq, b: seq): bool\n  decreases len(a)\n= len(a) == len(b) and (len(a) == 0 or (forall i in [0, len(a)) . exists j in [0, len(b)) . a[i] == b[j]) and (forall j in [0, len(b)) . exists i in [0, len(a)) . a[i] == b[j]))\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(a: seq) returns (r: seq<seq>)\n  ensures len(r) == factorial(len(a))\n  ensures forall i in [0, len(r)) . len(r[i]) == len(a)\n  ensures forall i in [0, len(r)) . is_permutation(a, r[i])\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]\nspec fun factorial(n: int): int\n  decreases n\n= if n <= 1 then 1 else n * factorial(n - 1)\nspec fun is_permutation(a: seq, b: seq): bool\n  decreases len(a)\n= len(a) == len(b) and (len(a) == 0 or a[0] == b[0] and is_permutation(a[1..len(a)], b[1..len(b)]) or (exists i in [1, len(b)) . a[0] == b[i] and is_permutation(a[1..len(a)], b[0..i] + b[i + 1..len(b)])))\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        2,
+        2
+       ]
+      ],
+      "expected": [
+       [
+        2,
+        2
+       ],
+       [
+        2,
+        2
+       ]
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": [
+      [
+       2,
+       4,
+       2
+      ],
+      [
+       4,
+       2,
+       2
+      ],
+      [
+       2,
+       2,
+       4
+      ],
+      [
+       2,
+       2,
+       4
+      ],
+      [
+       4,
+       2,
+       2
+      ],
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.23809523809523808,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(a: seq) returns (r: seq<seq>)\n  ensures forall i in [0, len(r)) . len(r[i]) == len(a)\n  ensures forall i in [0, len(r)) . forall j in [0, len(a)) . exists k in [0, len(a)) . r[i][j] == a[k]\n  ensures forall i in [0, len(r)) . forall j in [0, len(a)) . forall k in [0, len(a)) . r[i][j] == r[i][k] ==> j == k or (forall l in [0, len(r)) . r[l][j] == r[l][k])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,188 @@
+{
+ "fn": "calculate_z_value",
+ "tests": [
+  "assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2",
+  "assert calculate_z_value([], [], 0, 0) == 0",
+  "assert calculate_z_value([1], [1], 1, 1) == 1",
+  "assert calculate_z_value([3, 1, 2], [3, 1, 2], 5, 5) == 5",
+  "assert calculate_z_value([-1, 5, 0, 4], [-1, 5, 0, 4], 10, 10) == 10",
+  "assert calculate_z_value([10, -3, 7, 7, 0], [10, -3, 7, 7, 0], 3, 3) == 3"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)",
+  "answer 2: fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)",
+  "answer 3: fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)",
+  "answer 4: does not parse (expected ')', found 'else' [Expr])",
+  "answer 5: fails a test (`assert calculate_z_value([3, 1, 2], [3, 1, 2], 5, 5) == 5`: requires-excluded)",
+  "specification 2: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 1: `r >= z_value; r <= len(pattern); r <= len(input_string) - start_index; forall i in [z_value, r) . i < len(pattern) and i < len(input_string) - start_index and input_string[start_index + i] == pattern[i]; r == len(pattern) or r == len(input_string) - start_index or r < len(pattern) and r < len(input_string) - start_index and input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+  "specification 3: `r >= z_value; r < len(input_string) or r >= len(pattern); forall k in [0, r) . k < len(pattern) and k < len(input_string) and input_string[start_index + k] == pattern[k]; r == len(pattern) or r < len(input_string) and (r >= len(pattern) or input_string[start_index + r] != pattern[r])` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+  "answer 4, asked again: does not parse (expected ')', found 'else' [Expr])",
+  "answer 4, asked again 2 times: the same task came back",
+  "specification 2, asked again: `r >= z_value; r == z_value or (forall i in [z_value, r) . input_string[start_index + i] == pattern[i]); r < len(input_string) or r >= len(pattern) or input_string[start_index + r] != pattern[r]; r < len(input_string) and r < len(pattern) ==> input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'else' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_z_value([3, 1, 2], [3, 1, 2], 5, 5) == 5`: requires-excluded)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= z_value; r <= len(pattern); r <= len(input_string) - start_index; forall i in [z_value, r) . i < len(pattern) and i < len(input_string) - start_index and input_string[start_index + i] == pattern[i]; r == len(pattern) or r == len(input_string) - start_index or r < len(pattern) and r < len(input_string) - start_index and input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+   "at": "calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r >= z_value; r < len(input_string) or r >= len(pattern); forall k in [0, r) . k < len(pattern) and k < len(input_string) and input_string[start_index + k] == pattern[k]; r == len(pattern) or r < len(input_string) and (r >= len(pattern) or input_string[start_index + r] != pattern[r])` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+   "at": "calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'else' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r >= z_value; r == z_value or (forall i in [z_value, r) . input_string[start_index + i] == pattern[i]); r < len(input_string) or r >= len(pattern) or input_string[start_index + r] != pattern[r]; r < len(input_string) and r < len(pattern) ==> input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+   "at": "calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 1\ngate loops\ntask f(input_string: seq, pattern: seq, start_index: int, z_value: int) returns (r: int)\n  requires start_index >= 0\n  requires z_value >= 0\n  ensures r >= z_value\n  ensures r <= len(pattern)\n  ensures r <= len(input_string) - start_index\n  ensures forall i in [z_value, r) . i < len(pattern) and i < len(input_string) - start_index and input_string[start_index + i] == pattern[i]\n  ensures r == len(pattern) or r == len(input_string) - start_index or r < len(pattern) and r < len(input_string) - start_index and input_string[start_index + r] != pattern[r]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 1\ngate loops\ntask f(input_string: seq, pattern: seq, start_index: int, z_value: int) returns (r: int)\n  requires start_index >= 0\n  requires z_value >= 0\n  ensures r >= z_value\n  ensures r < len(input_string) or r >= len(pattern)\n  ensures forall k in [0, r) . k < len(pattern) and k < len(input_string) and input_string[start_index + k] == pattern[k]\n  ensures r == len(pattern) or r < len(input_string) and (r >= len(pattern) or input_string[start_index + r] != pattern[r])\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 1\ngate loops\ntask f(input_string: seq, pattern: seq, start_index: int, z_value: int) returns (r: int)\n  requires start_index >= 0\n  requires z_value >= 0\n  ensures r >= z_value\n  ensures r == z_value or (forall i in [z_value, r) . input_string[start_index + i] == pattern[i])\n  ensures r < len(input_string) or r >= len(pattern) or input_string[start_index + r] != pattern[r]\n  ensures r < len(input_string) and r < len(pattern) ==> input_string[start_index + r] != pattern[r]\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 3,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

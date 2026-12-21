@@ -1,0 +1,592 @@
+{
+ "fn": "base10_to_85",
+ "tests": [
+  "assert base10_to_85(2) == '#'",
+  "assert base10_to_85(0) == ''",
+  "assert base10_to_85(1) == '\"'",
+  "assert base10_to_85(5) == '&'",
+  "assert base10_to_85(10) == '+'",
+  "assert base10_to_85(3) == '$'"
+ ],
+ "refused": [
+  "answer 1: not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+  "answer 2: does not parse (unexpected character '!' [Id])",
+  "answer 3: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 4: not well formed (call of unknown fun base10_to_85_char)",
+  "answer 5: `len(r) == 0 ==> n == 0; len(r) > 0 ==> r[0] >= 34 and r[0] <= 125; forall i in [1, len(r)) . r[i] >= 33 and r[i] <= 125`: weak specification",
+  "specification 3: it does not parse (unexpected character '^' [Id])",
+  "specification 1: `d == 0 ==> r == []; d == 1 ==> r == [34]; d == 2 ==> r == [35]; d == 3 ==> r == [36]; d == 5 ==> r == [38]; d == 10 ==> r == [43]; forall i in [0, len(r)) . r[i] >= 33 and r[i] < 118`: the specification says too little about inputs larger than the examples",
+  "specification 2: `d == 0 ==> r == []; d == 1 ==> r == [34]; d == 2 ==> r == [35]; d == 3 ==> r == [36]; d == 5 ==> r == [38]; d == 10 ==> r == [43]; forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117`: the specification says too little about inputs larger than the examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun base10_to_85_char)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`len(r) == 0 ==> n == 0; len(r) > 0 ==> r[0] >= 34 and r[0] <= 125; forall i in [1, len(r)) . r[i] >= 33 and r[i] <= 125`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 270,
+    "mutants_accepted": 142,
+    "completeness": 0.655,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": "#",
+     "also_accepts": [
+      36
+     ]
+    },
+    "cross_rejected": 47,
+    "cross_accepted": 210,
+    "cross_completeness": 0.183,
+    "cross_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": "$",
+     "also_accepts": "#",
+     "which_is_the_answer_for": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`d == 0 ==> r == []; d == 1 ==> r == [34]; d == 2 ==> r == [35]; d == 3 ==> r == [36]; d == 5 ==> r == [38]; d == 10 ==> r == [43]; forall i in [0, len(r)) . r[i] >= 33 and r[i] < 118`: the specification says too little about inputs larger than the examples",
+   "passes": false,
+   "why": "the specification says too little about inputs larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 328,
+    "mutants_accepted": 84,
+    "completeness": 0.796,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      7
+     ],
+     "reference_said": "(",
+     "also_accepts": []
+    },
+    "cross_rejected": 178,
+    "cross_accepted": 79,
+    "cross_completeness": 0.693,
+    "cross_witness": {
+     "args": [
+      7
+     ],
+     "reference_said": "(",
+     "also_accepts": "#",
+     "which_is_the_answer_for": [
+      2
+     ]
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.441,
+     "cross_completeness": 0.089,
+     "mutants_rejected": 135,
+     "mutants_accepted": 171,
+     "cross_rejected": 15,
+     "cross_accepted": 154,
+     "weak_witness": {
+      "args": [
+       12
+      ],
+      "reference_said": "-",
+      "also_accepts": []
+     },
+     "cross_witness": {
+      "args": [
+       28
+      ],
+      "reference_said": "=",
+      "also_accepts": "-",
+      "which_is_the_answer_for": [
+       12
+      ]
+     },
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "agrees",
+    "draws": 60,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "completeness": 0.441,
+    "cross_completeness": 0.089,
+    "mutants_rejected": 135,
+    "mutants_accepted": 171,
+    "cross_rejected": 15,
+    "cross_accepted": 154,
+    "weak_witness": {
+     "args": [
+      12
+     ],
+     "reference_said": "-",
+     "also_accepts": []
+    },
+    "cross_witness": {
+     "args": [
+      28
+     ],
+     "reference_said": "=",
+     "also_accepts": "-",
+     "which_is_the_answer_for": [
+      12
+     ]
+    },
+    "requires_caps_size": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`d == 0 ==> r == []; d == 1 ==> r == [34]; d == 2 ==> r == [35]; d == 3 ==> r == [36]; d == 5 ==> r == [38]; d == 10 ==> r == [43]; forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117`: the specification says too little about inputs larger than the examples",
+   "passes": false,
+   "why": "the specification says too little about inputs larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 328,
+    "mutants_accepted": 84,
+    "completeness": 0.796,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      7
+     ],
+     "reference_said": "(",
+     "also_accepts": []
+    },
+    "cross_rejected": 178,
+    "cross_accepted": 79,
+    "cross_completeness": 0.693,
+    "cross_witness": {
+     "args": [
+      7
+     ],
+     "reference_said": "(",
+     "also_accepts": "#",
+     "which_is_the_answer_for": [
+      2
+     ]
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.441,
+     "cross_completeness": 0.089,
+     "mutants_rejected": 135,
+     "mutants_accepted": 171,
+     "cross_rejected": 15,
+     "cross_accepted": 154,
+     "weak_witness": {
+      "args": [
+       12
+      ],
+      "reference_said": "-",
+      "also_accepts": []
+     },
+     "cross_witness": {
+      "args": [
+       28
+      ],
+      "reference_said": "=",
+      "also_accepts": "-",
+      "which_is_the_answer_for": [
+       12
+      ]
+     },
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "agrees",
+    "draws": 60,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "completeness": 0.441,
+    "cross_completeness": 0.089,
+    "mutants_rejected": 135,
+    "mutants_accepted": 171,
+    "cross_rejected": 15,
+    "cross_accepted": 154,
+    "weak_witness": {
+     "args": [
+      12
+     ],
+     "reference_said": "-",
+     "also_accepts": []
+    },
+    "cross_witness": {
+     "args": [
+      28
+     ],
+     "reference_said": "=",
+     "also_accepts": "-",
+     "which_is_the_answer_for": [
+      12
+     ]
+    },
+    "requires_caps_size": false
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "spec": "t 1\ntask f(d: int) returns (r: seq)\n  requires d >= 0\n  ensures d == 0 ==> r == []\n  ensures d == 1 ==> r == [34]\n  ensures d == 2 ==> r == [35]\n  ensures d == 3 ==> r == [36]\n  ensures d == 5 ==> r == [38]\n  ensures d == 10 ==> r == [43]\n  ensures forall i in [0, len(r)) . r[i] >= 33 and r[i] < 118\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification says too little about inputs larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 328,
+     "mutants_accepted": 84,
+     "completeness": 0.796,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       7
+      ],
+      "reference_said": "(",
+      "also_accepts": []
+     },
+     "cross_rejected": 178,
+     "cross_accepted": 79,
+     "cross_completeness": 0.693,
+     "cross_witness": {
+      "args": [
+       7
+      ],
+      "reference_said": "(",
+      "also_accepts": "#",
+      "which_is_the_answer_for": [
+       2
+      ]
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.441,
+      "cross_completeness": 0.089,
+      "mutants_rejected": 135,
+      "mutants_accepted": 171,
+      "cross_rejected": 15,
+      "cross_accepted": 154,
+      "weak_witness": {
+       "args": [
+        12
+       ],
+       "reference_said": "-",
+       "also_accepts": []
+      },
+      "cross_witness": {
+       "args": [
+        28
+       ],
+       "reference_said": "=",
+       "also_accepts": "-",
+       "which_is_the_answer_for": [
+        12
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.441,
+     "cross_completeness": 0.089,
+     "mutants_rejected": 135,
+     "mutants_accepted": 171,
+     "cross_rejected": 15,
+     "cross_accepted": 154,
+     "weak_witness": {
+      "args": [
+       12
+      ],
+      "reference_said": "-",
+      "also_accepts": []
+     },
+     "cross_witness": {
+      "args": [
+       28
+      ],
+      "reference_said": "=",
+      "also_accepts": "-",
+      "which_is_the_answer_for": [
+       12
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "spec": "t 1\ntask f(d: int) returns (r: seq)\n  requires d >= 0\n  ensures d == 0 ==> r == []\n  ensures d == 1 ==> r == [34]\n  ensures d == 2 ==> r == [35]\n  ensures d == 3 ==> r == [36]\n  ensures d == 5 ==> r == [38]\n  ensures d == 10 ==> r == [43]\n  ensures forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification says too little about inputs larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 328,
+     "mutants_accepted": 84,
+     "completeness": 0.796,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       7
+      ],
+      "reference_said": "(",
+      "also_accepts": []
+     },
+     "cross_rejected": 178,
+     "cross_accepted": 79,
+     "cross_completeness": 0.693,
+     "cross_witness": {
+      "args": [
+       7
+      ],
+      "reference_said": "(",
+      "also_accepts": "#",
+      "which_is_the_answer_for": [
+       2
+      ]
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.441,
+      "cross_completeness": 0.089,
+      "mutants_rejected": 135,
+      "mutants_accepted": 171,
+      "cross_rejected": 15,
+      "cross_accepted": 154,
+      "weak_witness": {
+       "args": [
+        12
+       ],
+       "reference_said": "-",
+       "also_accepts": []
+      },
+      "cross_witness": {
+       "args": [
+        28
+       ],
+       "reference_said": "=",
+       "also_accepts": "-",
+       "which_is_the_answer_for": [
+        12
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.441,
+     "cross_completeness": 0.089,
+     "mutants_rejected": 135,
+     "mutants_accepted": 171,
+     "cross_rejected": 15,
+     "cross_accepted": 154,
+     "weak_witness": {
+      "args": [
+       12
+      ],
+      "reference_said": "-",
+      "also_accepts": []
+     },
+     "cross_witness": {
+      "args": [
+       28
+      ],
+      "reference_said": "=",
+      "also_accepts": "-",
+      "which_is_the_answer_for": [
+       12
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 270,
+     "mutants_accepted": 142,
+     "completeness": 0.655,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": "#",
+      "also_accepts": [
+       36
+      ]
+     },
+     "cross_rejected": 47,
+     "cross_accepted": 210,
+     "cross_completeness": 0.183,
+     "cross_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": "$",
+      "also_accepts": "#",
+      "which_is_the_answer_for": [
+       2
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

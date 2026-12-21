@@ -31,7 +31,10 @@ field").
 
 Integers, booleans, sequences, pairs, and strings as character sequences.
 Loops with invariants, `decreases` clauses, quantifiers (`forall`, `exists`),
-and recursive specification functions. **No heap, no floats, no concurrency.**
+and recursive specification functions. Since 2026-10-07 also arrays written in
+place ("Heap (v1)"), parallel loops ("Concurrency (v1)") and IEEE binary64 floats
+("Floats (v1)"), each lowered where a kernel can carry it and refused by name
+where it cannot.
 
 A task is written as a `.t` file in the surface notation
 ([`SYNTAX.md`](SYNTAX.md)), parsed and printed by `surface.py`. The JSON that
@@ -59,9 +62,9 @@ written only when both halves are on the record.
 
 ## Where the verdicts come from
 
-- **One matrix.** 35 committed tasks, 31 verified with the twin refuted in all
-  seven ([`AGREEMENT.md`](AGREEMENT.md)), regenerated on a second machine from
-  a clean clone with no cell moved.
+- **One matrix.** 114 committed tasks, 66 verified with the twin refuted in all
+  seven ([`AGREEMENT.md`](AGREEMENT.md), 2026-10-07). Every other cell names what
+  its kernel could not carry or prove.
 - **Nested loops, closed 2026-09-18.** A `while` inside a `while` was an
   abstain in Lean, Rocq and F\* and a timeout in Frama-C; all seven now verify
   it with its twin refuted. Two of those fixes were honesty defects rather than
@@ -111,7 +114,7 @@ here; `editors/WALKTHROUGH.md` measures everything reachable without one.
 | `surface.py`, `check_wf.py` | parser, printer, well-formedness |
 | `lower_*.py` | one lowering per kernel, plus twin generation |
 | `verifiers/` | one driver per kernel, each collecting its own verdict and version |
-| `tasks/` | the 35 committed tasks, as `.t` |
+| `tasks/` | the 114 committed tasks, as `.t` |
 | `twins/` | 426 verified/near-miss pairs over 90 problems, with separating inputs |
 | `run_par.py`, `cli.py` | the grading driver and the single-task entry point |
 | `spec_check.py`, `preflight.py` | the checks that decide what counts |

@@ -1,0 +1,234 @@
+{
+ "fn": "partition",
+ "tests": [
+  "assert partition(5) == 7",
+  "assert partition(7) == 15",
+  "assert partition(100) == 190569292",
+  "assert partition(1000) == 24061467864032622473692149727991",
+  "assert partition(1) == 1",
+  "assert partition(2) == 2",
+  "assert partition(3) == 3",
+  "assert partition(4) == 5"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert partition(100) == 190569292`: budget)",
+  "answer 2: does not parse (expected '=', found 'decreases' [SpecFun])",
+  "answer 3: fails a test (`assert partition(100) == 190569292`: budget)",
+  "answer 4: not well formed (call of unknown fun pcount2)",
+  "answer 5: does not parse ('end of input' does not start an expression [Expr])",
+  "specification 1: it does not parse ('end of input' does not start an expression [Expr])",
+  "specification 2: it does not parse ('if' does not start an expression [Expr])",
+  "specification 3: it does not parse ('end of input' does not start an expression [Expr])",
+  "answer 2, asked again: not well formed (call of unknown fun pk)",
+  "answer 2, asked again 2 times: the same task came back",
+  "answer 4, asked again: not well formed (call of unknown fun pcount2)",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 5, asked again 2 times: the same task came back",
+  "specification 1, asked again: the same task came back",
+  "specification 3, asked again: the same task came back",
+  "specification 2, asked again: `r == partitions(m)` is false at your function's own answer `partition(5) == 7`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert partition(100) == 190569292`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '=', found 'decreases' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert partition(100) == 190569292`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun pcount2)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun pk)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun pcount2)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r == partitions(m)` is false at your function's own answer `partition(5) == 7`",
+   "at": "partition(5) == 7",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 0.9782608695652174,
+    "tests": 8,
+    "mutants": 92
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 0.9782608695652174,
+    "tests": 8,
+    "mutants": 92
+   },
+   "spec": "t 1\ngate recursion\ntask f(m: int) returns (r: int)\n  requires m > 0\n  ensures r == partitions(m)\n  decreases m\nspec fun partitions(n: int): int\n  decreases n\n= if n <= 0 then 0 else if n == 1 then 1 else partitions(n - 1) + partitions2(n - 1, n - 1)\nspec fun partitions2(n: int, k: int): int\n  decreases n + k\n= if n <= 0 then 0 else if k == 0 then 1 else partitions2(n, k - 1) + (if n > k then partitions2(n - k, k) else 0)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 9,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,219 @@
+{
+ "fn": "get_pisano_sequence_and_period",
+ "tests": [
+  "assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+  "assert get_pisano_sequence_and_period(1) == (0, [0, 1, 0, 0])",
+  "assert get_pisano_sequence_and_period(5) == (20, [0, 1, 1, 2, 3, 0, 3, 3, 1, 4, 0, 4, 4, 3, 2, 0, 2, 2, 4, 1])",
+  "assert get_pisano_sequence_and_period(-1) == (0, [0, 1, 0, 0])",
+  "assert get_pisano_sequence_and_period(10) == (60, [0, 1, 1, 2, 3, 5, 8, 3, 1, 4, 5, 9, 4, 3, 7, 0, 7, 7, 4, 1, 5, 6, 1, 7, 8, 5, 3, 8, 1, 9, 0, 9, 9, 8, 7, 5, 2, 7, 9, 6, 5, 1, 6, 7, 3, 0, 3, 3, 6, 9, 5, 4, 9, 3, 2, 5, 7, 2, 9, 1])",
+  "assert get_pisano_sequence_and_period(3) == (8, [0, 1, 1, 2, 0, 2, 2, 1])"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert get_pisano_sequence_and_period(1) == (0, [0, 1, 0, 0])`: it returns [2, [0, 1]])",
+  "answer 2: fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [1, [0]])",
+  "answer 3: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 4: not well formed (task decreases without a self-call)",
+  "answer 5: fails a test (`assert get_pisano_sequence_and_period(-1) == (0, [0, 1, 0, 0])`: requires-excluded)",
+  "specification 1: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 3: it does not parse (expected ')', found ',' [Task])",
+  "specification 2: `r.0 >= 0; r.0 == 0 ==> r.1 == [0, 1, 0, 0]; r.0 > 0 ==> r.1 == [0, 1] + pisano_seq(m, 2, r.0 - 2); r.0 > 0 ==> r.1[r.0 - 2] == 0 and r.1[r.0 - 1] == 1; r.0 > 0 ==> (forall k in [0, r.0) . pisano_at(m, k) == r.1[k]); r.0 > 0 ==> (forall k in [0, r.0) . pisano_at(m, k) == pisano_at(m, r.0 + k)); r.0 > 0 ==> (forall j in [1, r.0) . exists k in [0, r.0) . pisano_at(m, j) == pisano_at(m, r.0 + k))` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+  "answer 3, asked again: not well formed (ensures must be non-empty)",
+  "answer 3, asked again 2 times: fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [0, []])",
+  "answer 4, asked again: fails a test (`assert get_pisano_sequence_and_period(-1) == (0, [0, 1, 0, 0])`: requires-excluded)",
+  "specification 1, asked again: `r.0 == pisano_period(m); len(r.1) == r.0; r.1[0] == 0; r.1[1] == 1; forall i in [0, r.0) . r.1[i] == pisano_fib(i, m); forall i in [0, r.0) . 0 <= r.1[i] and r.1[i] < m; r.1[0] == 0 and r.1[1] == 1 and r.1[r.0 - 2] == 0 and r.1[r.0 - 1] == 1; forall i in [2, r.0) . r.1[i] == pisano_mod(r.1[i - 2] + r.1[i - 1], m)` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+  "specification 3, asked again: `r.0 == len(r.1); r.0 >= 3; r.1[0] == 0; r.1[1] == 1; r.1[r.0 - 2] == 0; r.1[r.0 - 1] == 1; forall i in [2, r.0) . r.1[i] == r.1[i - 1] + r.1[i - 2] - m * (r.1[i - 1] + r.1[i - 2] - m * ((r.1[i - 1] + r.1[i - 2]) / m)); forall i in [0, r.0 - 2) . r.1[i] != 0 or r.1[i + 1] != 1` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(1) == (0, [0, 1, 0, 0])`: it returns [2, [0, 1]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [1, [0]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(-1) == (0, [0, 1, 0, 0])`: requires-excluded)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r.0 >= 0; r.0 == 0 ==> r.1 == [0, 1, 0, 0]; r.0 > 0 ==> r.1 == [0, 1] + pisano_seq(m, 2, r.0 - 2); r.0 > 0 ==> r.1[r.0 - 2] == 0 and r.1[r.0 - 1] == 1; r.0 > 0 ==> (forall k in [0, r.0) . pisano_at(m, k) == r.1[k]); r.0 > 0 ==> (forall k in [0, r.0) . pisano_at(m, k) == pisano_at(m, r.0 + k)); r.0 > 0 ==> (forall j in [1, r.0) . exists k in [0, r.0) . pisano_at(m, j) == pisano_at(m, r.0 + k))` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+   "at": "get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 46
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (ensures must be non-empty)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [0, []])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(-1) == (0, [0, 1, 0, 0])`: requires-excluded)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r.0 == pisano_period(m); len(r.1) == r.0; r.1[0] == 0; r.1[1] == 1; forall i in [0, r.0) . r.1[i] == pisano_fib(i, m); forall i in [0, r.0) . 0 <= r.1[i] and r.1[i] < m; r.1[0] == 0 and r.1[1] == 1 and r.1[r.0 - 2] == 0 and r.1[r.0 - 1] == 1; forall i in [2, r.0) . r.1[i] == pisano_mod(r.1[i - 2] + r.1[i - 1], m)` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+   "at": "get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 39
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r.0 == len(r.1); r.0 >= 3; r.1[0] == 0; r.1[1] == 1; r.1[r.0 - 2] == 0; r.1[r.0 - 1] == 1; forall i in [2, r.0) . r.1[i] == r.1[i - 1] + r.1[i - 2] - m * (r.1[i - 1] + r.1[i - 2] - m * ((r.1[i - 1] + r.1[i - 2]) / m)); forall i in [0, r.0 - 2) . r.1[i] != 0 or r.1[i + 1] != 1` is false at your function's own answer `get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`",
+   "at": "get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 39
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 46
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(m: int) returns (r: (int, seq))\n  requires m >= -1\n  ensures r.0 >= 0\n  ensures r.0 == 0 ==> r.1 == [0, 1, 0, 0]\n  ensures r.0 > 0 ==> r.1 == [0, 1] + pisano_seq(m, 2, r.0 - 2)\n  ensures r.0 > 0 ==> r.1[r.0 - 2] == 0 and r.1[r.0 - 1] == 1\n  ensures r.0 > 0 ==> (forall k in [0, r.0) . pisano_at(m, k) == r.1[k])\n  ensures r.0 > 0 ==> (forall k in [0, r.0) . pisano_at(m, k) == pisano_at(m, r.0 + k))\n  ensures r.0 > 0 ==> (forall j in [1, r.0) . exists k in [0, r.0) . pisano_at(m, j) == pisano_at(m, r.0 + k))\nspec fun pisano_at(m: int, k: int): int\n  decreases k\n= if k == 0 then 0 else if k == 1 then 1 else if k == 2 then fib_mod(m, 2) else fib_mod(m, k)\nspec fun fib_mod(m: int, k: int): int\n  decreases k\n= if k == 0 then 0 else if k == 1 then 1 else fib_mod(m, k - 1) + fib_mod(m, k - 2) - (fib_mod(m, k - 1) + fib_mod(m, k - 2)) - m * div_euclid(fib_mod(m, k - 1) + fib_mod(m, k - 2), m) + fib_mod(m, k - 1) + fib_mod(m, k - 2)\nspec fun pisano_seq(m: int, start: int, count: int): seq\n  decreases count\n= if count <= 0 then [] else [pisano_at(m, start)] + pisano_seq(m, start + 1, count - 1)\nspec fun div_euclid(a: int, b: int): int\n  decreases a\n= if a < b then 0 else if a < 2 * b then 1 else 1 + div_euclid(a - b, b)\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 39
+   },
+   "spec": "t 1\ngate loops\ntask f(m: int) returns (r: (int, seq))\n  requires m >= 1\n  ensures r.0 == pisano_period(m)\n  ensures len(r.1) == r.0\n  ensures r.1[0] == 0\n  ensures r.1[1] == 1\n  ensures forall i in [0, r.0) . r.1[i] == pisano_fib(i, m)\n  ensures forall i in [0, r.0) . 0 <= r.1[i] and r.1[i] < m\n  ensures r.1[0] == 0 and r.1[1] == 1 and r.1[r.0 - 2] == 0 and r.1[r.0 - 1] == 1\n  ensures forall i in [2, r.0) . r.1[i] == pisano_mod(r.1[i - 2] + r.1[i - 1], m)\nspec fun pisano_mod(a: int, m: int): int\n  decreases a\n= if a < m then a else pisano_mod(a - m, m)\nspec fun pisano_fib(n: int, m: int): int\n  decreases n\n= if n == 0 then 0 else if n == 1 then 1 else pisano_mod(pisano_fib(n - 1, m) + pisano_fib(n - 2, m), m)\nspec fun pisano_period(m: int): int\n  decreases m * m * m * m\n= if pisano_fib(0, m) == 0 and pisano_fib(1, m) == 1 and pisano_fib(2, m) == 0 and pisano_fib(3, m) == 1 then 4 else 1 + pisano_period(m)\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 39
+   },
+   "spec": "t 1\ngate loops\ntask f(m: int) returns (r: (int, seq))\n  requires m >= 1\n  ensures r.0 == len(r.1)\n  ensures r.0 >= 3\n  ensures r.1[0] == 0\n  ensures r.1[1] == 1\n  ensures r.1[r.0 - 2] == 0\n  ensures r.1[r.0 - 1] == 1\n  ensures forall i in [2, r.0) . r.1[i] == r.1[i - 1] + r.1[i - 2] - m * (r.1[i - 1] + r.1[i - 2] - m * ((r.1[i - 1] + r.1[i - 2]) / m))\n  ensures forall i in [0, r.0 - 2) . r.1[i] != 0 or r.1[i + 1] != 1\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 5,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

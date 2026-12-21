@@ -1,0 +1,129 @@
+{
+ "fn": "encrypt",
+ "tests": [
+  "assert encrypt('', []) == ''",
+  "assert encrypt('a', [1]) == 'a'",
+  "assert encrypt('hello', [3, 1, 2]) == 'eo lh l'",
+  "assert encrypt('Hello World', [2, 2]) == 'HloWrd el ol'",
+  "assert encrypt('racecar', [3, 1, 2]) == 'acc are r'",
+  "assert encrypt('ab', [1]) == 'ab'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('/' does not start a statement [Stmt])",
+  "answer 2: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 3: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 4: not well formed (ctor of unknown datatype 'columns')",
+  "answer 5: does not parse (expected ':=', found '.' [Stmt])",
+  "specification 1: `len(r) == len(msg); forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]` is false at your function's own answer `encrypt('hello', [3, 1, 2]) == 'eo lh l'`",
+  "specification 2: `len(r) == len(msg); forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]` cannot be judged on your examples (key is {'seq': 'seq'}, test passes seq)",
+  "specification 3: `len(r) == len(msg); forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]` is false at your function's own answer `encrypt('hello', [3, 1, 2]) == 'eo lh l'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (ctor of unknown datatype 'columns')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ':=', found '.' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(msg); forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]` is false at your function's own answer `encrypt('hello', [3, 1, 2]) == 'eo lh l'`",
+   "at": "encrypt('hello', [3, 1, 2]) == 'eo lh l'",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9444444444444444,
+    "tests": 5,
+    "mutants": 36
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(msg); forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]` cannot be judged on your examples (key is {'seq': 'seq'}, test passes seq)",
+   "scores": {
+    "unscorable": "key is {'seq': 'seq'}, test passes seq"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(msg); forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]` is false at your function's own answer `encrypt('hello', [3, 1, 2]) == 'eo lh l'`",
+   "at": "encrypt('hello', [3, 1, 2]) == 'eo lh l'",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9459459459459459,
+    "tests": 6,
+    "mutants": 37
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9444444444444444,
+    "tests": 5,
+    "mutants": 36
+   },
+   "spec": "t 1\ngate loops\ntask f(msg: seq, key_order: seq) returns (r: seq)\n  requires len(key_order) > 0\n  ensures len(r) == len(msg)\n  ensures forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "key is {'seq': 'seq'}, test passes seq"
+   },
+   "spec": "t 1\ntask f(msg: seq, key: seq<seq>) returns (r: seq)\n  ensures len(r) == len(msg)\n  ensures forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9459459459459459,
+    "tests": 6,
+    "mutants": 37
+   },
+   "spec": "t 1\ntask f(msg: seq, key_order: seq) returns (r: seq)\n  ensures len(r) == len(msg)\n  ensures forall i in [0, len(msg)) . exists j in [0, len(r)) . r[j] == msg[i]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

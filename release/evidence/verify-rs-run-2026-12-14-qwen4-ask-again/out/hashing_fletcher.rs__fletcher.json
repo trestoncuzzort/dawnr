@@ -1,0 +1,229 @@
+{
+ "fn": "fletcher",
+ "tests": [
+  "assert fletcher('hello world') == 6752",
+  "assert fletcher('onethousandfourhundredthirtyfour') == 28347",
+  "assert fletcher('The quick brown fox jumps over the lazy dog.') == 5655",
+  "assert fletcher('') == 0",
+  "assert fletcher('A') == 16705",
+  "assert fletcher('na\u00efve') == 60703"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "answer 2: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "answer 3: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "answer 4: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "answer 5: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1: `r == fletcher_result(data)` is false at your function's own answer `fletcher([103, 217, 157, 198, 201, 139]) == 54795`",
+  "specification 3, asked again: the same task came back",
+  "specification 2, asked again: `r >= 0; r < 65536; r == 256 * fletcher_mod(fletcher_s2(data, 0)) + fletcher_mod(fletcher_s1(data, 0))` is false at your function's own answer `fletcher('hello world') == 6752`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r == fletcher_result(data)` is false at your function's own answer `fletcher([103, 217, 157, 198, 201, 139]) == 54795`",
+   "at": "fletcher([103, 217, 157, 198, 201, 139]) == 54795",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       110,
+       97,
+       239,
+       118,
+       101
+      ]
+     ],
+     "expected": 60703
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      103,
+      217,
+      157,
+      198,
+      201,
+      139
+     ]
+    ],
+    "reference_said": 54795,
+    "agreed_before": 10
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r >= 0; r < 65536; r == 256 * fletcher_mod(fletcher_s2(data, 0)) + fletcher_mod(fletcher_s1(data, 0))` is false at your function's own answer `fletcher('hello world') == 6752`",
+   "at": "fletcher('hello world') == 6752",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 79
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 79
+   },
+   "spec": "t 1\ngate loops\ntask f(data: seq) returns (r: int)\n  ensures r == fletcher_result(data)\nspec fun fletcher_result(data: seq): int\n  decreases len(data)\n= if len(data) == 0 then 0 else 256 * fletcher_s2(data, 0, 0, 0) + fletcher_s1(data, 0, 0)\nspec fun fletcher_s1(data: seq, i: int, s1: int): int\n  decreases len(data) - i\n= if i >= len(data) then s1 else fletcher_s1(data, i + 1, fletcher_mod(s1 + data[i], 255))\nspec fun fletcher_s2(data: seq, i: int, s1: int, s2: int): int\n  decreases len(data) - i\n= if i >= len(data) then s2 else fletcher_s2(data, i + 1, fletcher_mod(s1 + data[i], 255), fletcher_mod(s2 + fletcher_mod(s1 + data[i], 255), 255))\nspec fun fletcher_mod(a: int, b: int): int\n  decreases a\n= if a < b then a else fletcher_mod(a - b, b)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        110,
+        97,
+        239,
+        118,
+        101
+       ]
+      ],
+      "expected": 60703
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       103,
+       217,
+       157,
+       198,
+       201,
+       139
+      ]
+     ],
+     "reference_said": 54795,
+     "agreed_before": 10
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 79
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(data: seq) returns (r: int)\n  ensures r >= 0\n  ensures r < 65536\n  ensures r == 256 * fletcher_mod(fletcher_s2(data, 0)) + fletcher_mod(fletcher_s1(data, 0))\nspec fun fletcher_mod(n: int): int\n  decreases n\n= if n <= 0 then 0 else fletcher_mod(n - 1) + n\nspec fun fletcher_s1(s: seq, i: int): int\n  decreases len(s) - i\n= if i >= len(s) then 0 else fletcher_s1(s, i + 1) + s[i]\nspec fun fletcher_s2(s: seq, i: int): int\n  decreases len(s) - i\n= if i >= len(s) then 0 else fletcher_s2(s, i + 1) + fletcher_s1(s, i + 1)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`fletcher([103, 217, 157, 198, 201, 139]) == 54795`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 2,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,566 @@
+{
+ "fn": "mod_inverse",
+ "tests": [
+  "assert mod_inverse(7, 13) == 2",
+  "assert mod_inverse(5, 31) == 25",
+  "assert mod_inverse(10, 11) == 10",
+  "assert mod_inverse(123, 67) == 6",
+  "assert mod_inverse(9, 17) == 2"
+ ],
+ "refused": [
+  "answer 1: not well formed (task decreases without a self-call)",
+  "answer 2: not well formed (snd wants a pair or tuple operand, found 'int')",
+  "answer 3: does not parse (expected ':', found 'returns' [SpecFun])",
+  "answer 4: not well formed (task decreases without a self-call)",
+  "answer 5: does not parse (expected 'id', found 't' [Stmt])",
+  "specification 1: `r >= 0; r < m; b * r % m == 1` is false at your function's own answer `mod_inverse(13, 1) == 0`",
+  "specification 2, body 1: not well formed",
+  "specification 2, body 2: not well formed",
+  "specification 2, body 3: not well formed",
+  "specification 3, body 1: not well formed",
+  "specification 3, body 2: not well formed",
+  "specification 3, body 3: fails a test",
+  "answer 1, asked again: fails a test (`assert mod_inverse(7, 13) == 2`: it returns -1)",
+  "answer 2, asked again: no prover proved it",
+  "answer 3, asked again: not well formed (task decreases without a self-call)",
+  "answer 3, asked again 2 times: not well formed (local r shadows a name in scope)",
+  "answer 4, asked again: fails a test (`assert mod_inverse(7, 13) == 2`: budget)",
+  "answer 5, asked again: fails a test (`assert mod_inverse(7, 13) == 2`: undefined)",
+  "specification 2, body 1, asked again: no prover proved it",
+  "specification 2, body 2, asked again: no prover proved it",
+  "specification 2, body 3, asked again: no prover proved it",
+  "specification 3, body 1, asked again: fails a test",
+  "specification 3, body 2, asked again: fails a test"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (snd wants a pair or tuple operand, found 'int')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ':', found 'returns' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < m; b * r % m == 1` is false at your function's own answer `mod_inverse(13, 1) == 0`",
+   "at": "mod_inverse(13, 1) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     13,
+     1
+    ],
+    "reference_said": 0,
+    "agreed_before": 36
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert mod_inverse(7, 13) == 2`: it returns -1)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (local r shadows a name in scope)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert mod_inverse(7, 13) == 2`: budget)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert mod_inverse(7, 13) == 2`: undefined)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 57
+   },
+   "spec": "t 1\ntask f(b: int, m: int) returns (r: int)\n  requires m > 0\n  requires gcd(b, m) == 1\n  ensures r >= 0\n  ensures r < m\n  ensures b * r % m == 1\nspec fun gcd(a: int, b: int): int\n  decreases a + b\n= if a == 0 then b else if b == 0 then a else if a > b then gcd(a - b, b) else if b > a then gcd(a, b - a) else a\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      13,
+      1
+     ],
+     "reference_said": 0,
+     "agreed_before": 36
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 57
+   },
+   "spec": "t 1\ngate recursion\ntask f(b: int, m: int) returns (r: int)\n  requires m > 1\n  requires gcd_ext(b, m).0 == 1\n  ensures r >= 0\n  ensures r < m\n  ensures b * r % m == 1\n  decreases m\nspec fun gcd_ext(a: int, b: int): (int, int, int)\n  decreases b\n= if a == 0 then (b, 0, 1) else (gcd_ext(b % a, a).0, gcd_ext(b % a, a).2 - b / a * gcd_ext(b % a, a).1, gcd_ext(b % a, a).1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 49,
+     "outside_requires": 2,
+     "unjudged_draws": 5,
+     "mutants_rejected": 581,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 134,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 44,
+     "domain_admitted": 0,
+     "reference_ran": 56,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 21,
+      "outside_requires": 1,
+      "unjudged_draws": 12,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 274,
+      "mutants_accepted": 0,
+      "cross_rejected": 56,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 21,
+     "outside_requires": 1,
+     "unjudged_draws": 12,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 274,
+     "mutants_accepted": 0,
+     "cross_rejected": 56,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 57
+   },
+   "spec": "t 1\ngate recursion\ntask f(b: int, m: int) returns (r: int)\n  requires m > 1\n  requires gcd(b, m) == 1\n  ensures 0 <= r and r < m\n  ensures b * r % m == 1\n  decreases m\nspec fun gcd(a: int, b: int): int\n  decreases a + b\n= if b == 0 then a else gcd(b, a % b)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 54,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 651,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 44,
+     "domain_admitted": 0,
+     "reference_ran": 56,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 33,
+      "outside_requires": 1,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 442,
+      "mutants_accepted": 0,
+      "cross_rejected": 91,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 33,
+     "outside_requires": 1,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 442,
+     "mutants_accepted": 0,
+     "cross_rejected": 91,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 45,
+     "outside_requires": 2,
+     "unjudged_draws": 9,
+     "mutants_rejected": 530,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 124,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 44,
+     "domain_admitted": 0,
+     "reference_ran": 56,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 19,
+      "outside_requires": 1,
+      "unjudged_draws": 14,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 248,
+      "mutants_accepted": 0,
+      "cross_rejected": 49,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 19,
+     "outside_requires": 1,
+     "unjudged_draws": 14,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 248,
+     "mutants_accepted": 0,
+     "cross_rejected": 49,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 11,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2, body 1",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2, body 3",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3, body 1",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 3, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

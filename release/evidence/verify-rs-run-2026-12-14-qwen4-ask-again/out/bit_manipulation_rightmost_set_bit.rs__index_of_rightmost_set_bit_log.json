@@ -1,0 +1,444 @@
+{
+ "fn": "index_of_rightmost_set_bit_log",
+ "tests": [
+  "assert index_of_rightmost_set_bit_log(2) == 2",
+  "assert index_of_rightmost_set_bit_log(1) == 1",
+  "assert index_of_rightmost_set_bit_log(5) == 1",
+  "assert index_of_rightmost_set_bit_log(10) == 2",
+  "assert index_of_rightmost_set_bit_log(3) == 1",
+  "assert index_of_rightmost_set_bit_log(7) == 1"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert index_of_rightmost_set_bit_log(5) == 1`: it returns 3)",
+  "answer 2: fails a test (`assert index_of_rightmost_set_bit_log(5) == 1`: it returns 3)",
+  "answer 3: does not parse (unterminated block [Stmt])",
+  "answer 4: does not parse (unexpected character '^' [Id])",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "specification 1: it does not parse (unexpected character '^' [Id])",
+  "specification 2: it does not parse (expected ')', found '{' [Expr])",
+  "specification 3: it does not parse ('*' does not start an expression [Expr])",
+  "answer 3, asked again: the same task came back",
+  "answer 4, asked again: no prover proved it",
+  "answer 5, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5, asked again 2 times: fails a test (`assert index_of_rightmost_set_bit_log(5) == 1`: it returns 3)",
+  "specification 2, asked again: it does not parse (expected ')', found 'end of input' [Expr])",
+  "specification 2, asked again 2 times: the same task came back",
+  "specification 1, asked again: `r >= 1; pow2(r - 1) <= num; pow2(r) > num; forall k in [1, r) . pow2(k) > num` is false at your function's own answer `index_of_rightmost_set_bit_log(2) == 2`",
+  "specification 3, asked again, body 1: fails a test",
+  "specification 3, asked again, body 2: fails a test",
+  "specification 3, asked again, body 3: it does not answer as your function does (`index_of_rightmost_set_bit_log(*[4]) == 2` is the t program's answer, not yours)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert index_of_rightmost_set_bit_log(5) == 1`: it returns 3)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert index_of_rightmost_set_bit_log(5) == 1`: it returns 3)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found '{' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / refuted",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert index_of_rightmost_set_bit_log(5) == 1`: it returns 3)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'end of input' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r >= 1; pow2(r - 1) <= num; pow2(r) > num; forall k in [1, r) . pow2(k) > num` is false at your function's own answer `index_of_rightmost_set_bit_log(2) == 2`",
+   "at": "index_of_rightmost_set_bit_log(2) == 2",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 48
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 1",
+   "stage": "examples",
+   "reason": "fails a test",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 2",
+   "stage": "examples",
+   "reason": "fails a test",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again, body 3",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`index_of_rightmost_set_bit_log(*[4]) == 2` is the t program's answer, not yours)",
+   "inputs": 38,
+   "first": "assert index_of_rightmost_set_bit_log(*[4]) == 2",
+   "seeding": {
+    "attempted": 44,
+    "already drawn": 25,
+    "added": 3,
+    "mined literals": 27,
+    "probed literals": 20,
+    "skipped literals": {
+     "not in drawn domain": 7
+    },
+    "skipped inputs": {
+     "outside requires": 9,
+     "maximum recursion depth exceeded": 7
+    }
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate loops\ntask f(num: int) returns (r: int)\n  requires num > 0\n  ensures r >= 1\n  ensures pow2(r - 1) <= num\n  ensures pow2(r) > num\n  ensures forall k in [1, r) . pow2(k) > num\nspec fun pow2(n: int): int\n  decreases n\n= if n <= 0 then 1 else 2 * pow2(n - 1)\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: int)\n  requires num > 0\n  ensures r >= 1\n  ensures divides(num, pow2(r - 1))\n  ensures not divides(num, pow2(r))\nspec fun pow2(n: int): int\n  decreases n\n= if n <= 0 then 1 else 2 * pow2(n - 1)\nspec fun divides(a: int, b: int): bool\n  decreases a\n= if b == 0 then false else if a < b then false else if a == b then true else divides(a - b, b)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 714,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 142,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 58,
+      "outside_requires": 0,
+      "unjudged_draws": 2,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 509,
+      "mutants_accepted": 0,
+      "cross_rejected": 113,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 58,
+     "outside_requires": 0,
+     "unjudged_draws": 2,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 509,
+     "mutants_accepted": 0,
+     "cross_rejected": 113,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 4, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 556,
+     "mutants_accepted": 158,
+     "completeness": 0.779,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 2,
+      "also_accepts": 3
+     },
+     "cross_rejected": 117,
+     "cross_accepted": 25,
+     "cross_completeness": 0.824,
+     "cross_witness": {
+      "args": [
+       8
+      ],
+      "reference_said": 4,
+      "also_accepts": 2,
+      "which_is_the_answer_for": [
+       6
+      ]
+     },
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.632,
+      "cross_completeness": 0.653,
+      "mutants_rejected": 332,
+      "mutants_accepted": 193,
+      "cross_rejected": 77,
+      "cross_accepted": 41,
+      "weak_witness": {
+       "args": [
+        24
+       ],
+       "reference_said": 4,
+       "also_accepts": 2
+      },
+      "cross_witness": {
+       "args": [
+        10
+       ],
+       "reference_said": 2,
+       "also_accepts": 4,
+       "which_is_the_answer_for": [
+        8
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.632,
+     "cross_completeness": 0.653,
+     "mutants_rejected": 332,
+     "mutants_accepted": 193,
+     "cross_rejected": 77,
+     "cross_accepted": 41,
+     "weak_witness": {
+      "args": [
+       24
+      ],
+      "reference_said": 4,
+      "also_accepts": 2
+     },
+     "cross_witness": {
+      "args": [
+       10
+      ],
+      "reference_said": 2,
+      "also_accepts": 4,
+      "which_is_the_answer_for": [
+       8
+      ]
+     },
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 8,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

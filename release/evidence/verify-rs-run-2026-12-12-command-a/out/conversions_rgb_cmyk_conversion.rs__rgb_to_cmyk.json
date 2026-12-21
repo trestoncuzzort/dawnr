@@ -1,0 +1,287 @@
+{
+ "fn": "rgb_to_cmyk",
+ "tests": [
+  "assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)",
+  "assert rgb_to_cmyk((0, 1, 5)) == (100, 80, 0, 98)"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: undefined)",
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: undefined)",
+  "answer 4: fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: it returns [99, 100, 97, -12633])",
+  "answer 5: `len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100`: too few draws inside the requires",
+  "specification 1: `len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100` says too little: it accepts 47% of the wrong results tried on your examples",
+  "specification 2: `len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100` says too little: it accepts 47% of the wrong results tried on your examples",
+  "specification 3: `len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100` says too little: it accepts 47% of the wrong results tried on your examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: it returns [99, 100, 97, -12633])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100`: too few draws inside the requires",
+   "passes": false,
+   "why": "too few draws inside the requires",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 9,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 31,
+    "mutants_accepted": 37,
+    "completeness": 0.456,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       1,
+       4,
+       5
+      ]
+     ],
+     "reference_said": [
+      80,
+      20,
+      0,
+      98
+     ],
+     "also_accepts": [
+      81,
+      20,
+      0,
+      98
+     ]
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 21,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      [
+       0,
+       3,
+       6
+      ]
+     ],
+     "reference_said": [
+      100,
+      50,
+      0,
+      97
+     ],
+     "also_accepts": [
+      80,
+      20,
+      0,
+      98
+     ],
+     "which_is_the_answer_for": [
+      [
+       1,
+       4,
+       5
+      ]
+     ]
+    },
+    "domain_probes": 91,
+    "domain_admitted": 0,
+    "reference_ran": 9,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100` says too little: it accepts 47% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5333333333333333,
+    "tests": 2,
+    "mutants": 15
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100` says too little: it accepts 47% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5333333333333333,
+    "tests": 2,
+    "mutants": 15
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(cmyk) == 4; forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100` says too little: it accepts 47% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5333333333333333,
+    "tests": 2,
+    "mutants": 15
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5333333333333333,
+    "tests": 2,
+    "mutants": 15
+   },
+   "spec": "t 1\ntask f(rgb: seq) returns (cmyk: seq)\n  requires len(rgb) == 3\n  requires forall i in [0, 3) . 0 <= rgb[i] and rgb[i] <= 255\n  ensures len(cmyk) == 4\n  ensures forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5333333333333333,
+    "tests": 2,
+    "mutants": 15
+   },
+   "spec": "t 1\ntask f(rgb: seq) returns (cmyk: seq)\n  requires len(rgb) == 3\n  requires forall i in [0, 3) . 0 <= rgb[i] and rgb[i] <= 255\n  ensures len(cmyk) == 4\n  ensures forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.5333333333333333,
+    "tests": 2,
+    "mutants": 15
+   },
+   "spec": "t 1\ntask f(rgb: seq) returns (cmyk: seq)\n  requires len(rgb) == 3\n  requires forall i in [0, 3) . 0 <= rgb[i] and rgb[i] <= 255\n  ensures len(cmyk) == 4\n  ensures forall i in [0, 4) . 0 <= cmyk[i] and cmyk[i] <= 100\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "too few draws inside the requires",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 9,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 31,
+     "mutants_accepted": 37,
+     "completeness": 0.456,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        1,
+        4,
+        5
+       ]
+      ],
+      "reference_said": [
+       80,
+       20,
+       0,
+       98
+      ],
+      "also_accepts": [
+       81,
+       20,
+       0,
+       98
+      ]
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 21,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       [
+        0,
+        3,
+        6
+       ]
+      ],
+      "reference_said": [
+       100,
+       50,
+       0,
+       97
+      ],
+      "also_accepts": [
+       80,
+       20,
+       0,
+       98
+      ],
+      "which_is_the_answer_for": [
+       [
+        1,
+        4,
+        5
+       ]
+      ]
+     },
+     "domain_probes": 91,
+     "domain_admitted": 0,
+     "reference_ran": 9,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

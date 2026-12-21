@@ -103,6 +103,33 @@ def test_approved_the_changes_are_applied_through_the_journal_and_go_back_togeth
         assert cli.undo(agent) == "nothing to undo"
 
 
+def test_what_undo_puts_back_has_the_permissions_it_had(tmp_path):
+    """A private file came back readable by everyone and a script came back not runnable, both called "restored"."""
+    work, harness, agent, _asked = agent_in(tmp_path, **{"run.sh": "#!/bin/sh\n", "key.txt": "k\n", "d/in.txt": "x\n", "late.sh": "echo\n"})
+    was = {"run.sh": 0o755, "key.txt": 0o600, "d": 0o700, "d/in.txt": 0o640, "late.sh": 0o640}
+
+    def modes(names):
+        return {name: (work / name).stat().st_mode & 0o777 for name in names}
+    for name, bits in was.items():
+        (work / name).chmod(bits)
+    with harness:
+        r = harness.call("sh", {"command": "rm run.sh key.txt && rm -r d && chmod 755 late.sh"})
+        assert not r.is_error and os.listdir(work) == ["late.sh"] and modes(["late.sh"]) == {"late.sh": 0o755}
+        assert "not undone" not in cli.undo(agent)
+    assert modes(was) == was
+
+
+def test_a_folder_a_command_makes_has_the_permissions_the_command_gave_it(tmp_path):
+    work, harness, agent, _asked = agent_in(tmp_path, **{"a.txt": "one\n"})
+    with harness:
+        r = harness.call("sh", {"command": "mkdir -m 700 private && cp a.txt private/ && mkdir shut && cp a.txt shut/ && chmod 500 shut"})
+        assert not r.is_error, r.text
+        assert [(work / d).stat().st_mode & 0o777 for d in ("private", "shut")] == [0o700, 0o500]
+        assert (work / "shut" / "a.txt").read_text() == "one\n"
+        (work / "shut").chmod(0o700)
+        assert "not undone" not in cli.undo(agent) and os.listdir(work) == ["a.txt"]
+
+
 def test_the_command_cannot_reach_the_network_write_outside_the_folder_or_read_a_secret(tmp_path, monkeypatch):
     # the sandbox puts an empty /tmp over the real one, so the pretend home is made beside the real one
     import tempfile
@@ -219,6 +246,152 @@ def test_a_socket_under_the_home_folder_cannot_be_reached_from_inside(tmp_path, 
         assert r.text.startswith("exit 1") and "ConnectionRefusedError" in r.text and heard == []
     finally:
         shutil.rmtree(base, ignore_errors=True)
+
+
+def test_a_change_of_permissions_alone_is_applied_only_when_it_makes_a_file_executable(tmp_path):
+    # chmod -x and chmod 600 were listed as changes, asked for, and reported as applied while the permissions stayed
+    # as they were: apply() carries a mode over only when it makes the file executable, and the journal keeps no
+    # modes (the locallm review of 2026-12-16, finding H-9). They are listed as not applied now, with why
+    work, harness, agent, asked = agent_in(tmp_path, **{"run.sh": "echo hi\n", "notes.txt": "n\n", "tool.sh": "echo t\n"})
+    os.chmod(work / "run.sh", 0o755)
+    os.chmod(work / "notes.txt", 0o644)
+    os.chmod(work / "tool.sh", 0o644)
+    command = "chmod -x run.sh; chmod 600 notes.txt; chmod +x tool.sh"
+    with harness:
+        lines = sorted(c.line() for c in agent.shell.run({"command": command}).changes)
+        assert lines[0] == "change here/tool.sh"
+        assert lines[1].startswith("not applied: here/notes.txt (only its permissions changed, 644 to 600")
+        assert lines[2].startswith("not applied: here/run.sh (only its permissions changed, 755 to 644")
+        r = harness.call("sh", {"command": command})
+    assert not r.is_error and "Applied 1 change: change here/tool.sh" in r.text and "not applied: here/run.sh" in r.text
+    modes = {name: oct(os.stat(work / name).st_mode & 0o777) for name in ("run.sh", "notes.txt", "tool.sh")}
+    assert modes == {"run.sh": "0o755", "notes.txt": "0o644", "tool.sh": "0o755"}
+
+
+def test_a_file_or_folder_the_person_cannot_read_does_not_stop_a_command_and_is_never_written_over(tmp_path, mode):
+    # over a copy, a file the person cannot read (mode 000), a folder that cannot be listed, a read-only folder with a
+    # folder in it, and a command's own chmod 000 each raised PermissionError out of sh, and the run's scratch folder
+    # was left behind (the locallm review of 2026-12-16, finding H-4). Root reads them all anyway
+    if mode != "copy" or os.geteuid() == 0:
+        pytest.skip("over a copy, run as someone other than root")
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n", "b.txt": "two\n", "locked.txt": "a drop box\n",
+                                                        "gone.txt": "x\n", "box/in.txt": "y\n", "ro/sub/f.txt": "z\n"})
+    closed = {"locked.txt": 0o000, "gone.txt": 0o000, "box": 0o000, "ro": 0o555}
+    for name, bits in closed.items():
+        os.chmod(work / name, bits)
+    try:
+        with harness:
+            r = harness.call("sh", {"command": "ls; ls ro/sub; cat locked.txt"})
+            assert "a.txt" in r.text and "box" in r.text and "f.txt" in r.text and "Permission denied" in r.text, r.text
+            assert asked == [] and agent.ops.journal.entries() == []           # nothing changed, nothing asked
+            r = harness.call("sh", {"command": "echo three > a.txt; rm -f gone.txt; chmod 000 b.txt"})
+            assert not r.is_error and "Applied 1 change: change here/a.txt" in r.text, r.text
+            assert "not applied: here/gone.txt" in r.text, r.text
+            assert "not applied: here/b.txt (only its permissions changed, 644 to 0" in r.text, r.text
+        assert os.listdir(tmp_path / "state" / "sh") == []                       # no scratch folder left behind
+    finally:
+        for name in closed:
+            os.chmod(work / name, 0o755 if (work / name).is_dir() else 0o644)
+    assert [(work / n).read_text() for n in ("a.txt", "b.txt", "locked.txt", "gone.txt", "box/in.txt")] == [
+        "three\n", "two\n", "a drop box\n", "x\n", "y\n"]
+
+
+def test_over_an_overlay_a_file_a_command_made_unreadable_is_judged_by_what_it_holds(tmp_path):
+    # the overlay's upper folder holds what a command changed, and one it made unreadable (chmod 000) raised
+    # PermissionError when it was read to compare (the review's finding H-4). Read directly here, from an upper
+    # folder made by hand: an overlay needs bubblewrap 0.11, and the reading is the same however the command ran
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n"})
+    os.chmod(work / "a.txt", 0o644)
+    upper = tmp_path / "upper"
+    upper.mkdir()
+    (upper / "a.txt").write_text("one\n")
+    os.chmod(upper / "a.txt", 0o000)
+    with harness:
+        lines = [c.line() for c in agent.shell._read_upper(agent.shell.roots[0], str(upper))]
+    assert lines == ["not applied: here/a.txt (only its permissions changed, 644 to 0; sh carries permissions over only "
+                     "when they make a file executable)"]
+
+
+def test_a_pipe_in_the_folder_is_not_a_change_and_does_not_have_every_command_asked_about(tmp_path):
+    # over a copy, a pipe (or a socket or a device) was left out of the copy, taken for one the command had removed,
+    # and listed as "not applied" after every command, so even `ls` was asked about (the review's finding H-4)
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "one\n"})
+    os.mkfifo(work / "pipe")
+    with harness:
+        r = harness.call("sh", {"command": "ls"})
+    assert not r.is_error and "pipe" in r.text and asked == [] and agent.ops.journal.entries() == [], r.text
+
+
+def test_every_name_in_the_folder_is_searched_for_secrets_and_a_folder_too_large_to_search_is_refused(tmp_path, monkeypatch):
+    # the search stopped at 50,000 names and let the rest through: a .env past them was there for a command to read
+    # (the locallm review of 2026-12-16, finding H-2). Every name is searched now, and over SECRET_SCAN names no
+    # command runs, rather than one over a folder searched in part. The line names neither secret: `.e?v` and a
+    # name in capitals pass the check of the line, and the search must hide them
+    from dawnr_agent import shell as shell_module
+    many = {f"many/f{i}.txt": "" for i in range(1500)}
+    work, harness, agent, asked = agent_in(tmp_path, **many, **{"zz/deep/.env": "SECRET=1\n", "zz/Id_RSA": "KEY=2\n"})
+    with harness:
+        monkeypatch.setattr(shell_module, "SECRET_SCAN", 1000)
+        r = harness.call("sh", {"command": "cat zz/deep/.e?v zz/Id_RSA"})
+        assert r.is_error and "over 1,000 files and folders" in r.text and "SECRET=1" not in r.text, r.text
+        assert os.listdir(tmp_path / "state" / "sh") == []
+        monkeypatch.setattr(shell_module, "SECRET_SCAN", 10_000)
+        r = harness.call("sh", {"command": "cat zz/deep/.e?v zz/Id_RSA"})
+    assert not r.is_error and "SECRET=1" not in r.text and "KEY=2" not in r.text, r.text
+    assert r.text.count("hidden by dawnr") == 2 and asked == [], r.text
+
+
+def test_the_search_for_secret_names_finds_what_the_file_tools_refuse(tmp_path):
+    # the search matches each name once, against every pattern joined into one expression, and does not enter a
+    # secret folder; what it finds must be what the file tools refuse (Space.secret_reason), names in capitals and
+    # a pattern with a slash (matched against the whole path) included
+    from dawnr_agent.paths import Target
+    work = tmp_path / "work"
+    names = ["a.txt", ".env", "x/.ENV.local", "x/y/Id_RSA.pub", "x/y/z.PEM", "cfg/prod/db.yml", "cfg/dev/db.yml",
+             ".aws/config", "x/.Ssh/known", "x/credentials.json", "keep/notes.md", "keep/env.txt"]
+    for n in names:
+        (work / n).parent.mkdir(parents=True, exist_ok=True)
+        (work / n).write_text("x\n")
+    cfg = {"offline": True, "permissions": {},
+           "agent": {"roots": [{"name": "here", "path": str(work), "mode": "write"}], "state": str(tmp_path / "state"),
+                     "shell": True, "secrets": [*cli_secrets(), "cfg/prod/*"]}}
+    harness, agent = cli.build_agent(cfg, approver=lambda *a: True)
+    with harness:
+        if agent.shell is None:
+            pytest.skip("no sandbox here")
+        files, dirs = agent.shell._find_secrets()
+    root = agent.space.roots[0]
+
+    def refused(path):
+        return bool(agent.space.secret_reason(Target(root, tuple(os.path.relpath(path, work).split(os.sep)))))
+    found = [p for p in files + dirs]
+    assert all(refused(p) for p in found)
+    hidden = {n for n in names if any(str(work / n) == p or str(work / n).startswith(p + os.sep) for p in found)}
+    assert hidden == {n for n in names if refused(str(work / n))}
+    assert hidden == {".env", "x/.ENV.local", "x/y/Id_RSA.pub", "x/y/z.PEM", "cfg/prod/db.yml", ".aws/config",
+                      "x/.Ssh/known", "x/credentials.json"}
+
+
+def cli_secrets() -> list:
+    from dawnr_agent.paths import DEFAULT_SECRETS
+    return list(DEFAULT_SECRETS)
+
+
+def test_a_file_changed_before_the_apply_stops_all_of_it_and_the_same_call_runs_the_command_again(tmp_path):
+    # the apply wrote a.txt, then stopped at b.txt, which the person had edited, and said "Run the command again";
+    # the same call answered from the run already made, whose a.txt was now out of date, and failed the same way
+    # until four other runs pushed it out (the locallm review of 2026-12-16, finding H-3)
+    work, harness, agent, asked = agent_in(tmp_path, **{"a.txt": "1\n", "b.txt": "2\n"})
+    command = {"command": "echo x >> a.txt; echo y >> b.txt"}
+    with harness:
+        agent.shell.run(command)
+        (work / "b.txt").write_text("changed by the person\n")
+        r = harness.call("sh", command)
+        assert r.is_error and "changed since the command ran" in r.text and "nothing was applied" in r.text
+        assert (work / "a.txt").read_text() == "1\n"                         # not half applied
+        r = harness.call("sh", command)                                       # as the answer says
+        assert not r.is_error and "Applied 2 changes" in r.text, r.text
+    assert (work / "a.txt").read_text() == "1\nx\n" and (work / "b.txt").read_text() == "changed by the person\ny\n"
 
 
 def test_a_file_that_moved_since_the_command_ran_stops_the_apply_and_a_link_is_never_applied(tmp_path):

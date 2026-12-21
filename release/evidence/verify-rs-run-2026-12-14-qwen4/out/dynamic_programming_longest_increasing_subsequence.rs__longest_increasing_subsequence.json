@@ -1,0 +1,336 @@
+{
+ "fn": "longest_increasing_subsequence",
+ "tests": [
+  "assert longest_increasing_subsequence([]) == []",
+  "assert longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]",
+  "assert longest_increasing_subsequence([0, 1, 0, 3, 2, 3]) == [0, 1, 2, 3]",
+  "assert longest_increasing_subsequence([7, 7, 7, 7, 7, 7, 7]) == [7]",
+  "assert longest_increasing_subsequence([-2, -1]) == [-2, -1]"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: does not parse (expected 'id', found 't' [Expr])",
+  "answer 3: does not parse (expected 'id', found 't' [Expr])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse (expected '{', found ')' [Stmt])",
+  "specification 2: it does not parse (expected 'task', found 'gate' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'gate' [Task])",
+  "specification 1, body 1: does not parse",
+  "specification 1, body 2: does not parse",
+  "specification 1, body 3: does not parse"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.7857142857142857,
+    "tests": 5,
+    "mutants": 28
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) >= 1 or len(s) == 0\n  ensures len(r) == 0 ==> s == []\n  ensures len(r) > 0 ==> len(r) <= len(s)\n  ensures len(r) > 0 ==> is_subseq(r, s)\n  ensures len(r) > 0 ==> is_incr(r)\n  ensures len(r) > 0 ==> (forall k in [0, len(s)) . is_incr_subseq(s, k) ==> k + len(s[k..len(s)]) <= len(r))\n  ensures len(r) > 0 ==> (forall k in [0, len(s)) . is_incr_subseq(s, k) and k + len(s[k..len(s)]) == len(r) ==> (forall j in [0, len(r)) . r[j] == s[find_from(s, r[j], k, 0)]))\nspec fun is_subseq(r: seq, s: seq): bool\n  decreases len(r)\n= if len(r) == 0 then true else if len(s) == 0 then false else if r[0] == s[0] then is_subseq(r[1..len(r)], s[1..len(s)]) else is_subseq(r, s[1..len(s)])\nspec fun is_incr(r: seq): bool\n  decreases len(r)\n= if len(r) <= 1 then true else if r[0] < r[1] then is_incr(r[1..len(r)]) else false\nspec fun is_incr_subseq(s: seq, k: int): bool\n  decreases len(s)\n= if k >= len(s) then true else if k + 1 < len(s) and s[k] < s[k + 1] then is_incr_subseq(s, k + 1) else false\nspec fun find_from(s: seq, v: int, lo: int, hi: int): int\n  decreases hi - lo\n= if lo >= hi then -1 else if s[lo] == v then lo else find_from(s, v, lo + 1, hi)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 477,
+     "mutants_accepted": 138,
+     "completeness": 0.776,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        102,
+        97,
+        8,
+        32,
+        15,
+        63,
+        97,
+        57,
+        60
+       ]
+      ],
+      "reference_said": [
+       8,
+       15,
+       57,
+       60
+      ],
+      "also_accepts": [
+       8,
+       15,
+       57
+      ]
+     },
+     "cross_rejected": 275,
+     "cross_accepted": 14,
+     "cross_completeness": 0.952,
+     "cross_witness": {
+      "args": [
+       [
+        5,
+        6,
+        7,
+        8,
+        9,
+        9
+       ]
+      ],
+      "reference_said": [
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "also_accepts": [
+       5,
+       8
+      ],
+      "which_is_the_answer_for": [
+       [
+        5,
+        5,
+        8
+       ]
+      ]
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.736,
+      "cross_completeness": 0.942,
+      "mutants_rejected": 349,
+      "mutants_accepted": 125,
+      "cross_rejected": 162,
+      "cross_accepted": 10,
+      "weak_witness": {
+       "args": [
+        [
+         5,
+         5,
+         6,
+         7,
+         7,
+         7,
+         7,
+         8,
+         9,
+         9,
+         9
+        ]
+       ],
+       "reference_said": [
+        5,
+        6,
+        7,
+        8,
+        9
+       ],
+       "also_accepts": [
+        5,
+        6,
+        7,
+        8
+       ]
+      },
+      "cross_witness": {
+       "args": [
+        [
+         -5,
+         -6,
+         4,
+         -5,
+         2,
+         -3,
+         3
+        ]
+       ],
+       "reference_said": [
+        -6,
+        -5,
+        -3,
+        3
+       ],
+       "also_accepts": [
+        -6,
+        -3
+       ],
+       "which_is_the_answer_for": [
+        [
+         6,
+         3,
+         -6,
+         -3
+        ]
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.736,
+     "cross_completeness": 0.942,
+     "mutants_rejected": 349,
+     "mutants_accepted": 125,
+     "cross_rejected": 162,
+     "cross_accepted": 10,
+     "weak_witness": {
+      "args": [
+       [
+        5,
+        5,
+        6,
+        7,
+        7,
+        7,
+        7,
+        8,
+        9,
+        9,
+        9
+       ]
+      ],
+      "reference_said": [
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "also_accepts": [
+       5,
+       6,
+       7,
+       8
+      ]
+     },
+     "cross_witness": {
+      "args": [
+       [
+        -5,
+        -6,
+        4,
+        -5,
+        2,
+        -3,
+        3
+       ]
+      ],
+      "reference_said": [
+       -6,
+       -5,
+       -3,
+       3
+      ],
+      "also_accepts": [
+       -6,
+       -3
+      ],
+      "which_is_the_answer_for": [
+       [
+        6,
+        3,
+        -6,
+        -3
+       ]
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

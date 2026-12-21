@@ -1,0 +1,138 @@
+{
+ "fn": "tournament_sort",
+ "tests": [
+  "assert tournament_sort([1, 2, 3]) == [1, 2, 3]",
+  "assert tournament_sort([]) == []",
+  "assert tournament_sort([1]) == [1]",
+  "assert tournament_sort([3, 1, 2]) == [1, 2, 3]",
+  "assert tournament_sort([2, 2]) == [2, 2]",
+  "assert tournament_sort([-1, 5, 0, 4]) == [-1, 0, 4, 5]"
+ ],
+ "refused": [
+  "answer 1: not well formed (== wants two values of one type, found 'int' and 'seq')",
+  "answer 2: fails a test (`assert tournament_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 1, 2])",
+  "answer 3: not well formed (== wants two values of one type, found 'int' and 'seq')",
+  "answer 4: fails a test (`assert tournament_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 1, 2])",
+  "answer 5: not well formed (== wants two values of one type, found 'int' and 'seq')",
+  "specification 1: `len(r) == len(s); forall i in [0, len(s)) . s[i] == r[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `tournament_sort([3, 1, 2]) == [1, 2, 3]`",
+  "specification 2: `len(r) == len(s); forall i in [0, len(s)) . s[i] == r[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `tournament_sort([3, 1, 2]) == [1, 2, 3]`",
+  "specification 3: `len(r) == len(arr); forall i in [0, len(r)) . r[i] == arr[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `tournament_sort([3, 1, 2]) == [1, 2, 3]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'seq')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert tournament_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 1, 2])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'seq')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert tournament_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 1, 2])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'seq')"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(s)) . s[i] == r[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `tournament_sort([3, 1, 2]) == [1, 2, 3]`",
+   "at": "tournament_sort([3, 1, 2]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(s)) . s[i] == r[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `tournament_sort([3, 1, 2]) == [1, 2, 3]`",
+   "at": "tournament_sort([3, 1, 2]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(arr); forall i in [0, len(r)) . r[i] == arr[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `tournament_sort([3, 1, 2]) == [1, 2, 3]`",
+   "at": "tournament_sort([3, 1, 2]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(s)) . s[i] == r[i]\n  ensures forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(s)) . s[i] == r[i]\n  ensures forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ntask f(arr: seq) returns (r: seq)\n  ensures len(r) == len(arr)\n  ensures forall i in [0, len(r)) . r[i] == arr[i]\n  ensures forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`tournament_sort([3, 1, 2]) == [1, 2, 3]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

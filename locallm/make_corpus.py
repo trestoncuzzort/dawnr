@@ -159,8 +159,18 @@ def looks_like_text(data: bytes) -> bool:
     return text_is_readable(text)
 
 
+def in_ignored_directory(path: Path, root: Path | None = None) -> bool:
+    """Whether a file sits in one of SKIP_DIRS, counted from `root` down when the folder it was found under is known."""
+    if root is not None:
+        try:
+            path = path.relative_to(root)
+        except ValueError:
+            pass
+    return any(seg in SKIP_DIRS for seg in path.parts[:-1])
+
+
 def is_trainable_file(path: Path, exts: set[str] | None = None,
-                      probe_bytes: int = 8192) -> tuple[bool, str]:
+                      probe_bytes: int = 8192, root: Path | None = None) -> tuple[bool, str]:
     """(accepted, reason). One implementation, imported by every caller.
 
     start_studio.py used to carry its own `EXTS = {".txt", ".md", ".py"}` set, so
@@ -180,7 +190,7 @@ def is_trainable_file(path: Path, exts: set[str] | None = None,
     """
     if not path.is_file():
         return False, "not a file"
-    if any(seg in SKIP_DIRS for seg in path.parts):
+    if in_ignored_directory(path, root):
         return False, "in an ignored directory"
     if exts is not None and path.suffix.lower() not in exts:
         return False, f"filtered out by --ext ({path.suffix or 'no extension'})"
@@ -234,7 +244,7 @@ def main() -> None:
     for p in sorted(src.rglob("*")):
         if p.resolve() == out_path:
             continue
-        ok, why = is_trainable_file(p, exts)
+        ok, why = is_trainable_file(p, exts, root=src)
         if not ok:
             if p.is_file() and why != "in an ignored directory":
                 rejected[why] = rejected.get(why, 0) + 1

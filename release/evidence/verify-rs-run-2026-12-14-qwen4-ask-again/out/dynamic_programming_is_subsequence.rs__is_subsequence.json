@@ -1,0 +1,754 @@
+{
+ "fn": "is_subsequence",
+ "tests": [
+  "assert is_subsequence('ab', 'ab') == True",
+  "assert is_subsequence('', '') == True",
+  "assert is_subsequence('na\u00efve', 'na\u00efve') == True",
+  "assert is_subsequence('a', 'a') == True",
+  "assert is_subsequence('hello', 'hello') == True",
+  "assert is_subsequence('Hello World', 'Hello World') == True"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun is_subsequence)",
+  "answer 2: not well formed (call of unknown fun is_subsequence)",
+  "answer 3: does not parse ('=>' does not start an expression [Expr])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse ('=>' does not start an expression [Expr])",
+  "specification 1: it does not parse ('=>' does not start an expression [Expr])",
+  "specification 2: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 3, body 1: no prover proved it",
+  "specification 3, body 2: does not parse",
+  "specification 3, body 3: no prover proved it",
+  "answer 1, asked again: not well formed (call of unknown fun is_subsequence)",
+  "answer 1, asked again 2 times: `r == (len(sub) == 0 or len(main) > 0 and (sub[0] == main[0] and sub[1..len(sub)] == main[1..len(main)] or sub == main[1..len(main)]))` is false at your function's own answer `is_subsequence([98], [96, 98, 99, 100]) == True`",
+  "answer 2, asked again: not well formed (task decreases without a self-call)",
+  "answer 2, asked again 2 times: `r == (len(sub) == 0 or len(main) > 0 and sub[0] == main[0] and is_subseq(sub[1..len(sub)], main[1..len(main)]))` is false at your function's own answer `is_subsequence([98], [96, 98, 99, 100]) == True`",
+  "answer 3, asked again: not well formed (unbound var j)",
+  "answer 3, asked again 2 times: `r ==> len(sub) == 0 or (exists k in [0, len(main)) . sub[len(sub) - 1] == main[k]); not r ==> len(sub) > 0 and (forall k in [0, len(main)) . sub[len(sub) - 1] != main[k])` is false at your function's own answer `is_subsequence([109, 105, 111, 102, 100, 106, 99], [105, 108, 111, 111, 99, 110]) == False`",
+  "answer 4, asked again: not well formed (call of unknown fun is_sub)",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: `r == (len(sub) == 0 or (exists k in [0, len(main)) . k + len(sub) <= len(main) and (forall j in [0, len(sub)) . main[k + j] == sub[j])))`: the specification is false at the Python's answer on an input larger than the examples",
+  "specification 3, body 2, asked again: no prover proved it",
+  "specification 1, asked again: the same task came back",
+  "specification 2, asked again: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 2, asked again 2 times: it does not parse ('=>' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_subsequence)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_subsequence)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_subsequence)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r == (len(sub) == 0 or len(main) > 0 and (sub[0] == main[0] and sub[1..len(sub)] == main[1..len(main)] or sub == main[1..len(main)]))` is false at your function's own answer `is_subsequence([98], [96, 98, 99, 100]) == True`",
+   "at": "is_subsequence([98], [96, 98, 99, 100]) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      98
+     ],
+     [
+      96,
+      98,
+      99,
+      100
+     ]
+    ],
+    "reference_said": true,
+    "agreed_before": 13
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r == (len(sub) == 0 or len(main) > 0 and sub[0] == main[0] and is_subseq(sub[1..len(sub)], main[1..len(main)]))` is false at your function's own answer `is_subsequence([98], [96, 98, 99, 100]) == True`",
+   "at": "is_subsequence([98], [96, 98, 99, 100]) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      98
+     ],
+     [
+      96,
+      98,
+      99,
+      100
+     ]
+    ],
+    "reference_said": true,
+    "agreed_before": 7
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var j)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r ==> len(sub) == 0 or (exists k in [0, len(main)) . sub[len(sub) - 1] == main[k]); not r ==> len(sub) > 0 and (forall k in [0, len(main)) . sub[len(sub) - 1] != main[k])` is false at your function's own answer `is_subsequence([109, 105, 111, 102, 100, 106, 99], [105, 108, 111, 111, 99, 110]) == False`",
+   "at": "is_subsequence([109, 105, 111, 102, 100, 106, 99], [105, 108, 111, 111, 99, 110]) == False",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      109,
+      105,
+      111,
+      102,
+      100,
+      106,
+      99
+     ],
+     [
+      105,
+      108,
+      111,
+      111,
+      99,
+      110
+     ]
+    ],
+    "reference_said": false,
+    "agreed_before": 0
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_sub)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "specification check",
+   "reason": "`r == (len(sub) == 0 or (exists k in [0, len(main)) . k + len(sub) <= len(main) and (forall j in [0, len(sub)) . main[k + j] == sub[j])))`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 82,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 82,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 60,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 18,
+    "domain_admitted": 18,
+    "reference_ran": 82,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [
+       -5,
+       1
+      ]
+     ],
+     "reference_raised": true
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      [
+       96,
+       97,
+       99
+      ],
+      [
+       96,
+       96,
+       96,
+       97,
+       97,
+       97,
+       98,
+       98,
+       98,
+       99
+      ]
+     ],
+     "reference_said": true,
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     [
+      96,
+      97,
+      99
+     ],
+     [
+      96,
+      96,
+      96,
+      97,
+      97,
+      97,
+      98,
+      98,
+      98,
+      99
+     ]
+    ],
+    "reference_said": true,
+    "ensures": 0,
+    "requires_caps_size": false
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(sub: seq, main: seq) returns (r: bool)\n  requires true\n  ensures r == is_subseq(sub, main)\nspec fun is_subseq(sub: seq, main: seq): bool\n  decreases len(sub)\n= if len(sub) == 0 then true else if len(main) == 0 then false else if sub[0] == main[0] then is_subseq(sub[1..len(sub)], main[1..len(main)]) else is_subseq(sub, main[1..len(main)])\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 82,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 82,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 60,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 18,
+     "domain_admitted": 18,
+     "reference_ran": 82,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 53,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 53,
+      "mutants_accepted": 0,
+      "cross_rejected": 49,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 53,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 53,
+     "mutants_accepted": 0,
+     "cross_rejected": 49,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       98
+      ],
+      [
+       96,
+       98,
+       99,
+       100
+      ]
+     ],
+     "reference_said": true,
+     "agreed_before": 13
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 2, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       98
+      ],
+      [
+       96,
+       98,
+       99,
+       100
+      ]
+     ],
+     "reference_said": true,
+     "agreed_before": 7
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 3, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       109,
+       105,
+       111,
+       102,
+       100,
+       106,
+       99
+      ],
+      [
+       105,
+       108,
+       111,
+       111,
+       99,
+       110
+      ]
+     ],
+     "reference_said": false,
+     "agreed_before": 0
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 82,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 82,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 60,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 18,
+     "domain_admitted": 18,
+     "reference_ran": 82,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       [
+        96,
+        97,
+        99
+       ],
+       [
+        96,
+        96,
+        96,
+        97,
+        97,
+        97,
+        98,
+        98,
+        98,
+        99
+       ]
+      ],
+      "reference_said": true,
+      "ensures": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      [
+       96,
+       97,
+       99
+      ],
+      [
+       96,
+       96,
+       96,
+       97,
+       97,
+       97,
+       98,
+       98,
+       98,
+       99
+      ]
+     ],
+     "reference_said": true,
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 13,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3, body 2",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,154 @@
+{
+  "format": "dawnr-native-case-v1",
+  "id": "libfuse-rename-same-entry",
+  "repository": "libfuse/libfuse",
+  "path": "lib/fuse.c",
+  "machine": "LP64",
+  "sources": {
+    "original": {
+      "file": "original.c",
+      "sha256": "c7404b5b56226019eccfbf0fde89f72293cb24e335769c4f7e764e9084875272",
+      "revision": "12de0f60f9ab7eb2a9f8d84e1d1effcb52da954b",
+      "definitions": [
+        {
+          "name": "unlock_path",
+          "line": 972,
+          "end_line": 991,
+          "starts_with": "static void unlock_path(struct fuse *f, fuse_ino_t nodeid, struct node *wnode,"
+        },
+        {
+          "name": "try_get_path",
+          "line": 993,
+          "end_line": 1074,
+          "starts_with": "static int try_get_path(struct fuse *f, fuse_ino_t nodeid, const char *name,"
+        },
+        {
+          "name": "try_get_path2",
+          "line": 1076,
+          "end_line": 1095,
+          "starts_with": "static int try_get_path2(struct fuse *f, fuse_ino_t nodeid1, const char *name1,"
+        },
+        {
+          "name": "queue_element_wakeup",
+          "line": 1097,
+          "end_line": 1127,
+          "starts_with": "static void queue_element_wakeup(struct fuse *f, struct lock_queue_element *qe)"
+        },
+        {
+          "name": "get_path2",
+          "line": 1287,
+          "end_line": 1333,
+          "starts_with": "static int get_path2(struct fuse *f, fuse_ino_t nodeid1, const char *name1,"
+        },
+        {
+          "name": "free_path2",
+          "line": 1352,
+          "end_line": 1363,
+          "starts_with": "static void free_path2(struct fuse *f, fuse_ino_t nodeid1, fuse_ino_t nodeid2,"
+        },
+        {
+          "name": "fuse_lib_rename",
+          "line": 3091,
+          "end_line": 3127,
+          "starts_with": "static void fuse_lib_rename(fuse_req_t req, fuse_ino_t olddir,"
+        }
+      ]
+    },
+    "fixed": {
+      "file": "fixed.c",
+      "sha256": "7bc294e890f799d8281f4e98db99adaf23c06803a3479a0ce73c0e24f53253d5",
+      "revision": "12de0f60f9ab7eb2a9f8d84e1d1effcb52da954b with the proposed change",
+      "definitions": [
+        {
+          "name": "unlock_path",
+          "line": 972,
+          "end_line": 991,
+          "starts_with": "static void unlock_path(struct fuse *f, fuse_ino_t nodeid, struct node *wnode,"
+        },
+        {
+          "name": "try_get_path",
+          "line": 993,
+          "end_line": 1074,
+          "starts_with": "static int try_get_path(struct fuse *f, fuse_ino_t nodeid, const char *name,"
+        },
+        {
+          "name": "try_get_path2",
+          "line": 1076,
+          "end_line": 1095,
+          "starts_with": "static int try_get_path2(struct fuse *f, fuse_ino_t nodeid1, const char *name1,"
+        },
+        {
+          "name": "queue_element_wakeup",
+          "line": 1097,
+          "end_line": 1127,
+          "starts_with": "static void queue_element_wakeup(struct fuse *f, struct lock_queue_element *qe)"
+        },
+        {
+          "name": "get_path2",
+          "line": 1287,
+          "end_line": 1333,
+          "starts_with": "static int get_path2(struct fuse *f, fuse_ino_t nodeid1, const char *name1,"
+        },
+        {
+          "name": "free_path2",
+          "line": 1352,
+          "end_line": 1363,
+          "starts_with": "static void free_path2(struct fuse *f, fuse_ino_t nodeid1, fuse_ino_t nodeid2,"
+        },
+        {
+          "name": "fuse_lib_rename",
+          "line": 3091,
+          "end_line": 3139,
+          "starts_with": "static void fuse_lib_rename(fuse_req_t req, fuse_ino_t olddir,"
+        }
+      ]
+    }
+  },
+  "prelude": "/* Stand-ins for what the path locks of libfuse's high-level library take from the rest of lib/fuse.c. */\n#include <assert.h>\n#include <errno.h>\n#include <limits.h>\n#include <pthread.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n\n/* include/fuse_lowlevel.h lines 45 to 51 */\n#define FUSE_ROOT_ID 1\ntypedef uint64_t fuse_ino_t;\ntypedef struct fuse_req *fuse_req_t;\n\n/* lib/fuse.c line 52 */\n#define RENAME_EXCHANGE\t\t(1 << 1)\t/* Exchange source and dest */\n\n/* lib/fuse.c lines 73 to 86 (Copyright (C) 2001-2007 Miklos Szeredi; GNU LGPLv2, the notice is at\n   the top of original.c) */\nstruct lock_queue_element {\n\tstruct lock_queue_element *next;\n\tpthread_cond_t cond;\n\tfuse_ino_t nodeid1;\n\tconst char *name1;\n\tchar **path1;\n\tstruct node **wnode1;\n\tfuse_ino_t nodeid2;\n\tconst char *name2;\n\tchar **path2;\n\tstruct node **wnode2;\n\tint err;\n\tbool done : 1;\n};\n\n/* lib/fuse.c lines 137 to 158: the fields of a node that the path locks read and write */\nstruct node {\n\tfuse_ino_t nodeid;\n\tstruct node *parent;\n\tchar *name;\n\tint treelock;\n};\n\n#define TREELOCK_WRITE -1\n#define TREELOCK_WAIT_OFFSET INT_MIN\n\n/* struct fuse, the fields that the extracted functions use */\nstruct fuse_fs;\nstruct fuse {\n\tstruct {\n\t\tint debug;\n\t\tint hard_remove;\n\t} conf;\n\tstruct fuse_fs *fs;\n\tstruct lock_queue_element *lockq;\n\tpthread_mutex_t lock;\n};\n\n/* One request and one thread: the mutex and the condition variable have nothing to do. */\n#define pthread_mutex_lock(m) ((void) (m))\n#define pthread_mutex_unlock(m) ((void) (m))\n#define pthread_cond_signal(c) ((void) (c))\n#define debug_path(f, msg, nodeid, name, wr) do { } while (0)\n\n/* The node table: the root is node 1, the three entries the kernel has looked up are nodes 2 to 4.\n   The library keeps them in two hash tables; here they are an array, and (parent, name) is unique\n   as it is there. */\n#define CASE_LAST_NODE 4\nstatic struct node case_node[CASE_LAST_NODE + 1];\nstatic char case_name[CASE_LAST_NODE + 1][2] = {\"\", \"/\", \"a\", \"b\", \"c\"};\nstatic struct fuse case_fuse;\n\nstatic struct node *get_node(struct fuse *f, fuse_ino_t nodeid)\n{\n\t(void) f;\n\treturn &case_node[nodeid];\n}\n\nstatic struct node *lookup_node(struct fuse *f, fuse_ino_t parent, const char *name)\n{\n\tunsigned i;\n\n\t(void) f;\n\tfor (i = 2; i <= CASE_LAST_NODE; i++)\n\t\tif (case_node[i].parent->nodeid == parent && strcmp(case_node[i].name, name) == 0)\n\t\t\treturn &case_node[i];\n\treturn NULL;\n}\n\n/* add_name() (lib/fuse.c line 939) writes one name in front of the path text in the buffer. The text\n   of the path is not part of the case, only the locks are, and with the text the model checker ran\n   out of memory. The buffer stays as try_get_path() made it. */\nstatic char *add_name(char **buf, unsigned *bufsize, char *s, const char *name)\n{\n\t(void) buf;\n\t(void) bufsize;\n\t(void) name;\n\treturn s;\n}\n\n/* Whether node x is the directory dir or one of the directories above it. */\nstatic int case_on_the_way_up(const struct node *x, fuse_ino_t dir)\n{\n\tconst struct node *n;\n\n\tfor (n = &case_node[dir]; n->nodeid != FUSE_ROOT_ID; n = n->parent)\n\t\tif (n == x)\n\t\t\treturn 1;\n\treturn 0;\n}\n\n/* What the request does outside the path locks. */\nstatic int case_is_open;\t/* the target is open, so the library would hide it */\nstatic int case_fs_result;\t/* what the file system's rename() answers */\nstatic int case_fs_calls;\nstatic int case_replies;\nstatic int case_reply;\nstatic int case_stuck;\n\nstruct fuse_intr_data {\n\tint id;\n};\n#define fuse_prepare_interrupt(f, req, d) ((void) (d))\n#define fuse_finish_interrupt(f, req, d) ((void) (d))\n\nstatic struct fuse *req_fuse_prepare(fuse_req_t req)\n{\n\t(void) req;\n\treturn &case_fuse;\n}\n\nstatic int is_open(struct fuse *f, fuse_ino_t dir, const char *name)\n{\n\t(void) f;\n\t(void) dir;\n\t(void) name;\n\treturn case_is_open;\n}\n\nstatic int hide_node(struct fuse *f, const char *oldpath, fuse_ino_t dir, const char *oldname)\n{\n\t(void) f;\n\t(void) oldpath;\n\t(void) dir;\n\t(void) oldname;\n\treturn 0;\n}\n\nstatic int fuse_fs_rename(struct fuse_fs *fs, const char *oldpath, const char *newpath, unsigned int flags)\n{\n\t(void) fs;\n\t(void) oldpath;\n\t(void) newpath;\n\t(void) flags;\n\tcase_fs_calls++;\n\treturn case_fs_result;\n}\n\n/* rename_node() and exchange_node() move the entries in the hash tables after the file system has\n   renamed the file. The tables are not part of the case, and the locks are given back after them\n   either way. */\nstatic int rename_node(struct fuse *f, fuse_ino_t olddir, const char *oldname, fuse_ino_t newdir,\n\t\t       const char *newname, int hide)\n{\n\t(void) f;\n\t(void) olddir;\n\t(void) oldname;\n\t(void) newdir;\n\t(void) newname;\n\t(void) hide;\n\treturn 0;\n}\n\nstatic int exchange_node(struct fuse *f, fuse_ino_t olddir, const char *oldname, fuse_ino_t newdir,\n\t\t\t const char *newname)\n{\n\t(void) f;\n\t(void) olddir;\n\t(void) oldname;\n\t(void) newdir;\n\t(void) newname;\n\treturn 0;\n}\n\nstatic void reply_err(fuse_req_t req, int err)\n{\n\t(void) req;\n\tcase_replies++;\n\tcase_reply = err;\n}\n\n/* No other request waits for a path. */\nstatic void wake_up_queued(struct fuse *f)\n{\n\t(void) f;\n}\n\nstatic void queue_element_wakeup(struct fuse *f, struct lock_queue_element *qe);\n\n/* wait_path() (lib/fuse.c line 1176) sleeps until queue_element_wakeup() has locked the paths.\n   The library calls that function each time another request gives its locks back. In the case no\n   other request holds a lock, so every such try starts from the same locks and ends the same way:\n   one try that does not lock the paths means that none will, and the request waits for good. */\nstatic int wait_path(struct fuse *f, struct lock_queue_element *qe)\n{\n\tqe->done = false;\n\tqueue_element_wakeup(f, qe);\n\tif (!qe->done) {\n\t\tcase_stuck = 1;\n\t\treturn -EDEADLK;\n\t}\n\treturn qe->err;\n}\n",
+  "inputs": [
+    {
+      "name": "shape",
+      "type": "uint8_t"
+    },
+    {
+      "name": "olddir",
+      "type": "uint8_t"
+    },
+    {
+      "name": "oldname",
+      "type": "uint8_t"
+    },
+    {
+      "name": "newdir",
+      "type": "uint8_t"
+    },
+    {
+      "name": "newname",
+      "type": "uint8_t"
+    },
+    {
+      "name": "options",
+      "type": "uint8_t"
+    }
+  ],
+  "harness": "    /* A mounted file system in which the kernel has looked up three entries: \"a\" (node 2), \"b\"\n       (node 3) and \"c\" (node 4). `shape` says where they hang: \"a\" in the root; \"b\" in the root or\n       in \"a\"; \"c\" in the root, in \"a\" or in \"b\". Nothing is locked: no other request is under way.\n       Then one RENAME request arrives: the entry `oldname` of directory `olddir` to the entry\n       `newname` of directory `newdir`. The name \"d\" is an entry that no lookup has made a node\n       for. */\n    static const char *const names[4] = {\"a\", \"b\", \"c\", \"d\"};\n    fuse_ino_t od = (fuse_ino_t) (olddir & 3u) + 1;\n    fuse_ino_t nd = (fuse_ino_t) (newdir & 3u) + 1;\n    const char *on = names[oldname & 3u];\n    const char *nn = names[newname & 3u];\n    struct node *source;\n    struct node *target;\n    unsigned i;\n    unsigned locked = 0;\n\n    for (i = 1; i <= CASE_LAST_NODE; i++) {\n        case_node[i].nodeid = i;\n        case_node[i].name = case_name[i];\n        case_node[i].parent = &case_node[1];\n        case_node[i].treelock = 0;\n    }\n    case_node[1].parent = NULL;\n    if (shape & 1u)\n        case_node[3].parent = &case_node[2];\n    if (((shape >> 1) % 3u) != 0)\n        case_node[4].parent = &case_node[1 + ((shape >> 1) % 3u)];\n\n    case_fuse.conf.debug = 0;\n    case_fuse.conf.hard_remove = (options >> 2) & 1u;\n    case_fuse.fs = NULL;\n    case_fuse.lockq = NULL;\n    case_is_open = (options >> 1) & 1u;\n    case_fs_result = (options & 8u) ? -EIO : 0;\n    case_fs_calls = 0;\n    case_replies = 0;\n    case_reply = 0;\n    case_stuck = 0;\n\n    /* What the kernel does before it sends RENAME (do_renameat2() and lock_rename() in fs/namei.c):\n       it looks the source up, so the source has a node; it answers EINVAL itself when the source\n       is the target's directory or a directory above it; and ENOTEMPTY when the target is the\n       source's directory or a directory above it. */\n    source = lookup_node(&case_fuse, od, on);\n    target = lookup_node(&case_fuse, nd, nn);\n    __CPROVER_assume(source != NULL);\n    __CPROVER_assume(!case_on_the_way_up(source, nd));\n    __CPROVER_assume(target == NULL || !case_on_the_way_up(target, od));\n\n    fuse_lib_rename(NULL, od, on, nd, nn, (options & 1u) ? RENAME_EXCHANGE : 0);\n\n    /* The request has its answer without waiting for a lock that it holds itself. */\n    __CPROVER_assert(!case_stuck, \"rename.does_not_wait_for_its_own_lock\");\n    __CPROVER_assert(case_replies == 1, \"rename.is_answered_once\");\n    for (i = 1; i <= CASE_LAST_NODE; i++)\n        if (case_node[i].treelock != 0)\n            locked++;\n    __CPROVER_assert(locked == 0, \"rename.gives_every_lock_back\");\n    case_stuck = 0;\n",
+  "assertions": [
+    "rename.does_not_wait_for_its_own_lock",
+    "rename.is_answered_once",
+    "rename.gives_every_lock_back"
+  ],
+  "assumptions": 3,
+  "models": [],
+  "input_domain": "one RENAME request to a file system with three looked-up entries and no other request under way: every way the three entries hang in the root and in each other, every source and target directory, every source and target name among the three and one that has no node, with and without RENAME_EXCHANGE, an open target, hard_remove and a file system that refuses; without the requests the kernel answers itself (no source; the source is the target's directory or above it; the target is the source's directory or above it)",
+  "limitations": "one request and one thread: no other request holds a lock, so the mutex and the condition variable are left out and wait_path() is a stand-in that tries once more and records a wait that cannot end; three entries, at most three levels deep; the text of the two paths is not built (add_name() is a stand-in), only the locks are taken; the node table is an array, and rename_node(), exchange_node(), hide_node() and the file system's rename() are stand-ins, so what a rename does to the table and to the files is not part of the case; that the kernel sends a rename of an entry to itself (it does when it holds two dentries for the entry) is shown with a mounted file system, not in the case",
+  "unwind": 2,
+  "loops": 3,
+  "unwindset": {
+    "case_on_the_way_up.0": 3,
+    "harness.0": 5,
+    "harness.1": 5,
+    "lookup_node.0": 4,
+    "try_get_path.0": 3,
+    "unlock_path.0": 3
+  }
+}

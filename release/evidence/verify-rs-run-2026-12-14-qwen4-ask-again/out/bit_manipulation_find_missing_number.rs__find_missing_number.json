@@ -1,0 +1,208 @@
+{
+ "fn": "find_missing_number",
+ "tests": [
+  "assert find_missing_number([1, 2, 3]) == 3",
+  "assert find_missing_number([3, 1, 2]) == 2",
+  "assert find_missing_number([2, 2]) == 2"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 2)",
+  "answer 2: fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 0)",
+  "answer 3: fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 0)",
+  "answer 4: does not parse ('forall' does not start an expression [Expr])",
+  "answer 5: does not parse (expected ')', found ',' [Expr])",
+  "specification 1: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 3: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 2: `r >= nums[0]; r <= nums[0] + len(nums); nums[0] <= r ==> (forall i in [0, len(nums)) . nums[i] != r); (forall i in [0, len(nums)) . nums[i] != r) ==> nums[0] <= r and r <= nums[0] + len(nums)` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+  "answer 4, asked again: fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 1)",
+  "answer 5, asked again: fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 4)",
+  "specification 1, asked again: `r >= min_val(nums) and r <= max_val(nums); forall i in [min_val(nums), max_val(nums)) . i == r or (exists j in [0, len(nums)) . nums[j] == i); forall j in [0, len(nums)) . nums[j] != r` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+  "specification 3, asked again: `` says too little: it accepts 100% of the wrong results tried on your examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 2)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= nums[0]; r <= nums[0] + len(nums); nums[0] <= r ==> (forall i in [0, len(nums)) . nums[i] != r); (forall i in [0, len(nums)) . nums[i] != r) ==> nums[0] <= r and r <= nums[0] + len(nums)` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+   "at": "find_missing_number([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.7647058823529411,
+    "tests": 2,
+    "mutants": 17
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 1)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_missing_number([1, 2, 3]) == 3`: it returns 4)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r >= min_val(nums) and r <= max_val(nums); forall i in [min_val(nums), max_val(nums)) . i == r or (exists j in [0, len(nums)) . nums[j] == i); forall j in [0, len(nums)) . nums[j] != r` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+   "at": "find_missing_number([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`` says too little: it accepts 100% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 1,
+    "mutants": 8
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.7647058823529411,
+    "tests": 2,
+    "mutants": 17
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 2\n  requires len(nums) >= 1 ==> (forall i in [0, len(nums)) . forall j in [i + 1, len(nums)) . nums[i] != nums[j])\n  requires len(nums) >= 2 ==> (exists m in [0, len(nums)) . (forall i in [0, len(nums)) . m <= nums[i]) and (forall i in [0, len(nums)) . nums[i] <= m + len(nums)))\n  ensures r >= nums[0]\n  ensures r <= nums[0] + len(nums)\n  ensures nums[0] <= r ==> (forall i in [0, len(nums)) . nums[i] != r)\n  ensures (forall i in [0, len(nums)) . nums[i] != r) ==> nums[0] <= r and r <= nums[0] + len(nums)\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 2\n  ensures r >= min_val(nums) and r <= max_val(nums)\n  ensures forall i in [min_val(nums), max_val(nums)) . i == r or (exists j in [0, len(nums)) . nums[j] == i)\n  ensures forall j in [0, len(nums)) . nums[j] != r\nspec fun min_val(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else if len(s) == 1 then s[0] else if s[0] <= min_val(s[1..len(s)]) then s[0] else min_val(s[1..len(s)])\nspec fun max_val(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else if len(s) == 1 then s[0] else if s[0] >= max_val(s[1..len(s)]) then s[0] else max_val(s[1..len(s)])\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 1,
+    "mutants": 8
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 2\n  requires (exists i in [0, len(nums)) . exists j in [0, len(nums)) . i != j and nums[i] == nums[j]) ==> r == nums[0]\n  requires forall i in [0, len(nums)) . forall j in [0, len(nums)) . i != j ==> nums[i] != nums[j]\n  requires (forall i in [0, len(nums) - 1) . nums[i + 1] - nums[i] == 1 and nums[len(nums) - 1] - nums[0] == len(nums) - 1) ==> (exists m in [nums[0], nums[0] + len(nums)) . forall i in [0, len(nums)) . nums[i] != m and (forall k in [nums[0], m) . exists i in [0, len(nums)) . nums[i] == k) and (forall k in [m + 1, nums[0] + len(nums)) . exists i in [0, len(nums)) . nums[i] == k)) and r == m\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`find_missing_number([1, 2, 3]) == 3`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 4,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}
