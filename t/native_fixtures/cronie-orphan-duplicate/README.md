@@ -5,8 +5,8 @@
 | Project | [cronie-crond/cronie](https://github.com/cronie-crond/cronie) |
 | Function | `check_orphans()` in `src/database.c`, with `process_crontab()` |
 | Revision | `eac3e3dddab58a3ac1fbb95c1db265091e38c1a2` (master on 2026-12-21). The call is the same in cronie 1.5.2, and the orphan list dates from 2011 |
-| Sent upstream | not yet |
-| Run on | 2026-12-21, CBMC 6.11.0, GCC 13.3.0, x86-64 |
+| Sent upstream | [cronie-crond/cronie#263](https://github.com/cronie-crond/cronie/pull/263), 2026-12-21 |
+| Run on | 2026-12-21, CBMC 6.11.0, GCC 13.3.0, x86-64, and by the `native gate` workflow on GitHub's runner ([run 50793343813](https://github.com/trestoncuzzort/dawnr/actions/runs/50793343813): the same four verdicts, 11 cases, 37 rows compared, none moved) |
 
 ## The defect
 
