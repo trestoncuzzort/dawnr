@@ -124,7 +124,8 @@ def call(key: str, req: dict, attempts: int = 7, timeout: int = 600) -> dict:
     delay = 3.0
     for attempt in range(1, attempts + 1):
         r = urllib.request.Request(API, data=data, method="POST", headers={
-            "Authorization": "Bearer " + key, "Content-Type": "application/json", "Accept": "application/json"})
+            "Content-Type": "application/json", "Accept": "application/json"})
+        r.add_unredirected_header("Authorization", "Bearer " + key)         # a redirect does not carry the key on
         try:
             with urllib.request.urlopen(r, timeout=timeout) as resp:
                 return json.load(resp)

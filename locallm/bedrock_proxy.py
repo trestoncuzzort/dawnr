@@ -165,8 +165,8 @@ class Bedrock:
 
     def chat(self, body: dict, timeout: float) -> tuple[int, bytes]:
         data = json.dumps(body, allow_nan=False).encode("utf-8")
-        req = urllib.request.Request(self.url, data=data, headers={
-            "Content-Type": "application/json", "Authorization": "Bearer " + self.token()})
+        req = urllib.request.Request(self.url, data=data, headers={"Content-Type": "application/json"})
+        req.add_unredirected_header("Authorization", "Bearer " + self.token())      # a redirect does not carry it on
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.status, resp.read()
