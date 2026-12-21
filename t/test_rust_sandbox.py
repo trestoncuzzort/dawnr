@@ -31,8 +31,8 @@ def build(source, fn=None):
     return rs.Build(source, rr.read_function(source, fn))
 
 
-def answer(source, args):
-    with build(source) as b, b.session() as s:
+def answer(source, args, fn=None):
+    with build(source, fn) as b, b.session() as s:
         return s.call(args)
 
 
@@ -228,6 +228,24 @@ def test_a_file_with_its_own_main_private_helpers_and_tests_compiles_under_the_c
     source = ("fn helper(n: i64) -> i64 { n + 1 }\nfn f(n: i64) -> i64 { helper(n) }\nfn main() { println!(\"{}\", f(1)); }\n"
               "#[cfg(test)]\nmod tests { #[test] fn t() { assert_eq!(super::f(1), 2); } }\n")
     assert answer(source, [1]) == "2"
+
+
+@needs_rust
+@pytest.mark.parametrize("source, args, shown", [
+    ("fn helper(x: i64) -> i64 { x + 1 }\npub fn f(x: i64) -> i64 { crate::helper(x) }\n", [1], "2"),
+    ("pub mod inner { pub fn g(x: i64) -> i64 { crate::top(x) } }\nfn top(x: i64) -> i64 { x * 2 }\nuse crate::inner::g;\npub fn f(x: i64) -> i64 { g(x) }\n", [4], "8"),
+    ("macro_rules! twice { ($e:expr) => { $crate::helper($e) * 2 } }\nfn helper(x: i64) -> i64 { x }\npub fn f(x: i64) -> i64 { twice!(x) }\n", [4], "8"),
+    ("#[macro_export]\nmacro_rules! one { () => { 1 } }\npub fn f(x: i64) -> i64 { x + crate::one!() }\n", [4], "5"),
+    ("pub fn f(s: &'static str) -> usize { s.len() }\n", ["abc"], "3"),
+    ("pub fn f(v: &'static [i64]) -> i64 { v[0] }\n", [[7, 8]], "7"),
+    ("pub fn f(v: &'static Vec<i64>) -> i64 { v[1] }\n", [[7, 8]], "8")])
+def test_a_file_that_names_its_own_crate_or_a_static_reference_is_called(source, args, shown):
+    assert answer(source, args, "f") == shown
+
+
+@needs_rust
+def test_a_function_named_with_a_raw_identifier_is_called():
+    assert answer("pub fn r#type(x: i64) -> i64 { x + 1 }\n", [1]) == "2"
 
 
 @needs_rust

@@ -36,12 +36,30 @@ def test_the_function_is_called_by_its_path_so_no_local_name_hides_it():
     assert "self::p(a0)" in rh.glue(rr.read_function("pub fn p(n: i64) -> i64 { n }\n"))
 
 
+def test_a_function_named_with_a_raw_identifier_is_called_by_one():
+    assert "self::r#type(a0)" in rh.glue(rr.read_function("pub fn r#type(n: i64) -> i64 { n }\n"))
+
+
+def test_a_static_reference_is_made_to_outlive_the_call():
+    g = rh.glue(rr.read_function("pub fn f(s: &'static str, v: &'static [i64], t: &str) -> usize { s.len() }\n"))
+    assert "f(::std::boxed::Box::leak(a0.into_boxed_str()), &*::std::boxed::Box::leak(::std::boxed::Box::new(a1)), a2.as_str())" in g
+
+
+def test_a_path_from_the_crate_root_is_read_from_the_persons_file():
+    source = ("use crate::inner::g;\nfn helper(n: i64) -> i64 { n } // crate::helper\nmod inner { pub(in crate::inner) fn h() {} pub(crate) fn g() { crate::mac!(); } }\n"
+              "macro_rules! m { () => { $crate::helper(1) } }\npub fn f(n: i64) -> i64 { let _ = \"crate::x\"; crate::helper(n) }\n")
+    text = rh.subject_rs(source, rr.read_function(source, "f"))
+    root = "crate::__dawnr_subject::"
+    assert text.startswith(source.replace("use crate::", "use " + root).replace("in crate::", "in " + root).replace("$crate::", "$" + root)
+                           .replace("; crate::helper", "; " + root + "helper") + "\n")
+
+
 def test_an_err_is_no_answer():
     g = rh.glue(rr.read_function("pub fn half(n: i64) -> Result<i64, String> { Ok(n) }\n"))
     assert '::std::result::Result::Err(_) => return crate::__dawnr_rt::Reply::NoAnswer("returned Err")' in g
 
 
-def test_the_persons_file_is_kept_whole_as_a_module_of_its_own():
+def test_a_file_without_a_crate_path_is_kept_whole_as_a_module_of_its_own():
     source = "fn main() {}\npub fn f(n: i64) -> i64 { n }"
     assert rh.subject_rs(source, rr.read_function(source, "f")).startswith(source + "\n")
     assert '#[path = "subject.rs"]\nmod __dawnr_subject;' in rh.main_rs() and "fn main()" in rh.main_rs()

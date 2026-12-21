@@ -475,9 +475,29 @@ class Unfit(Exception):
     """A Python value that is not of the parameter's shape, so it is not sent at all."""
 
 
+# Rust's keywords, strict and reserved (the Rust Reference, "Keywords"). The reader drops the `r#` of a raw identifier,
+# so a function with one of these names was written with it.
+KEYWORDS = frozenset(("abstract as async await become box break const continue do dyn else enum extern false final fn for gen if impl in let loop macro "
+                      "match mod move mut override priv pub ref return static struct trait true try type typeof unsafe unsized use virtual where while "
+                      "yield").split())
+
+
 def _str_reference(written: str) -> bool:
     """Whether a parameter written `&str` (with or without a lifetime) is meant: it is passed as `.as_str()`."""
     return re.sub(r"^&\s*('\w+\s*)?", "", written).strip() == "str"
+
+
+def _outlives_the_call(written: str) -> bool:
+    """Whether a reference parameter is written `&'static`, which no local of the caller can be borrowed for."""
+    return re.match(r"^&\s*'static\b", written) is not None
+
+
+def _borrowed(i: int, written: str) -> str:
+    """Argument `i` as the reference that its parameter asks for. One that has to outlive the call is leaked."""
+    if _outlives_the_call(written):
+        leak = "::std::boxed::Box::leak"
+        return f"{leak}(a{i}.into_boxed_str())" if _str_reference(written) else f"&*{leak}(::std::boxed::Box::new(a{i}))"
+    return f"a{i}.as_str()" if _str_reference(written) else f"&a{i}"
 
 
 def glue(function: dict) -> str:
@@ -495,12 +515,12 @@ def glue(function: dict) -> str:
             passed.append(f"&mut a{i}")
             changed.append(f"a{i}")
         elif param["by"] == "ref":
-            passed.append(f"a{i}.as_str()" if _str_reference(param["written"]) else f"&a{i}")
+            passed.append(_borrowed(i, param["written"]))
         else:
             passed.append(f"a{i}")
     lines.append(f"    if !p.close() {{ return {reply}::Unfit(0); }}")
     turbofish = "::<" + ", ".join("i64" for _ in rust["generics"]) + ">" if rust["generics"] else ""
-    call = f"self::{fn}{turbofish}({', '.join(passed)})"
+    call = f"self::{'r#' if fn in KEYWORDS else ''}{fn}{turbofish}({', '.join(passed)})"
     returns = rust["returns"]
     value = returns["of"] if returns["k"] == "result" else returns
     if returns["k"] == "unit":
@@ -527,9 +547,26 @@ def glue(function: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _from_its_root(source: str) -> str:
+    """The file with each `crate::` path in it read from the file itself, which stands in a module here and not at the
+    root of the crate. A macro's path keeps the root, where `#[macro_export]` puts a macro."""
+    toks, out, done = rust_read.tokenize(source), [], 0
+    for k, t in enumerate(toks):
+        if t.kind != "id" or t.text != "crate" or k + 1 == len(toks) or toks[k + 1].text != "::":
+            continue
+        end = k + 1
+        while end + 1 < len(toks) and toks[end].text == "::" and toks[end + 1].kind == "id":
+            end += 2
+        if end < len(toks) and toks[end].text == "!":
+            continue
+        out.append(source[done:t.end] + "::__dawnr_subject")
+        done = t.end
+    return "".join(out) + source[done:]
+
+
 def subject_rs(source: str, function: dict) -> str:
-    """The person's file, unchanged, with the caller after it."""
-    return source + "\n" + glue(function)
+    """The person's file with the caller after it. Only a `crate::` path in it is changed."""
+    return _from_its_root(source) + "\n" + glue(function)
 
 
 def main_rs() -> str:
