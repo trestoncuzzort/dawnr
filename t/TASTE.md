@@ -25,7 +25,9 @@ Subsurface #5209, is also the source named for rule R1 and checklist item C6 bel
 showed it anyway, so the score was not helped by this.
 
 These numbers are for the filter before R8, the rule that holds a raw finding no sender of the domain file supplies (see "The
-named rules"). The filter with R8 has not been measured yet.
+named rules"). The filter with R8 was put to the blind-marks test on 2026-12-20, with a model's marks in place of the person's: 1 of 104 fresh raw
+findings was marked useful, which is too few to tell by that test's rule, and of the 65 findings the filter showed, 64 were marked not useful (see
+"The blind-marks test" below).
 
 The same run says more about raw scan findings, the part the filter is for: it held 3 of the 9 scan rows, and all 6 it
 showed went unused. The 8 raw findings behind merged fixes went through caller counting and the gate only, and the gate
@@ -422,15 +424,44 @@ candidate in its row's scan folder and refuses a difference.
   hold these rows. `marks.csv` takes yes, no or skip for each card, and only `key.json` links a card to its row. `sheet` will not write over a marks.csv that holds
   a mark or a key.json that differs, and refuses a marks.csv whose first line is not exactly `number,mark`.
 - **score** joins the marks with the sealed decisions and gives round 2's measures and pass rule, with the counts of the sealed decisions over every row (including
-  `gate_errors`, the rows whose gate did not finish, which the filter holds without a judgement), and the shares the prediction states. With `--set` for each set it checks
+  `gate_errors`, the rows whose gate did not finish: a gate error or unknown at its bound, whatever the rules then decided), and the shares the prediction states. With `--set` for each set it checks
   every digest, requires the sets to have no row in common and the same `triage` block, and names a card `SET:NUMBER`.
 - **counts** gives the funnel, with the files never reached and the shares the prediction states. Every number of the test comes from `counts` or `score`.
 
 The findings, the domain files, the decisions, the sheet and the marks are about other people's code, so they stay out of this repository.
 
+### What happened when it ran (2026-12-20)
+
+The full record, with every prediction checked, is the "Result" section of [`PREDICT-2026-12-17-taste-marks.md`](PREDICT-2026-12-17-taste-marks.md).
+
+- **Who marked.** Not the person the test registered. They asked for the marks to be given for them, so Claude, a language model, gave them. Amendment 3
+  of the prediction says so, and it was committed before any mark existed.
+  - A study of this swap found it unsafe for this kind of label: Ahmed et al. measured an agreement of 0.15 between a person and a model on
+    labels of static analysis warnings, against 0.80 between two people.
+  - So the numbers below are the filter against a model's marks. They are not the measure Sadowski et al. define, and the under-10% target stays
+    unmeasured on a person's marks.
+- **How.** The marker saw each card and the project's source, and nothing of triage. For each card a helper read the function and its callers and
+  wrote down the lines its proposal rests on; Claude read every one and checked the code itself on about a third. The rule for yes and no was fixed in
+  amendment 3.
+- **The marks.** Set 1: 63 findings, none marked useful. So the test was extended once, as registered: set 2, 41 findings, 1 marked useful. No
+  finding was skipped.
+- **The score**, both sets together (104 findings; 24 projects were scanned and 11 gave findings):
+  - the filter with the model showed 65 and held 39; 64 of the 65 shown were marked not useful (98.5%, Wilson 95% interval 91.8% to 99.7%);
+  - of the 103 marked not useful it held 39 (0.38);
+  - for 15 of the 104 the gate did not finish; the filter showed 9 of those and held 6;
+  - the rules alone showed 70; showing everything leaves 103 of 104 not useful (99.0%);
+  - the one finding marked useful was shown.
+- **The verdict.** With 1 useful finding where the rule asks for 8, the test's own word is "too few to tell".
+- **What it says anyway.** On these marks, 103 of these 104 raw findings were not ones to act on, and the filter did not tell them apart: it
+  showed 64 of the 103. The marker's rule asks whether a function's callers already rule the failing shape out, where the filter asks whether a
+  sender is named. Whether that is why the filter shows so much is a guess for the next test, not something this one shows.
+- **Limits.** One marker, a model of the same family as the helpers that wrote the domain files. 82 of the 104 findings are from one project.
+  The rule counts a finding as not useful when no caller sends the input, even where a maintainer might take a patch that hardens the function.
+- **What would check it.** The person's own marks on the same cards: their marks file is still empty, and the sealed decisions have not changed.
+
 ## Sources
 
-Each was opened at its address and checked on 2026-12-17.
+Each was opened at its address and checked on 2026-12-17, except Ahmed et al. and Calderon et al., which were opened on 2026-12-20.
 
 - Sadowski et al., CACM 2018, "Lessons from Building Static Analysis Tools at Google", doi:10.1145/3188720: https://6826.csail.mit.edu/2020/papers/google-analysis-cacm.pdf
 - Klein and Roodman, Annual Review of Nuclear and Particle Science 2005, "Blind Analysis in Nuclear and Particle Physics": https://doi.org/10.1146/annurev.nucl.55.090704.151521
@@ -448,6 +479,8 @@ Each was opened at its address and checked on 2026-12-17.
 - LLM4SA, TKDD 2024, a model that triages checker reports: https://wcventure.github.io/pdf/TKDD2024_LLM4SA.pdf
 - IRIS, a model that triages checker reports: https://arxiv.org/abs/2405.17238
 - LLift, a model that triages checker reports: https://arxiv.org/abs/2308.00245
+- Ahmed, Devanbu, Treude and Pradel, "Can LLMs Replace Manual Annotation of Software Engineering Artifacts?": https://arxiv.org/abs/2408.05534
+- Calderon, Reichart and Dror, "The Alternative Annotator Test for LLM-as-a-Judge", read in its first sections: https://arxiv.org/abs/2501.10970
 - Du et al. 2026, a model that triages checker reports: https://arxiv.org/abs/2601.18844
 - Gousios et al., ICSE 2014, "An Exploratory Study of the Pull-based Software Development Model": https://pure.tudelft.nl/ws/portalfiles/portal/7416754/TUD_SERG_2014_005.pdf
 - Gousios et al., ICSE 2015, the integrator's view of pull-based development: https://repository.tudelft.nl/file/File_656204d3-25e9-4d4b-a4ec-094d3928e60d

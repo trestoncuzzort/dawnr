@@ -238,3 +238,62 @@ Nothing else changes: the sealed files and their digests, the measures, the pass
     that marks does not have them.
 - **What would check it.** The person's own marks on these cards, on any number of them: the share of cards on which the two markers agree is then a
   measured fact. The sealed files stay, and the cards carry no decision. Once the score is published, though, its totals are known to that person.
+
+## Result (2026-12-20): too few to tell, on a model's marks
+
+Read this with amendment 3. The marks are a model's and not the person's, so this is not the measure this file registered.
+
+- **The marks.**
+  - Set 1: 63 cards, 0 marked useful, 63 not useful, none skipped.
+  - That is fewer than 8 useful, so the test was extended as registered. Set 2's sheet was made only then: 41 cards, 1 marked useful, 40 not useful,
+    none skipped.
+  - Both sets were scored together with `taste_marks.py score --set ... --set ...`, from `13c80842`. No score was run on set 1 alone, so the marker saw
+    no decision before every mark was in.
+- **The verdict.** 1 useful row of 104 is fewer than 8, so by the pass rule the verdict is **too few to tell**, for run 4 and for run 5.
+- **The numbers**, from `score`, each share with its Wilson 95% interval:
+
+  | | shown | held | not useful among shown | useful shown | not useful held |
+  |---|---|---|---|---|---|
+  | run 4, the filter with the model | 65 | 39 | 64 of 65: 98.5% [91.8%, 99.7%] | 1 of 1 | 39 of 103: 0.38 [0.29, 0.48] |
+  | run 5, the rules alone | 70 | 34 | 69 of 70: 98.6% [92.3%, 99.7%] | 1 of 1 | 34 of 103: 0.33 [0.25, 0.43] |
+  | show everything | 104 | 0 | 103 of 104: 99.0% [94.8%, 99.8%] | 1 of 1 | 0 of 103 |
+
+  - Run 4 showed 62.5% of the 104 sealed rows. For 15 of the 104 the gate did not finish (9 a gate error, 6 unknown at its bound): run 4 showed 9 of
+    them and held 6.
+  - The 104 rows come from 11 of the 24 projects scanned.
+  - The checklist held 5 rows that R4 had shown. All 5 were marked not useful.
+- **What it says, as far as a model's marks go.**
+  - Of these 104 rows, 103 were marked not useful. Behind each of those the marker found one of three things, with the lines written down in a
+    private evidence file: the scan gave the function an array and a length that do not belong together, the input breaks a condition the code or its
+    documentation states, or every caller checks the value before the call.
+  - The filter did not tell them apart. With blind domain files the rules showed 70 of the 104 rows, and 69 of those were marked not useful.
+  - The marker's rule asks whether the callers already rule the failing shape out. The filter asks whether the domain file names a sender. That
+    difference may be why the filter shows so much, but the rule was fixed before any mark, so the marks agree with it by construction: this test
+    cannot show it.
+  - The one row marked useful was shown by both runs. One row says nothing about sensitivity.
+- **The predictions.**
+  - P2: 1.0% of the marked rows are useful (predicted 10% to 40%): misses. None is skipped (predicted at most 30%): holds. The extension ran: holds.
+  - P3: run 4 shows 62.5% of the rows (20% to 60%): misses. The unused share among shown is 0.985 (0.40 to 0.85): misses. Sensitivity is 1.0 on one
+    row (0.3 to 0.8): misses. Specificity is 0.38 (0.4 to 0.8): misses. It did not pass, as predicted; the rule's word for it is too few to tell, not fail.
+  - P4: the checklist held 5 rows that run 5 shows (predicted at most 2): misses.
+  - P5: showing everything leaves 0.990 unused (0.60 to 0.90): misses.
+  - The misses on the useful share, the share shown, specificity, the checklist and showing everything point the same way: these raw findings were
+    less useful than predicted, and the filter showed more of them than predicted. The miss on sensitivity is one row and points nowhere.
+- **By the decision rule**, as amendment 3 restates it: the test is too few to tell on a model's marks, and the target stays unmeasured on a person's
+  marks. The marked rows are seen data from now on.
+- **Limits**, beside those of amendment 3.
+  - 82 of the 104 rows are from one project, and 44 of those are the same few functions in three old copies of one decoder. The rows are far from
+    independent, and the intervals do not count that.
+  - The marker's rule counts a finding as not useful when no caller sends the input, even where a maintainer might still take a patch that hardens the
+    function. A person might mark some of those yes.
+  - The helpers' evidence was checked against the code by Claude on about a third of the cards, at the claims each mark rests on, and on the one card
+    proposed as useful. The rest stand on the helpers' reading.
+- **The useful row** is an out-of-bounds write that real input reaches. It is not named here, because it has not been reported to its project.
+- **Cost.** Run 4 of both sets made 67 calls to command-a-03-2025 for 1.71 USD (set 1: 43 calls, 1.35 USD; set 2: 24 calls, 0.36 USD), by the proxy's
+  ledger. The marking was done by Sonnet helpers and Claude, and its cost is not in that ledger.
+- **What it bought.**
+  - A count on 104 fresh raw findings (24 projects scanned, 11 with findings): one was marked as worth acting on, by this rule and this marker.
+  - A guess to test next, not a finding: a filter that asks whether the callers already exclude the failing shape, where this one asks whether a
+    sender exists.
+  - 104 marked rows with evidence for each, kept private, as data for a later filter. That filter then needs findings no one has marked.
+  - One real defect in one project.

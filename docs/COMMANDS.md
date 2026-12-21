@@ -295,7 +295,11 @@ rows shaped the idea ([the record](../t/PREDICT-2026-12-17-taste-filter.md)). On
 showed went unused. These sets cannot show whether the bar is reached, because the cards are almost all useful and the
 scan rows all unused; a real test needs raw findings with both outcomes, such as `--mark` given before looking at what
 triage decided. These numbers are for the filter before R8, the rule that holds a raw finding no sender of the domain file
-supplies; the filter with R8 has not been measured yet. A fresh test on other people's closed pull requests was
+supplies. The filter with R8 was put to a blind-marks test on 2026-12-20, on 104 fresh raw findings from scans of 24
+projects (11 gave findings), with a model's marks in place of a person's (a swap that a study of it found unsafe for this
+kind of label, so this is not the registered measure). 1 finding was marked useful, which is too few to tell by the test's own rule; of the 65
+findings the filter showed, 64 were marked not useful
+([the record](../t/PREDICT-2026-12-17-taste-marks.md)). A fresh test on other people's closed pull requests was
 stopped before it scored anything: a trial rebuild of 167 merged pull requests from other months kept none, and of the
 49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct. The domain file's format, the rules, the checklist, the report and
 the sources are in [t/TASTE.md](../t/TASTE.md).

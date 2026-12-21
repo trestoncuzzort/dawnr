@@ -207,7 +207,11 @@ It does not yet reach the under-10% bar for shown findings a maintainer would no
 `t/taste_measure.py score`, 7 of 43 shown findings went unused, with the rules alone and with the model, and on raw
 scan findings alone all 6 it showed went unused ([the record](t/PREDICT-2026-12-17-taste-filter.md)). What it does and
 what it needs are in [t/TASTE.md](t/TASTE.md). Those numbers are for the filter before the rule that holds a raw finding no domain
-file sender supplies; the filter with that rule has not been measured yet. A fresh test on other people's pull requests
+file sender supplies. The filter with that rule was put to a blind-marks test on 2026-12-20, on 104 fresh raw findings from
+scans of 24 projects (11 gave findings), with a model's marks in place of a person's, which a study of that swap found
+unsafe for this kind of label. So it is not the registered measure: 1 finding was marked useful, which is too few to tell by the test's own rule,
+and of the 65 findings the filter showed, 64 were marked not useful
+([the record](t/PREDICT-2026-12-17-taste-marks.md)). A fresh test on other people's pull requests
 was stopped before it scored anything: a trial rebuild of 167 merged pull requests from other months kept none, and of
 the 49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct
 ([t/TASTE.md](t/TASTE.md), "The fresh test").
