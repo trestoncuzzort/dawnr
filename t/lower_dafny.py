@@ -4258,6 +4258,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    from return_flow import require_assigned_return
+    require_assigned_return(task, body, "dafny")
     tshape.abstain_on_floats(task, body, "dafny")        # SPEC.md "Floats (v1)" (PREDICT T48): Dafny has no IEEE type
     # NAMES (2026-09-11, ROADMAP 13.2): sanitize away any identifier that
     # collides with a Dafny reserved word, before anything below ever sees

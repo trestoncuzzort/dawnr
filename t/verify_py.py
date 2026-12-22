@@ -737,7 +737,8 @@ def _rule_broken(spec: dict) -> str | None:
     taken. Of 868 recorded ones 215 do. They were judged on the examples all the same, where a comparison of unlike
     types reads as false and the length of a number as a crash, and for nine of them bodies were asked for."""
     try:
-        errors = fuzz_lower.check_wf(dict(spec_given.without_idle_measure(dict(spec, body=[])), t=1))
+        errors = fuzz_lower.check_wf(dict(spec_given.without_idle_measure(dict(spec, body=[])), t=1),
+                                     task_body_pending=True)
     except Exception as error:                                  # noqa: BLE001 -- a check that cannot finish has not taken it
         errors = [f"{type(error).__name__}: {error}"]
     return errors[0].split(" [SPEC:")[0][:110] if errors else None

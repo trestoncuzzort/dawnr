@@ -4661,7 +4661,10 @@ class Lower:
             if v not in sub:
                 raise ValueError(f"unbound variable {v!r}")
             if sub[v] is None:
-                raise ValueError(f"read of unassigned {v!r}")
+                # only reachable where the read is never evaluated, but SPARK text still has to name a value there
+                raise NotImplementedError(
+                    f"spark: unassigned return {v!r} read in a position that is rendered and never evaluated "
+                    "(SPEC.md 'Early exit (v1)' and 'The twins', WRONG-VAR)")
             return sub[v]
         if "comp" in e:
             return self._comp_call(e, sub, types)
@@ -6788,6 +6791,14 @@ def _methods_need(task: dict) -> tuple[bool, bool, bool]:
     return seq, nested, ret
 
 
+def _no_value(unit: str, ret: str):
+    """A path the symbolic run keeps although no run takes it can leave the return without a term; refuse
+    rather than invent one."""
+    raise NotImplementedError(
+        f"spark: unassigned return {ret!r} in {unit!r} on a path this lowering cannot rule out "
+        "(SPEC.md 'Early exit (v1)')")
+
+
 def _lower_method(task: dict, m: dict, L: "Lower") -> list[str]:
     """One t method as its own contracted, body-hidden SPARK function,
     preceded by its own loop helpers. `L` is the task's Lower: the loop
@@ -6819,13 +6830,13 @@ def _lower_method(task: dict, m: dict, L: "Lower") -> list[str]:
         env, esc, val = mL.compile_r(
             m["body"], {ret["name"]: None}, base_types, psub, ret["name"])
         if env[ret["name"]] is None:
-            raise ValueError(f"method body never assigns {ret['name']!r}")
+            _no_value(m["name"], ret["name"])
         final = env[ret["name"]] if esc is None \
             else mL._if(esc, val, env[ret["name"]])
     else:
         env = mL.compile(m["body"], {ret["name"]: None}, base_types, psub)
         if env[ret["name"]] is None:
-            raise ValueError(f"method body never assigns {ret['name']!r}")
+            _no_value(m["name"], ret["name"])
         final = env[ret["name"]]
     final = _with_obls(mL._pending(mL.obls, final), final)
     aspects = []
@@ -6999,6 +7010,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    from return_flow import require_assigned_return
+    require_assigned_return(task, body, "spark")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
     tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float"}), lib=SPARK_LIB)
@@ -7303,13 +7316,13 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         env, esc, val = L.compile_r(
             body, {ret["name"]: None}, base_types, psub, ret["name"])
         if env[ret["name"]] is None:
-            raise ValueError(f"body never assigns {ret['name']!r}")
+            _no_value(task["name"], ret["name"])
         final = env[ret["name"]] if esc is None \
             else L._if(esc, val, env[ret["name"]])
     else:
         env = L.compile(body, {ret["name"]: None}, base_types, psub)
         if env[ret["name"]] is None:
-            raise ValueError(f"body never assigns {ret['name']!r}")
+            _no_value(task["name"], ret["name"])
         final = env[ret["name"]]
     # SPEC.md "Methods (v1)": the task body's method-call Pre obligations
     # (Lower.obls); none, and `final` unchanged, for a task without methods.

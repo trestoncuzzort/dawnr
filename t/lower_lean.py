@@ -2557,6 +2557,7 @@ if str(HERE) not in sys.path:
 import harness                                 # noqa: E402
 import interp                                  # noqa: E402
 import names                                   # noqa: E402
+import return_flow                             # noqa: E402
 import surface                                 # noqa: E402
 import tshape                                  # noqa: E402
 from verifiers import lean as lean_backend     # noqa: E402
@@ -3316,7 +3317,9 @@ class Lower:
         for d in self.task.get("datatypes", []):
             if d["name"] == dname:
                 return d["ctors"]
-        raise KeyError(dname)
+        raise NotImplementedError(
+            f"lean: datatype {dname!r} has no constructor declarations in the lowering "
+            f"of {self.task['name']!r} (SPEC.md 'Datatypes (v2): fields')")
 
     def _arm_fresh(self, arm: dict, env: dict) -> dict:
         """The arm with any binder that occurs in an outer substitution's rendered value renamed fresh (and
@@ -3706,6 +3709,13 @@ class Lower:
             c = e["call"]
             args = " ".join(self.term(a, env, types, dep) for a in c["args"])
             if c["fun"] == self.name:
+                if getattr(self, "_owe_self", False):
+                    # a theorem of obligations has no proof of the call's requires to hand it, and needs no
+                    # particular result: each call is any value of the return type
+                    call = f"{self.name}_t {args}"
+                    if call not in self._results:
+                        self._results[call] = self.fresh("t_self")
+                    return self._results[call]
                 pre = " (by first | omega | grind)" if (self.task.get(
                     "requires") and not getattr(self, "_struct_nopre", False)) else ""   # the landing
                 return f"({self.name}_t {args}{pre})"
@@ -4177,9 +4187,10 @@ class Lower:
             # move `ite`'s own case above makes with `guard`.
             m = e["match"]
             ds = self.dcond(m["scrutinee"], env, types)
-            arm_ds = [self.dcond(a["body"],
-                                 *self._arm_scope(m["scrutinee"], a, env, types))
-                      for a in (self._arm_fresh(a0, env) for a0 in m["arms"])]
+            # the pattern binds the same names the arm's own condition uses, renamed ones included
+            renamed = [self._arm_fresh(a0, env) for a0 in m["arms"]]
+            arm_ds = [self.dcond(a["body"], *self._arm_scope(m["scrutinee"], a, env, types))
+                      for a in renamed]
             if all(d is None for d in arm_ds):
                 branch = None
             else:
@@ -4189,13 +4200,18 @@ class Lower:
                         a["ctor"],
                         " " + " ".join(a.get("binders", [])) if a.get("binders") else "",
                         d if d is not None else "True")
-                    for a, d in zip(m["arms"], arm_ds))
+                    for a, d in zip(renamed, arm_ds))
                 branch = f"(match {scrut} with {arms})"
             return self._conj([ds, branch])
         if "call" in e:
             parts = [self.dcond(a, env, types) for a in e["call"]["args"]]
-            m = self.methods.get(e["call"]["fun"])
-            if m is not None and e["call"]["fun"] != self.name:
+            if e["call"]["fun"] != self.name:
+                m = self.methods.get(e["call"]["fun"])
+            else:
+                # a structural definition takes no proof argument, so nothing else checks its self-calls
+                owes = getattr(self, "_struct_nopre", False) or getattr(self, "_owe_self", False)
+                m = self.task if owes else None
+            if m is not None:
                 # SPEC.md "Methods (v1)": a call whose callee `requires`
                 # is false at the arguments is undefined, so the caller
                 # owes the callee's requires at the arguments exactly
@@ -4207,6 +4223,14 @@ class Lower:
                 mtypes = {p["name"]: p["type"] for p in m["params"]}
                 parts += [self.prop(r, menv, mtypes)
                           for r in m.get("requires", [])]
+                if e["call"]["fun"] == self.name:
+                    # and an int measure, not negative at the arguments and smaller than at entry (SPEC.md 'Gate 3:
+                    # recursion + termination'); a datatype measure is judged by the call's form
+                    dec = m["decreases"]
+                    srt = self.sort(dec, mtypes)
+                    if not (isinstance(srt, dict) and "datatype" in srt):
+                        there = self.term(dec, menv, mtypes)
+                        parts.append(f"(((0 : Int) ≤ {there}) ∧ ({there} < {self.term(dec, {}, dict(mtypes))}))")
             return self._conj(parts)
         op = e["op"]
         if op == "at":
@@ -7127,6 +7151,10 @@ class Lower:
                 continue                       # refused by name where it is called
             lam, sq, init = _lv._hof_parts(e)
             names, lbody = lam["lam"]["vars"], lam["lam"]["body"]
+            if self._self_calls_named(lbody, self.name):
+                raise NotImplementedError(
+                    f"lean: a {op} whose lambda calls {self.name!r} is not lowered (SPEC.md 'Gate 3: recursion + "
+                    "termination': the call's requires could not be owed there)")
             fvs = _lv._hof_free(e)
             base = sq["args"][0] if (isinstance(sq, dict) and sq.get("op") == "slice"
                                      and sq["args"][1] == {"int": 0}) else sq
@@ -7466,7 +7494,9 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
             # (a datatype measure, SPEC.md "Datatypes (v3): recursion": no clause at all, so Lean elaborates the def
             # by structural recursion, whose equations its kernel can evaluate at a ground witness)
             out.append("")
-            d = self.dcond(f["body"], {}, dict(ptypes))
+            # the measure is evaluated too, so it owes the same definedness as the body
+            owed = [f["body"]] + ([f["decreases"]] if "decreases" in f else [])
+            d = self._conj([self.dcond(x, {}, dict(ptypes)) for x in owed])
             if d is not None:
                 tname = f"{f['name']}_s_wf"
                 # 2026-09-26: this theorem sits right after its OWN def,
@@ -7490,7 +7520,7 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
                     self.sfun_names_ga = [n for n in self.sfun_names_ga
                                           if n not in later]
                 try:
-                    tac = self._close([f["body"]], {}, dict(ptypes),
+                    tac = self._close(owed, {}, dict(ptypes),
                                       self._grind_base())
                 finally:
                     self.ga, self.ga_wo_sfuns, self.sfun_names_ga = saved
@@ -7867,6 +7897,20 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
             self.used.add(name)
             ptypes = {p["name"]: p["type"] for p in l["params"]}
             pb = self.binders([(p["name"], p["type"]) for p in l["params"]])
+            # The definedness proofs have their own binders and local hypotheses.
+            from copy import copy
+            wf = copy(self)
+            wf.used = self.used.copy()
+            clauses = l["requires"] + l["ensures"]
+            for i, clause in enumerate(clauses + ([l["decreases"]] if "decreases" in l else [])):
+                domain = wf.dcond(clause, {}, ptypes)
+                if domain is not None:
+                    context = clauses[:i] if i < len(clauses) else l["requires"]
+                    guards = "".join(f"{wf.prop(p, {}, ptypes)} → " for p in context)
+                    theorem = f"{name}_wf{i + 1}"
+                    tactic = wf._close([clause], {}, ptypes, base)
+                    out.append(f"theorem {theorem} {pb} :\n    {guards}{domain} := by\n  {tactic}\n")
+                    thms.append((theorem, "lemma definedness"))
             hyps = " ".join(f"(h{i} : {self.prop(r, {}, dict(ptypes))})"
                             for i, r in enumerate(l["requires"], 1))
             concl = " ∧ ".join(f"({self.prop(e, {}, dict(ptypes))})"
@@ -7889,6 +7933,12 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
                 """Tactic lines that close the goal after `stmts`."""
                 lines = []
                 for idx, s in enumerate(stmts):
+                    evaluated = (s["lemma"]["args"] if "lemma" in s else
+                                 [s["assert"]] if "assert" in s else [s["if"]["cond"]])
+                    for e in evaluated:
+                        domain = wf.dcond(e, {}, ptypes)
+                        if domain is not None:
+                            lines.append(f"{ind}have : {domain} := by {base}")
                     if "lemma" in s:
                         c = s["lemma"]
                         callee = sigs[c["name"]]
@@ -8193,6 +8243,7 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
         parameter. Its def is structurally recursive (no termination clause), and its contract is proved by
         structural induction on that parameter (TPIL ch. 7: the recursor; measured on a tree probe,
         `induction tr <;> grind [size_s]` closes), with every other parameter generalized."""
+        require_structural_descent(self.task, self.body, "lean")
         # a structural definition carries no precondition argument, so its self-calls pass none
         self._struct_nopre = True
         try:
@@ -8204,15 +8255,11 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
         pnames = " ".join(n for n, _ in params_nt)
         has_pre = bool(self.task.get("requires"))
         ob = self._conj(obs)
-        if has_pre and ob is not None:
-            raise NotImplementedError(
-                "lean lowering: a structurally recursive task with requires whose body owes a definedness obligation "
-                "(SPEC.md 'Datatypes (v3): recursion': the requires' proof argument across the induction is not "
-                "built yet)")
         out = [f"def {self.name}_t {pb} : {self.lean_type(self.rett)} :=\n  {expr}\n"]
         thms = []
         if ob is not None:
-            out.append(f"theorem {self.name}_t_wfbody {pb} :\n    {ob} := by\n  {self._grind_base()}\n")
+            hyps = "".join(f"{p} → " for p in self.pre_props())
+            out.append(f"theorem {self.name}_t_wfbody {pb} :\n    {hyps}{ob} := by\n  {self._grind_base()}\n")
             thms.append((f"{self.name}_t_wfbody", "body definedness"))
         d = self.task["decreases"]["var"]
         others = [n for n, _ in params_nt if n != d]
@@ -8235,7 +8282,13 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
                 "self-recursive body without a task decreases measure")
         if self._structural(self.task["decreases"], dict(self.types)):
             return self.lower_rec_structural()
+        from copy import copy
+        walk = copy(self)
+        walk.used, walk._owe_self, walk._results = self.used.copy(), True, {}
         expr, obs = self.to_expr(self.body, {}, dict(self.types))
+        # a self-call's proof argument and its termination check happen only where its value reaches the
+        # definition; a value that is dropped is still computed, so the body owes both at every self-call
+        obs = walk.to_expr(self.body, {}, dict(self.types))[1]
         dec_ob = self.dcond(self.task["decreases"], {}, dict(self.types))   # the measure is evaluated at every call
         if dec_ob is not None:
             obs = list(obs) + [dec_ob]
@@ -8253,7 +8306,10 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
         ob = self._conj(obs)
         if ob is not None:
             hyps = "".join(f"{p} → " for p in self.pre_props())
-            out.append(f"theorem {self.name}_t_wfbody {pb} :\n"
+            results = "".join(
+                f" ({v} : {self.lean_type(self.rett)})" for v in walk._results.values()
+                if re.search(rf"\b{v}\b", ob))
+            out.append(f"theorem {self.name}_t_wfbody {pb}{results} :\n"
                        f"    {hyps}{ob} := by\n  {self._grind_base()}\n")
             thms.append((f"{self.name}_t_wfbody", "body definedness"))
         applied = (f"({self.name}_t {pnames} hpre)" if has_pre
@@ -11161,31 +11217,160 @@ def _lemma_vars(e, out: set) -> set:
     return out
 
 
-def strip_lemma_calls(body: list) -> list:
+_TOTAL_OPS = frozenset(("+", "-", "*", "neg", "==", "!=", "<", "<=", ">", ">=",
+                        "and", "or", "not", "implies", "len", "seq"))
+
+
+def _always_defined(e: dict, spec_funs: set) -> bool:
+    """True when the form alone shows a value at every input: names, literals, total operators and spec
+    functions on such, and division by a nonzero literal."""
+    if "var" in e or "int" in e or "bool" in e:
+        return True
+    if "call" in e:
+        return (e["call"]["fun"] in spec_funs
+                and all(_always_defined(a, spec_funs) for a in e["call"]["args"]))
+    op, args = e.get("op"), e.get("args", [])
+    if not (op in _TOTAL_OPS or op in ("div", "mod") and args[1].get("int", 0) != 0):
+        return False
+    return all(_always_defined(a, spec_funs) for a in args)
+
+
+class _OwedArgs:
+    """The locals that stand for lemma-call arguments which may be undefined. The call is erased, but its
+    arguments must still be defined, and a local's initial value owes exactly that."""
+
+    def __init__(self, task: dict):
+        self.lemmas = {l["name"]: l for l in task.get("lemmas", [])}
+        self.spec_funs = {f["name"] for f in task.get("spec_funs", [])}
+        self.taken = names._collect_names(task)
+        self.made: set[str] = set()
+
+    def locals_for(self, call: dict) -> list:
+        out = []
+        for param, arg in zip(self.lemmas[call["name"]]["params"], call["args"]):
+            if _always_defined(arg, self.spec_funs):
+                continue
+            k = 1
+            while f"lemmaArg{k}" in self.taken:
+                k += 1
+            name = f"lemmaArg{k}"
+            self.taken.add(name)
+            self.made.add(name)
+            out.append({"var": {"name": name, "type": param["type"], "init": arg}})
+        return out
+
+
+def strip_lemma_calls(body: list, owed: _OwedArgs | None = None) -> list:
     """`body` without its lemma-call statements (SPEC.md "Lemmas (v1)": a
     no-op at run time). The Lean and Rocq lowerings hand each proved
-    lemma to their automation instead of placing it at the call."""
+    lemma to their automation instead of placing it at the call. With
+    `owed`, a call leaves behind a local for each argument that may be
+    undefined, so the lowering still checks it."""
     out = []
     for s in body:
         if "lemma" in s:
+            if owed is not None:
+                out += owed.locals_for(s["lemma"])
             continue
         if "if" in s:
             c = s["if"]
-            s = {**s, "if": {**c, "then": strip_lemma_calls(c["then"]),
-                             "else": strip_lemma_calls(c["else"])}}
+            s = {**s, "if": {**c, "then": strip_lemma_calls(c["then"], owed),
+                             "else": strip_lemma_calls(c["else"], owed)}}
         elif "while" in s:
             w = s["while"]
-            s = {**s, "while": {**w, "body": strip_lemma_calls(w["body"])}}
+            s = {**s, "while": {**w, "body": strip_lemma_calls(w["body"], owed)}}
         out.append(s)
     return out
 
 
-def _strip_task(task: dict) -> dict:
+def require_structural_descent(task: dict, body: list, kernel: str) -> None:
+    """A recursion on a datatype parameter must take, at every self-call, a part of it that a case arm bound. The
+    kernel checks that for a call it sees; a call whose value is dropped never reaches it, so the form of the
+    program decides, and what it cannot decide is refused (SPEC.md 'Datatypes (v3): recursion')."""
+    name, measured = task["name"], task["decreases"]["var"]
+    place = [p["name"] for p in task["params"]].index(measured)
+    assigned: set[str] = set()
+
+    def targets(node):
+        if isinstance(node, dict):
+            if "assign" in node:
+                assigned.add(node["assign"][0])
+            for v in node.values():
+                targets(v)
+        elif isinstance(node, list):
+            for v in node:
+                targets(v)
+
+    def arm_names(match, arm, known):
+        inner = {k: v for k, v in known.items() if k not in arm.get("binders", [])}
+        if part(match["scrutinee"], known) is not None:
+            inner.update({b: 1 for b in arm.get("binders", [])})
+        return inner
+
+    def part(e, known):
+        """0 for the parameter itself, 1 for something strictly inside it, None for anything else."""
+        if "var" in e:
+            return known.get(e["var"])
+        if "field" in e:
+            return None if part(e["field"]["of"], known) is None else 1
+        if "ite" in e:
+            levels = [part(e["ite"][arm], known) for arm in ("then", "else")]
+        elif "match" in e:
+            levels = [part(arm["body"], arm_names(e["match"], arm, known)) for arm in e["match"]["arms"]]
+        else:
+            return None
+        return None if None in levels else min(levels)
+
+    def walk(node, known):
+        if isinstance(node, list):
+            known = dict(known)                  # a block's locals end with it
+            for child in node:
+                walk(child, known)
+                if isinstance(child, dict) and "var" in child and isinstance(child["var"], dict):
+                    local = child["var"]["name"]
+                    level = None if local in assigned else part(child["var"]["init"], known)
+                    known[local] = level
+        elif isinstance(node, dict):
+            if "match" in node:
+                walk(node["match"]["scrutinee"], known)
+                for arm in node["match"]["arms"]:
+                    walk(arm["body"], arm_names(node["match"], arm, known))
+                return
+            if "call" in node and node["call"].get("fun") == name:
+                if part(node["call"]["args"][place], known) != 1:
+                    raise NotImplementedError(
+                        f"{kernel}: a self-call of {name!r} whose {measured!r} argument is not a part of it that a "
+                        "case arm bound (SPEC.md 'Datatypes (v3): recursion')")
+            for v in node.values():
+                walk(v, known)
+
+    targets(body)
+    walk(body, {measured: 0})
+
+
+def _without_locals(body: list, made: set) -> list:
+    """`body` without the declarations of the locals named in `made`."""
+    out = []
+    for s in body:
+        if "var" in s and s["var"]["name"] in made:
+            continue
+        if "if" in s:
+            c = s["if"]
+            s = {**s, "if": {**c, "then": _without_locals(c["then"], made),
+                             "else": _without_locals(c["else"], made)}}
+        elif "while" in s:
+            w = s["while"]
+            s = {**s, "while": {**w, "body": _without_locals(w["body"], made)}}
+        out.append(s)
+    return out
+
+
+def _strip_task(task: dict, owed: _OwedArgs | None = None) -> dict:
     if not task.get("lemmas"):
         return task
-    t = {**task, "body": strip_lemma_calls(task["body"])}
+    t = {**task, "body": strip_lemma_calls(task["body"], owed)}
     if "methods" in t:
-        t["methods"] = [{**m, "body": strip_lemma_calls(m["body"])}
+        t["methods"] = [{**m, "body": strip_lemma_calls(m["body"], owed)}
                         for m in t["methods"]]
     return t
 
@@ -11573,10 +11758,16 @@ def _uses_sets(obj) -> bool:
     return obj == "set"
 
 
-def lower(task: dict, body: list, witness: dict | None = None) -> str:
-    import tshape
+def lower(task: dict, body: list | None, witness: dict | None = None) -> str:
+    if body is None:
+        body = task["body"]
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
+    return _lower(task, body, witness)
+
+
+def _lower(task: dict, body: list, witness: dict | None) -> str:
+    return_flow.require_assigned_return(task, body, "lean")
     task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # copy-in/copy-out
     tshape.abstain_on_floats(task, body, "lean")           # SPEC.md "Floats (v1)" 
@@ -11604,10 +11795,13 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     # SPEC.md "Lemmas (v1)": lemma calls leave the body (see
     # `strip_lemma_calls`); the lemmas themselves are emitted by
     # `Lower.emit_lemmas`. Nothing changes for a task without lemmas.
+    owed = None
     if task.get("lemmas"):
         is_real = body is task.get("body")
-        task = _strip_task(task)
-        body = task["body"] if is_real else strip_lemma_calls(body)
+        owed = _OwedArgs(task)
+        twin_owed = None if is_real else strip_lemma_calls(body, owed)
+        task = _strip_task(task, owed)
+        body = task["body"] if is_real else twin_owed
     # NAMES (2026-09-11, ROADMAP 13.2): sanitize away any identifier that
     # collides with a Lean 4 reserved word, before `Lower` ever sees the
     # task -- see names.py's module docstring. `task` is returned
@@ -11629,6 +11823,12 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     lw = Lower(task, body)
     src = lw.lower()
     if witness is not None:
+        if owed is not None and owed.made:
+            # the certificate replays the run, and a run skips a lemma call and its arguments
+            lw.body = _without_locals(lw.body, owed.made)
+            lw.task = {**lw.task, "body": _without_locals(lw.task["body"], owed.made),
+                       "methods": [{**m, "body": _without_locals(m["body"], owed.made)}
+                                   for m in lw.task.get("methods", [])]}
         cert = lw.certificate(witness)
         if cert is not None:
             src += "\n" + cert

@@ -122,6 +122,11 @@ class EmptyStateLoopRefusalTest(unittest.TestCase):
             {"op": "<", "args": [{"var": "i"},
                                  {"op": "len", "args": [{"var": "b"}]}]}]}
 
+    def _body(self, loop):
+        # The guard can be false on entry, so the fallthrough path needs a result.
+        return [{"var": {"name": "i", "type": "int", "init": {"int": 0}}},
+                {"while": loop}, {"assign": ["result", {"bool": True}]}]
+
     def test_no_return_no_assign_still_refuses_by_name(self):
         """A loop body that neither assigns nor ever returns: if the
         guard is ever true, this would loop forever with unchanged
@@ -133,8 +138,7 @@ class EmptyStateLoopRefusalTest(unittest.TestCase):
              "decreases": {"op": "-", "args": [
                  {"op": "len", "args": [{"var": "a"}]}, {"var": "i"}]},
              "body": []}
-        body = [{"var": {"name": "i", "type": "int", "init": {"int": 0}}},
-                {"while": w}]
+        body = self._body(w)
         with self.assertRaises(NotImplementedError) as ctx:
             lv.lower(task, body)
         self.assertNotIsInstance(ctx.exception, AssertionError)
@@ -153,8 +157,7 @@ class EmptyStateLoopRefusalTest(unittest.TestCase):
              "body": [{"if": {"cond": {"bool": True},
                               "then": [{"return": ["result", {"bool": True}]}],
                               "else": []}}]}
-        body = [{"var": {"name": "i", "type": "int", "init": {"int": 0}}},
-                {"while": w}]
+        body = self._body(w)
         with self.assertRaises(NotImplementedError) as ctx:
             lv.lower(task, body)
         self.assertIn("collapse-if twin", str(ctx.exception))
@@ -168,8 +171,9 @@ class EmptyStateLoopRefusalTest(unittest.TestCase):
              "decreases": {"op": "-", "args": [
                  {"op": "len", "args": [{"var": "a"}]}, {"var": "i"}]},
              "body": [{"return": ["result", {"bool": True}]}]}
-        body = [{"var": {"name": "i", "type": "int", "init": {"int": 0}}},
-                {"while": w}]
+        body = self._body(w)
+        with self.assertRaisesRegex(NotImplementedError, "unassigned return 'result'"):
+            lv.lower(task, body[:-1])
         out = lv.lower(task, body)
         self.assertIn("proof fn empty_state_probe", out)
         self.assertIn("-> (t_res: (bool, bool, ()))", out)

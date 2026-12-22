@@ -11,6 +11,7 @@ Measured by `python3 test_lower_fstar_abstains.py` from t/.
 """
 import glob
 import os
+import re
 import sys
 import unittest
 
@@ -238,6 +239,15 @@ class NestedLoopTest(unittest.TestCase):
         ]
         return task, body
 
+    def _assert_inner_call_results_are_used(self, out):
+        """The outer step calls the inner helper with the current `n`, `i`,
+        `r` and the new `j`, then goes on with what the call returned."""
+        call = re.search(r"let \((\w+), (\w+)\) = nest_probe_inner n i r 0 in", out)
+        self.assertIsNotNone(call, out)
+        r_after = call.group(1)
+        after = out[call.end():].split("\n\n")[0]
+        self.assertRegex(after, rf"nest_probe_loop n {r_after} \(i \+ 1\)")
+
     def test_nested_body_emits_the_inner_helper_first_and_calls_it(self):
         task, body = self._nested_task()
         out = lf.lower(task, body)
@@ -248,8 +258,8 @@ class NestedLoopTest(unittest.TestCase):
         self.assertLess(out.index("let rec nest_probe_inner "),
                         out.index("let rec nest_probe_loop "))
         # The inner loop's call is let-bound inside the OUTER loop's step,
-        # binding exactly what the inner loop assigns (`r` and `j`).
-        self.assertIn("let (r, j) = nest_probe_inner n i r 0 in", out)
+        # binding what the inner loop assigns (`r` and `j`).
+        self._assert_inner_call_results_are_used(out)
         # The inner loop's OWN invariant is its requires, so the call site
         # owes the kernel a real establishment proof -- nothing assumed.
         self.assertIn("(requires ((0 <= n) /\\ (0 <= j)))", out)
@@ -281,7 +291,7 @@ class NestedLoopTest(unittest.TestCase):
         ])
         out = lf.lower(task, body)
         self.assertIn("either int", out)
-        self.assertIn("let (r, j) = nest_probe_inner n i r 0 in", out)
+        self._assert_inner_call_results_are_used(out)
 
 
 class ThreeLoopChainTest(unittest.TestCase):
