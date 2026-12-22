@@ -23,6 +23,52 @@ def test_timeout_kills_other_process_groups_before_draining():
     assert time.monotonic() - start < 1.5, 'timeout waited for the surviving descendant'
 
 
+def _leader(folder, then, streams=''):
+    """A command whose program starts a child that lives a minute, writes the child's pid down and goes on with
+    `then`; and a function that waits for that child to be gone."""
+    import time
+    import proc
+    note = Path(folder) / 'pid'
+    code = (f"import subprocess,sys,time; p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)']{streams}); "
+            f"open({str(note)!r},'w').write(str(p.pid)); {then}")
+
+    def child_gone():
+        pid = int(note.read_text())
+        end = time.monotonic() + 5
+        while proc.alive(pid) and time.monotonic() < end:
+            time.sleep(0.05)
+        return not proc.alive(pid)
+    return [sys.executable, '-c', code], child_gone
+
+
+def test_the_time_limit_ends_the_prover_and_its_child():
+    import subprocess
+    import tempfile
+    import time
+    import verifiers as v
+    with tempfile.TemporaryDirectory() as folder:
+        cmd, child_gone = _leader(folder, 'time.sleep(60)')
+        start = time.monotonic()
+        try:
+            v.run_tree(cmd, timeout=3)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            raise AssertionError('expected TimeoutExpired')
+        assert time.monotonic() - start < 20, 'the limit passed and the prover went on'
+        assert child_gone(), 'the child outlived the limit'
+
+
+def test_a_prover_that_exits_leaves_no_child():
+    import tempfile
+    import verifiers as v
+    with tempfile.TemporaryDirectory() as folder:
+        cmd, child_gone = _leader(folder, 'sys.exit(3)',
+                                  ',stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL')
+        assert v.run_tree(cmd, timeout=30).returncode == 3
+        assert child_gone(), 'the child outlived the prover'
+
+
 def test_normal_return_without_posix_killpg():
     import sys
     from types import SimpleNamespace

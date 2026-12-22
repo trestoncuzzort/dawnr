@@ -32,7 +32,7 @@ import signal
 import subprocess
 import time
 
-__all__ = ["alive", "stop_tree"]
+__all__ = ["alive", "stop_tree", "windows_job"]
 
 WINDOWS = os.name == "nt"
 
@@ -263,6 +263,44 @@ def _taskkill(args: list[str]) -> None:
         # taskkill absent from PATH, or wedged past the timeout. The forced pass and then the probe
         # decide what actually happened; there is nothing useful to raise at a button.
         pass
+
+
+def windows_job(process: subprocess.Popen):
+    """Put a process just started into a job object of its own and return a function that ends everything in it.
+
+    What the process starts later joins the same job, so a child is ended too when its parent has already
+    exited, which `taskkill /t` cannot do. The job ends its processes when its last handle closes
+    (learn.microsoft.com/en-us/windows/win32/procthread/job-objects), so they also go when this program dies.
+    If no job can be made, the returned function falls back on `taskkill`.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class Limits(ctypes.Structure):         # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, its first member spread out
+        _fields_ = [("process_time", ctypes.c_int64), ("job_time", ctypes.c_int64), ("flags", wintypes.DWORD),
+                    ("min_set", ctypes.c_size_t), ("max_set", ctypes.c_size_t), ("processes", wintypes.DWORD),
+                    ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD),
+                    ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+    kill_on_close, extended_limits = 0x2000, 9
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+        k32.CreateJobObjectW.restype = wintypes.HANDLE
+        k32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+        k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        job = k32.CreateJobObjectW(None, None)
+        limits = Limits(flags=kill_on_close)
+        if job and k32.SetInformationJobObject(job, extended_limits, ctypes.byref(limits), ctypes.sizeof(limits)) \
+                and k32.AssignProcessToJobObject(job, int(process._handle)):
+            handles = [job]
+            return lambda: handles and k32.CloseHandle(handles.pop())
+        if job:
+            k32.CloseHandle(job)
+    except (AttributeError, OSError):
+        pass
+    return lambda: _taskkill(["/pid", str(process.pid), "/t", "/f"])
 
 
 # ---------------------------------------------------------------- shared
