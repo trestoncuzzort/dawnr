@@ -8,8 +8,9 @@ python3 t/native_fixture_check.py --cbmc "$CBMC" --out NEW_DIR \
   --timeout 1500 --memory-limit-mb 4096 --solver minisat2
 ```
 
-All nine fixture suites pass and the evidence records 32 active baseline rows: 21 rows from the six
-LP64 suites and 11 rows from Betaflight, INAV and PX4 under ILP32. Every row binds both the checker
+All twelve fixture suites pass and the evidence records 44 active baseline rows: 33 rows from the nine
+LP64 suites and 11 rows from Betaflight, INAV and PX4 under ILP32. For cronie, libfuse and nvme the
+suite-whole-unit file is the latest published suite; their suite-2026-12-21 files are kept beside it. Every row binds both the checker
 unit and the native preprocessed unit. FLAC, libevent and msgpack receive checker-only bodies for the
 library symbols their models supply, while their native units link the C library. The msgpack model
 reads the default-promoted variadic integer types; its exhaustive native cross-check covers 19,506
