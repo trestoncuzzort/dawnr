@@ -141,6 +141,10 @@ def _install_group_reaper() -> None:
 _install_group_reaper()
 
 
+def _no_job() -> None:
+    """Off Windows there is no job object to end."""
+
+
 def run_tree(cmd, *, timeout, cwd=None, env=None, capture_output=True,
              text=False, **kw):
     """subprocess.run for a prover that forks. The child starts its own
@@ -155,9 +159,12 @@ def run_tree(cmd, *, timeout, cwd=None, env=None, capture_output=True,
     import subprocess
     streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE} if capture_output else {}
     streams.update({k: kw.pop(k) for k in ("stdout", "stderr") if k in kw})   # an explicit redirection stands
-    proc = subprocess.Popen(
-        cmd, cwd=cwd, env=env, start_new_session=(os.name != "nt"),
-        text=text, **streams, **kw)
+    if os.name == "nt":                      # no process groups or sessions there: a job object holds the tree
+        from .windows import start
+        proc, end_job = start(cmd, cwd=cwd, env=env, text=text, **streams, **kw)
+    else:
+        proc, end_job = subprocess.Popen(cmd, cwd=cwd, env=env, start_new_session=True,
+                                         text=text, **streams, **kw), _no_job
     _LIVE_GROUPS.add(proc.pid)
     try:
         try:
@@ -165,7 +172,11 @@ def run_tree(cmd, *, timeout, cwd=None, env=None, capture_output=True,
         except subprocess.TimeoutExpired:
             _kill_group(proc.pid)
             _kill_session(proc.pid)          # a descendant in another group could hold the pipes open
-            proc.communicate()
+            end_job()
+            try:
+                proc.communicate(timeout=5)  # communicate ends nothing itself, so never wait here without a limit
+            except subprocess.TimeoutExpired:
+                pass
             raise
     finally:
         # EVERY exit path kills the group: a normal return, TimeoutExpired,
@@ -198,12 +209,15 @@ def run_tree(cmd, *, timeout, cwd=None, env=None, capture_output=True,
         # id of everything under it, and setpgid cannot leave a session
         # (setsid can; that remains stall_check's job).
         _kill_session(proc.pid)
+        end_job()
         if proc.returncode is None:          # exception path: leader not reaped yet
             try:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 pass
-            for pipe in (proc.stdout, proc.stderr):   # communicate() never got to close them
+            # communicate() never got to close them; on Windows its reader threads may still hold them, and
+            # closing would wait for those
+            for pipe in (proc.stdout, proc.stderr) if os.name != "nt" else ():
                 if pipe is not None and not pipe.closed:
                     pipe.close()
         _LIVE_GROUPS.discard(proc.pid)       # after the kill, so atexit covers the window
@@ -246,7 +260,7 @@ def _kill_group(pgid: int) -> None:
     error, and one we may not signal (a stranger's, after pid reuse) is
     left alone rather than raised over."""
     import signal
-    if not hasattr(os, "killpg"):            # Windows: communicate()'s own kill ends the leader; no groups
+    if not hasattr(os, "killpg"):            # Windows has no groups; run_tree's job object ends the tree there
         return
     try:
         os.killpg(pgid, signal.SIGKILL)
