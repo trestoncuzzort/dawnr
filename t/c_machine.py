@@ -33,15 +33,17 @@ from pathlib import Path
 
 import surface
 import tlib
-from lift_acsl import (BOOLEAN, CONTRACT_WORDS, GLOBAL_WORDS, INTEGER, NUM_RE, AcslRefusal, CType, E, Func, Parser,
-                       Program, Tok, Translator, declared_names, free_vars, merge_contracts, one_contract,
-                       parse_contract, parse_logic_globals, scan, subst, walk)
+from lift_acsl import (BOOLEAN, CONTRACT_WORDS, GLOBAL_WORDS, INTEGER, NUM_RE, AcslRefusal, CType, E, Func, LoopAnnot,
+                       Parser, Program, Tok, Translator, declared_names, free_vars, merge_contracts, one_contract,
+                       parse_contract, parse_logic_globals, scan, subst, type_shape, walk)
 
 Refused = AcslRefusal
 
 # ------------------------------------------------------------------- C types --
 
-IT = namedtuple("IT", "signed bits")            # an integer type; _Bool is the one-bit unsigned type
+# An integer type; _Bool is the one-bit unsigned type, `bit` marks the other one-bit unsigned type (a bit-field,
+# whose store reduces modulo 2 where _Bool's tests for nonzero).
+IT = namedtuple("IT", "signed bits bit", defaults=(False,))
 BOOL, INT, SIZE_T = IT(False, 1), IT(True, 32), IT(False, 64)
 BITS = {"char": 8, "short": 16, "int": 32, "long": 64}
 
@@ -356,13 +358,59 @@ def opaque(why: str) -> CType:
     return CType("opaque", name=why)
 
 
-class CParser(Parser):
-    """lift_acsl's parser over real compiler output: full type specifiers, a literal's spelling, `sizeof`, and
-    the names of what it does not take."""
+@dataclass
+class Member:
+    name: str              # None for an anonymous struct or union
+    type: CType
+    width: int = None      # of a bit-field
+    why: str = None        # why using the member is refused
+    const: bool = False    # lent by an unnamed member that is const
 
-    def __init__(self, toks, typedefs, macros=None, logic_mode=False, c23=False):
+
+@dataclass
+class Record:
+    """A struct or union tag. `members` is None while only the tag has been declared."""
+    union: bool
+    members: list = None
+    bad: str = None
+
+
+def constant_value(e, refuse):
+    """(value, type) of an integer constant expression; `refuse()` for anything else."""
+    lit = literal_of(e)
+    if lit:
+        return lit[1], literal_type(*lit)
+    if e.k == "bool":
+        return int(e.a[0]), INT
+    if e.k == "sizeof" and e.a[0] is not None and e.a[0].kind == "int":
+        return BITS[e.a[0].width] // 8, SIZE_T
+    if e.k == "un" and e.a[0] in ("-", "+"):
+        v, t = constant_value(e.a[1], refuse)
+        t = promote(t)
+        v = -v if e.a[0] == "-" else v
+    elif e.k == "bin" and e.a[0] in ("+", "-", "*"):
+        (a, ta), (b, tb) = constant_value(e.a[1], refuse), constant_value(e.a[2], refuse)
+        t = common(ta, tb)
+        a, b = (convert_expr(I(x), None, t)["int"] for x in (a, b))
+        v = a + b if e.a[0] == "+" else a - b if e.a[0] == "-" else a * b
+    else:
+        refuse()
+    if not t.signed:
+        v %= 1 << t.bits
+    if not low(t) <= v <= high(t):
+        refuse()
+    return v, t
+
+
+class CParser(Parser):
+    """lift_acsl's parser over real compiler output: full type specifiers, struct and union members, a literal's
+    spelling, `sizeof`, and the names of what it does not take."""
+
+    def __init__(self, toks, typedefs, macros=None, logic_mode=False, c23=False, tags=None):
         super().__init__(toks, typedefs, macros, logic_mode)
         self.c23 = c23
+        self.tags = {} if tags is None else tags       # tag -> Record, at file scope
+        self.prototype = False                         # in a parameter list, whose new tags are its own
 
     # -- types
     def at_type(self, k: int = 0) -> bool:
@@ -407,11 +455,21 @@ class CParser(Parser):
                 words.append(self.next().text.replace("__signed__", "signed").replace("__signed", "signed"))
             elif t.text in ("struct", "union", "enum") and not words and named is None:
                 self.next()
-                self.annotations(flags)
+                # an attribute of the type itself (packed, aligned) changes its bytes, which t does not model
+                while self.peek().text in ANNOTATING:
+                    self.next()
+                    flags.add("type-attribute")
+                    if self.is_("("):
+                        self.group()
                 name = self.next().text if self.peek().kind == "id" else ""
-                if self.is_("{"):
-                    self.group()
-                named = opaque("enum") if t.text == "enum" else CType("struct", name=name or t.text)
+                if t.text == "enum":
+                    if self.is_("{"):
+                        self.group()
+                    named = opaque("enum")
+                else:
+                    if not name and self.is_("{"):
+                        flags.add("unnamed")          # only a struct or union spelled out here can lend its members
+                    named = self.record(t.text == "union", name)
             elif t.text in self.typedefs and not words and named is None:
                 self.next()
                 named = self.typedefs[t.text]
@@ -423,7 +481,128 @@ class CParser(Parser):
             raise Refused("c-type", " ".join(words), self.peek().at())
         if "const" in flags and named.kind != "ptr":
             named = replace(named, const=True)
+        if named.kind == "struct":
+            if flags & {"attribute", "type-attribute"}:
+                flags.add("unnamed-attribute")        # refused where the struct is an unnamed member
+            flags.discard("attribute")
         return named, flags
+
+    def record(self, union: bool, name: str) -> CType:
+        """The type of `struct name` or `union name`, reading its members when they follow."""
+        if not self.is_("{"):
+            if not name:
+                raise Refused("source-unparseable", "a struct with no tag and no members", self.peek().at())
+            if name not in self.tags:
+                if self.prototype:
+                    return opaque("prototype-struct")
+                self.tags[name] = Record(union)
+            elif self.tags[name].union != union:
+                self.tags[name].bad = "redefined-tag"
+            return CType("struct", name=name)
+        if self.prototype:
+            self.group()
+            return opaque("prototype-struct")
+        key = name or f"#{len(self.tags)}"
+        rec = self.tags.get(key)
+        if rec is not None and (rec.members is not None or rec.union != union):
+            rec.bad = "redefined-tag"
+            self.group()
+            return CType("struct", name=key)
+        rec = self.tags.setdefault(key, Record(union))
+        rec.members = []                        # the tag exists inside its own members
+        rec.members = self.members()
+        return CType("struct", name=key)
+
+    def members(self) -> list:
+        """The members of a `{...}`, in order. One that cannot be read is kept by name with the reason."""
+        out = []
+        self.expect("{")
+        while not self.is_("}"):
+            if self.peek().kind == "eof":
+                raise Refused("source-unparseable", "unterminated struct", self.peek().at())
+            if self.accept(";"):
+                continue
+            start = self.i
+            try:
+                out.extend(self.member())
+            except Refused as r:
+                self.i = start
+                out.extend(Member(n, opaque(r.reason), None, r.reason) for n in self.skip_member())
+        self.expect("}")
+        return out
+
+    def member(self) -> list:
+        base, flags = self.specifiers()
+        out = []
+        if self.accept(";"):
+            # C11: an unnamed struct or union member lends its members to this one
+            # `T;` by a typedef name, and `struct T;`, declare no member
+            if base.kind != "struct" or "unnamed" not in flags:
+                return []
+            why = next((f for f in POISON if f in flags), None) or ("attribute" if "unnamed-attribute" in flags else None)
+            return [Member(None, base, None, why)]
+        while True:
+            more = set(flags)
+            ty = self.pointers(base, more)
+            name, why, width = None, None, None
+            if self.is_("("):                                   # `(*name)(...)`, a function pointer
+                self.next()
+                self.expect("*")
+                self.annotations(more)
+                name = self.next().text
+                while self.is_("["):
+                    self.group()
+                    why = "array-field"
+                self.expect(")")
+                if not self.is_("("):                           # only parentheses around a pointer
+                    raise Refused("declarator", name, self.peek().at())
+                first = self.i
+                self.group()
+                signature = " ".join(t.text for t in self.toks[first:self.i])
+                ty = CType("ptr", elem=opaque(f"function {ty.show()} {signature}"))
+            elif not self.is_(":"):
+                name = self.ident().text
+            while self.is_("["):
+                self.group()
+                why = "array-field"
+            if self.accept(":"):
+                size = self.ternary()
+
+                def unknown():
+                    raise Refused("bit-field-width", name or "", self.peek().at())
+                try:
+                    width = constant_value(size, unknown)[0]
+                except Refused:
+                    why, width = "bit-field-width", 0
+            self.annotations(more)
+            why = next((f for f in POISON if f in more), why)
+            if name is not None:                                # an unnamed bit-field is only padding
+                out.append(Member(name, ty, width, why))
+            if not self.accept(","):
+                break
+        self.expect(";")
+        return out
+
+    def skip_member(self) -> list:
+        """Past one member declaration; the names it may declare: each word outside brackets that ends a
+        declarator, and the `name` of `(*name ...)`. The names of a signature's parameters are not members."""
+        names, depth, before = [], 0, ["", ""]
+        while self.peek().kind != "eof":
+            t = self.peek()
+            if depth == 0 and t.text == "}":
+                break
+            self.next()
+            follower = self.peek().text
+            if t.kind == "id" and (depth == 0 and follower in (";", ",", "[", ":", "(", "__attribute__")
+                                   or depth == 1 and before == ["(", "*"]):
+                if t.text not in QUALIFIERS and t.text not in ANNOTATING \
+                        and not (follower == "(" and (t.text in TYPE_WORDS or t.text in self.typedefs)):   # `int (`
+                    names.append(t.text)
+            depth += (t.text in ("(", "[", "{")) - (t.text in (")", "]", "}"))
+            before = [before[1], t.text]
+            if t.text == ";" and depth == 0:
+                break
+        return names
 
     def from_words(self, words: list) -> CType:
         count = Counter(words)
@@ -473,7 +652,11 @@ class CParser(Parser):
             if self.accept("..."):
                 variadic = True
                 break
-            ty, flags = self.specifiers()
+            self.prototype = True
+            try:
+                ty, flags = self.specifiers()
+            finally:
+                self.prototype = False
             for f in POISON:
                 if f in flags:
                     ty = opaque(f)
@@ -495,6 +678,9 @@ class CParser(Parser):
     # -- expressions
     def primary(self) -> E:
         first = self.peek()
+        if self.logic_mode and first.text == "\\null":
+            self.next()
+            return E("int", (0,), first.line)
         if first.kind == "str" and first.text.startswith("'"):
             raise Refused("character-constant", first.text, first.at())
         x = super().primary()
@@ -522,6 +708,8 @@ class CParser(Parser):
         return super().unary()
 
     def expect(self, text: str):
+        if text == ";" and self.is_("\\from"):
+            raise Refused("assigns-from", "assigns ... \\from", self.peek().at())
         if text in (")", ";", "]") and self.is_(","):
             raise Refused("comma-expression", ",", self.peek().at())
         return super().expect(text)
@@ -607,6 +795,7 @@ class CProgram(Program):
         self.typedefs = {"bool": CType("bool", name="_Bool")} if self.c23 else {}
         self.logic, self.globals, self.spans, self.unreadable = {}, {}, {}, {}
         self.enums: set = set()
+        self.tags: dict = {}               # struct and union tags -> Record
         self.declarations: list = []       # of the target function
         pending = None
         for item in split(toks):
@@ -615,6 +804,9 @@ class CProgram(Program):
             else:
                 pending = self._declaration(item, pending)
         self._orphan(pending)
+
+    def parser(self, code: list) -> CParser:
+        return CParser(code, self.typedefs, c23=self.c23, tags=self.tags)
 
     def _annot_parser(self, tok: Tok) -> CParser:
         toks = scan(tok.text, tok.file, tok.line, annot_mode=True)
@@ -654,7 +846,7 @@ class CProgram(Program):
                 self._orphan(pending)
                 self._typedef(code)
                 return None
-            p = CParser(code, self.typedefs, c23=self.c23)
+            p = self.parser(code)
             base, flags = p.specifiers()
             if p.is_(";"):                        # a struct, union or enum alone
                 self._orphan(pending)
@@ -704,7 +896,7 @@ class CProgram(Program):
             return None
 
     def _typedef(self, code: list) -> None:
-        p = CParser([t for t in code if t.text != "typedef"], self.typedefs, c23=self.c23)
+        p = self.parser([t for t in code if t.text != "typedef"])
         base, flags = p.specifiers()
         while True:
             more = set(flags)
@@ -722,7 +914,7 @@ class CProgram(Program):
             if derived:
                 ty = opaque("function-or-array-typedef")
             for f in POISON:
-                if f in more:
+                if f in more and not (ty.kind == "struct" and f == "attribute"):
                     ty = opaque(f)
             self.typedefs[name] = ty
             if not p.accept(","):
@@ -764,7 +956,7 @@ class CProgram(Program):
             end = len(d.toks) if d.body is None else d.body
             for i, t in enumerate(d.toks):
                 banned = BANNED.get(t.text) if t.kind == "id" else None
-                if banned and not (banned == "extern" and i < end):
+                if banned and not (banned in ("extern", "struct", "union") and i < end):
                     raise Refused(banned, t.text, t.at())
             if d.variadic:
                 raise Refused("variadic", name, d.toks[0].at())
@@ -781,7 +973,11 @@ class CProgram(Program):
             raise Refused("declaration-mismatch", f"a contract on `{name}()`, which names no parameter")
         shapes = [(x.ret, x.params, x.contract) for x in self.declarations if x.params is not None]
         contract = one_contract(name, shapes or [(d.ret, params, d.contract)], params)
-        body = self._block(CParser(d.toks[d.body:], self.typedefs, c23=self.c23))
+        # a struct parameter named like its type (`quicklist *quicklist`) hides the typedef in the body
+        hidden = {p for ty, p in params if (ty.elem if ty.kind == "ptr" else ty).kind == "struct"}
+        reader = self.parser(d.toks[d.body:])
+        reader.typedefs = {k: v for k, v in self.typedefs.items() if k not in hidden}
+        body = self._block(reader)
         self.spans[name] = [t for x in self.declarations for t in x.toks]
         self.file = Path(d.toks[0].file).name
         line = next((t.line for t in d.toks if t.text == name), d.toks[0].line)
@@ -797,8 +993,44 @@ class CProgram(Program):
 @dataclass
 class Var:
     name: str                  # the t name
-    type: IT                   # for a seq, the element's
-    kind: str                  # local | out | seq
+    type: IT                   # for a seq, the element's; a Ptr for a pointer field
+    kind: str                  # local | out | seq | struct
+
+
+@dataclass(frozen=True)
+class Ptr:
+    """The type of a pointer field: an opaque unsigned 64-bit value that is only copied or compared with null."""
+    shape: tuple
+
+
+@dataclass
+class Struct:
+    """A struct parameter."""
+    pointer: bool
+    tag: str
+    const: bool
+
+
+@dataclass
+class Leaf:
+    """One field of a struct parameter, `p->a.b`: a t parameter, and a result when the body stores to it."""
+    param: str
+    names: tuple
+    order: tuple               # its place in the declaration
+    type: object               # IT or Ptr
+    const: bool
+    written: bool = False
+    entry: Var = None          # the parameter: the value at entry
+    var: Var = None            # the current value
+
+
+U64 = IT(False, 64)
+
+
+def is_null(e) -> bool:
+    """A null pointer constant: 0, possibly cast to a pointer type."""
+    lit = literal_of(e)
+    return lit[1] == 0 if lit else e.k == "cast" and e.a[0].kind == "ptr" and is_null(e.a[1])
 
 
 @dataclass
@@ -850,6 +1082,9 @@ def ctext(e) -> str:
         return f"({a[0].show()}){wrap(a[1])}"
     if k == "sizeof":
         return f"sizeof({a[0].show() if a[0] else ctext(a[1])})"
+    if k == "member":
+        base = f"({ctext(a[0])})" if a[0].k == "un" else wrap(a[0])
+        return f"{base}{'->' if a[2] else '.'}{a[1]}"
     return k
 
 
@@ -871,6 +1106,9 @@ class Machine:
         self.pure: dict = {}                  # temporary -> the expression it stands for when nothing is undefined
         self.sites: list = []
         self.notes: list = []
+        self.structs: dict = {}               # parameter -> Struct
+        self.leaves: dict = {}                # (parameter, member names) -> Leaf
+        self.fold = False                     # names must differ in more than letter case (SPARK, with fields)
 
     # -- helpers
     def refuse(self, reason: str, detail: str = ""):
@@ -880,10 +1118,13 @@ class Machine:
         if text not in self.notes:
             self.notes.append(text)
 
+    def used(self, name: str, names: set) -> bool:
+        return name.casefold() in {x.casefold() for x in names} if self.fold else name in names
+
     def fresh(self, base: str) -> str:
         """A t name for something this file introduces: no name of the C function, none already taken."""
         k = 1
-        while f"{base}_{k}" in self.taken or f"{base}_{k}" in self.cnames:
+        while self.used(f"{base}_{k}", self.taken) or self.used(f"{base}_{k}", self.cnames):
             k += 1
         self.taken.add(f"{base}_{k}")
         return f"{base}_{k}"
@@ -893,7 +1134,7 @@ class Machine:
         base = cname.lstrip("_") or "v"
         if not base[0].isalpha():
             base = "v" + base
-        if base == cname and base not in self.taken and base not in RESERVED:
+        if base == cname and not self.used(base, self.taken) and base not in RESERVED:
             self.taken.add(base)
             return base
         return self.fresh(base)
@@ -931,6 +1172,149 @@ class Machine:
             self.site("implementation-defined-conversion", e, "")
             self.note("implementation-defined: a conversion to a narrower signed type reduces modulo 2^width (GCC)")
         return out
+
+    # -- struct fields
+    def lent(self, tag_: str) -> list:
+        """Every member name of the struct `tag_`, those of its unnamed members too, repeats kept."""
+        rec = self.prog.tags.get(tag_)
+        return [n for m in (rec.members or [] if rec else [])
+                for n in (self.lent(m.type.name) if m.name is None else [m.name])]
+
+    def member(self, tag_: str, name: str):
+        """(member, its place) of `name` in the struct `tag_`, looking through unnamed members."""
+        rec = self.prog.tags.get(tag_)
+        if rec is None or rec.members is None:
+            self.refuse("incomplete-struct", tag_)
+        if rec.bad:
+            self.refuse(rec.bad, tag_)
+        if rec.union:
+            self.refuse("union", name)
+        twice = [n for n, count in Counter(self.lent(tag_)).items() if count > 1]
+        if twice:
+            self.refuse("duplicate-member", twice[0])
+        for i, m in enumerate(rec.members):
+            if m.name == name:
+                return m, (i,)
+            if m.name is None and name in self.lent(m.type.name):
+                if m.why:                          # volatile, _Atomic or an attribute on it holds for all it lends
+                    self.refuse(m.why, name)
+                found, order = self.member(m.type.name, name)
+                if m.type.const or m.const:        # and so does const
+                    found = replace(found, const=True)
+                return found, (i,) + order
+        self.refuse("unknown-member", name)
+
+    def place(self, e: E):
+        """What an access `p->a.b`, `s.a` or `(*p).a` names: (parameter, member names, place, Member, const)."""
+        self.line = e.line or self.line
+        base, name, arrow = e.a
+        outer = base.a[1] if base.k == "un" else base
+        if outer.k == "var" and outer.a[0] not in self.structs and outer.a[0] in self.prog.globals:
+            self.refuse("global", outer.a[0])
+        if arrow:
+            struct = self.structs.get(base.a[0]) if base.k == "var" else None
+            if struct is None or not struct.pointer:
+                self.refuse("pointer-field-deref" if base.k in ("member", "un") else "pointer", ctext(e))
+            param, names, order, tag_, const = base.a[0], (), (), struct.tag, struct.const
+        elif base.k == "member":
+            param, names, order, outer, const = self.place(base)
+            if outer.why or outer.type.kind != "struct":
+                poisoned = outer.type.name if outer.type.kind == "opaque" else None       # a volatile typedef
+                self.refuse(outer.why or poisoned or ("pointer-field-deref" if outer.type.kind == "ptr" else "struct"),
+                            ctext(e))
+            tag_ = outer.type.name
+        else:
+            star = base.k == "un" and base.a[0] == "*"
+            root = base.a[1] if star else base
+            struct = self.structs.get(root.a[0]) if root.k == "var" else None
+            if struct is None or struct.pointer != star:
+                if base.k == "index":
+                    self.refuse("array-field" if base.a[0].k == "member" else "pointer", ctext(e))
+                self.refuse("pointer-field-deref" if star and root.k == "member" else "struct", ctext(e))
+            param, names, order, tag_, const = root.a[0], (), (), struct.tag, struct.const
+        m, at = self.member(tag_, name)
+        return param, names + (name,), order + at, m, const or m.type.const or m.const
+
+    def leaf_type(self, m: Member, what: str):
+        if m.why:
+            self.refuse(m.why, what)
+        if m.type.kind == "ptr":
+            return Ptr(type_shape(m.type))
+        if m.type.kind == "struct":
+            rec = self.prog.tags.get(m.type.name)
+            self.refuse("union" if rec and rec.union else "whole-struct", what)
+        t = self.itype(m.type, what)
+        if m.width is None:
+            return t
+        if m.type.kind == "int" and m.type.width == "long":
+            self.refuse("bit-field-type", what)         # how it promotes is the compiler's own choice
+        if not 1 <= m.width <= t.bits:
+            self.refuse("bit-field-width", what)
+        return BOOL if t == BOOL else IT(t.signed, m.width, m.width == 1 and not t.signed)
+
+    def leaf(self, e: E) -> Leaf:
+        param, names, order, m, const = self.place(e)
+        if (param, names) not in self.leaves:
+            self.leaves[param, names] = Leaf(param, names, order, self.leaf_type(m, ctext(e)), const)
+        return self.leaves[param, names]
+
+    def collect(self, body, contract) -> None:
+        """Every field the body or the contract names, and which of them the body stores to."""
+        def visit(x):
+            if isinstance(x, E):
+                if x.k == "member":
+                    self.leaf(x)
+                    return
+                if x.k == "sizeof":
+                    return
+                if x.k in ("assign", "incr") and x.a[1].k == "member":
+                    leaf = self.leaf(x.a[1])
+                    if leaf.const:
+                        self.refuse("const-write", ctext(x.a[1]))
+                    leaf.written = True
+                    if x.k == "assign":
+                        visit(x.a[2])
+                    return
+                for y in x.a:
+                    visit(y)
+            elif isinstance(x, (list, tuple)):
+                for y in x:
+                    visit(y)
+            elif isinstance(x, LoopAnnot):
+                visit(x.invariants)
+                visit(x.variant)
+        visit(body)
+        if contract:
+            visit(contract.requires + contract.ensures)
+            for b in contract.behaviors:
+                visit(b.assumes + b.requires + b.ensures)
+        self.line = 0
+
+    def fields_of(self, param: str) -> list:
+        return sorted((x for x in self.leaves.values() if x.param == param), key=lambda x: x.order)
+
+    def under(self, e: E) -> list:
+        """The fields a `modifies` location `p->a` covers: the field itself, or all those of an embedded struct."""
+        param, names, *_ = self.place(e)
+        return [x for x in self.fields_of(param) if x.names[:len(names)] == names]
+
+    def pointer(self, e: E):
+        """(shape, t term) when e is a pointer field or a cast null pointer constant (shape None), else None."""
+        if e.k == "member":
+            leaf = self.leaf(e)
+            if isinstance(leaf.type, Ptr):
+                return leaf.type.shape, self.read(leaf.var)
+        if e.k == "cast" and e.a[0].kind == "ptr" and is_null(e):    # `0u` is a cast too, to unsigned
+            return None, I(0)
+        return None
+
+    def pointer_side(self, found, e: E):
+        """The other side of a pointer comparison or copy: a pointer, or the constant 0."""
+        if found:
+            return found
+        if is_null(e):
+            return None, I(0)
+        self.refuse("address-of" if e.k == "un" and e.a[0] == "&" else "pointer-value", ctext(e))
 
     def size_of(self, e: E):
         ty, x = e.a
@@ -982,27 +1366,7 @@ class Machine:
         return t, values
 
     def const_value(self, e: E):
-        lit = literal_of(e)
-        if lit:
-            return lit[1], literal_type(*lit)
-        if e.k == "bool":
-            return int(e.a[0]), INT
-        if e.k == "un" and e.a[0] in ("-", "+"):
-            v, t = self.const_value(e.a[1])
-            t = promote(t)
-            v = -v if e.a[0] == "-" else v
-        elif e.k == "bin" and e.a[0] in ("+", "-", "*"):
-            (a, ta), (b, tb) = self.const_value(e.a[1]), self.const_value(e.a[2])
-            t = common(ta, tb)
-            a, b = (convert_expr(I(x), None, t)["int"] for x in (a, b))
-            v = a + b if e.a[0] == "+" else a - b if e.a[0] == "-" else a * b
-        else:
-            self.refuse("global-initializer", ctext(e))
-        if not t.signed:
-            v %= 1 << t.bits
-        if not low(t) <= v <= high(t):
-            self.refuse("global-initializer", ctext(e))
-        return v, t
+        return constant_value(e, lambda: self.refuse("global-initializer", ctext(e)))
 
     # -- obligations
     def call(self, kind: str, t: IT, args: list, e: E, out: list):
@@ -1067,6 +1431,8 @@ class Machine:
         if k == "var":
             var = self.lookup(e.a[0])
             if var is not None:
+                if var.kind == "struct" and not self.structs[e.a[0]].pointer:
+                    self.refuse("whole-struct", f"{e.a[0]} used as a value")
                 if var.kind != "local":
                     self.refuse("pointer", f"{e.a[0]} used as a value")
                 return self.read(var), var.type
@@ -1098,6 +1464,8 @@ class Machine:
                 self.refuse(SHIFTS_AND_BITS[o], ctext(e))
             if o not in ARITH:
                 self.refuse("operator", o)
+            if self.pointer(x) or self.pointer(y):
+                self.refuse("pointer-arithmetic", ctext(e))
             a, ta = self.value(x, out)
             b, tb = self.value(y, out)
             t = common(ta, tb)
@@ -1121,7 +1489,7 @@ class Machine:
             return self.element(e.a[0], i, e, out)
         if k == "cast":
             ty, x = e.a
-            if ty.kind == "ptr":
+            if ty.kind == "ptr" or x.k == "member" and self.pointer(x):
                 self.refuse("pointer-cast", ctext(e))
             t = self.itype(ty, ctext(e))
             v, src = self.value(x, out)
@@ -1132,16 +1500,23 @@ class Machine:
             self.refuse("assignment-in-expression", ctext(e))
         if k == "call":
             self.refuse("recursion" if e.a[0] == self.fname else "call", e.a[0])
-        self.refuse({"member": "struct"}.get(k, "expression"), k)
+        if k == "member":
+            leaf = self.leaf(e)
+            if isinstance(leaf.type, Ptr):
+                self.refuse("pointer-value", ctext(e))
+            return self.read(leaf.var), leaf.type
+        self.refuse("expression", k)
 
     def element(self, base: E, index, e: E, out: list):
         """base[index] for an array parameter or a constant table; t's `at` carries the bounds obligation."""
         if base.k != "var":
-            self.refuse("pointer", ctext(e))
+            self.refuse("pointer-field-deref" if base.k == "member" else "pointer", ctext(e))
         var = self.lookup(base.a[0])
         if var is not None and var.kind == "out" and e.k == "un":
             return self.read(var), var.type
         if var is not None:
+            if var.kind == "struct" and e.k == "un":
+                self.refuse("whole-struct", ctext(e))
             if var.kind != "seq":
                 self.refuse("pointer", ctext(e))
             seq, t = V(var.name), var.type
@@ -1171,10 +1546,19 @@ class Machine:
             self.pure[flag] = self.expand(both)
             return V(flag)
         if e.k == "bin" and e.a[0] in COMPARE:
+            left, right = self.pointer(e.a[1]), self.pointer(e.a[2])
+            if left or right:
+                left, right = self.pointer_side(left, e.a[1]), self.pointer_side(right, e.a[2])
+                if e.a[0] not in ("==", "!=") or left[0] and right[0]:
+                    self.refuse("pointer-comparison", ctext(e))
+                return op(e.a[0], left[1], right[1])
             a, ta = self.value(e.a[1], out)
             b, tb = self.value(e.a[2], out)
             t = common(ta, tb)
             return op(e.a[0], self.convert(a, ta, t, e.a[1]), self.convert(b, tb, t, e.a[2]))
+        found = self.pointer(e) if e.k == "member" else None
+        if found:
+            return op("!=", found[1], I(0))
         v, _ = self.value(e, out)
         return op("!=", v, I(0))
 
@@ -1190,10 +1574,14 @@ class Machine:
             self.scopes.pop()
 
     def target(self, lhs: E) -> Var:
+        if lhs.k == "member":
+            return self.leaf(lhs).var
         if lhs.k == "var":
             var = self.lookup(lhs.a[0])
             if var is None:
                 self.refuse("global" if lhs.a[0] in self.prog.globals else "unknown-name", lhs.a[0])
+            if var.kind == "struct" and not self.structs[lhs.a[0]].pointer:
+                self.refuse("whole-struct", f"assignment to {lhs.a[0]}")
             if var.kind != "local":
                 self.refuse("pointer", f"assignment to {lhs.a[0]}")
             return var
@@ -1201,8 +1589,12 @@ class Machine:
             var = self.lookup(lhs.a[1].a[0])
             if var is not None and var.kind == "out":
                 return var
-        self.refuse("array-write" if lhs.k == "index" else "pointer" if lhs.k == "un" else "struct"
-                    if lhs.k == "member" else "assignment-target", ctext(lhs))
+            if var is not None and var.kind == "struct":
+                self.refuse("whole-struct", ctext(lhs))
+        if lhs.k == "un" and lhs.a[1].k == "member" or lhs.k == "index" and lhs.a[0].k == "member":
+            self.refuse("pointer-field-deref", ctext(lhs))
+        self.refuse("array-write" if lhs.k == "index" else "pointer" if lhs.k == "un" else "assignment-target",
+                    ctext(lhs))
 
     def effect(self, e: E, out: list) -> None:
         """An assignment, compound assignment, ++ or -- as a statement."""
@@ -1216,6 +1608,15 @@ class Machine:
         else:
             self.refuse("expression-statement", ctext(e))
         var = self.target(lhs)
+        if isinstance(var.type, Ptr):
+            if o != "=":
+                self.refuse("pointer-arithmetic", ctext(e))
+            shape, v = self.pointer_side(self.pointer(rhs), rhs)
+            if shape and shape != var.type.shape:
+                self.refuse("pointer-type", ctext(e))
+            out.append(assign(var.name, v))
+            self.writes.add(var.name)
+            return
         if o == "=":
             v, t = self.value(rhs, out)
         else:
@@ -1296,7 +1697,8 @@ class Machine:
         invariants = [as_bool(self.spec(x, "invariant")) for x in annot.invariants]
         variant = as_int(self.spec(annot.variant, "invariant"))
         assigns = self.loop_assigns(annot) if annot.assigns else None
-        outside = {v.name for scope in self.scopes for v in scope.values()}
+        outside = {v.name for scope in self.scopes for v in scope.values()} \
+            | {x.var.name for x in self.leaves.values()}
         pre: list = []
         cond = {"bool": True} if c is None else self.test(c, pre)
         if c is None and not _returns(body):
@@ -1327,12 +1729,17 @@ class Machine:
         """The t names a `loop assigns` clause lists."""
         names = set()
         for x in [x for clause in annot.assigns for x in clause]:
+            if x.k == "member":
+                names |= {leaf.var.name for leaf in self.under(x)}
+                continue
             base, what = self.location(x, "loop-assigns")
             if base is None:
                 continue
             var = self.lookup(base)
             if var is None:
                 self.refuse("loop-assigns", ctext(x))
+            if var.kind == "struct" and what == ("target" if self.structs[base].pointer else "value"):
+                names |= {leaf.var.name for leaf in self.fields_of(base)}       # `*p`, or `s`: every field
             if (var.kind, what) in (("local", "value"), ("out", "target")):
                 names.add(var.name)
         return names
@@ -1357,8 +1764,16 @@ class Machine:
         self.refuse(reason, ctext(x))
 
     # -- results
+    def pack(self, values: list):
+        """The result holding these values: one int, a pair, or a one-constructor datatype."""
+        if len(self.outputs) == 1:
+            return values[0]
+        if len(self.outputs) == 2:
+            return op("pair", *values)
+        return {"ctor": {"dtype": self.datatype, "name": self.datatype, "args": values}}
+
     def zero(self):
-        return I(0) if len(self.outputs) == 1 else op("pair", I(0), I(0))
+        return self.pack([I(0)] * len(self.outputs))
 
     def result_value(self, x, out: list):
         values = []
@@ -1370,11 +1785,11 @@ class Machine:
                 self.refuse("return-value", "return without a value")
             v, t = self.value(x, out)
             values.append(self.convert(v, t, self.ret, x))
-        for var in self.outs:
+        for var in self.results:                       # out-pointers and stored fields, in declaration order
             if var.name not in self.da:
                 self.refuse("out-pointer-not-written", var.name)
             values.append(V(var.name))
-        return values[0] if len(values) == 1 else op("pair", *values)
+        return self.pack(values)
 
     # -- contract
     def spec(self, e: E, mode: str, bound: dict | None = None, old: bool = False):
@@ -1407,15 +1822,22 @@ class Machine:
             if mode != "ensures" or old or self.ret is None:
                 self.refuse("contract-result", "\\result")
             return self.output(0)
+        if k == "member":
+            leaf = self.leaf(e)
+            if isinstance(leaf.type, Ptr):
+                self.refuse("pointer-value", ctext(e))
+            return self.field_term(leaf, mode, old)
         if k == "un" and a[0] == "*":
             if a[1].k == "var" and a[1].a[0] not in bound:
                 var = self.lookup(a[1].a[0]) if mode == "invariant" else self.params.get(a[1].a[0])
+                if var is not None and var.kind == "struct":
+                    self.refuse("whole-struct", ctext(e))
                 if var is not None and var.kind == "out":
                     if old or mode == "requires":
                         self.refuse("contract-old-out", f"*{a[1].a[0]} before it is written")
                     if mode == "invariant":
                         return V(var.name)
-                    return self.output(self.outs.index(var) + (self.ret is not None))
+                    return self.output(self.index[var.name])
             return self.spec_at(a[1], I(0), mode, old)
         if k == "un":
             if a[0] == "!":
@@ -1426,6 +1848,14 @@ class Machine:
             self.refuse("contract-expression", a[0])
         if k == "bin":
             o = a[0]
+            left, right = self.spec_pointer(a[1], mode, old), self.spec_pointer(a[2], mode, old)
+            if left or right:
+                if o not in ("==", "!="):
+                    self.refuse("pointer-comparison", ctext(e))
+                left, right = self.pointer_side(left, a[1]), self.pointer_side(right, a[2])
+                if left[0] and right[0] and left[0] != right[0]:
+                    self.refuse("pointer-type", ctext(e))
+                return op(o, left[1], right[1])
             x, y = go(a[1]), go(a[2])
             logic = {"&&": "and", "||": "or", "==>": "implies", "<==>": "=="}
             if o in logic:
@@ -1452,7 +1882,7 @@ class Machine:
         if k == "at":
             if a[1] not in ("Here", "Pre", "Old"):
                 self.refuse("logic-label", a[1])
-            return go(a[0], old or a[1] != "Here")
+            return go(a[0], a[1] != "Here")          # of nested labels the innermost decides
         if k == "index":
             return self.spec_at(a[0], as_int(go(a[1])), mode, old, bound)
         if k == "cast":
@@ -1464,6 +1894,27 @@ class Machine:
         if k == "call":
             return go(self.logic(e))
         self.refuse("contract-expression", k)
+
+    def field_term(self, leaf: Leaf, mode: str, old: bool):
+        """A field in a contract: its value now in an invariant; at exit in an ensures, when it is stored through a
+        pointer; otherwise the value at entry (a by-value struct is a parameter, so an ensures names that)."""
+        if mode == "invariant" and not old:
+            return V(leaf.var.name)
+        if mode == "ensures" and not old and leaf.written and self.structs[leaf.param].pointer:
+            return self.output(self.index[leaf.var.name])
+        return V(leaf.entry.name)
+
+    def spec_pointer(self, e: E, mode: str, old: bool):
+        """(shape, term) when a contract expression is a pointer field, at entry or now; else None."""
+        if e.k == "old":
+            return self.spec_pointer(e.a[0], mode, True)
+        if e.k == "at" and e.a[1] in ("Here", "Pre", "Old"):
+            return self.spec_pointer(e.a[0], mode, e.a[1] != "Here")
+        if e.k == "member":
+            leaf = self.leaf(e)
+            if isinstance(leaf.type, Ptr):
+                return leaf.type.shape, self.field_term(leaf, mode, old)
+        return None
 
     def spec_at(self, base: E, index, mode: str, old: bool, bound=()):
         if base.k == "var" and base.a[0] not in bound:
@@ -1519,7 +1970,9 @@ class Machine:
 
     def output(self, i: int):
         r = V(self.result)
-        return r if len(self.outputs) == 1 else op("fst" if i == 0 else "snd", r)
+        if len(self.outputs) <= 2:
+            return r if len(self.outputs) == 1 else op("fst" if i == 0 else "snd", r)
+        return {"field": {"of": r, "name": self.names[i]}}
 
     # -- what the contract assumes about pointers
     def span(self, x: E):
@@ -1558,29 +2011,41 @@ class Machine:
     def separation(self, names: list, valid: dict, apart: set) -> None:
         """Every pointer that is written must be declared apart from every other pointer parameter."""
         def covers(name, extent):
-            need = valid[name][1]
+            need = valid.get(name, (None, None))[1]      # a struct nobody reads needs no \valid: one object
             return extent == need or {need, extent} == {None, 0}
         for pair in apart:
             for name, _ in pair:
                 if name not in names:
                     self.refuse("separated-shape", f"{name} is not a pointer parameter")
-        for out in [n for n in names if self.params[n].kind == "out"]:
+        stored = {x.param for x in self.leaves.values() if x.written}
+        for out in [n for n in names if self.params[n].kind == "out" or n in stored]:
             for other in names:
                 if other != out and not any(a == out and b == other and covers(a, x) and covers(b, y)
                                             for (a, x), (b, y) in apart):
                     self.refuse("separation-missing", f"\\separated({out}, {other}) is not required")
 
     def assigns(self, contract) -> None:
-        """Every out-pointer is written on every path, so each assigns clause set must list it."""
-        sets = [("assigns", contract.assigns)] + [(f"behavior {b.name} assigns", b.assigns)
-                                                  for b in contract.behaviors]
+        """Every out-pointer is written on every path, so each assigns clause set must list it, and every field
+        the body stores to through a pointer on any path. For such a field the contract must have the clause."""
+        sets = [("assigns", contract.assigns if contract else [])] \
+            + [(f"behavior {b.name} assigns", b.assigns) for b in (contract.behaviors if contract else [])]
+        stored = [x for x in self.leaves.values() if x.written and self.structs[x.param].pointer]
+        if stored and not sets[0][1]:
+            self.refuse("assigns-missing", f"{stored[0].param}->{'.'.join(stored[0].names)} is written")
         for what, clauses in sets:
             if not clauses:
                 continue
-            listed = set()
+            listed, fields = set(), []
             for x in [x for clause in clauses for x in clause]:
+                if x.k == "member":
+                    fields += self.under(x)
+                    continue
                 base, part = self.location(x, "assigns")
                 if base is None:
+                    continue
+                if base in self.structs:
+                    if part == ("target" if self.structs[base].pointer else "value"):
+                        fields += self.fields_of(base)
                     continue
                 if base not in self.params or self.params[base].kind == "local":
                     self.refuse("assigns", f"{ctext(x)} cannot be checked")
@@ -1589,11 +2054,19 @@ class Machine:
             for name, var in self.params.items():
                 if var.kind == "out" and name not in listed:
                     self.refuse("assigns", f"*{name} is written but {what} does not list it")
+            for x in stored:
+                if x not in fields:
+                    self.refuse("assigns", f"{x.param}->{'.'.join(x.names)} is written but {what} does not list it")
 
     # -- the whole function
     def run(self) -> Translated:
         f = self.func
         self.scopes = [{}]
+        for ty, p in f.params:
+            record = ty.elem if ty.kind == "ptr" else ty
+            if record.kind == "struct":
+                self.structs[p] = Struct(ty.kind == "ptr", record.name, ty.const)
+        self.fold = bool(self.structs)
         name = self.keep(self.fname)
         self.ret = None if f.ret.kind == "void" else self.itype(f.ret, "return type")
         contract = f.contract
@@ -1605,10 +2078,37 @@ class Machine:
                 self.refuse("contract-clause", word)
             sets.append((word, [n for n in payload if n != ","]))
         valid, apart, plain = self.assumptions(requires)
+        if self.structs:
+            self.collect(f.body, contract)
 
         ranges, pointers, self.params, self.outs = [], [], {}, []
         for ty, p in f.params:
-            if ty.kind == "ptr":
+            if p in self.structs:
+                struct, fields = self.structs[p], self.fields_of(p)
+                record = self.prog.tags.get(struct.tag)
+                if record is not None and record.union:
+                    self.refuse("union", p)
+                var = Var(p, None, "struct")
+                if struct.pointer:
+                    stored = any(x.written for x in fields)
+                    have = valid.get(p)
+                    if have is not None and have[1] not in (None, 0):
+                        self.refuse("valid-shape", f"{p} points to one struct")
+                    if stored and (have is None or have[0] != "valid"):
+                        self.refuse("pointer", f"writable pointer {p} needs \\valid({p})")
+                    if fields and have is None:
+                        self.refuse("pointer", f"reading {p}-> needs \\valid_read({p})")
+                    pointers.append(p)
+                for x in fields:
+                    base = f"{p}_" + "_".join(x.names)
+                    if self.used(base, self.taken) or self.used(base, self.cnames) or base in RESERVED:
+                        base = self.fresh(base)
+                    else:
+                        self.taken.add(base)
+                    x.entry = x.var = Var(base, x.type, "local")
+                    self.da.add(base)
+                    self.note(f"{base} is {p}{'->' if struct.pointer else '.'}{'.'.join(x.names)}")
+            elif ty.kind == "ptr":
                 t = self.itype(ty.elem, f"parameter {p}")
                 if ty.const:
                     if valid.get(p, (None, None))[1] in (None, 0):
@@ -1628,16 +2128,41 @@ class Machine:
         if set(valid) - set(pointers):
             self.refuse("valid-shape", "\\valid of something that is not a pointer parameter")
         self.separation(pointers, valid, apart)
-        self.outputs = ([self.ret] if self.ret else []) + [v.type for v in self.outs]
-        if not 1 <= len(self.outputs) <= 2:
+        # results: the return value, then each out-pointer and each field stored through a pointer, in the order
+        # declared. A stored field, of a by-value struct too, gets a local copy the body changes.
+        self.results, copies = [], []
+        for p, var in self.params.items():
+            if var.kind == "out":
+                self.results.append(var)
+            elif var.kind == "struct":
+                for x in self.fields_of(p):
+                    if x.written:
+                        x.var = Var(self.fresh(x.entry.name), x.type, "local")
+                        copies.append(declare(x.var.name, "int", V(x.entry.name)))
+                        self.da.add(x.var.name)
+                        if self.structs[p].pointer:
+                            self.results.append(x.var)
+        stored = [x for x in self.leaves.values() if x.written and self.structs[x.param].pointer]
+        self.outputs = ([self.ret] if self.ret else []) + [v.type for v in self.results]
+        if not self.outputs or len(self.outputs) > 2 and not stored:
             self.refuse("result-count", f"{len(self.outputs)} results (return value and out-pointers); one or two")
+        self.index = {v.name: i + (self.ret is not None) for i, v in enumerate(self.results)}
         self.result = self.keep("r")
-        if contract:
-            self.assigns(contract)
+        if len(self.outputs) > 2:
+            # the fields of the result are named like the parameters they come from
+            entry = {x.var.name: x.entry.name for x in stored}
+            self.names = ([self.keep("ret")] if self.ret else []) \
+                + [entry.get(v.name, v.name) for v in self.results]
+            self.datatype = self.keep("Out")
+        self.assigns(contract)
 
         task_params = []
         for p, var in self.params.items():
-            if var.kind != "out":
+            if var.kind == "struct":
+                for x in self.fields_of(p):
+                    task_params.append({"name": x.entry.name, "type": "int"})
+                    ranges.append(in_range(V(x.entry.name), U64 if isinstance(x.type, Ptr) else x.type))
+            elif var.kind != "out":
                 task_params.append({"name": var.name, "type": "seq" if var.kind == "seq" else "int"})
                 if var.kind == "local":
                     ranges.append(in_range(V(var.name), var.type))
@@ -1676,7 +2201,7 @@ class Machine:
             else:
                 post += [op("not", op("and", a, b)) for i, a in enumerate(cases) for b in cases[i + 1:]]
         if not post:
-            post = [in_range(self.output(i), t) for i, t in enumerate(self.outputs)]
+            post = [in_range(self.output(i), U64 if isinstance(t, Ptr) else t) for i, t in enumerate(self.outputs)]
             self.note("no contract to prove: the task checks definedness only")
 
         self.line = 0
@@ -1692,6 +2217,10 @@ class Machine:
                 self.da.add(copy.name)
         for var in self.outs:
             body.append(declare(var.name, "int", I(0)))       # never read before a write
+        body += copies
+        if stored or self.structs:
+            self.note("assumed: every field read holds a value of its type (a bit-field its width), and nothing but "
+                      "this function writes these objects while it runs")
 
         if not self.block(f.body, body):
             if self.ret is not None:
@@ -1700,9 +2229,13 @@ class Machine:
         if "return" in body[-1]:
             body[-1] = assign(*body[-1]["return"])
 
-        type_ = "int" if len(self.outputs) == 1 else {"pair": ["int", "int"]}
+        type_ = "int" if len(self.outputs) == 1 else {"pair": ["int", "int"]} if len(self.outputs) == 2 \
+            else {"datatype": self.datatype}
         task = {"t": 1, "name": name, "params": task_params, "returns": [{"name": self.result, "type": type_}],
                 "requires": ranges + pre, "ensures": post, "body": body}
+        if len(self.outputs) > 2:
+            task["datatypes"] = [{"name": self.datatype, "ctors": [
+                {"name": self.datatype, "fields": [{"name": n, "type": "int"} for n in self.names]}]}]
         if self.methods:
             task["methods"] = list(self.methods.values())
         text = surface.print_task(task)
