@@ -220,16 +220,18 @@ def preprocess(c_file, includes=(), defines=(), std=None, options=()) -> tuple:
         if INVISIBLE.search(a):
             raise Refused("pragma", a)
 
-    def run(words):
+    def run(words, reason="preprocessor"):
         try:
             done = subprocess.run(command + words, cwd=cwd, capture_output=True, timeout=60)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise Refused("preprocessor", f"{command[0]}: {e}") from None
         if done.returncode:
             lines = done.stderr.decode("utf-8", "replace").splitlines()
-            raise Refused("preprocessor", next((x for x in lines if "error" in x), lines[0] if lines else "failed"))
+            raise Refused(reason, next((x for x in lines if "error" in x), lines[0] if lines else "failed"))
         return done.stdout.decode("utf-8", "replace")
     plain, commented = run(["-E", *args, path.name]), run(["-E", "-C", "-dD", *args, path.name])
+    # the compiler's own checks: a file it rejects is not a program t can say anything about; warnings pass
+    run(["-fsyntax-only", *args, path.name], "does-not-compile")
     sources = {}
     for line in commented.splitlines():
         m = LINEMARKER.match(line)
@@ -479,7 +481,8 @@ class CParser(Parser):
             named = self.from_words(words)
         elif words:
             raise Refused("c-type", " ".join(words), self.peek().at())
-        if "const" in flags and named.kind != "ptr":
+        if "const" in flags:
+            # on a pointer this is the pointer object's own const; the const of what it points to is on its elem
             named = replace(named, const=True)
         if named.kind == "struct":
             if flags & {"attribute", "type-attribute"}:
@@ -548,7 +551,9 @@ class CParser(Parser):
             if self.is_("("):                                   # `(*name)(...)`, a function pointer
                 self.next()
                 self.expect("*")
-                self.annotations(more)
+                own = set()
+                self.annotations(own)
+                more |= own
                 name = self.next().text
                 while self.is_("["):
                     self.group()
@@ -559,7 +564,7 @@ class CParser(Parser):
                 first = self.i
                 self.group()
                 signature = " ".join(t.text for t in self.toks[first:self.i])
-                ty = CType("ptr", elem=opaque(f"function {ty.show()} {signature}"))
+                ty = CType("ptr", elem=opaque(f"function {c_show(ty)} {signature}"), const="const" in own)
             elif not self.is_(":"):
                 name = self.ident().text
             while self.is_("["):
@@ -634,9 +639,12 @@ class CParser(Parser):
         return self.pointers(ty, flags) if stars else ty
 
     def pointers(self, ty: CType, flags: set) -> CType:
+        """Each `*` makes a pointer; a qualifier after it is that pointer object's own (`char *const p`)."""
         while self.accept("*"):
-            ty = CType("ptr", elem=ty, const=ty.const and ty.kind != "ptr")
-            self.annotations(flags)
+            own = set()
+            self.annotations(own)
+            flags |= own
+            ty = CType("ptr", elem=ty, const="const" in own)
         return ty
 
     def parameters(self):
@@ -665,7 +673,7 @@ class CParser(Parser):
             if self.is_("["):
                 self.group()
                 arrays.add(name)
-                ty = CType("ptr", elem=ty, const=ty.const)
+                ty = CType("ptr", elem=ty)                  # the pointer is not const; its elements may be
             if self.is_("("):
                 raise Refused("declarator", name, self.peek().at())
             self.annotations(flags)
@@ -841,6 +849,8 @@ class CProgram(Program):
             return pending
         self.enums |= enum_constants(code)
         try:
+            if any(a.text == "[" and b.text == "[" for a, b in zip(code, code[1:])):
+                raise Refused("attribute", "[[...]]", code[0].at())      # refused by name, not read
             first_brace = next((i for i, t in enumerate(code) if t.text == "{"), len(code))
             if "typedef" in [t.text for t in code[:first_brace]]:
                 self._orphan(pending)
@@ -954,6 +964,7 @@ class CProgram(Program):
             raise Refused("no-function", name)
         for d in self.declarations:
             end = len(d.toks) if d.body is None else d.body
+            function_attributes(d.toks, end)
             for i, t in enumerate(d.toks):
                 banned = BANNED.get(t.text) if t.kind == "id" else None
                 if banned and not (banned in ("extern", "struct", "union") and i < end):
@@ -971,8 +982,15 @@ class CProgram(Program):
         params = d.params or []
         if any(x.params is None and x.contract is not None for x in self.declarations):
             raise Refused("declaration-mismatch", f"a contract on `{name}()`, which names no parameter")
-        shapes = [(x.ret, x.params, x.contract) for x in self.declarations if x.params is not None]
-        contract = one_contract(name, shapes or [(d.ret, params, d.contract)], params)
+        declared = [(x.ret, x.params, x.contract) for x in self.declarations if x.params is not None]
+        agree = {(declared_shape(ret), tuple(declared_shape(t) for t, _ in ps))
+                 for ret, ps, _ in declared or [(d.ret, params, None)]}
+        if len(agree) > 1:
+            raise Refused("declaration-mismatch", f"the declarations of {name} disagree in type")
+        # one_contract compares lift_acsl's type_shape, which reads a pointer's own const; the check above has the
+        # right comparison, so one_contract gets the types without those consts
+        shapes = [(unqualified(ret), [(unqualified(t), p) for t, p in ps], c) for ret, ps, c in declared]
+        contract = one_contract(name, shapes or [(unqualified(d.ret), [(unqualified(t), p) for t, p in params], d.contract)], params)
         # a struct parameter named like its type (`quicklist *quicklist`) hides the typedef in the body
         hidden = {p for ty, p in params if (ty.elem if ty.kind == "ptr" else ty).kind == "struct"}
         reader = self.parser(d.toks[d.body:])
@@ -1027,6 +1045,42 @@ class Leaf:
 U64 = IT(False, 64)
 
 
+def pointee_shape(ty: CType) -> tuple:
+    """A type as a copy between pointers must agree on it: its own const, at every level, and its shape. Copying a
+    pointer to const data into a pointer to data changes the type, so the const of the pointed-to type counts."""
+    base = ("ptr", pointee_shape(ty.elem)) if ty.kind == "ptr" else type_shape(ty)
+    return (ty.const, base)
+
+
+def pointer_shape(ty: CType) -> tuple:
+    """What a pointer field points to. The pointer's own const is left out: a const pointer copies like any other."""
+    return ("ptr", pointee_shape(ty.elem))
+
+
+def declared_shape(ty: CType) -> tuple:
+    """A parameter's or result's type as the declarations of one function must agree on it: the pointed-to type with
+    its const at every level. A parameter's own qualifier does not count, so `int *const p` agrees with `int *p`."""
+    return pointer_shape(ty) if ty.kind == "ptr" else type_shape(ty)
+
+
+def unqualified(ty: CType) -> CType:
+    """ty with the own const of each pointer dropped, at every level. lift_acsl's type_shape reads a pointer's const
+    as its pointed-to const, so the comparison it makes is left to declared_shape."""
+    if ty.kind == "ptr":
+        return CType("ptr", elem=unqualified(ty.elem))
+    return ty
+
+
+def c_show(ty: CType) -> str:
+    """A C type as text, with the const of every level. lift_acsl's show prints a pointer's own const as the
+    pointed-to const, so this one is used wherever the text matters."""
+    if ty.kind == "ptr":
+        base = c_show(ty.elem) + "*"
+    else:
+        base = ty.name or (ty.width if ty.kind == "int" else ty.kind)
+    return ("const " if ty.const else "") + base
+
+
 def is_null(e) -> bool:
     """A null pointer constant: 0, possibly cast to a pointer type."""
     lit = literal_of(e)
@@ -1041,10 +1095,75 @@ class Translated:
     notes: list
 
 
+# Attributes a function may carry. Each changes only how the compiler emits or checks the function: the inlining
+# and placement hints (noinline, always_inline, cold, hot), the symbol visibility, the warnings (unused, used,
+# format, deprecated, warn_unused_result) and the sanitizer switches, which only choose the runtime checks the
+# compiler adds. None of them changes the value a call returns. Every other attribute can change the code or what
+# the function may be assumed to do, so it is refused.
+ATTRIBUTES = frozenset({"visibility", "unused", "used", "format", "noinline", "always_inline", "cold", "hot",
+                        "deprecated", "warn_unused_result", "no_sanitize", "no_sanitize_address",
+                        "no_sanitize_undefined"})
+ATTRIBUTE_WORDS = {"__attribute__", "__attribute"}
+
+
+def function_attributes(toks: list, end: int) -> None:
+    """Refuses the attributes a function declaration may not have. `toks` are one declaration's tokens and `end` is
+    where its body starts (len(toks) for a prototype). An attribute may name only ATTRIBUTES. It must stand outside
+    the parameter list, and may not follow a `*`, a comma or a tag, where it would belong to a parameter or to the
+    type and not to the function. In a body any attribute is refused."""
+    for t in toks[end:]:
+        if t.kind == "id" and t.text in ATTRIBUTE_WORDS:
+            raise Refused("attribute", t.text, t.at())
+    head = [t for t in toks[:end] if t.kind != "annot"]
+    depth = 0
+    for k, t in enumerate(head):
+        if t.kind == "id" and t.text in ATTRIBUTE_WORDS:
+            if depth or k and head[k - 1].text in ("*", ",", "struct", "union", "enum"):
+                raise Refused("attribute", t.text, t.at())
+            attribute_names(head, k)
+        depth += (t.text in ("(", "[")) - (t.text in (")", "]"))
+
+
+def attribute_names(toks: list, k: int) -> None:
+    """The names in the attribute at toks[k], `__attribute__((name, name(args), ...))`. Each must be on ATTRIBUTES,
+    spelled with or without its underscores (`noinline` or `__noinline__`)."""
+    at = toks[k]
+    end, depth = k + 1, 0
+    while True:
+        if end >= len(toks):
+            raise Refused("attribute", at.text, at.at())
+        depth += (toks[end].text == "(") - (toks[end].text == ")")
+        end += 1
+        if depth == 0:
+            break
+    group = toks[k + 1:end]
+    if len(group) < 4 or [t.text for t in group[:2]] != ["(", "("] or [t.text for t in group[-2:]] != [")", ")"]:
+        raise Refused("attribute", at.text, at.at())
+    parts, part, depth = [], [], 0
+    for t in group[2:-2]:
+        depth += (t.text == "(") - (t.text == ")")
+        if depth == 0 and t.text == ",":
+            parts.append(part)
+            part = []
+        else:
+            part.append(t)
+    parts.append(part)
+    for part in parts:
+        if not part:
+            continue                                    # an empty item, which GCC accepts
+        name = part[0]
+        if name.kind != "id" or len(part) > 1 and (part[1].text != "(" or part[-1].text != ")"):
+            raise Refused("attribute", name.text, name.at())
+        core = name.text[2:-2] if len(name.text) > 4 and name.text.startswith("__") and name.text.endswith("__") \
+            else name.text
+        if core not in ATTRIBUTES:
+            raise Refused("attribute", name.text, name.at())
+
+
 BANNED = {"goto": "goto", "switch": "switch", "union": "union", "struct": "struct", "enum": "enum",
           "typedef": "local-typedef", "volatile": "volatile", "__volatile__": "volatile", "float": "float",
           "double": "float", "asm": "inline-assembly", "__asm__": "inline-assembly", "__asm": "inline-assembly",
-          "__attribute__": "attribute", "extern": "extern", "_Atomic": "atomic", "_Noreturn": "noreturn"}
+          "extern": "extern", "_Atomic": "atomic", "_Noreturn": "noreturn"}
 RESERVED = surface.KEYWORDS | {"old", "assert", "method", "inline", "lemma"}
 ARITH = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem"}
 SHIFTS_AND_BITS = {"<<": "shift", ">>": "shift", "&": "bit-operation", "|": "bit-operation", "^": "bit-operation"}
@@ -1079,9 +1198,9 @@ def ctext(e) -> str:
     if k == "ite":
         return f"{wrap(a[0])} ? {wrap(a[1])} : {wrap(a[2])}"
     if k == "cast":
-        return f"({a[0].show()}){wrap(a[1])}"
+        return f"({c_show(a[0])}){wrap(a[1])}"
     if k == "sizeof":
-        return f"sizeof({a[0].show() if a[0] else ctext(a[1])})"
+        return f"sizeof({c_show(a[0]) if a[0] else ctext(a[1])})"
     if k == "member":
         base = f"({ctext(a[0])})" if a[0].k == "un" else wrap(a[0])
         return f"{base}{'->' if a[2] else '.'}{a[1]}"
@@ -1239,7 +1358,7 @@ class Machine:
         if m.why:
             self.refuse(m.why, what)
         if m.type.kind == "ptr":
-            return Ptr(type_shape(m.type))
+            return Ptr(pointer_shape(m.type))
         if m.type.kind == "struct":
             rec = self.prog.tags.get(m.type.name)
             self.refuse("union" if rec and rec.union else "whole-struct", what)
@@ -1697,8 +1816,9 @@ class Machine:
         invariants = [as_bool(self.spec(x, "invariant")) for x in annot.invariants]
         variant = as_int(self.spec(annot.variant, "invariant"))
         assigns = self.loop_assigns(annot) if annot.assigns else None
-        outside = {v.name for scope in self.scopes for v in scope.values()} \
-            | {x.var.name for x in self.leaves.values()}
+        known = {v.name: v for scope in self.scopes for v in scope.values()}
+        known.update((x.var.name, x.var) for x in self.leaves.values())
+        outside = set(known)
         pre: list = []
         cond = {"bool": True} if c is None else self.test(c, pre)
         if c is None and not _returns(body):
@@ -1716,14 +1836,22 @@ class Machine:
         if assigns is not None and (self.writes & outside) - assigns:
             self.line = line
             self.refuse("loop-assigns", ", ".join(sorted((self.writes & outside) - assigns)) + " is assigned")
+        ranges = self.loop_ranges(known, self.writes, before)
         self.writes |= written
         self.da = before
-        out.append({"while": {"cond": self.expand(cond), "invariants": invariants, "decreases": variant,
+        out.append({"while": {"cond": self.expand(cond), "invariants": ranges + invariants, "decreases": variant,
                               "body": inner}})
         if c is None:
             out.append(assign(self.result, self.zero()))     # unreachable; t wants the result assigned
             return True
         return False
+
+    def loop_ranges(self, known: dict, written: set, before: set) -> list:
+        """The type range of each integer the loop assigns that was in scope before it and was assigned before it.
+        Every assignment converts to the variable's type, so the range holds at every test of the loop. A variable
+        that may still be unassigned at the loop gets none."""
+        return [in_range(V(name), v.type) for name, v in known.items()
+                if name in written and name in before and isinstance(v.type, IT) and v.kind in ("local", "out")]
 
     def loop_assigns(self, annot) -> set:
         """The t names a `loop assigns` clause lists."""
@@ -2065,7 +2193,7 @@ class Machine:
         for ty, p in f.params:
             record = ty.elem if ty.kind == "ptr" else ty
             if record.kind == "struct":
-                self.structs[p] = Struct(ty.kind == "ptr", record.name, ty.const)
+                self.structs[p] = Struct(ty.kind == "ptr", record.name, record.const)
         self.fold = bool(self.structs)
         name = self.keep(self.fname)
         self.ret = None if f.ret.kind == "void" else self.itype(f.ret, "return type")
@@ -2110,7 +2238,7 @@ class Machine:
                     self.note(f"{base} is {p}{'->' if struct.pointer else '.'}{'.'.join(x.names)}")
             elif ty.kind == "ptr":
                 t = self.itype(ty.elem, f"parameter {p}")
-                if ty.const:
+                if ty.elem.const:                       # the data is const: a read-only sequence
                     if valid.get(p, (None, None))[1] in (None, 0):
                         self.refuse("pointer", f"const pointer {p} needs \\valid_read({p} + (0..n-1))")
                     var = self.variable(p, t, "seq")
