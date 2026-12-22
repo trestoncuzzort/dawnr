@@ -135,7 +135,7 @@ def test_spec_function_domain_at_call(probe, function):
 
 @pytest.mark.parametrize(("kernel", "guarded"), [
     ("spark", r"\(if \(Elem \(S, I\) = Elem \(S, I\)\)"),
-    ("fstar", r"if \(not b\) then \(let _ = \(Seq.index s i\) in \(\)\) else \(\)"),
+    ("fstar", r"let _ = \(Seq.index s i\) in"),
 ])
 def test_an_overwritten_index_keeps_its_check(kernel, guarded):
     task = surface.parse("""t 1
@@ -147,3 +147,45 @@ task read_before_branch(s: seq, i: int, b: bool) returns (r: int)
 }
 """)
     assert re.search(guarded, tlib.lower(task, kernel))
+
+
+def _fstar(params, body):
+    task = surface.parse(f"t 1\ntask probe({params}) returns (r: int)\n  ensures true\n{{\n{body}\n}}\n")
+    assert tlib.check_task(task) == []
+    return tlib.lower(task, "fstar")
+
+
+@pytest.mark.parametrize(("body", "check"), [
+    ("var x: int := s[i]; var y: int := x + 1; y := 0; r := y;", "let _ = (Seq.index s i) in"),
+    ("r := 0; if s[i] > 0 { r := 1; } else { r := 1; }", "let _ = ((Seq.index s i) > 0) in"),
+], ids=["read_into_a_discarded_value", "condition_of_equal_arms"])
+def test_fstar_checks_what_the_result_does_not_evaluate(body, check):
+    assert check in _fstar("s: seq, i: int", body)
+
+
+def test_fstar_adds_no_check_for_what_the_result_evaluates():
+    assert "let _ =" not in _fstar("s: seq, i: int, b: bool", "r := 0; if b { r := s[i] + 1; }")
+
+
+def test_fstar_checks_before_an_inner_loop_gives_a_name_a_new_value():
+    src = _fstar("s: seq, n: int", """
+  var i: int := 0;
+  var j: int := 0;
+  r := 0;
+  while i < n
+    invariant 0 <= i
+    decreases n - i
+  {
+    var x: int := s[j];
+    x := 0;
+    while j < n
+      invariant 0 <= j
+      decreases n - j
+    {
+      j := j + 1;
+    }
+    i := i + 1;
+  }
+""")
+    check, call = src.index("let _ = (Seq.index s j) in"), re.search(r"let j\w* = probe_inner", src)
+    assert call and check < call.start()

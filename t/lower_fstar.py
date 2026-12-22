@@ -2113,6 +2113,28 @@ def _rename_reserved_map(task: dict, body: list) -> tuple[dict, dict[str, str]]:
     return names.sanitize(work, RESERVED, uppercase_ok=False)
 
 
+def _noting(render):
+    """Remember in `Ctx.nodes` what the text `render` returns is sure to evaluate. F* checks every part of an
+    application, a conditional's condition and then the arm taken, the first operand of `&&`/`||`, and a match's
+    scrutinee. Nothing is remembered for a quantifier or a comprehension, so those answer "no"."""
+    def noted(self, e, env, local):
+        self._parts.append([])
+        try:
+            text = render(self, e, env, local)
+        finally:
+            parts = self._parts.pop()
+        if self._parts:
+            self._parts[-1].append(text)
+        if "ite" in e:
+            if len(parts) == 3:
+                self.nodes[text] = ("if", *parts)
+        elif not any(k in e for k in ("forall", "exists", "comp")):
+            first = "match" in e or e.get("op") in ("and", "or", "implies")
+            self.all_of(text, parts[:1] if first else parts)
+        return text
+    return noted
+
+
 class Ctx:
     """Per-task rendering context: name->t-type for everything in scope,
     the spec_fun/task call table, and a fresh-name supply.
@@ -2182,6 +2204,43 @@ class Ctx:
         # use. Empty for every task with no such quantifier, so this list
         # costs nothing on any previously-committed task's own render.
         self.extra_defs: list[str] = []
+        # text -> ("if", condition, then, else) or ("all", parts); `_parts` collects them while rendering
+        self.nodes: dict[str, tuple] = {}
+        self._parts: list[list[str]] = []
+
+    def all_of(self, text: str, parts) -> str:
+        """`text`, remembered as evaluating every one of `parts`."""
+        parts = tuple(p for p in parts if p != text)
+        if parts:
+            self.nodes[text] = ("all", parts)
+        return text
+
+    def cond(self, c: str, then: str, els: str) -> str:
+        """The F* conditional, remembered in `nodes`."""
+        text = f"(if {c} then {then} else {els})"
+        self.nodes[text] = ("if", c, then, els)
+        return text
+
+    def evaluates(self, text: str, path: tuple, value: str) -> bool:
+        """Whether evaluating `text` where `path` holds is certain to evaluate `value`. Only what was remembered
+        while the text was built is used, so an unknown text answers no and the check stays."""
+        seen: dict[str, bool] = {}
+
+        def at(t):
+            if t == value:
+                return True
+            if t not in seen:
+                seen[t] = False
+                node = self.nodes.get(t)
+                if node and node[0] == "all":
+                    seen[t] = any(map(at, node[1]))
+                elif node:
+                    _, c, a, b = node
+                    seen[t] = at(c) or (at(a) if (c, True) in path else at(b) if (c, False) in path
+                                        else at(a) and at(b))
+            return seen[t]
+
+        return at(text)
 
     def fresh(self) -> str:
         while True:
@@ -2333,6 +2392,7 @@ class Ctx:
             return "int"
         return "bool"
 
+    @_noting
     def rx(self, e: dict, env: dict, local: dict) -> str:
         """Real-valued term (SPEC.md "Exact rationals (v1)", 2026-10-06): FStar.Real's operators, `of_int` for
         `real(x)`, a literal through `_real_lit`. `floor`/`ceil` do not exist in FStar.Real, so a task using
@@ -2524,6 +2584,7 @@ class Ctx:
                 f"  else let t_p = t_comp{k} {'t_s' if is_seq else 't_a'} (t_n - 1){fv_args} in\n"
                 f"       if {cond_last} then Seq.append t_p (Seq.create 1 {body_last}) else t_p\n")
 
+    @_noting
     def sx(self, e: dict, env: dict, local: dict) -> str:
         """Seq-valued term. Through 2026-09-08 a seq position could only be
         a variable or a ground `_seq` literal (the certificate's own
@@ -2705,6 +2766,7 @@ class Ctx:
         f = e["field"]
         return f"({_fdt(_dt_of(self.ty(f['of'], local)))}_f_{f['name']} {self.dx(f['of'], env, local)})"
 
+    @_noting
     def dx(self, e: dict, env: dict, local: dict) -> str:
         """a datatype-valued term."""
         if "var" in e:
@@ -2727,6 +2789,7 @@ class Ctx:
             return self._field_txt(e, env, local)
         raise NotImplementedError(f"fstar lowering: not a datatype expression: {sorted(e)}")
 
+    @_noting
     def px(self, e: dict, env: dict, local: dict) -> str:
         """Pair-valued term (SPEC.md "Pairs", 2026-09-10). A pair position
         is a variable, looked up through `env` exactly as sx/zx/bx already
@@ -2759,6 +2822,7 @@ class Ctx:
                    f"{_render(self, b, tb, env, local)})"
         raise NotImplementedError(f"pair position holds non-variable {e!r}")
 
+    @_noting
     def nx(self, e: dict, env: dict, local: dict) -> str:
         """Nested-seq-valued term, `Seq.seq (Seq.seq int)` (SPEC.md "Nested
         sequences", 2026-09-10): `sx`'s exact structural counterpart one
@@ -2821,6 +2885,7 @@ class Ctx:
         raise NotImplementedError(
             f"nested seq position holds non-variable {e!r}")
 
+    @_noting
     def stx(self, e: dict, env: dict, local: dict) -> str:
         """Set-valued term, `FSet.set int` (SPEC.md "Finite sets",
         2026-09-27): `sx`'s structural counterpart at the set type. A
@@ -2923,6 +2988,7 @@ class Ctx:
         return f"(Seq.append (Seq.create 1 {h}) " \
                f"{self._literal(rest, env, local, elem, empty)})"
 
+    @_noting
     def call(self, e: dict, env: dict, local: dict) -> str:
         c = e["call"]
         info = self.funs[c["fun"]]
@@ -2950,6 +3016,7 @@ class Ctx:
         return "(" + " ".join(parts) + ")"
 
     # ------------------------------------------------------- rendering ----
+    @_noting
     def zx(self, e: dict, env: dict, local: dict) -> str:
         """Int-valued term; the same syntax serves spec and code in F*."""
         if "int" in e:
@@ -3062,6 +3129,7 @@ class Ctx:
         raise NotImplementedError(
             f"fstar: cannot render {construct!r} as an integer expression (SPEC.md '{section}')")
 
+    @_noting
     def bx(self, e: dict, env: dict, local: dict) -> str:
         """Computational bool. && and || short-circuit in F* exactly as t's
         left-to-right definedness rules require."""
@@ -4026,129 +4094,60 @@ def _method_calls_kept(cx: Ctx, src: str) -> None:
                 "call), not lowered")
 
 
-class _Ob:
-    """One evaluated partial expression (a division, an index, a call with a requires) and whether the
-    generated text has read its value where F* will check it unconditionally. Symbolic execution inlines
-    values, so a value that is never read, is overwritten, or is read only under a condition would leave
-    the generated function with no trace of the division, index or call the source evaluated, and F*
-    would prove a task whose body is undefined at some input. A group stands for an arm's obligations
-    under the arm's own guard; it is discharged when every member is."""
-    __slots__ = ("text", "_done", "members")
-
-    def __init__(self, text: str, members: tuple = ()):
-        self.text, self._done, self.members = text, False, members
-
-    @property
-    def done(self) -> bool:
-        return all(m.done for m in self.members) if self.members else self._done
-
-    def mark(self) -> None:
-        self._done = True
-
-
 class _Env(dict):
-    """The symbolic state: name -> rendered F* term. `obs` is every obligation recorded on this path, in
-    order; `pend` maps a name to the obligations of its current value; `depth` is the number of enclosing
-    conditions, and a read at depth 0 discharges the value's obligations (F* checks what it reads)."""
+    """The symbolic state: name -> rendered F* term. `owed` is each (path, term) of a partial expression a
+    statement on this path ran, where `path` is the (condition, taken) pairs around it. Symbolic execution
+    inlines values, so a value never read, overwritten, or read only under a condition would otherwise leave no
+    division, index or call for F* to check."""
 
     def __init__(self, other=None):
         super().__init__(other or {})
-        self.evaluations = list(other.evaluations) if isinstance(other, _Env) else []
-        if isinstance(other, _Env):
-            self.obs = list(other.obs)
-            self.pend = {k: list(v) for k, v in other.pend.items()}
-            self.depth = other.depth
-        else:
-            self.obs, self.pend, self.depth = [], {}, 0
-
-    def watch(self, cx, e, local, path, rendered=None):
-        from defined_evaluation import partial_operator, partial_values
-
-        values = dict(self)
-        def render(node):
-            if node is e and rendered is not None:
-                return rendered
-            return _render(cx, node, cx.ty(node, local), values, local)
-
-        def partial(node, scoped=False):
-            if "field" in node:
-                f = node["field"]
-                dtypes = _DTS.values() if scoped else [_DTS[_dt_of(cx.ty(f["of"], local))]]
-                for dtype in dtypes:
-                    has = [any(fd["name"] == f["name"] for fd in ctor.get("fields", []))
-                           for ctor in dtype["ctors"]]
-                    if any(has) and not all(has):
-                        return True
-            if "call" in node:
-                return bool(cx.funs.get(node["call"]["fun"], {}).get("requires"))
-            return partial_operator(node)
-
-        for node, guards in partial_values(e, render, partial, path):
-            self.evaluations.append((render(node), guards))
-
-    def _consume(self, key) -> None:
-        if self.depth == 0:
-            for ob in self.pend.get(key, ()):
-                ob.mark()
-
-    def __getitem__(self, key):
-        v = super().__getitem__(key)
-        self._consume(key)
-        return v
-
-    def get(self, key, default=None):
-        if key in self:
-            return self[key]
-        return default
-
-    def record(self, name: str, rendered: str) -> None:
-        ob = _Ob(rendered)
-        self.obs.append(ob)
-        self.pend[name] = [ob]
-
-
-def _force(env: "_Env", name: str, rendered: str) -> None:
-    env.record(name, rendered)
+        self.owed = list(other.owed) if isinstance(other, _Env) else []
 
 
 def _unit_seq(items) -> str:
-    """A unit-typed expression that type-checks every item (an arm's obligations, under the arm's guard)."""
-    return "(" + "".join(f"let _ = {o.text} in " for o in items) + "())" if items else "()"
+    """A unit-typed expression that type-checks every item."""
+    return "(" + "".join(f"let _ = {text} in " for text in items) + "())" if items else "()"
 
 
-def _missing_lets(env, result, evaluated=()):
-    out = []
-    if env.evaluations:
-        from defined_evaluation import groups, missing_paths
-        terms = [groups(result), *(groups(text) for text in evaluated)]
-        for text, path in env.evaluations:
-            for missing in missing_paths(text, path, terms):
-                check = text
-                if missing:
-                    check = f"(let _ = {text} in ())"
-                    for cond, taken in reversed(missing):
-                        check = (f"(if {cond} then {check} else ())" if taken else
-                                 f"(if {cond} then () else {check})")
-                out.append(f"let _ = {check} in")
-                terms.append(groups(check))
-        env.evaluations.clear()
+def _checks(owed: list, depth: int = 0) -> list[str]:
+    """One term per owed check, those under the same condition gathered into one conditional."""
+    out, i = [], 0
+    while i < len(owed):
+        path, text = owed[i]
+        if len(path) == depth:
+            out.append(text)
+            i += 1
+            continue
+        cond, j = path[depth][0], i
+        while j < len(owed) and len(owed[j][0]) > depth and owed[j][0][depth][0] == cond:
+            j += 1
+        then, els = (_unit_seq(_checks([o for o in owed[i:j] if o[0][depth][1] == taken], depth + 1))
+                     for taken in (True, False))
+        out.append(f"(if {cond} then {then} else {els})")
+        i = j
     return out
 
 
-def _forced_lets(env: dict, result: str | None) -> list[str]:
-    """Keep the evaluations the emitted result does not carry on their source paths."""
+def _forced_lets(cx: Ctx, env: dict, roots=(), rebound=None) -> list[str]:
+    """The `let _ = .. in` lines for what `env` owes and none of the terms in `roots` is sure to evaluate on its
+    path. With `rebound`, only the checks that mention one of those names are settled: a `let` about to follow
+    gives the name a new value, so they cannot wait."""
     if not isinstance(env, _Env):
         return []
-    evaluated = [o.text for o in env.obs if not o.done]
-    out = [f"let _ = {text} in" for text in evaluated]
-    if result is not None:
-        out.extend(_missing_lets(env, result, evaluated))
-    env.obs = []
-    return out
+    names = rebound and re.compile(rf"\b(?:{'|'.join(map(re.escape, rebound))})\b")
+    due, waiting = [], []
+    for path, text in env.owed:
+        if names and not any(names.search(t) for t in (text, *(c for c, _ in path))):
+            waiting.append((path, text))
+        elif not any(cx.evaluates(root, path, text) for root in roots):
+            due.append((path, text))
+    env.owed = waiting
+    return [f"let _ = {check} in" for check in _checks(due)]
 
 
-def _forced_prefix(env: dict, result: str | None, sep: str = "\n  ") -> str:
-    return "".join(f"{line}{sep}" for line in _forced_lets(env, result))
+def _forced_prefix(cx: Ctx, env: dict, roots, sep: str = "\n  ") -> str:
+    return "".join(f"{line}{sep}" for line in _forced_lets(cx, env, roots))
 
 
 def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
@@ -4166,7 +4165,6 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
     `find_whiles` has already split every top-level while out, so the
     refusal below is unreachable on those paths and costs nothing."""
     env = _Env(env)
-    env.depth = len(known)
     for idx, s in enumerate(stmts):
         if "return" in s:
             name, e = s["return"]
@@ -4179,18 +4177,16 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
                 hint = _early_exit_witness_hint(
                     cx, wctx["task"], wctx["defs"], fact, env, local)
                 if hint:
-                    val = f"({hint}; {val})"
+                    val = cx.all_of(f"({hint}; {val})", [val])
             return env, "true", val
         elif "assign" in s:
             v, e = s["assign"]
             t = local.get(v) or cx.tys[v]
             rendered = _method_call(cx, e, env, local) or \
                 _render(cx, e, t, env, local)
-            env.watch(cx, e, local, path, rendered)
-            dict.__setitem__(env, v, rendered)
-            env.pend.pop(v, None)
+            env[v] = rendered
             if not _total_expr(e):
-                _force(env, v, rendered)
+                env.owed.append((path, rendered))
         elif "var" in s:
             d = s["var"]
             v = _ck(d["name"])
@@ -4198,15 +4194,14 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             local[v] = d["type"]
             rendered = _method_call(cx, d["init"], env, local) or \
                 _render(cx, d["init"], d["type"], env, local)
-            env.watch(cx, d["init"], local, path, rendered)
-            dict.__setitem__(env, v, rendered)
-            env.pend.pop(v, None)
+            env[v] = rendered
             if not _total_expr(d["init"]):
-                _force(env, v, rendered)
+                env.owed.append((path, rendered))
         elif "if" in s:
             c = s["if"]
             cb = cx.bx(c["cond"], env, local)
-            env.watch(cx, c["cond"], local, path, cb)
+            if not _total_expr(c["cond"]):
+                env.owed.append((path, cb))
             env_t, rc_t, rv_t = exec_flow(cx, c["then"], env, dict(local),
                                           dummy, wctx, known + (c["cond"],), path=path + ((cb, True),))
             env_e, rc_e, rv_e = exec_flow(
@@ -4215,17 +4210,10 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             drop = _decls(c["then"]) | _decls(c["else"])
             merged = _Env(env)
             merged.clear()
-            for arm in (env_t, env_e):
-                merged.evaluations.extend(arm.evaluations[len(env.evaluations):])
-            new_t = env_t.obs[len(env.obs):]
-            new_e = env_e.obs[len(env.obs):]
             for v in sorted((set(env_t) | set(env_e) | set(env)) - drop):
-                tv, ev = dict.get(env_t, v, v), dict.get(env_e, v, v)
-                dict.__setitem__(merged, v, tv if tv == ev else f"(if {cb} then {tv} else {ev})")
-                merged.pend[v] = env_t.pend.get(v, []) + env_e.pend.get(v, [])
-            if new_t or new_e:      # an arm's obligations hold under that arm's condition only
-                merged.obs = list(env.obs) + [_Ob(f"(if {cb} then {_unit_seq(new_t)} else {_unit_seq(new_e)})",
-                                                  tuple(new_t) + tuple(new_e))]
+                tv, ev = env_t.get(v, v), env_e.get(v, v)
+                merged[v] = tv if tv == ev else cx.cond(cb, tv, ev)
+            merged.owed = env.owed + env_t.owed[len(env.owed):] + env_e.owed[len(env.owed):]
             if rc_t == "false" and rc_e == "false":
                 env = merged
                 continue
@@ -4240,11 +4228,12 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             if rc_t == "true" and rc_e == "true":
                 rc_if = "true"
             elif rc_e == "false":
-                rc_if = cb if rc_t == "true" else f"({cb} && {rc_t})"
+                rc_if = cb if rc_t == "true" else cx.all_of(f"({cb} && {rc_t})", [cb])
             elif rc_t == "false":
-                rc_if = f"(not {cb})" if rc_e == "true" else f"((not {cb}) && {rc_e})"
+                no = cx.all_of(f"(not {cb})", [cb])
+                rc_if = no if rc_e == "true" else cx.all_of(f"({no} && {rc_e})", [no])
             else:
-                rc_if = f"(if {cb} then {rc_t} else {rc_e})"
+                rc_if = cx.cond(cb, rc_t, rc_e)
             if rc_e == "false":
                 rv_if = rv_t
             elif rc_t == "false":
@@ -4252,20 +4241,17 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             elif rv_t == rv_e:
                 rv_if = rv_t
             else:
-                rv_if = f"(if {cb} then {rv_t} else {rv_e})"
+                rv_if = cx.cond(cb, rv_t, rv_e)
             rest_env, rc_rest, rv_rest = exec_flow(
                 cx, stmts[idx + 1:], merged, local, dummy, wctx, known, path=path + ((rc_if, False),))
             if rc_if == "false":
                 return rest_env, rc_rest, rv_rest
-            after = rest_env.obs[len(merged.obs):]
-            if after:               # what follows runs only when no arm returned
-                rest_env.obs = list(merged.obs) + [_Ob(f"(if {rc_if} then () else {_unit_seq(after)})", tuple(after))]
             if rc_rest == "false":
                 return rest_env, rc_if, rv_if
             overall_rc = "true" if rc_if == "true" \
-                else f"(if {rc_if} then true else {rc_rest})"
+                else cx.cond(rc_if, "true", rc_rest)
             overall_rv = rv_if if rv_if == rv_rest \
-                else f"(if {rc_if} then {rv_if} else {rv_rest})"
+                else cx.cond(rc_if, rv_if, rv_rest)
             return rest_env, overall_rc, overall_rv
         elif "while" in s:
             # NESTED LOOPS (2026-09-18, ROADMAP WS-20 move 1). Before this
@@ -4292,7 +4278,8 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             # query in which its pattern terms occur; the call itself
             # computes nothing and leaves `env` unchanged.
             for arg in s["lemma"]["args"]:
-                env.watch(cx, arg, local, path)
+                if not _total_expr(arg):
+                    env.owed.append((path, _render(cx, arg, cx.ty(arg, local), env, local)))
             continue
         else:
             raise ValueError(f"t -> fstar: no statement {list(s)!r}")
@@ -4879,8 +4866,8 @@ def gen_fun(cx: Ctx, task: dict, body: list) -> str:
     elif retcond == "true":
         expr = retval
     else:
-        expr = f"(if {retcond} then {retval} else {env[ret]})"
-    expr = _forced_prefix(env, expr) + expr
+        expr = cx.cond(retcond, retval, env[ret])
+    expr = _forced_prefix(cx, env, [expr]) + expr
     # _reflexive_ensures is kept as a record of the measurement below but no
     # longer gates emission (2026-09-10, the tenth sweep): as an abstain it
     # fired on eleven lifted tasks F* verified with obligations (isOdd,
@@ -5284,12 +5271,13 @@ class _NestedLoops:
         # counter, a frame variable here) and assigns `j` and `r`.
         mvars = [ret] + list(local.keys())
         lname = cx.fresh_named(f"{task['name']}_inner")
-        defs, bind, svars = _plain_loop(
+        defs, bind, svars, roots = _plain_loop(
             cx, task, w, env, local, self.reqs, self.pb, self.pargs,
             lname, mvars, self.dummy0,
             "fstar lowering: a `return` inside a nested loop is not "
             "lowered yet")
         self.defs.extend(defs)
+        self.binds.extend(_forced_lets(cx, env, roots, svars))
         self.binds.append(bind)
         # After the call, every variable the inner loop assigned reads as
         # the name the `let` pattern just bound -- the same shape
@@ -5312,10 +5300,11 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
                 dummy0: str, ret_msg: str):
     """One loop with NO `return` in its body, emitted as a recursive helper
     over `mvars`, the mutables in scope where it stands. Returns `(defs,
-    bind, svars)`: `defs` is the list of top-level definitions to emit, any
+    bind, svars, roots)`: `defs` is the list of top-level definitions to emit, any
     loop nested in this one's body FIRST and this loop's own `let rec` last;
     `bind` is the `let ... = <call> in` line the caller splices in front of
-    whatever follows; `svars` is what the call binds.
+    whatever follows; `svars` is what the call binds; `roots` are the terms
+    `bind` evaluates.
 
     This is `gen_loop_chain`'s own per-segment code, lifted out unchanged so
     that a chained loop and a nested loop are emitted by ONE function rather
@@ -5363,7 +5352,8 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
                                             dummy0, lb=nest)
     if body_rc != "false":
         raise NotImplementedError(ret_msg)
-    step = " ".join(step_env.get(v, v) for v in svars)
+    steps = [step_env.get(v, v) for v in svars]
+    step = " ".join(steps)
     fb = "".join(f" ({v}:{_tystr(stys[v])})" for v in fvars)
     fargs = "".join(f" {v}" for v in fvars)
     sb = " ".join(f"({v}:{_tystr(stys[v])})" for v in svars)
@@ -5383,7 +5373,7 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
     init = " ".join(env.get(v, v) for v in svars)
     fbind = _fbind(fvars, env)
     # parenthesised: `if g then assert p; e else ...` would end the conditional at the `;`
-    then = "(" + nest.wrap(m_assert + _forced_prefix(step_env, step, " ") + f"{lname} {pargs}{fargs} {step}", "       ") + ")"
+    then = "(" + nest.wrap(m_assert + _forced_prefix(cx, step_env, steps, " ") + f"{lname} {pargs}{fargs} {step}", "       ") + ")"
     defs = list(nest.defs)
     defs.append(f"let rec {lname} {pb}{fb} {sb}\n"
                 f"  : {_EFFECT} {state_ty}\n"
@@ -5394,7 +5384,7 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
                 f"  then {then}\n"
                 f"  else {state_out}\n")
     bind = f"{fbind}{bind_pat} = {lname} {pargs}{fargs} {init} in"
-    return defs, bind, svars
+    return defs, bind, svars, [env.get(v, v) for v in (*fvars, *svars)]
 
 
 def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
@@ -5471,7 +5461,7 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
     # docstring entry dated 2026-09-14 for the verified/refuted verdicts.
     if pre_rc == "true":
         # Only the evaluated prefix can contribute obligations on this exit.
-        pre_rv = "\n  ".join([*_missing_lets(env_pre, pre_rv), pre_rv])
+        pre_rv = _forced_prefix(cx, env_pre, [pre_rv]) + pre_rv
         return (f"let {name} {pb}\n"
                 f"  : {_EFFECT} {_pty(ret_t)}\n"
                 f"    (requires {req})\n"
@@ -5673,14 +5663,15 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
     step_env, body_rc, body_rv = exec_flow(cx, w["body"], {}, dict(local),
                                            dummy, loop_wctx, lb=nest)
     nest_defs = "".join(f"{d}\n" for d in nest.defs)
-    step = " ".join(step_env.get(v, v) for v in svars)
-    next_step = f"{lname} {pargs}{fargs} {step}"
+    steps = [step_env.get(v, v) for v in svars]
+    step = " ".join(steps)
+    next_step = cx.all_of(f"{lname} {pargs}{fargs} {step}", steps)
     if body_rc != "false":
-        next_step = f"(if {body_rc} then Inl {body_rv} else {next_step})"
-    step_forced = _forced_prefix(step_env, next_step, " ")
+        next_step = cx.cond(body_rc, cx.all_of(f"Inl {body_rv}", [body_rv]), next_step)
+    step_forced = _forced_prefix(cx, step_env, [next_step], " ")
     env_post = exec_straight(cx, suffix, {}, dict(local))
     result = env_post.get(ret, ret)
-    result = _forced_prefix(env_post, result) + result
+    result = _forced_prefix(cx, env_post, [result]) + result
 
     post = _conj(invs + [f"(~ {guard_p})"])
     if len(svars) == 1:
@@ -5699,11 +5690,11 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
 
     init = " ".join(env_pre.get(v, v) for v in svars)
     fbind = "".join(f"let {v} = {env_pre.get(v, v)} in\n  " for v in fvars)
-    pre_forced = _forced_prefix(env_pre, None)
-    prefix_call = f"{pre_forced}{fbind}{lname} {pargs}{fargs} {init}"
+    # the loop's call evaluates the initial frame and state values, unless the prefix returned first
+    entry = cx.all_of(f"{lname} {pargs}{fargs} {init}", [env_pre.get(v, v) for v in (*fvars, *svars)])
     if pre_rc != "false":
-        prefix_call = f"(if {pre_rc} then {pre_rv} else ({prefix_call}))"
-    entry_checks = _forced_prefix(env_pre, prefix_call)
+        entry = cx.cond(pre_rc, pre_rv, entry)
+    entry_checks = _forced_prefix(cx, env_pre, [entry])
 
     if body_rc == "false":
         # No `return` in the loop body: unchanged since before early exit
@@ -5718,7 +5709,7 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
             loop_ens = (f"(fun {ob} -> let ({', '.join(svars)}) = {ob} in "
                         f"{post})")
             bind = f"let ({', '.join(svars)})"
-        entry_body = f"{pre_forced}{fbind}{bind} = {lname} {pargs}{fargs} {init} in\n  {result}"
+        entry_body = f"{fbind}{bind} = {lname} {pargs}{fargs} {init} in\n  {result}"
         if pre_rc != "false":
             entry_body = f"if {pre_rc} then {pre_rv} else (\n  {entry_body})"
         entry_body = entry_checks + entry_body
@@ -5786,7 +5777,7 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
         bound = f"t_divisor_bound_{task['name']}"
         exit_expr = (f"({bound} {n_render} {plan['i_name']} {plan['result']}; "
                      f"{result})")
-    entry_body = (f"{pre_forced}{fbind}match {lname} {pargs}{fargs} {init} with\n"
+    entry_body = (f"{fbind}match {lname} {pargs}{fargs} {init} with\n"
                   f"  | Inl {wvar} -> {wvar}\n"
                   f"  | Inr {state_out} -> {exit_expr}")
     if pre_rc != "false":
@@ -5893,13 +5884,12 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
         # text for a chain of flat loops is byte-identical (checked against
         # the committed tasks' relowered sources and the removeElement-shaped
         # unit test).
-        seg_defs, call, svars = _plain_loop(
+        seg_defs, call, svars, roots = _plain_loop(
             cx, task, w, env, local, reqs, pb, pargs, lname, mvars, dummy0,
             "fstar lowering: a `return` inside a loop of a multi-loop "
             "body is not lowered yet")
         defs.extend(seg_defs)
         import re as _re
-        frozen_start = len(calls)
         for key, text in list(env.items()):
             # `saved := s` leaves env[saved] == "s", a NAME the loop's own let pattern below rebinds:
             # bind the value ahead of the call so the alias keeps the value it had
@@ -5909,7 +5899,8 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
                 frozen = cx.fresh_named(f"{key}_pre{seg_idx}")
                 calls.append(f"let {frozen} = {text} in")
                 env[key] = frozen
-        calls.extend(_forced_lets(env, " ".join([*calls[frozen_start:], call])))
+                roots.append(text)
+        calls.extend(_forced_lets(cx, env, roots))
         calls.append(call)
         # Threading the loop's own final state into what follows (the next
         # segment's prefix, or the suffix below): every state variable now
@@ -5925,7 +5916,7 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
             "fstar lowering: a `return` in a loop's prefix or suffix is "
             "not lowered yet")
     result = env.get(ret, ret)
-    calls.extend(_missing_lets(env, result))
+    calls.extend(_forced_lets(cx, env, [result]))
     entry_body = "\n  ".join(calls) + f"\n  {result}"
     return ("\n".join(defs) + "\n"
             f"let {name} {pb}\n"
