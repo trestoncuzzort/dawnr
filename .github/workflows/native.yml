@@ -55,6 +55,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y bubblewrap gcc-multilib
           sudo bash t/apparmor-bwrap.sh
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
 
       - name: install the pinned CBMC
         # The digest is the one GitHub publishes for this release asset, and the one recorded

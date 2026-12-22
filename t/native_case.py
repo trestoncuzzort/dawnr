@@ -844,7 +844,10 @@ def check_candidate_tokens(tokens: list[tuple[str, str, bool]], trusted: set[str
                 operand = index + 1
                 while words[operand:operand + 1] and words[operand] in ("-", "+", "*", "&", "!", "~", "sizeof"):
                     operand += 1
-                if words[operand:operand + 1] == ["("] and "?" in words[operand:group_end(words, operand)]:
+                inner = words[operand:group_end(words, operand)] if words[operand:operand + 1] == ["("] else []
+                # Both tools give `c ? 1 : 0` the type int; other arms may need a promotion CBMC does not make.
+                plain = inner.count("?") == 1 and inner[-5:-4] == ["?"] and INTEGER.fullmatch(inner[-4]) and INTEGER.fullmatch(inner[-2])
+                if "?" in inner and not plain:
                     raise ValueError("candidate takes the type of a conditional expression, which CBMC does not promote")
         elif word == "[" and words[index + 1:index + 2] == ["["]:
             end = group_end(words, index)
@@ -871,6 +874,52 @@ def check_candidate_tokens(tokens: list[tuple[str, str, bool]], trusted: set[str
     if names is not None:
         for name in sorted(defined - names - stops):
             raise ValueError(f"candidate defines a function that is not one of the case's items: {name}")
+
+
+ASSERT_HEAD = re.compile(r"__extension__\s*\(\s*\{\s*if\s*\(")
+ASSERT_ELSE = re.compile(r"\s*;\s*else\s*__assert_fail\s*\(")
+ASSERT_TAIL = re.compile(r"\s*;\s*\}\s*\)")
+
+
+def closing(text: str, start: int) -> int:
+    """The index after the parenthesis that closes the one at `start`, or -1."""
+    depth = 0
+    for match in LEXEME.finditer(text, start):
+        depth += {"(": 1, ")": -1}.get(match.group(), 0)
+        if depth == 0:
+            return match.end()
+    return -1
+
+
+def portable_asserts(text: str) -> str:
+    """glibc's GNU C expansion of assert, `__extension__ ({ if (e) ; else __assert_fail (...); })`, written as the
+    conditional glibc uses for other compilers. A drafted case holds the expansion itself, with no marker to show that
+    a system header wrote it. The condition and the arguments are kept whole, so they are judged like any other text."""
+    out, position = [], 0
+    for head in ASSERT_HEAD.finditer(text):
+        condition = closing(text, head.end() - 1) if head.start() >= position else -1
+        call = ASSERT_ELSE.match(text, condition) if condition > 0 else None
+        arguments = closing(text, call.end() - 1) if call else -1
+        tail = ASSERT_TAIL.match(text, arguments) if arguments > 0 else None
+        if tail:
+            said = re.sub(r"__extension__\s+__PRETTY_FUNCTION__", "__func__", text[call.end():arguments - 1])
+            out.append(f"{text[position:head.start()]}(({text[head.end():condition - 1]}) ? (void) 0 : __assert_fail ({said}))")
+            position = tail.end()
+    return "".join(out) + text[position:]
+
+
+def judged_text(output: str) -> str:
+    """The unit as the candidate rules read it: every run of candidate lines with its expanded asserts made portable."""
+    lines, run, current = [], [], False
+    for line in [*source_lines(output), '# 1 "end"']:
+        marker = LINE_MARKER.fullmatch(line)
+        if marker and run:
+            lines += portable_asserts("\n".join(run)).split("\n")
+            run = []
+        (run if current and not marker else lines).append(line)
+        if marker:
+            current = Path(marker_name(marker)).name == "candidate.c"
+    return "".join(f"{line}\n" for line in lines[:-1])
 
 
 def refuse_extensions(native_unit: str, flags: list[str], root: Path, env: dict[str, str], whole_case: bool) -> None:
@@ -1005,8 +1054,9 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
     trusted_text = subprocess.run([*compiler_common, *configurations["native"], "-E", "pragma-trusted.c"], cwd=root, env=env,
                                   capture_output=True, text=True, timeout=30).stdout
     trusted = {text for kind, text, _ in marked_lexemes(trusted_text, lambda name: name != "pragma-trusted.c") if kind == "name"}
-    check_candidate_tokens(marked_lexemes(result["native"], lambda name: name == "candidate.c"), trusted, names)
-    refuse_extensions(result["native"], compiler_common, root, env, names is not None)
+    judged = judged_text(result["native"])
+    check_candidate_tokens(marked_lexemes(judged, lambda name: name == "candidate.c"), trusted, names)
+    refuse_extensions(judged, compiler_common, root, env, names is not None)
     return result
 
 

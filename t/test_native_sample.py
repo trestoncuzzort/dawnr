@@ -314,6 +314,7 @@ def test_readiness_checks_the_selected_backend(monkeypatch):
     assert ("no native backend" in reason) if sys.platform == "linux" else bool(reason)
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="native jobs run on Linux")
 def test_native_bubblewrap_keeps_a_reaper_as_pid_one(tmp_path, monkeypatch):
     import py_sandbox
     monkeypatch.setattr(py_sandbox, "backend", lambda: "bwrap")

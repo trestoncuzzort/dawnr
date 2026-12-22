@@ -1254,3 +1254,34 @@ def test_the_audit_refuses_a_line_count_that_its_end_line_disagrees_with(tmp_pat
     # GCC counts a lone carriage return as a line end, so the end identifier lands past its counted line.
     with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: line"):
         cases.frozen_definitions("int a;\rint b;\r" + "\r" * 20 + "int c;\n", "", "LP64", tmp_path, "")
+
+
+GLIBC_ASSERT = ('((void) sizeof ((a != 7) ? 1 : 0), __extension__ ({ if (a != 7) ; else __assert_fail ("a != 7", "x.c", 3, '
+                "__extension__ __PRETTY_FUNCTION__); }))")
+
+
+@needs_native
+def test_an_assert_already_expanded_in_a_drafted_case_is_ordinary_c(tmp_path):
+    text = f"int f(int a) {{ {GLIBC_ASSERT}; return a; }}\n"
+    checker, _ = cases.frozen_definitions(text, "#include <assert.h>\n", "LP64", tmp_path, "")
+    assert GLIBC_ASSERT in checker
+
+
+@pytest.mark.parametrize("body", [
+    GLIBC_ASSERT.replace("if (a != 7)", 'if (({ asm("nop"); a; }))'), GLIBC_ASSERT.replace("; })", "; a = 1; })"),
+    GLIBC_ASSERT.replace("? 1 : 0", "? (char)1 : (char)0")], ids=["asm_in_condition", "extra_statement", "narrow_arms"])
+@needs_native
+def test_an_assert_shape_does_not_carry_other_code_past_the_rules(body, tmp_path):
+    with pytest.raises(ValueError, match="candidate uses|conditional expression"):
+        cases.frozen_definitions(f"int f(int a) {{ {body}; return a; }}\n", "#include <assert.h>\n", "LP64", tmp_path, "")
+
+
+def test_a_service_without_a_session_finds_its_user_manager(monkeypatch):
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setattr(native_run.os, "getuid", lambda: 1234, raising=False)
+    monkeypatch.setattr(native_run.os.path, "isdir", lambda path: path == "/run/user/1234")
+    assert native_run.session_environment()["XDG_RUNTIME_DIR"] == "/run/user/1234"
+    monkeypatch.setattr(native_run.os.path, "isdir", lambda path: False)
+    assert "XDG_RUNTIME_DIR" not in native_run.session_environment()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/kept")
+    assert native_run.session_environment()["XDG_RUNTIME_DIR"] == "/kept"

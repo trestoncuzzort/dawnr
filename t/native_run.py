@@ -274,6 +274,14 @@ def process_record(run: dict, arguments: list[str]) -> dict:
     return record
 
 
+def session_environment() -> dict[str, str]:
+    """The environment systemd-run needs to reach this user's service manager. A process started by a service, such as
+    a CI agent, has no XDG_RUNTIME_DIR even where the manager runs; its directory exists only while it does."""
+    runtime = f"/run/user/{os.getuid()}"
+    found = {} if "XDG_RUNTIME_DIR" in os.environ or not os.path.isdir(runtime) else {"XDG_RUNTIME_DIR": runtime}
+    return {**os.environ, **found}
+
+
 def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=None, support=None,
         memory: int = MEMORY, disk: int = DISK, binary: bool = False, diagnostic_limit: int = DIAGNOSTIC,
         output_limits=None, read_only=None, cpu_seconds: int | None = None) -> dict:
@@ -330,7 +338,8 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                 command += ["-p", value]
             with (stage / "service.stdout").open("wb") as service_out, (stage / "service.stderr").open("wb") as service_err:
                 result = subprocess.run([*command, "--", sys.executable, "-I", str(Path(__file__).resolve()), str(stage)],
-                                        stdin=subprocess.DEVNULL, stdout=service_out, stderr=service_err, timeout=timeout + 10)
+                                        stdin=subprocess.DEVNULL, stdout=service_out, stderr=service_err, timeout=timeout + 10,
+                                        env=session_environment())
             if not (stage / "exit").is_file():
                 service_error = stage / "service.stderr"
                 if service_error.stat().st_size > OUTPUT:
@@ -452,7 +461,8 @@ def _probe(compiler: str, backend: str, path: str, machine: str = "LP64", target
         if not target:
             identity = job(compiler, ["-dumpmachine"], 15)
             if identity["state"] != "finished" or identity["exit"] != 0:
-                return "native sandbox unavailable: compiler target query failed"
+                return ("native sandbox unavailable: compiler target query failed: "
+                        + (identity["stderr"].strip()[-300:] or identity["state"]))
             target = identity["stdout"].strip()
         try:
             options = compiler_options(machine, target)
