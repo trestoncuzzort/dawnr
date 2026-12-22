@@ -145,6 +145,101 @@ def test_candidate_line_and_pragma_controls_are_refused(candidate, tmp_path):
         cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
 
 
+LONG_GAP = "".join(f" * note {index}\n" for index in range(12))
+LONG_GAP_SHAPES = {
+    "long_block_comment": "/*\n" + LONG_GAP + " */\nint f(void) { return 0; }\n",
+    "long_line_comment_run": "".join(f"// note {index}\n" for index in range(12)) + "int f(void) { return 0; }\n",
+    "thirty_blank_lines": "\n" * 30 + "int f(void) { return 0; }\n",
+    "long_inactive_if0": "#if 0\n" + "".join(f"inactive {index}\n" for index in range(12)) + "#endif\nint f(void) { return 0; }\n",
+    "long_comment_in_body": "int f(void) {\n/*\n" + LONG_GAP + " */\nreturn 0;\n}\n",
+    "no_trailing_newline": "int f(void) { return 0; }",
+}
+
+
+@pytest.mark.parametrize("candidate", list(LONG_GAP_SHAPES.values()), ids=list(LONG_GAP_SHAPES))
+@needs_native
+def test_gcc_line_markers_for_long_gaps_are_accepted(candidate, tmp_path):
+    checker, native = cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native)
+
+
+LINE_MOVING_SHAPES = {
+    "line_one": "#line 1\nint f(void) { return 0; }\n",
+    "line_500": "#line 500\nint f(void) { return 0; }\n",
+    "line_other_file": '#line 3 "other.c"\nint f(void) { return 0; }\n',
+    "percent_line_candidate": '%:line 2 "candidate.c"\nint f(void) { return 0; }\n',
+    "marker_candidate_file": '# 7 "candidate.c"\nint f(void) { return 0; }\n',
+    "marker_no_file_name": "# 7\nint f(void) { return 0; }\n",
+    "marker_pair_shift_and_restore": "int a;\n# 40\nint b;\n# 3\nint f(void) { return 0; }\n",
+    "line_after_long_comment": "/*\n" + LONG_GAP + " */\n#line 1\nint f(void) { return 0; }\n",
+    "line_before_later_long_comment": "#line 1\nint f(void) { return 0; }\n/*\n" + LONG_GAP + " */\n",
+    "line_inside_inactive_if0": "#if 0\n#line 9\n#endif\nint f(void) { return 0; }\n",
+    "shift_then_restore": "int a;\n#line 40\nint b;\n#line 3\nint f(void) { return 0; }\n",
+}
+
+
+@pytest.mark.parametrize("candidate", list(LINE_MOVING_SHAPES.values()), ids=list(LINE_MOVING_SHAPES))
+@needs_native
+def test_gcc_line_markers_that_move_the_count_are_refused(candidate, tmp_path):
+    with pytest.raises(ValueError, match=r"candidate preprocessing control is unsupported: line"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+INDENT_AND_SPLICE_ACCEPTED = {
+    "stringize_at_continuation_start": "#define S(x) \\\n#x\nint f(void) { return 0; }\n",
+    "stringize_indented_continuation": "#define S(x) \\\n  #x\nint f(void) { return 0; }\n",
+    "paste_at_continuation_start": "#define P(a, b) a \\\n## b\nint f(void) { return 0; }\n",
+    "indented_define": "  #define Q 1\nint f(void) { return 0; }\n",
+    "define_spliced_keyword": "#def\\\nine Q 1\nint f(void) { return 0; }\n",
+    "hash_comment_if": "#/**/if 1\n#endif\nint f(void) { return 0; }\n",
+    "include_text_in_string": 'const char *s = "#include <limits.h>";\nint f(void) { return 0; }\n',
+    "include_text_in_block_comment": "/*\n#include <limits.h>\n*/\nint f(void) { return 0; }\n",
+    "crlf_ordinary_code": "int a;\r\nint f(void) { return 0; }\r\n",
+    "form_feed_inside_line_before_long_gap": "int a;\f int b;\n/*\n" + LONG_GAP + " */\nint f(void) { return 0; }\n",
+}
+
+
+@pytest.mark.parametrize("candidate", list(INDENT_AND_SPLICE_ACCEPTED.values()), ids=list(INDENT_AND_SPLICE_ACCEPTED))
+@needs_native
+def test_gcc_indent_and_splice_shapes_that_are_not_directives_are_accepted(candidate, tmp_path):
+    checker, native = cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native)
+
+
+DIRECTIVE_SHAPES_REFUSED = {
+    "indented_include": "  #include <limits.h>\nint f(void) { return 0; }\n",
+    "tab_indented_include": "\t#include <limits.h>\nint f(void) { return 0; }\n",
+    "comment_then_include": "/* c */ #include <limits.h>\nint f(void) { return 0; }\n",
+    "include_spliced_name": "#inc\\\nlude <limits.h>\nint f(void) { return 0; }\n",
+    "splice_after_hash": "#\\\ninclude <limits.h>\nint f(void) { return 0; }\n",
+    "splice_with_trailing_blanks": "#inc\\  \nlude <limits.h>\nint f(void) { return 0; }\n",
+    "hash_space_include": "#  include <limits.h>\nint f(void) { return 0; }\n",
+    "hash_comment_include": "#/**/include <limits.h>\nint f(void) { return 0; }\n",
+    "digraph_spliced_include": "%\\\n:include <limits.h>\nint f(void) { return 0; }\n",
+    "indented_line": "int a;\n  #line 3\nint f(void) { return 0; }\n",
+    "indented_ident": '  #ident "x"\nint f(void) { return 0; }\n',
+    "indented_pragma": "  #pragma pack(1)\nint f(void) { return 0; }\n",
+    "indented_warning": "  #warning w\nint f(void) { return 0; }\n",
+    "indented_assert": "  #assert m(x)\nint f(void) { return 0; }\n",
+    "indented_unknown": "  #frob x\nint f(void) { return 0; }\n",
+    "computed_include": "#define H <limits.h>\n  #include H\nint f(void) { return 0; }\n",
+    "form_feed_before_include": "\f#include <limits.h>\nint f(void) { return 0; }\n",
+    "vertical_tab_before_include": "\v#include <limits.h>\nint f(void) { return 0; }\n",
+    "byte_order_mark_before_include": "\ufeff#include <limits.h>\nint f(void) { return 0; }\n",
+    "comment_spanning_lines_before_include": "/* one\n two */ #include <limits.h>\nint f(void) { return 0; }\n",
+    "include_inside_inactive_if0": "#if 0\n#include <limits.h>\n#endif\nint f(void) { return 0; }\n",
+    "crlf_indented_include": "  #include <limits.h>\r\nint f(void) { return 0; }\r\n",
+    "indented_numeric_line": '  # 5 "x"\nint f(void) { return 0; }\n',
+}
+
+
+@pytest.mark.parametrize("candidate", list(DIRECTIVE_SHAPES_REFUSED.values()), ids=list(DIRECTIVE_SHAPES_REFUSED))
+@needs_native
+def test_gcc_indented_and_spliced_directives_are_refused(candidate, tmp_path):
+    with pytest.raises(ValueError, match=r"candidate preprocessing control is unsupported"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
 @needs_native
 def test_prelude_macros_select_candidate_conditional_branches(tmp_path):
     candidate = """#if OBJ == 40

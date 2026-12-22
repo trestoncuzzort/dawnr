@@ -454,7 +454,9 @@ def local_compiler_identity(compiler: str, root: Path, timeout: float = 30) -> d
 
 
 LINE_MARKER = re.compile(r'^#\s+(\d+)\s+"((?:[^"\\]|\\.)*)"((?:\s+\d+)*)\s*$')
-DIRECTIVE_RECORD = re.compile(r"^(?:#|%:)\s*([A-Za-z_][A-Za-z0-9_]*)\b")
+DIRECTIVE_RECORD = re.compile(r"^\s*(?:#|%:)\s*([A-Za-z_][A-Za-z0-9_]*)\b")
+NUMERIC_RECORD = re.compile(r"^\s*(?:#|%:)\s*\d")
+ESCAPED_NEWLINE = re.compile(r"\\[ \t]*\r?\n")
 ALLOWED_CANDIDATE_DIRECTIVES = {
     "if", "ifdef", "ifndef", "elif", "elifdef", "elifndef", "else", "endif", "define", "undef",
 }
@@ -498,7 +500,7 @@ def validate_preprocessor_output(output: str, dependencies: list[str], root: Pat
     candidate = (root / "candidate.c").resolve()
     harness = (root / "harness.h").resolve()
     current = None
-    for line in output.splitlines():
+    for line in source_lines(output):
         marker = LINE_MARKER.fullmatch(line)
         if marker:
             name = marker_name(marker)
@@ -519,27 +521,62 @@ def validate_preprocessor_output(output: str, dependencies: list[str], root: Pat
             raise ValueError(f"{origin} preprocessing control is unsupported: pragma")
 
 
-def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]) -> None:
-    """Ask GCC to retain candidate directives, then enforce the allowed complement on its records."""
+def source_lines(text: str) -> list[str]:
+    """Lines split on newline alone, the way GCC counts them, so a form feed or other character stays inside its line."""
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str], text: str) -> None:
+    """Ask GCC to retain candidate directives, then enforce the allowed complement and the line record GCC keeps.
+
+    In this mode GCC keeps backslash-newlines as written and does not join them, so the audit copy joins them
+    first. A directive split across lines then reads as one record, as it does in the real compile. The copy is
+    named from the candidate's SHA-256 and ends with an identifier the candidate cannot contain, so the physical
+    line of that identifier shows whether the candidate moved the line count. A marker that names another file,
+    moves the count backward, or leaves the identifier off its line is refused.
+    """
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    audited = f"audit-{digest[:24]}.c"
+    joined = ESCAPED_NEWLINE.sub("", text)
+    identifier, salt = f"DAWNR_AUDIT_END_{digest[:24]}", 0
+    while identifier in joined:
+        salt += 1
+        identifier = f"DAWNR_AUDIT_END_{digest[:24]}_{salt}"
+    body = joined if not joined or joined.endswith("\n") else joined + "\n"
+    (root / audited).write_text(body + identifier + "\n", encoding="utf-8")
     try:
-        audit = subprocess.run([*flags, "-E", "-fpreprocessed", "-dI", "candidate.c"], cwd=root, env=env,
-                               capture_output=True, text=True, timeout=30)
+        audit = subprocess.run([*flags, "-E", "-fpreprocessed", "-dI", audited], cwd=root, env=env,
+                               capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=30)
     except subprocess.TimeoutExpired as error:
         raise ValueError("candidate preprocessing control audit timed out") from error
     if audit.returncode:
         named = re.search(r"(?:directive\s+|error:\s*)#([A-Za-z_][A-Za-z0-9_]*)", audit.stderr)
         name = named.group(1) if named else "unknown"
         raise ValueError(f"candidate preprocessing control is unsupported: {name}: {audit.stderr[:600]}")
-    first_marker = True
-    for line in audit.stdout.splitlines():
-        if LINE_MARKER.fullmatch(line):
-            if first_marker:
-                first_marker = False
-                continue
-            raise ValueError("candidate preprocessing control is unsupported: line")
+    expected = len(source_lines(body)) + 1
+    next_line, found = 1, False
+    for line in source_lines(audit.stdout):
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            if marker_name(marker) != audited or int(marker.group(1)) < next_line:
+                raise ValueError("candidate preprocessing control is unsupported: line")
+            next_line = int(marker.group(1))
+            continue
         directive = DIRECTIVE_RECORD.match(line)
         if directive and directive.group(1) not in ALLOWED_CANDIDATE_DIRECTIVES:
             raise ValueError(f"candidate preprocessing control is unsupported: {directive.group(1)}")
+        if NUMERIC_RECORD.match(line):
+            raise ValueError("candidate preprocessing control is unsupported: line")
+        if line == identifier:
+            if next_line != expected:
+                raise ValueError("candidate preprocessing control is unsupported: line")
+            found = True
+        next_line += 1
+    if not found:
+        raise ValueError("candidate preprocessing control is unsupported: line")
 
 
 def gcc_poisoned_identifiers(source: Path, tag: str, flags: list[str], root: Path, env: dict[str, str]) -> set[str]:
@@ -576,7 +613,7 @@ def candidate_tokens(output: str) -> str:
     """Preprocessed bytes GCC attributes to candidate.c, using only its line markers."""
     found = current = False
     body = []
-    for line in output.splitlines():
+    for line in source_lines(output):
         marker = LINE_MARKER.fullmatch(line)
         if marker:
             current = Path(marker_name(marker)).name == "candidate.c"
@@ -594,7 +631,7 @@ def candidate_effect(output: str) -> str:
     """Preprocessed bytes after GCC first enters candidate.c, excluding attribution markers."""
     found = False
     body = []
-    for line in output.splitlines():
+    for line in source_lines(output):
         marker = LINE_MARKER.fullmatch(line)
         if marker:
             if Path(marker_name(marker)).name == "candidate.c":
@@ -642,7 +679,7 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
     result = {"dependencies": {}, "candidate_tokens": {}, "candidate_effect": {}}
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
-    audit_candidate_directives(compiler_common, root, env)
+    audit_candidate_directives(compiler_common, root, env, text)
     for name, configuration in configurations.items():
         compiler_flags = [*compiler_common, *configuration]
         output, deps = root / f"{name}.i", root / f"{name}.d"
@@ -655,7 +692,7 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
             raise ValueError(f"{name} preprocessing failed: {done.stderr[:800]}")
         result[name] = output.read_text()
         result["dependencies"][name] = dependency_paths(deps.read_text(), root)
-        validate_preprocessor_output(result[name], result["dependencies"][name], root, len(text.splitlines()))
+        validate_preprocessor_output(result[name], result["dependencies"][name], root, len(source_lines(text)))
         result["candidate_tokens"][name] = candidate_tokens(result[name])
         result["candidate_effect"][name] = candidate_effect(result[name])
         policy_output, policy_deps = root / f"policy-{name}.i", root / f"policy-{name}.d"
@@ -670,7 +707,7 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
                 raise ValueError(f"candidate uses a reserved checker identifier: {poisoned.group(1)}")
             raise ValueError(f"{name} preprocessing policy failed: {policy.stderr[:800]}")
         policy_dependencies = dependency_paths(policy_deps.read_text(), root)
-        validate_preprocessor_output(policy_output.read_text(), policy_dependencies, root, len(text.splitlines()))
+        validate_preprocessor_output(policy_output.read_text(), policy_dependencies, root, len(source_lines(text)))
         trusted_poison = gcc_poisoned_identifiers(root / "pragma-trusted.c", f"{name}-trusted",
                                                   compiler_flags, root, env)
         candidate_poison = gcc_poisoned_identifiers(root / "pragma-candidate.c", f"{name}-candidate",
