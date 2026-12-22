@@ -159,13 +159,12 @@ def run_tree(cmd, *, timeout, cwd=None, env=None, capture_output=True,
     import subprocess
     streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE} if capture_output else {}
     streams.update({k: kw.pop(k) for k in ("stdout", "stderr") if k in kw})   # an explicit redirection stands
-    proc = subprocess.Popen(
-        cmd, cwd=cwd, env=env, start_new_session=(os.name != "nt"),
-        text=text, **streams, **kw)
-    end_job = _no_job
     if os.name == "nt":                      # no process groups or sessions there: a job object holds the tree
-        from proc import windows_job
-        end_job = windows_job(proc)
+        from .windows import start
+        proc, end_job = start(cmd, cwd=cwd, env=env, text=text, **streams, **kw)
+    else:
+        proc, end_job = subprocess.Popen(cmd, cwd=cwd, env=env, start_new_session=True,
+                                         text=text, **streams, **kw), _no_job
     _LIVE_GROUPS.add(proc.pid)
     try:
         try:

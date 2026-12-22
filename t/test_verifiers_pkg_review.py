@@ -50,13 +50,101 @@ def test_the_time_limit_ends_the_prover_and_its_child():
         cmd, child_gone = _leader(folder, 'time.sleep(60)')
         start = time.monotonic()
         try:
-            v.run_tree(cmd, timeout=3)
+            v.run_tree(cmd, timeout=10)
         except subprocess.TimeoutExpired:
             pass
         else:
             raise AssertionError('expected TimeoutExpired')
-        assert time.monotonic() - start < 20, 'the limit passed and the prover went on'
+        # the wait after the kill has its own 5 s limit; reaching it means something was left alive
+        assert time.monotonic() - start < 14, 'the limit passed and the prover went on'
         assert child_gone(), 'the child outlived the limit'
+
+
+def _joining(join):
+    """Patch ctypes so that `join(real, *args)` stands in for the call that joins a process to its job."""
+    import ctypes
+    from unittest.mock import patch
+    real = ctypes.WinDLL
+
+    class Kernel32:
+        def __init__(self):
+            self.dll = real('kernel32')
+
+        def __getattr__(self, name):
+            call = getattr(self.dll, name)
+            return (lambda *args: join(call, *args)) if name == 'AssignProcessToJobObject' else call
+    return patch.object(ctypes, 'WinDLL', lambda name, **k: Kernel32() if name == 'kernel32' else real(name, **k))
+
+
+def test_a_child_started_at_once_is_not_missed():
+    import tempfile
+    import time
+    import verifiers as v
+    if sys.platform != 'win32':
+        return
+
+    def late(real, *args):
+        time.sleep(2)
+        return real(*args)
+    with tempfile.TemporaryDirectory() as folder, _joining(late):
+        cmd, child_gone = _leader(folder, 'sys.exit(3)',
+                                  ',stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL')
+        assert v.run_tree(cmd, timeout=30).returncode == 3
+        assert child_gone(), 'a child started before the prover joined its job outlived it'
+
+
+def test_the_limit_holds_without_a_job():
+    import subprocess
+    import tempfile
+    import verifiers as v
+    if sys.platform != 'win32':
+        return
+    with tempfile.TemporaryDirectory() as folder, _joining(lambda real, *args: 0):
+        cmd, child_gone = _leader(folder, 'time.sleep(60)')
+        try:
+            v.run_tree(cmd, timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            raise AssertionError('expected TimeoutExpired')
+        assert child_gone(), 'the child outlived the limit'
+
+
+def test_an_interrupt_while_starting_leaves_nothing():
+    import subprocess
+    import time
+    from unittest.mock import patch
+    import verifiers.windows as w
+    if sys.platform != 'win32':
+        return
+    started = []
+    real_popen = subprocess.Popen
+
+    def popen(*args, **kw):
+        started.append(real_popen(*args, **kw))
+        return started[-1]
+
+    def interrupted(real, *args):
+        raise KeyboardInterrupt
+    with patch.object(w.subprocess, 'Popen', popen), _joining(interrupted):
+        try:
+            w.start([sys.executable, '-c', 'import time; time.sleep(60)'])
+        except KeyboardInterrupt:
+            pass
+        else:
+            raise AssertionError('expected KeyboardInterrupt')
+    end = time.monotonic() + 5
+    while started[0].poll() is None and time.monotonic() < end:
+        time.sleep(0.05)
+    assert started[0].poll() is not None, 'the interrupted start left its process'
+
+
+def test_run_tree_when_the_package_is_imported_from_the_root():
+    import subprocess
+    root = Path(__file__).resolve().parent.parent
+    code = "import sys, t.verifiers as v; print(v.run_tree([sys.executable, '-c', 'pass'], timeout=30).returncode)"
+    done = subprocess.run([sys.executable, '-B', '-c', code], cwd=root, capture_output=True, text=True, timeout=60)
+    assert done.stdout.strip() == '0', done.stderr
 
 
 def test_a_prover_that_exits_leaves_no_child():
@@ -74,8 +162,8 @@ def test_normal_return_without_posix_killpg():
     from types import SimpleNamespace
     from unittest.mock import patch
     import verifiers as v
-    windows_os = SimpleNamespace(name='nt', path=SimpleNamespace(isdir=lambda p: False))
-    with patch.object(v, 'os', windows_os), patch.object(v, '_LIVE_GROUPS', set()):
+    no_groups = SimpleNamespace(name='other', path=SimpleNamespace(isdir=lambda p: False))
+    with patch.object(v, 'os', no_groups), patch.object(v, '_LIVE_GROUPS', set()):
         result = v.run_tree([sys.executable, '-c', 'pass'], timeout=5)
     assert result.returncode == 0
 
