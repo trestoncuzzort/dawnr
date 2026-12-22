@@ -1,0 +1,1775 @@
+#!/usr/bin/env python3
+r"""t/c_machine.py - one C function with an ACSL contract, as a `t` task that keeps C's integer limits.
+
+    python3 t/c_machine.py FILE.c --function NAME [--sites] [-I DIR] [-D NAME[=VALUE]] [-std=STD]
+
+The C compiler preprocesses the file: T_CC (split like a command line), else gcc, cc or clang on PATH. It must
+target x86-64 Linux (LP64): char signed and 8 bits, short 16, int 32, long, long long and size_t 64. A C integer is
+a t `int`. Each operation C can leave undefined is a call of a small t method whose `requires` is exactly the
+defined case, so every prover owes it at the call. Unsigned arithmetic and conversions to unsigned are reductions
+modulo 2^width. A conversion to a narrower signed type follows GCC (reduce modulo 2^width into range). Contracts
+are read over mathematical integers; only the body is machine arithmetic. The task assumes only what the contract
+says and what a parameter's type guarantees. A construct this file does not handle is refused by name, never
+guessed.
+
+A translated task must go through `tlib.verify`. A contradictory `requires` makes every `ensures` provable;
+`tlib.verify` refuses such a task (`harness.twin_for`: `no-input`), lowering and verifying it alone does not.
+
+The C statement and expression parser and the contract parser are t/lift_acsl.py's.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from collections import Counter, namedtuple
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import surface
+import tlib
+from lift_acsl import (BOOLEAN, CONTRACT_WORDS, GLOBAL_WORDS, INTEGER, NUM_RE, AcslRefusal, CType, E, Func, Parser,
+                       Program, Tok, Translator, declared_names, free_vars, merge_contracts, one_contract,
+                       parse_contract, parse_logic_globals, scan, subst, walk)
+
+Refused = AcslRefusal
+
+# ------------------------------------------------------------------- C types --
+
+IT = namedtuple("IT", "signed bits")            # an integer type; _Bool is the one-bit unsigned type
+BOOL, INT, SIZE_T = IT(False, 1), IT(True, 32), IT(False, 64)
+BITS = {"char": 8, "short": 16, "int": 32, "long": 64}
+
+
+def low(t: IT) -> int:
+    return -(1 << (t.bits - 1)) if t.signed else 0
+
+
+def high(t: IT) -> int:
+    return (1 << (t.bits - 1)) - 1 if t.signed else (1 << t.bits) - 1
+
+
+def tag(t: IT) -> str:
+    return ("i" if t.signed else "u") + str(t.bits)
+
+
+def promote(t: IT) -> IT:
+    return INT if t.bits < 32 else t
+
+
+def common(a: IT, b: IT) -> IT:
+    """The usual arithmetic conversions (ISO C 6.3.1.8). long and long long have one representation, so merging
+    their ranks changes no value."""
+    a, b = promote(a), promote(b)
+    if a.signed == b.signed:
+        return max(a, b, key=lambda t: t.bits)
+    u, s = (a, b) if not a.signed else (b, a)
+    return u if u.bits >= s.bits else s
+
+
+def literal_type(text: str, value: int) -> IT:
+    """The type of an integer constant (ISO C 6.4.4.1): the first of the suffix's list that holds it."""
+    suffix = NUM_RE.fullmatch(text).group(2).lower()
+    if suffix not in ("", "u", "l", "ul", "lu", "ll", "ull", "llu"):
+        raise Refused("literal", text)
+    decimal = text[0] != "0"
+    for bits in ((64,) if "l" in suffix else (32, 64)):
+        if "u" not in suffix and value <= high(IT(True, bits)):
+            return IT(True, bits)
+        if ("u" in suffix or not decimal) and value <= high(IT(False, bits)):
+            return IT(False, bits)
+    raise Refused("literal", f"{text} fits no type")
+
+
+# ------------------------------------------------------------ t expressions --
+
+def I(n):
+    return {"int": n}
+
+
+def V(x):
+    return {"var": x}
+
+
+def op(o, *args):
+    return {"op": o, "args": list(args)}
+
+
+def ite(c, a, b):
+    return {"ite": {"cond": c, "then": a, "else": b}}
+
+
+def assign(name, value):
+    return {"assign": [name, value]}
+
+
+def declare(name, type_, init):
+    return {"var": {"name": name, "type": type_, "init": init}}
+
+
+def if_(cond, then, else_):
+    return {"if": {"cond": cond, "then": then, "else": else_}}
+
+
+def in_range(x, t: IT):
+    return op("and", op("<=", I(low(t)), x), op("<=", x, I(high(t))))
+
+
+def is_bool(x) -> bool:
+    if "ite" in x:
+        return is_bool(x["ite"]["then"])
+    return "bool" in x or "forall" in x or "exists" in x \
+        or x.get("op") in ("==", "!=", "<", "<=", ">", ">=", "and", "or", "not", "implies")
+
+
+def as_bool(x):
+    """A contract term where a predicate is wanted: nonzero."""
+    return x if is_bool(x) else op("!=", x, I(0))
+
+
+def as_int(x):
+    """A contract predicate where a term is wanted: 1 or 0."""
+    return ite(x, I(1), I(0)) if is_bool(x) else x
+
+
+def trunc_quotient(a, b):
+    """C's quotient, truncated toward zero; t's div is Euclidean and agrees with it on a non-negative dividend."""
+    return ite(op(">=", a, I(0)), op("div", a, b), op("neg", op("div", op("neg", a), b)))
+
+
+def trunc_remainder(a, b):
+    return ite(op(">=", a, I(0)), op("mod", a, b), op("neg", op("mod", op("neg", a), b)))
+
+
+def convert_expr(x, src, dst: IT):
+    """x, of type src (None: a mathematical integer), converted to dst."""
+    if dst == BOOL:
+        if src == BOOL:
+            return x
+        return I(int(x["int"] != 0)) if "int" in x else ite(op("!=", x, I(0)), I(1), I(0))
+    if src is not None and low(dst) <= low(src) and high(src) <= high(dst):
+        return x
+    size = 1 << dst.bits
+    half = size >> 1 if dst.signed else 0
+    if "int" in x:
+        return I((x["int"] + half) % size - half)
+    if not dst.signed:
+        return op("mod", x, I(size))
+    return op("-", op("mod", op("+", x, I(half)), I(size)), I(half))
+
+
+# ------------------------------------------------------------- preprocessing --
+
+# What the compiler predefines must say this; anything else is another data model.
+TARGET = {"__x86_64__": "1", "__LP64__": "1", "__CHAR_BIT__": "8", "__SIZEOF_SHORT__": "2", "__SIZEOF_INT__": "4",
+          "__SIZEOF_LONG__": "8", "__SIZEOF_LONG_LONG__": "8", "__SIZEOF_POINTER__": "8", "__SIZEOF_SIZE_T__": "8"}
+OPTIONS = ("-D", "-U", "-I", "-std=", "-isystem")
+# Pragmas that change neither what the code means nor the macro table: include guards, diagnostics, visibility of
+# symbols, and the floating-point STDC pragmas (floats are refused).
+PRAGMAS = {("once",), ("message",), ("STDC",), ("GCC", "diagnostic"), ("GCC", "system_header"),
+           ("GCC", "visibility"), ("GCC", "poison"), ("GCC", "warning"), ("GCC", "error"), ("GCC", "dependency")}
+LINEMARKER = re.compile(r'#\s*(\d+)\s+"((?:[^"\\]|\\.)*)"([\s\d]*)$')
+DEFINE = re.compile(r"#\s*define\s+(\w+)(\([^)]*\))?\s*(.*)$", re.S)
+UNDEF = re.compile(r"#\s*undef\s+(\w+)")
+# The compiler consumes these without a trace in its output, so the macro table could not follow them.
+INVISIBLE = re.compile(r"\b(push_macro|pop_macro|_Pragma)\b")
+COMMENT_OR_STRING = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""", re.S)
+# ACSL reads `-->` and `==>` as one operator; in C code they are two
+SPLIT = {"-->": ("--", ">"), "==>": ("==", ">")}
+
+
+def compiler() -> list:
+    env = os.environ.get("T_CC")
+    if env:
+        return [w.strip('"') for w in shlex.split(env, posix=os.name != "nt")]
+    for name in ("gcc", "cc", "clang"):
+        if shutil.which(name):
+            return [name]
+    raise Refused("no-compiler", "set T_CC to a gcc or clang")
+
+
+def preprocess(c_file, includes=(), defines=(), std=None, options=()) -> tuple:
+    """(plain, commented, sources, about): the file as the compiler preprocesses it; again keeping comments and the
+    #define and #undef lines; the text of each file read; and which compiler and language mode did it. `options`
+    may only be -D, -U, -I, -std= and -isystem."""
+    path = Path(c_file).resolve()
+    cwd = path.parent
+
+    def place(d):
+        d = str(Path(d).resolve())
+        # a compiler behind a wrapper takes only relative paths from a Windows caller
+        return os.path.relpath(d, cwd).replace(os.sep, "/") if os.name == "nt" else d
+    command = compiler()
+    for o in command[1:]:
+        if o.startswith(("-f", "-m")):
+            raise Refused("compiler-option", o)
+    args = []
+    for o in options:
+        if not o.startswith(OPTIONS):
+            raise Refused("compiler-option", o)
+        args.append(o)
+    args += ["-I" + place(d) for d in includes] + ["-D" + d for d in defines] + (["-std=" + std] if std else [])
+    for a in args:
+        if INVISIBLE.search(a):
+            raise Refused("pragma", a)
+
+    def run(words):
+        try:
+            done = subprocess.run(command + words, cwd=cwd, capture_output=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise Refused("preprocessor", f"{command[0]}: {e}") from None
+        if done.returncode:
+            lines = done.stderr.decode("utf-8", "replace").splitlines()
+            raise Refused("preprocessor", next((x for x in lines if "error" in x), lines[0] if lines else "failed"))
+        return done.stdout.decode("utf-8", "replace")
+    plain, commented = run(["-E", *args, path.name]), run(["-E", "-C", "-dD", *args, path.name])
+    sources = {}
+    for line in commented.splitlines():
+        m = LINEMARKER.match(line)
+        if m and (cwd / m.group(2)).is_file():
+            sources[m.group(2)] = (cwd / m.group(2)).read_text(encoding="utf-8", errors="replace")
+    mode = " ".join(a for a in args if a.startswith("-std=")) or "the compiler's default -std"
+    about = f"preprocessed by {run(['--version']).splitlines()[0]} with {mode}"
+    return plain, commented, sources, about
+
+
+def check_sources(files: set, sources: dict) -> None:
+    """No file read, system headers aside, may hold `push_macro`, `pop_macro` or `_Pragma`."""
+    for name in sorted(files):
+        if name not in sources:
+            raise Refused("preprocessor", f"no source text for {name}")
+        text = sources[name].replace("??/", "\\").replace("\\\r\n", "").replace("\\\n", "")
+        m = INVISIBLE.search(COMMENT_OR_STRING.sub(" ", text))
+        if m:
+            raise Refused("pragma", m.group(1), name)
+
+
+def pragma_words(text: str) -> str:
+    """The line without its comments, which the compiler keeps there when it is told to keep comments."""
+    text = COMMENT_OR_STRING.sub(lambda m: " " if m.group().startswith("/") else m.group(), text)
+    return " ".join(text.lstrip("# ").split())
+
+
+def stream(text: str) -> tuple:
+    """(tokens, predefined macros, files that are not system headers) of preprocessor output. Each token gets its
+    source file, line and system-header flag from the linemarkers; each annotation also the macro table live at its
+    place."""
+    out, table, predefined, files = [], {}, {}, set()
+    file, offset, system = "", 0, False
+    for t in scan(text):
+        if t.kind == "dir":
+            m = LINEMARKER.match(t.text)
+            if m:
+                file, system = m.group(2), "3" in m.group(3).split()
+                offset = int(m.group(1)) - (t.line + 1)
+                if not system and not file.startswith("<"):
+                    files.add(file)
+                continue
+            d = DEFINE.match(t.text)
+            u = UNDEF.match(t.text)
+            if d:
+                table[d.group(1)] = (d.group(2), d.group(3))
+                if file == "<built-in>":
+                    predefined[d.group(1)] = d.group(3).strip()
+            elif u:
+                table.pop(u.group(1), None)
+            elif pragma_words(t.text).startswith("pragma"):
+                out.append(Tok("pragma", pragma_words(t.text), file, t.line + offset))
+            continue
+        t.file, t.line, t.system = file, t.line + offset, system
+        if t.kind == "annot":
+            t.macros = dict(table)
+            out.append(t)
+        elif t.text in SPLIT:
+            for part in SPLIT[t.text]:
+                s = Tok("op", part, file, t.line)
+                s.system = system
+                out.append(s)
+        else:
+            out.append(t)
+    return out, predefined, files
+
+
+def read_preprocessed(plain: str, commented: str, sources: dict) -> tuple:
+    """The two preprocessor outputs, checked: (code and annotation tokens, predefined macros)."""
+    bare = [t.text for t in stream(plain)[0] if t.kind != "annot"]
+    toks, predefined, files = stream(commented)
+    kept = [t.text for t in toks if t.kind != "annot"]
+    if bare != kept:
+        i = next((i for i, (a, b) in enumerate(zip(bare, kept)) if a != b), min(len(bare), len(kept)))
+        raise Refused("preprocessor-comments", f"keeping comments changes the code at `{' '.join(kept[i:i + 6])}`")
+    for name, value in TARGET.items():
+        if predefined.get(name) != value:
+            raise Refused("target", f"{name} is {predefined.get(name, 'not defined')}, not {value}")
+    if "__CHAR_UNSIGNED__" in predefined:
+        raise Refused("target", "char is unsigned")
+    for t in toks:
+        if t.kind == "pragma":
+            words = tuple(t.text.split()[1:3])
+            if words[:1] not in PRAGMAS and words not in PRAGMAS:
+                raise Refused("pragma", t.text, t.at())
+    check_sources(files, sources)
+    return [t for t in toks if t.kind != "pragma"], predefined
+
+
+def expand(toks: list, macros: dict, active: frozenset = frozenset()) -> list:
+    """An annotation's tokens with the macros live at its place, as cpp expands them."""
+    out = []
+    for i, t in enumerate(toks):
+        if t.kind != "id" or t.text not in macros or t.text in active:
+            out.append(t)
+            continue
+        params, body = macros[t.text]
+        if params is not None:
+            if i + 1 >= len(toks) or toks[i + 1].text != "(":
+                out.append(t)
+            # <stdint.h>'s constant macros only add a suffix, which a mathematical integer does not have
+            elif not re.fullmatch(r"__U?INT(8|16|32|64|MAX)_C", t.text):
+                raise Refused("macro-function", t.text, t.at())
+            continue
+        out.extend(expand([Tok(b.kind, b.text, t.file, t.line) for b in scan(body)], macros, active | {t.text}))
+    return out
+
+
+# ------------------------------------------------------------------- parser --
+
+QUALIFIERS = {"const": "const", "__const": "const", "__const__": "const", "volatile": "volatile",
+              "__volatile": "volatile", "__volatile__": "volatile", "restrict": "", "__restrict": "",
+              "__restrict__": "", "static": "static", "extern": "extern", "inline": "", "__inline": "",
+              "__inline__": "", "register": "", "auto": "", "_Noreturn": "noreturn", "__extension__": "",
+              "_Atomic": "atomic", "__thread": "thread", "_Thread_local": "thread"}
+ANNOTATING = {"__attribute__": "attribute", "__attribute": "attribute", "_Alignas": "attribute",
+              "__asm__": "asm", "__asm": "asm", "asm": "asm"}
+TYPE_WORDS = {"void", "char", "short", "int", "long", "signed", "__signed__", "__signed", "unsigned", "_Bool",
+              "float", "double"}
+POISON = ("volatile", "atomic", "attribute", "asm", "thread")     # what makes a type unusable
+INT_WORDS = {(): "int", ("int",): "int", ("char",): "char", ("short",): "short", ("int", "short"): "short",
+             ("long",): "long", ("int", "long"): "long", ("long", "long"): "long", ("int", "long", "long"): "long"}
+
+
+def opaque(why: str) -> CType:
+    return CType("opaque", name=why)
+
+
+class CParser(Parser):
+    """lift_acsl's parser over real compiler output: full type specifiers, a literal's spelling, `sizeof`, and
+    the names of what it does not take."""
+
+    def __init__(self, toks, typedefs, macros=None, logic_mode=False, c23=False):
+        super().__init__(toks, typedefs, macros, logic_mode)
+        self.c23 = c23
+
+    # -- types
+    def at_type(self, k: int = 0) -> bool:
+        t = self.peek(k)
+        if t.kind != "id":
+            return False
+        return t.text in TYPE_WORDS or t.text in QUALIFIERS or t.text in ANNOTATING and t.text != "asm" \
+            or t.text in ("struct", "union", "enum") or t.text in self.typedefs \
+            or self.logic_mode and t.text in ("integer", "boolean", "real")
+
+    def group(self) -> None:
+        """Past one balanced (), [] or {}."""
+        depth = 0
+        while True:
+            t = self.next()
+            if t.kind == "eof":
+                raise Refused("source-unparseable", "unbalanced", t.at())
+            depth += (t.text in ("(", "[", "{")) - (t.text in (")", "]", "}"))
+            if depth == 0:
+                return
+
+    def annotations(self, flags: set) -> None:
+        """Qualifiers and attributes wherever C allows them."""
+        while self.peek().kind == "id" and (self.peek().text in QUALIFIERS or self.peek().text in ANNOTATING):
+            word = self.next().text
+            if word in ANNOTATING:
+                flags.add(ANNOTATING[word])
+                if self.is_("("):
+                    self.group()
+            elif QUALIFIERS[word]:
+                flags.add(QUALIFIERS[word])
+
+    def specifiers(self) -> tuple:
+        """(type, flags) of a declaration's specifiers."""
+        flags, words, named = set(), [], None
+        while True:
+            self.annotations(flags)
+            t = self.peek()
+            if t.kind != "id":
+                break
+            if t.text in TYPE_WORDS:
+                words.append(self.next().text.replace("__signed__", "signed").replace("__signed", "signed"))
+            elif t.text in ("struct", "union", "enum") and not words and named is None:
+                self.next()
+                self.annotations(flags)
+                name = self.next().text if self.peek().kind == "id" else ""
+                if self.is_("{"):
+                    self.group()
+                named = opaque("enum") if t.text == "enum" else CType("struct", name=name or t.text)
+            elif t.text in self.typedefs and not words and named is None:
+                self.next()
+                named = self.typedefs[t.text]
+            else:
+                break
+        if named is None:
+            named = self.from_words(words)
+        elif words:
+            raise Refused("c-type", " ".join(words), self.peek().at())
+        if "const" in flags and named.kind != "ptr":
+            named = replace(named, const=True)
+        return named, flags
+
+    def from_words(self, words: list) -> CType:
+        count = Counter(words)
+        if count["float"] or count["double"]:
+            return opaque("float")
+        if words == ["void"]:
+            return CType("void")
+        if words == ["_Bool"]:
+            return CType("bool", name="_Bool")
+        sign = count["signed"] + count["unsigned"]
+        key = tuple(sorted(w for w in words if w not in ("signed", "unsigned")))
+        if not words or sign > 1 or key not in INT_WORDS:
+            raise Refused("c-type", " ".join(words) or self.peek().text, self.peek().at())
+        return CType("int", not count["unsigned"], INT_WORDS[key], name=" ".join(words))
+
+    def ctype(self, stars: bool = True, allow_static: bool = True) -> CType:
+        t = self.peek()
+        if self.logic_mode and t.text in ("integer", "boolean", "real"):
+            self.next()
+            if t.text == "real":
+                raise Refused("float", "real", t.at())
+            return INTEGER if t.text == "integer" else BOOLEAN
+        ty, flags = self.specifiers()
+        if "static" in flags and not allow_static:
+            raise Refused("static-local", "static storage in a local declaration", t.at())
+        for f in POISON:
+            if f in flags:
+                ty = replace(opaque(f), const=ty.const)
+        return self.pointers(ty, flags) if stars else ty
+
+    def pointers(self, ty: CType, flags: set) -> CType:
+        while self.accept("*"):
+            ty = CType("ptr", elem=ty, const=ty.const and ty.kind != "ptr")
+            self.annotations(flags)
+        return ty
+
+    def parameters(self):
+        """A declarator's parameter list: ([(type, name)], the names declared as arrays, whether it is variadic);
+        the list is None for the unspecified `()`."""
+        arrays, variadic, out = set(), False, []
+        self.expect("(")
+        if self.accept(")"):
+            return None, arrays, variadic
+        if self.is_("void") and self.is_(")", 1):
+            self.next()
+        while not self.is_(")"):
+            if self.accept("..."):
+                variadic = True
+                break
+            ty, flags = self.specifiers()
+            for f in POISON:
+                if f in flags:
+                    ty = opaque(f)
+            ty = self.pointers(ty, flags)
+            name = self.next().text if self.peek().kind == "id" else f"_{len(out)}"
+            if self.is_("["):
+                self.group()
+                arrays.add(name)
+                ty = CType("ptr", elem=ty, const=ty.const)
+            if self.is_("("):
+                raise Refused("declarator", name, self.peek().at())
+            self.annotations(flags)
+            out.append((ty, name))
+            if not self.accept(","):
+                break
+        self.expect(")")
+        return out, arrays, variadic
+
+    # -- expressions
+    def primary(self) -> E:
+        first = self.peek()
+        if first.kind == "str" and first.text.startswith("'"):
+            raise Refused("character-constant", first.text, first.at())
+        x = super().primary()
+        if first.kind == "num":
+            follow = self.peek()
+            if follow.text == "." or follow.kind == "id":
+                raise Refused("literal", first.text + follow.text, first.at())
+            if self.logic_mode:                      # a mathematical integer, whatever its suffix
+                return E("int", (x.a[1].a[0] if x.k == "cast" else x.a[0],), x.line)
+            x.text = first.text                      # the suffix and base decide the type
+        if x.k == "bool" and first.text in ("true", "false") and not self.c23 and not self.logic_mode:
+            return E("var", (first.text,), x.line)   # an ordinary name before C23
+        return x
+
+    def unary(self) -> E:
+        t = self.peek()
+        if t.kind == "id" and t.text == "sizeof" and not self.logic_mode:
+            self.next()
+            if self.is_("(") and self.at_type(1):
+                self.next()
+                ty = self.ctype()
+                self.expect(")")
+                return E("sizeof", (ty, None), t.line)
+            return E("sizeof", (None, self.unary()), t.line)
+        return super().unary()
+
+    def expect(self, text: str):
+        if text in (")", ";", "]") and self.is_(","):
+            raise Refused("comma-expression", ",", self.peek().at())
+        return super().expect(text)
+
+
+def literal_of(e: E):
+    """(text, value) when e is an integer constant as written, else None. The base parser wraps a `u` constant in
+    a cast that carries the constant's own spelling."""
+    if e.k == "int":
+        return getattr(e, "text", str(e.a[0])), e.a[0]
+    if e.k == "cast" and hasattr(e, "text"):
+        return e.text, e.a[1].a[0]
+    return None
+
+
+# ------------------------------------------------------------------ program --
+
+@dataclass
+class Declaration:
+    ret: CType
+    params: list           # [(type, name)], or None for the unspecified `()`
+    contract: object
+    toks: list
+    body: int              # where the body starts in toks, or None for a prototype
+    arrays: set
+    variadic: bool
+
+
+def split(toks: list):
+    """The top-level items: each annotation alone, and each declaration's tokens up to its `;` or its function
+    body's closing brace (annotations inside it stay)."""
+    i, n = 0, len(toks)
+    while i < n:
+        if toks[i].kind == "annot":
+            yield toks[i]
+            i += 1
+            continue
+        depth, j, previous, initialized, body = 0, i, "", False, False
+        while j < n:
+            t = toks[j]
+            if t.kind != "annot":
+                if t.text == "{" and depth == 0 and previous == ")" and not initialized:
+                    body = True
+                depth += (t.text in ("(", "[", "{")) - (t.text in (")", "]", "}"))
+                initialized = initialized or depth == 0 and t.text == "="
+                if depth == 0 and (t.text == ";" or body and t.text == "}"):
+                    break
+                previous = t.text
+            j += 1
+        yield toks[i:j + 1]
+        i = j + 1
+
+
+def enum_constants(toks: list) -> set:
+    out = set()
+    for i, t in enumerate(toks):
+        if t.text != "enum":
+            continue
+        j = i + 1
+        while j < len(toks) and toks[j].kind == "id":
+            j += 1
+        depth, previous = 0, ""
+        while j < len(toks):
+            x = toks[j]
+            depth += (x.text in ("(", "{")) - (x.text in (")", "}"))
+            if depth == 1 and x.kind == "id" and previous in ("{", ","):
+                out.add(x.text)
+            if depth == 0:
+                break
+            previous = x.text
+            j += 1
+    return out
+
+
+class CProgram(Program):
+    """The declarations of one preprocessed file, as far as one function needs them: its own declarations and
+    contracts, the types, the constant globals and the logic definitions. lift_acsl's statement parser reads the
+    function's body."""
+
+    def __init__(self, toks: list, predefined: dict, function: str):
+        self.function = function
+        self.c23 = int(predefined.get("__STDC_VERSION__", "0").rstrip("Ll") or 0) >= 202000
+        self.typedefs = {"bool": CType("bool", name="_Bool")} if self.c23 else {}
+        self.logic, self.globals, self.spans, self.unreadable = {}, {}, {}, {}
+        self.enums: set = set()
+        self.declarations: list = []       # of the target function
+        pending = None
+        for item in split(toks):
+            if isinstance(item, Tok):
+                pending = self._annotation(item, pending)
+            else:
+                pending = self._declaration(item, pending)
+        self._orphan(pending)
+
+    def _annot_parser(self, tok: Tok) -> CParser:
+        toks = scan(tok.text, tok.file, tok.line, annot_mode=True)
+        return CParser(expand(toks, tok.macros), self.typedefs, {}, logic_mode=True)
+
+    def _annotation(self, t: Tok, pending):
+        if t.system:
+            return pending
+        p = self._annot_parser(t)
+        first = p.peek().text
+        if first in CONTRACT_WORDS:
+            parsed = parse_contract(p, t.at())
+            return merge_contracts(pending, parsed) if pending is not None else parsed
+        if first in GLOBAL_WORDS:
+            try:
+                parse_logic_globals(p, self.logic)
+            except Refused:
+                pass              # a definition this contract may not use; using it is refused as unknown
+        elif p.peek().kind != "eof":
+            raise Refused("global-annotation", first, t.at())
+        return pending
+
+    def _declaration(self, toks: list, pending):
+        """Reads one declaration; returns None, since any declaration takes the pending contract."""
+        inside = next((i for i, t in enumerate(toks) if t.text == "{"), len(toks))
+        misplaced = [t for i, t in enumerate(toks) if t.kind == "annot" and not t.system
+                     and (i < inside or toks[-1].text != "}")]
+        if misplaced:
+            raise Refused("contract-placement", "an annotation inside a declaration", misplaced[0].at())
+        code = [t for t in toks if t.kind != "annot" and t.text != "__extension__"]
+        if not code or [t.text for t in code] == [";"]:
+            return pending
+        self.enums |= enum_constants(code)
+        try:
+            first_brace = next((i for i, t in enumerate(code) if t.text == "{"), len(code))
+            if "typedef" in [t.text for t in code[:first_brace]]:
+                self._orphan(pending)
+                self._typedef(code)
+                return None
+            p = CParser(code, self.typedefs, c23=self.c23)
+            base, flags = p.specifiers()
+            if p.is_(";"):                        # a struct, union or enum alone
+                self._orphan(pending)
+                return None
+            declared = []
+            while True:
+                more = set(flags)
+                ty = p.pointers(base, more)
+                p.annotations(more)
+                if p.is_("("):
+                    raise Refused("declarator", "a parenthesized declarator", p.peek().at())
+                word = p.ident()
+                name = word.text
+                if p.is_("("):
+                    params, arrays, variadic = p.parameters()
+                    p.annotations(more)
+                    body = None
+                    if p.is_("{"):
+                        body = next(i for i, t in enumerate(toks) if t is code[p.i])
+                    elif not (p.is_(";") or p.is_(",")):
+                        raise Refused("declarator", name, p.peek().at())
+                    declared.append(name)
+                    if name == self.function:
+                        # the name's own place: a system header's macro used in the body is flagged too
+                        if word.system:
+                            raise Refused("system-header", f"{name} is declared in a system header", word.at())
+                        self.declarations.append(Declaration(ty, params, pending, toks, body, arrays, variadic))
+                    if body is not None:
+                        break
+                else:
+                    self._orphan(pending)
+                    self._global(p, name, ty, more)
+                if not p.accept(","):
+                    p.expect(";")
+                    break
+            if pending is not None and len(declared) > 1:
+                raise Refused("contract-placement", "a contract before several declarators", pending.where)
+            return None
+        except Refused as r:
+            if r.reason in ("contract-placement", "system-header"):
+                raise
+            names = declared_names(code)
+            if not names:
+                self._orphan(pending)
+            for name in names:
+                self.unreadable[name] = r
+            return None
+
+    def _typedef(self, code: list) -> None:
+        p = CParser([t for t in code if t.text != "typedef"], self.typedefs, c23=self.c23)
+        base, flags = p.specifiers()
+        while True:
+            more = set(flags)
+            ty = p.pointers(base, more)
+            derived = p.is_("(")
+            if derived:                               # a function pointer: `(*name)(...)`
+                p.next()
+                while p.accept("*"):
+                    pass
+            name = p.ident().text
+            while p.is_(")") or p.is_("(") or p.is_("["):
+                derived = True
+                p.next() if p.is_(")") else p.group()
+            p.annotations(more)
+            if derived:
+                ty = opaque("function-or-array-typedef")
+            for f in POISON:
+                if f in more:
+                    ty = opaque(f)
+            self.typedefs[name] = ty
+            if not p.accept(","):
+                break
+        p.expect(";")
+
+    def _global(self, p: CParser, name: str, ty: CType, flags: set) -> None:
+        self.globals[name] = None
+        array, size, init = p.accept("["), None, None
+        if array:
+            size = None if p.is_("]") else p.expr()
+            p.expect("]")
+        p.annotations(flags)
+        if p.accept("="):
+            if array:
+                p.expect("{")
+                init = []
+                while not p.is_("}"):
+                    init.append(p.expr())
+                    if not p.accept(","):
+                        break
+                p.expect("}")
+            else:
+                init = p.expr()
+        poison = next((f for f in POISON if f in flags or ty.kind == "opaque" and ty.name == f), None)
+        if poison:
+            self.globals[name] = poison
+        elif "static" in flags and ty.const and ty.kind in ("int", "bool") and init is not None:
+            self.globals[name] = (ty, array, size, init)
+
+    def function_of(self) -> Func:
+        """The target function, from all its declarations."""
+        name = self.function
+        if name in self.unreadable:
+            raise self.unreadable[name]
+        if not self.declarations:
+            raise Refused("no-function", name)
+        for d in self.declarations:
+            end = len(d.toks) if d.body is None else d.body
+            for i, t in enumerate(d.toks):
+                banned = BANNED.get(t.text) if t.kind == "id" else None
+                if banned and not (banned == "extern" and i < end):
+                    raise Refused(banned, t.text, t.at())
+            if d.variadic:
+                raise Refused("variadic", name, d.toks[0].at())
+        definitions = [d for d in self.declarations if d.body is not None]
+        if not definitions:
+            raise Refused("no-body", name, self.declarations[0].toks[0].at())
+        if len(definitions) > 1:
+            raise Refused("redefinition", name, definitions[1].toks[0].at())
+        d = definitions[0]
+        if d.arrays:
+            raise Refused("array-parameter", sorted(d.arrays)[0], d.toks[0].at())
+        params = d.params or []
+        if any(x.params is None and x.contract is not None for x in self.declarations):
+            raise Refused("declaration-mismatch", f"a contract on `{name}()`, which names no parameter")
+        shapes = [(x.ret, x.params, x.contract) for x in self.declarations if x.params is not None]
+        contract = one_contract(name, shapes or [(d.ret, params, d.contract)], params)
+        body = self._block(CParser(d.toks[d.body:], self.typedefs, c23=self.c23))
+        self.spans[name] = [t for x in self.declarations for t in x.toks]
+        self.file = Path(d.toks[0].file).name
+        line = next((t.line for t in d.toks if t.text == name), d.toks[0].line)
+        return Func(name, d.ret, params, body, contract, f"{self.file}:{line}")
+
+    def _orphan(self, pending) -> None:
+        if pending is not None:
+            raise Refused("contract-placement", "a contract is not followed by a function", pending.where)
+
+
+# -------------------------------------------------------------- translation --
+
+@dataclass
+class Var:
+    name: str                  # the t name
+    type: IT                   # for a seq, the element's
+    kind: str                  # local | out | seq
+
+
+@dataclass
+class Translated:
+    text: str
+    task: dict
+    sites: list
+    notes: list
+
+
+BANNED = {"goto": "goto", "switch": "switch", "union": "union", "struct": "struct", "enum": "enum",
+          "typedef": "local-typedef", "volatile": "volatile", "__volatile__": "volatile", "float": "float",
+          "double": "float", "asm": "inline-assembly", "__asm__": "inline-assembly", "__asm": "inline-assembly",
+          "__attribute__": "attribute", "extern": "extern", "_Atomic": "atomic", "_Noreturn": "noreturn"}
+RESERVED = surface.KEYWORDS | {"old", "assert", "method", "inline", "lemma"}
+ARITH = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem"}
+SHIFTS_AND_BITS = {"<<": "shift", ">>": "shift", "&": "bit-operation", "|": "bit-operation", "^": "bit-operation"}
+COMPARE = ("==", "!=", "<", "<=", ">", ">=")
+
+
+def ctext(e) -> str:
+    """The C text of an expression, for the site map."""
+    def wrap(x):
+        s = ctext(x)
+        return f"({s})" if x.k in ("bin", "ite", "assign") and literal_of(x) is None else s
+    lit = literal_of(e)
+    if lit:
+        return lit[0]
+    k, a = e.k, e.a
+    if k == "var":
+        return a[0]
+    if k == "bool":
+        return "true" if a[0] else "false"
+    if k == "un":
+        return a[0] + wrap(a[1])
+    if k == "bin":
+        return f"{wrap(a[1])} {a[0]} {wrap(a[2])}"
+    if k == "assign":
+        return f"{ctext(a[1])} {a[0]} {ctext(a[2])}"
+    if k == "incr":
+        return a[0] + ctext(a[1]) if a[2] else ctext(a[1]) + a[0]
+    if k == "index":
+        return f"{wrap(a[0])}[{ctext(a[1])}]"
+    if k == "range":
+        return f"{ctext(a[0])}..{ctext(a[1])}"
+    if k == "ite":
+        return f"{wrap(a[0])} ? {wrap(a[1])} : {wrap(a[2])}"
+    if k == "cast":
+        return f"({a[0].show()}){wrap(a[1])}"
+    if k == "sizeof":
+        return f"sizeof({a[0].show() if a[0] else ctext(a[1])})"
+    return k
+
+
+def conjuncts(x: E) -> list:
+    return conjuncts(x.a[1]) + conjuncts(x.a[2]) if x.k == "bin" and x.a[0] == "&&" else [x]
+
+
+class Machine:
+    def __init__(self, prog: CProgram):
+        self.func = prog.function_of()
+        self.prog, self.fname, self.file = prog, prog.function, prog.file
+        self.line = 0
+        self.scopes: list[dict] = []
+        self.da: set = set()                  # t names assigned on every path to here
+        self.writes: set = set()              # t names of the C variables assigned
+        self.cnames = {t.text for t in prog.spans[self.fname] if t.kind == "id"} | {p for _, p in self.func.params}
+        self.taken: set = set()               # t names in use
+        self.methods: dict = {}
+        self.pure: dict = {}                  # temporary -> the expression it stands for when nothing is undefined
+        self.sites: list = []
+        self.notes: list = []
+
+    # -- helpers
+    def refuse(self, reason: str, detail: str = ""):
+        raise Refused(reason, detail, f"{self.file}:{self.line}" if self.line else self.file)
+
+    def note(self, text: str) -> None:
+        if text not in self.notes:
+            self.notes.append(text)
+
+    def fresh(self, base: str) -> str:
+        """A t name for something this file introduces: no name of the C function, none already taken."""
+        k = 1
+        while f"{base}_{k}" in self.taken or f"{base}_{k}" in self.cnames:
+            k += 1
+        self.taken.add(f"{base}_{k}")
+        return f"{base}_{k}"
+
+    def keep(self, cname: str) -> str:
+        """The t name of a C name: itself unless t cannot spell it or it is already taken."""
+        base = cname.lstrip("_") or "v"
+        if not base[0].isalpha():
+            base = "v" + base
+        if base == cname and base not in self.taken and base not in RESERVED:
+            self.taken.add(base)
+            return base
+        return self.fresh(base)
+
+    def variable(self, cname: str, type_: IT, kind: str) -> Var:
+        if cname in self.prog.typedefs:
+            self.refuse("type-name-reused", cname)        # `(name)x` would read as a cast
+        return Var(self.keep(cname), type_, kind)
+
+    def itype(self, ty: CType, what: str = "") -> IT:
+        if ty.kind == "int":
+            return IT(ty.signed, BITS[ty.width])
+        if ty.kind == "bool":
+            return BOOL
+        self.refuse(ty.name if ty.kind == "opaque" else {"ptr": "pointer"}.get(ty.kind, ty.kind), what)
+
+    def lookup(self, cname: str):
+        for scope in reversed(self.scopes):
+            if cname in scope:
+                return scope[cname]
+        return None
+
+    def read(self, var: Var):
+        if var.name not in self.da:
+            self.refuse("uninitialized-read", var.name)
+        return V(var.name)
+
+    def site(self, kind: str, e: E, method: str) -> None:
+        self.sites.append({"kind": kind, "file": self.file, "line": e.line or self.line, "expr": ctext(e),
+                           "method": method})
+
+    def convert(self, x, src: IT, dst: IT, e: E):
+        out = convert_expr(x, src, dst)
+        if out is not x and dst.signed and dst != BOOL and high(src) > high(dst):
+            self.site("implementation-defined-conversion", e, "")
+            self.note("implementation-defined: a conversion to a narrower signed type reduces modulo 2^width (GCC)")
+        return out
+
+    def size_of(self, e: E):
+        ty, x = e.a
+        if ty is not None:
+            return max(1, self.itype(ty, "sizeof").bits // 8)
+        count = 1
+        if x.k == "var" and self.lookup(x.a[0]) is None and self.prog.globals.get(x.a[0]):
+            t, values = self.constant(x.a[0])
+            count = len(values) if isinstance(values, list) else 1
+        elif x.k == "var" and self.lookup(x.a[0]) is not None and self.lookup(x.a[0]).kind == "local":
+            t = self.lookup(x.a[0]).type
+        elif x.k == "index" or x.k == "un" and x.a[0] == "*":
+            base = x.a[0] if x.k == "index" else x.a[1]
+            var = self.lookup(base.a[0]) if base.k == "var" else None
+            if var is not None and var.kind in ("seq", "out"):
+                t = var.type
+            elif base.k == "var" and var is None and isinstance(self.constant(base.a[0])[1], list):
+                t = self.constant(base.a[0])[0]
+            else:
+                self.refuse("sizeof", ctext(x))
+        else:
+            self.refuse("sizeof", ctext(x))
+        return count * max(1, t.bits // 8)
+
+    # -- constant globals
+    def constant(self, name: str):
+        """(element type, value or list of values) of a `static const` global with constant initializers."""
+        if name in self.prog.enums:
+            self.refuse("enum-constant", name)
+        entry = self.prog.globals.get(name)
+        if isinstance(entry, str):
+            self.refuse(entry, name)
+        if entry is None:
+            self.refuse("global" if name in self.prog.globals else "unknown-name", name)
+        ctype, array, size, init = entry
+        t = self.itype(ctype, name)
+
+        def value(x):
+            v, vt = self.const_value(x)
+            return convert_expr(I(v), vt, t)["int"]
+        if not array:
+            return t, value(init)
+        values = [value(x) for x in init]
+        if size is not None:
+            n = self.const_value(size)[0]
+            if not len(values) <= n <= 1000:
+                self.refuse("global-initializer", f"{name}[{n}]")
+            values += [0] * (n - len(values))
+        return t, values
+
+    def const_value(self, e: E):
+        lit = literal_of(e)
+        if lit:
+            return lit[1], literal_type(*lit)
+        if e.k == "bool":
+            return int(e.a[0]), INT
+        if e.k == "un" and e.a[0] in ("-", "+"):
+            v, t = self.const_value(e.a[1])
+            t = promote(t)
+            v = -v if e.a[0] == "-" else v
+        elif e.k == "bin" and e.a[0] in ("+", "-", "*"):
+            (a, ta), (b, tb) = self.const_value(e.a[1]), self.const_value(e.a[2])
+            t = common(ta, tb)
+            a, b = (convert_expr(I(x), None, t)["int"] for x in (a, b))
+            v = a + b if e.a[0] == "+" else a - b if e.a[0] == "-" else a * b
+        else:
+            self.refuse("global-initializer", ctext(e))
+        if not t.signed:
+            v %= 1 << t.bits
+        if not low(t) <= v <= high(t):
+            self.refuse("global-initializer", ctext(e))
+        return v, t
+
+    # -- obligations
+    def call(self, kind: str, t: IT, args: list, e: E, out: list):
+        """A temporary holding the result of the method for operation `kind` in type t, called before the statement
+        that needs it. The method's requires is the operation's defined case."""
+        key = f"{tag(t)}_{kind}"
+        if key not in self.methods:
+            name = key if key not in self.cnames and key not in self.taken else self.fresh(key)
+            self.taken.add(name)
+            a, b = V("a"), V("b")
+            if kind == "neg":
+                pure = op("neg", a)
+                requires = [in_range(pure, t)]
+            elif kind in ("add", "sub", "mul"):
+                pure = op({"add": "+", "sub": "-", "mul": "*"}[kind], a, b)
+                requires = [in_range(pure, t)]
+            elif t.signed:
+                quotient = trunc_quotient(a, b)
+                pure = quotient if kind == "div" else trunc_remainder(a, b)
+                requires = [op("!=", b, I(0)), in_range(quotient, t)]
+            else:
+                pure = op("div" if kind == "div" else "mod", a, b)
+                requires = [op("!=", b, I(0))]
+            self.methods[key] = {
+                "name": name, "params": [{"name": p, "type": "int"} for p in ("a", "b")[:len(args)]],
+                "returns": [{"name": "z", "type": "int"}], "requires": requires,
+                "ensures": [op("==", V("z"), pure)], "body": [assign("z", pure)]}
+        method = self.methods[key]
+        temp = self.fresh(key)
+        out.append(declare(temp, "int", {"call": {"fun": method["name"], "args": args}}))
+        self.pure[temp] = self.substitute(method["ensures"][0]["args"][1],
+                                          {p["name"]: self.expand(x) for p, x in zip(method["params"], args)})
+        self.site("division" if kind in ("div", "rem") else "signed-overflow", e, method["name"])
+        return V(temp)
+
+    def substitute(self, x, env: dict):
+        if isinstance(x, dict):
+            if set(x) == {"var"} and x["var"] in env:
+                return env[x["var"]]
+            return {k: self.substitute(v, env) for k, v in x.items()}
+        if isinstance(x, list):
+            return [self.substitute(v, env) for v in x]
+        return x
+
+    def expand(self, x):
+        """x with every temporary replaced by what it stands for: the mathematical reading of a C condition."""
+        return self.substitute(x, self.pure)
+
+    def arithmetic(self, o: str, a, b, t: IT, e: E, out: list):
+        if t.signed or o in ("/", "%"):
+            return self.call(ARITH[o], t, [a, b], e, out)
+        return op("mod", op(o, a, b), I(1 << t.bits))
+
+    # -- expressions: (t expression, C type), obligations appended to `out`
+    def value(self, e: E, out: list):
+        lit = literal_of(e)
+        if lit:
+            return I(lit[1]), literal_type(*lit)
+        k = e.k
+        if k == "bool":
+            return I(int(e.a[0])), INT
+        if k == "var":
+            var = self.lookup(e.a[0])
+            if var is not None:
+                if var.kind != "local":
+                    self.refuse("pointer", f"{e.a[0]} used as a value")
+                return self.read(var), var.type
+            t, values = self.constant(e.a[0])
+            if isinstance(values, list):
+                self.refuse("pointer", f"array {e.a[0]} used as a value")
+            return I(values), t
+        if k == "un":
+            o, x = e.a
+            if o == "!":
+                return ite(self.test(e, out), I(1), I(0)), INT
+            if o == "*":
+                return self.element(x, I(0), e, out)
+            if o in ("-", "+"):
+                v, t = self.value(x, out)
+                p = promote(t)
+                v = self.convert(v, t, p, x)
+                if o == "+":
+                    return v, p
+                if p.signed:
+                    return self.call("neg", p, [v], e, out), p
+                return op("mod", op("-", I(0), v), I(1 << p.bits)), p
+            self.refuse("address-of" if o == "&" else "bit-operation", ctext(e))
+        if k == "bin":
+            o, x, y = e.a
+            if o in COMPARE or o in ("&&", "||"):
+                return ite(self.test(e, out), I(1), I(0)), INT
+            if o in SHIFTS_AND_BITS:
+                self.refuse(SHIFTS_AND_BITS[o], ctext(e))
+            if o not in ARITH:
+                self.refuse("operator", o)
+            a, ta = self.value(x, out)
+            b, tb = self.value(y, out)
+            t = common(ta, tb)
+            return self.arithmetic(o, self.convert(a, ta, t, x), self.convert(b, tb, t, y), t, e, out), t
+        if k == "ite":
+            c = self.test(e.a[0], out)
+            pre_a, pre_b = [], []
+            a, ta = self.value(e.a[1], pre_a)
+            b, tb = self.value(e.a[2], pre_b)
+            t = common(ta, tb)
+            a, b = self.convert(a, ta, t, e.a[1]), self.convert(b, tb, t, e.a[2])
+            if not pre_a and not pre_b:
+                return ite(c, a, b), t
+            temp = self.fresh(f"cond_{tag(t)}")
+            out.append(declare(temp, "int", I(0)))
+            out.append(if_(c, pre_a + [assign(temp, a)], pre_b + [assign(temp, b)]))
+            self.pure[temp] = ite(self.expand(c), self.expand(a), self.expand(b))
+            return V(temp), t
+        if k == "index":
+            i, _ = self.value(e.a[1], out)
+            return self.element(e.a[0], i, e, out)
+        if k == "cast":
+            ty, x = e.a
+            if ty.kind == "ptr":
+                self.refuse("pointer-cast", ctext(e))
+            t = self.itype(ty, ctext(e))
+            v, src = self.value(x, out)
+            return self.convert(v, src, t, e), t
+        if k == "sizeof":
+            return I(self.size_of(e)), SIZE_T
+        if k in ("assign", "incr"):
+            self.refuse("assignment-in-expression", ctext(e))
+        if k == "call":
+            self.refuse("recursion" if e.a[0] == self.fname else "call", e.a[0])
+        self.refuse({"member": "struct"}.get(k, "expression"), k)
+
+    def element(self, base: E, index, e: E, out: list):
+        """base[index] for an array parameter or a constant table; t's `at` carries the bounds obligation."""
+        if base.k != "var":
+            self.refuse("pointer", ctext(e))
+        var = self.lookup(base.a[0])
+        if var is not None and var.kind == "out" and e.k == "un":
+            return self.read(var), var.type
+        if var is not None:
+            if var.kind != "seq":
+                self.refuse("pointer", ctext(e))
+            seq, t = V(var.name), var.type
+        else:
+            t, values = self.constant(base.a[0])
+            if not isinstance(values, list):
+                self.refuse("pointer", ctext(e))
+            seq = op("seq", *map(I, values))
+        self.site("index-bounds", e, "at")
+        return op("at", seq, index), t
+
+    def test(self, e: E, out: list):
+        """e as a t bool: C's `e != 0`."""
+        if e.k == "un" and e.a[0] == "!":
+            return op("not", self.test(e.a[1], out))
+        if e.k == "bin" and e.a[0] in ("&&", "||"):
+            o = e.a[0]
+            left = self.test(e.a[1], out)
+            pre: list = []
+            right = self.test(e.a[2], pre)          # C evaluates this only when the left part does not decide
+            both = op("and" if o == "&&" else "or", left, right)
+            if not pre:
+                return both
+            flag = self.fresh("and" if o == "&&" else "or")
+            out.append(declare(flag, "bool", {"bool": o == "||"}))
+            out.append(if_(left if o == "&&" else op("not", left), pre + [assign(flag, right)], []))
+            self.pure[flag] = self.expand(both)
+            return V(flag)
+        if e.k == "bin" and e.a[0] in COMPARE:
+            a, ta = self.value(e.a[1], out)
+            b, tb = self.value(e.a[2], out)
+            t = common(ta, tb)
+            return op(e.a[0], self.convert(a, ta, t, e.a[1]), self.convert(b, tb, t, e.a[2]))
+        v, _ = self.value(e, out)
+        return op("!=", v, I(0))
+
+    # -- statements: True when every path through them returns
+    def block(self, stmts: list, out: list) -> bool:
+        self.scopes.append({})
+        try:
+            for s in stmts:
+                if self.stmt(s, out):
+                    return True
+            return False
+        finally:
+            self.scopes.pop()
+
+    def target(self, lhs: E) -> Var:
+        if lhs.k == "var":
+            var = self.lookup(lhs.a[0])
+            if var is None:
+                self.refuse("global" if lhs.a[0] in self.prog.globals else "unknown-name", lhs.a[0])
+            if var.kind != "local":
+                self.refuse("pointer", f"assignment to {lhs.a[0]}")
+            return var
+        if lhs.k == "un" and lhs.a[0] == "*" and lhs.a[1].k == "var":
+            var = self.lookup(lhs.a[1].a[0])
+            if var is not None and var.kind == "out":
+                return var
+        self.refuse("array-write" if lhs.k == "index" else "pointer" if lhs.k == "un" else "struct"
+                    if lhs.k == "member" else "assignment-target", ctext(lhs))
+
+    def effect(self, e: E, out: list) -> None:
+        """An assignment, compound assignment, ++ or -- as a statement."""
+        self.line = e.line or self.line
+        if e.k == "assign":
+            o, lhs, rhs = e.a
+        elif e.k == "incr":
+            o, lhs, rhs = e.a[0][0] + "=", e.a[1], E("int", (1,), e.line)
+        elif e.k == "call":
+            self.refuse("recursion" if e.a[0] == self.fname else "call", e.a[0])
+        else:
+            self.refuse("expression-statement", ctext(e))
+        var = self.target(lhs)
+        if o == "=":
+            v, t = self.value(rhs, out)
+        else:
+            o = o[:-1]
+            if o in SHIFTS_AND_BITS:
+                self.refuse(SHIFTS_AND_BITS[o], ctext(e))
+            old = self.read(var)
+            v, tr = self.value(rhs, out)
+            t = common(var.type, tr)
+            v = self.arithmetic(o, self.convert(old, var.type, t, lhs), self.convert(v, tr, t, rhs), t, e, out)
+        out.append(assign(var.name, self.convert(v, t, var.type, e)))
+        self.da.add(var.name)
+        self.writes.add(var.name)
+
+    def stmt(self, s: tuple, out: list) -> bool:
+        kind = s[0]
+        if kind == "block":
+            return self.block(s[1], out)
+        if kind == "skip":
+            return False
+        if kind == "assert":
+            self.refuse("assert-annotation", "")
+        self.line = s[-1]
+        if kind == "decl":
+            _, ty, name, init, _ = s
+            t = self.itype(ty, name)
+            var = self.variable(name, t, "local")
+            self.scopes[-1][name] = var            # in scope in its own initializer (ISO C 6.2.1)
+            self.da.discard(var.name)
+            if init is None:
+                out.append(declare(var.name, "int", I(0)))       # never read before an assignment
+            else:
+                v, src = self.value(init, out)
+                out.append(declare(var.name, "int", self.convert(v, src, t, init)))
+                self.da.add(var.name)
+            return False
+        if kind == "expr":
+            self.effect(s[1], out)
+            return False
+        if kind == "if":
+            _, c, then, else_, _ = s
+            cond = self.test(c, out)
+            before = set(self.da)
+            a, b = [], []
+            ra = self.block(then, a)
+            da_a, self.da = self.da, set(before)
+            rb = self.block(else_, b)
+            self.da = self.da if ra else da_a if rb else da_a & self.da
+            out.append(if_(cond, a, b))
+            return ra and rb
+        if kind == "while":
+            _, c, body, annot, _ = s
+            return self.loop(c, body, None, annot, out)
+        if kind == "for":
+            _, init, c, step, body, annot, _ = s
+            self.scopes.append({})
+            try:
+                for x in init:
+                    self.stmt(x, out)
+                return self.loop(c, body, step, annot, out)
+            finally:
+                self.scopes.pop()
+        if kind == "do":
+            _, body, c, annot, line = s
+            if self.block(body, out):                 # the first iteration, then the rest as a while loop
+                return True
+            self.line = line
+            return self.loop(c, body, None, annot, out)
+        if kind == "return":
+            out.append({"return": [self.result, self.result_value(s[1], out)]})
+            return True
+        self.refuse(kind, kind)
+
+    def loop(self, c, body, step, annot, out: list) -> bool:
+        line = self.line
+        if annot is None or annot.variant is None:
+            self.refuse("loop-variant-missing", "a loop needs an ACSL `loop variant`")
+        invariants = [as_bool(self.spec(x, "invariant")) for x in annot.invariants]
+        variant = as_int(self.spec(annot.variant, "invariant"))
+        assigns = self.loop_assigns(annot) if annot.assigns else None
+        outside = {v.name for scope in self.scopes for v in scope.values()}
+        pre: list = []
+        cond = {"bool": True} if c is None else self.test(c, pre)
+        if c is None and not _returns(body):
+            self.refuse("infinite-loop", "no return in a loop without a condition")
+        out.extend(pre)                                  # obligations of the first test
+        before = set(self.da)
+        written, self.writes = self.writes, set()
+        inner: list = []
+        if not self.block(body, inner):
+            if step is not None:
+                self.effect(step, inner)
+            if pre:                                      # and of every later test
+                self.line = line
+                self.test(c, inner)
+        if assigns is not None and (self.writes & outside) - assigns:
+            self.line = line
+            self.refuse("loop-assigns", ", ".join(sorted((self.writes & outside) - assigns)) + " is assigned")
+        self.writes |= written
+        self.da = before
+        out.append({"while": {"cond": self.expand(cond), "invariants": invariants, "decreases": variant,
+                              "body": inner}})
+        if c is None:
+            out.append(assign(self.result, self.zero()))     # unreachable; t wants the result assigned
+            return True
+        return False
+
+    def loop_assigns(self, annot) -> set:
+        """The t names a `loop assigns` clause lists."""
+        names = set()
+        for x in [x for clause in annot.assigns for x in clause]:
+            base, what = self.location(x, "loop-assigns")
+            if base is None:
+                continue
+            var = self.lookup(base)
+            if var is None:
+                self.refuse("loop-assigns", ctext(x))
+            if (var.kind, what) in (("local", "value"), ("out", "target")):
+                names.add(var.name)
+        return names
+
+    def location(self, x: E, reason: str):
+        """An assigns location as (base name, what of it): `value` the variable, `target` exactly what it points
+        at, `part` other elements; (None, None) for `\\nothing`."""
+        def zero(y):
+            lit = literal_of(y)
+            return lit is not None and lit[1] == 0
+
+        def what(i):
+            return "target" if zero(i) or i.k == "range" and zero(i.a[0]) and zero(i.a[1]) else "part"
+        if x.k == "var":
+            return (None, None) if x.a[0] == "\\nothing" else (x.a[0], "value")
+        if x.k == "un" and x.a[0] == "*" and x.a[1].k == "var":
+            return x.a[1].a[0], "target"
+        if x.k == "index" and x.a[0].k == "var":
+            return x.a[0].a[0], what(x.a[1])
+        if x.k == "bin" and x.a[0] == "+" and x.a[1].k == "var" and x.a[2].k == "range":
+            return x.a[1].a[0], what(x.a[2])
+        self.refuse(reason, ctext(x))
+
+    # -- results
+    def zero(self):
+        return I(0) if len(self.outputs) == 1 else op("pair", I(0), I(0))
+
+    def result_value(self, x, out: list):
+        values = []
+        if self.ret is None:
+            if x is not None:
+                self.refuse("return-value", "return with a value in a void function")
+        else:
+            if x is None:
+                self.refuse("return-value", "return without a value")
+            v, t = self.value(x, out)
+            values.append(self.convert(v, t, self.ret, x))
+        for var in self.outs:
+            if var.name not in self.da:
+                self.refuse("out-pointer-not-written", var.name)
+            values.append(V(var.name))
+        return values[0] if len(values) == 1 else op("pair", *values)
+
+    # -- contract
+    def spec(self, e: E, mode: str, bound: dict | None = None, old: bool = False):
+        """An ACSL expression over mathematical integers. mode: requires | ensures | invariant."""
+        bound = bound or {}
+
+        def go(x, o=old):
+            return self.spec(x, mode, bound, o)
+        self.line = e.line or self.line
+        lit = literal_of(e)
+        if lit:
+            return I(lit[1])
+        k, a = e.k, e.a
+        if k == "bool":
+            return {"bool": a[0]}
+        if k == "var":
+            name = a[0]
+            if name in bound:
+                return V(bound[name])
+            var = self.lookup(name) if mode == "invariant" and not old else self.params.get(name)
+            if var is not None:
+                if var.kind != "local":
+                    self.refuse("pointer", f"{name} in a contract")
+                return V(var.name)
+            value = self.constant(name)[1]
+            if isinstance(value, list):
+                self.refuse("pointer", f"array {name} in a contract")
+            return I(value)
+        if k == "result":
+            if mode != "ensures" or old or self.ret is None:
+                self.refuse("contract-result", "\\result")
+            return self.output(0)
+        if k == "un" and a[0] == "*":
+            if a[1].k == "var" and a[1].a[0] not in bound:
+                var = self.lookup(a[1].a[0]) if mode == "invariant" else self.params.get(a[1].a[0])
+                if var is not None and var.kind == "out":
+                    if old or mode == "requires":
+                        self.refuse("contract-old-out", f"*{a[1].a[0]} before it is written")
+                    if mode == "invariant":
+                        return V(var.name)
+                    return self.output(self.outs.index(var) + (self.ret is not None))
+            return self.spec_at(a[1], I(0), mode, old)
+        if k == "un":
+            if a[0] == "!":
+                return op("not", as_bool(go(a[1])))
+            if a[0] in ("-", "+"):
+                x = as_int(go(a[1]))
+                return x if a[0] == "+" else op("neg", x)
+            self.refuse("contract-expression", a[0])
+        if k == "bin":
+            o = a[0]
+            x, y = go(a[1]), go(a[2])
+            logic = {"&&": "and", "||": "or", "==>": "implies", "<==>": "=="}
+            if o in logic:
+                return op(logic[o], as_bool(x), as_bool(y))
+            x, y = as_int(x), as_int(y)
+            if o in ("+", "-", "*") or o in COMPARE:
+                return op(o, x, y)
+            if o == "/":
+                return trunc_quotient(x, y)
+            if o == "%":
+                return trunc_remainder(x, y)
+            self.refuse("contract-expression", o)
+        if k == "chain":
+            ops, xs = a
+            parts = [as_int(go(x)) for x in xs]
+            return op("and", *[op(o, p, q) for o, p, q in zip(ops, parts, parts[1:])])
+        if k == "ite":
+            c, x, y = as_bool(go(a[0])), go(a[1]), go(a[2])
+            if is_bool(x) != is_bool(y):
+                x, y = as_int(x), as_int(y)
+            return ite(c, x, y)
+        if k == "old":
+            return go(a[0], True)
+        if k == "at":
+            if a[1] not in ("Here", "Pre", "Old"):
+                self.refuse("logic-label", a[1])
+            return go(a[0], old or a[1] != "Here")
+        if k == "index":
+            return self.spec_at(a[0], as_int(go(a[1])), mode, old, bound)
+        if k == "cast":
+            if a[0].kind == "integer":
+                return as_int(go(a[1]))
+            return convert_expr(as_int(go(a[1])), None, self.itype(a[0], "cast"))
+        if k == "quant":
+            return self.quantifier(e, mode, bound, old)
+        if k == "call":
+            return go(self.logic(e))
+        self.refuse("contract-expression", k)
+
+    def spec_at(self, base: E, index, mode: str, old: bool, bound=()):
+        if base.k == "var" and base.a[0] not in bound:
+            var = self.lookup(base.a[0]) if mode == "invariant" and not old else self.params.get(base.a[0])
+            if var is not None and var.kind == "seq":
+                return op("at", V(var.name), index)
+            if var is None:
+                values = self.constant(base.a[0])[1]
+                if isinstance(values, list):
+                    return op("at", op("seq", *map(I, values)), index)
+        self.refuse("contract-expression", "index of " + ctext(base))
+
+    def quantifier(self, e: E, mode: str, bound: dict, old: bool):
+        """`\\forall integer i; lo <= i < hi ==> P` and `\\exists integer i; lo <= i < hi && P`."""
+        kind, binders, body = e.a
+        if len(binders) != 1 or binders[0][0].kind != "integer":
+            self.refuse("quantifier", "one integer binder only")
+        name = binders[0][1]
+        join = "==>" if kind == "forall" else "&&"
+        if body.k != "bin" or body.a[0] != join:
+            self.refuse("quantifier", f"expected lo <= {name} < hi {join} ...")
+        guard, inner = body.a[1], body.a[2]
+        if guard.k == "bin" and guard.a[0] == "&&":
+            left, right = guard.a[1], guard.a[2]
+            if left.k == right.k == "bin" and ctext(left.a[2]) == ctext(right.a[1]):
+                guard = E("chain", ((left.a[0], right.a[0]), (left.a[1], left.a[2], right.a[2])), e.line)
+        if guard.k != "chain" or len(guard.a[0]) != 2 or not set(guard.a[0]) <= {"<", "<="} \
+                or guard.a[1][1].k != "var" or guard.a[1][1].a[0] != name:
+            self.refuse("quantifier", f"expected lo <= {name} < hi {join} ...")
+        (first, second), (lo, _, hi) = guard.a
+        if name in free_vars([lo, hi]):
+            self.refuse("quantifier", f"a bound of {name} mentions {name}")
+        lo, hi = (as_int(self.spec(x, mode, bound, old)) for x in (lo, hi))
+        lo = op("+", lo, I(1)) if first == "<" else lo
+        hi = op("+", hi, I(1)) if second == "<=" else hi
+        var = self.keep(name)
+        return {kind: {"var": var, "lo": lo, "hi": hi,
+                       "body": as_bool(self.spec(inner, mode, {**bound, name: var}, old))}}
+
+    def logic(self, e: E) -> E:
+        """A predicate or logic function over integers that is not recursive, expanded at its use."""
+        name, labels, args = e.a
+        d = self.prog.logic.get((name, "v" * len(args)))
+        if d is None or d.body is None or d.labels or labels or d.result.kind not in ("integer", "boolean") \
+                or any(t.kind != "integer" for t, _ in d.params) or len(d.params) != len(args) \
+                or not free_vars(d.body) <= {p for _, p in d.params}:
+            self.refuse("logic-function", name)
+        calls = []
+        walk(d.body, lambda x: calls.append(x.a[0]) if x.k == "call" else None)
+        if calls:
+            self.refuse("logic-function", f"{name} calls another")
+        return subst(d.body, {p: x for (_, p), x in zip(d.params, args)})
+
+    def output(self, i: int):
+        r = V(self.result)
+        return r if len(self.outputs) == 1 else op("fst" if i == 0 else "snd", r)
+
+    # -- what the contract assumes about pointers
+    def span(self, x: E):
+        """(pointer, extent) of a \\valid or \\separated location: extent None for `p` itself, the length parameter
+        of `p + (0..n-1)` or `p[0..n-1]`, 0 for `p + (0..0)`."""
+        if x.k == "var":
+            return x.a[0], None
+        if x.k == "index" and x.a[0].k == "var" and x.a[1].k == "range":
+            x = E("bin", ("+", x.a[0], x.a[1]), x.line)
+        shape = Translator._range_shape(None, x)
+        if shape:
+            return shape
+        if x.k == "bin" and x.a[0] == "+" and x.a[1].k == "var" and x.a[2].k == "range" \
+                and [(literal_of(y) or (None, None))[1] for y in x.a[2].a] == [0, 0]:
+            return x.a[1].a[0], 0
+        self.refuse("valid-shape", ctext(x))
+
+    def assumptions(self, requires: list):
+        """(pointer -> (\\valid or \\valid_read, extent), the separated pairs, the other clauses)."""
+        valid, apart, plain = {}, set(), []
+        for x in [y for r in requires for y in conjuncts(r)]:
+            if x.k == "valid":
+                name, extent = self.span(x.a[1])
+                if name in valid:
+                    self.refuse("valid-shape", f"{name} has two \\valid clauses")
+                valid[name] = (x.a[0], extent)
+            elif x.k == "sep":
+                places = [self.span(y) for y in x.a]
+                if len({n for n, _ in places}) != len(places):
+                    self.refuse("separated-shape", "\\separated names one pointer twice")
+                apart |= {(a, b) for a in places for b in places if a != b}
+            else:
+                plain.append(x)
+        return valid, apart, plain
+
+    def separation(self, names: list, valid: dict, apart: set) -> None:
+        """Every pointer that is written must be declared apart from every other pointer parameter."""
+        def covers(name, extent):
+            need = valid[name][1]
+            return extent == need or {need, extent} == {None, 0}
+        for pair in apart:
+            for name, _ in pair:
+                if name not in names:
+                    self.refuse("separated-shape", f"{name} is not a pointer parameter")
+        for out in [n for n in names if self.params[n].kind == "out"]:
+            for other in names:
+                if other != out and not any(a == out and b == other and covers(a, x) and covers(b, y)
+                                            for (a, x), (b, y) in apart):
+                    self.refuse("separation-missing", f"\\separated({out}, {other}) is not required")
+
+    def assigns(self, contract) -> None:
+        """Every out-pointer is written on every path, so each assigns clause set must list it."""
+        sets = [("assigns", contract.assigns)] + [(f"behavior {b.name} assigns", b.assigns)
+                                                  for b in contract.behaviors]
+        for what, clauses in sets:
+            if not clauses:
+                continue
+            listed = set()
+            for x in [x for clause in clauses for x in clause]:
+                base, part = self.location(x, "assigns")
+                if base is None:
+                    continue
+                if base not in self.params or self.params[base].kind == "local":
+                    self.refuse("assigns", f"{ctext(x)} cannot be checked")
+                if part == "target":
+                    listed.add(base)
+            for name, var in self.params.items():
+                if var.kind == "out" and name not in listed:
+                    self.refuse("assigns", f"*{name} is written but {what} does not list it")
+
+    # -- the whole function
+    def run(self) -> Translated:
+        f = self.func
+        self.scopes = [{}]
+        name = self.keep(self.fname)
+        self.ret = None if f.ret.kind == "void" else self.itype(f.ret, "return type")
+        contract = f.contract
+        requires, ensures, behaviors = (contract.requires, contract.ensures, contract.behaviors) \
+            if contract else ([], [], [])
+        sets = []                                                   # complete/disjoint behaviors
+        for word, payload in (contract.other if contract else []):
+            if word not in ("complete behaviors", "disjoint behaviors"):
+                self.refuse("contract-clause", word)
+            sets.append((word, [n for n in payload if n != ","]))
+        valid, apart, plain = self.assumptions(requires)
+
+        ranges, pointers, self.params, self.outs = [], [], {}, []
+        for ty, p in f.params:
+            if ty.kind == "ptr":
+                t = self.itype(ty.elem, f"parameter {p}")
+                if ty.const:
+                    if valid.get(p, (None, None))[1] in (None, 0):
+                        self.refuse("pointer", f"const pointer {p} needs \\valid_read({p} + (0..n-1))")
+                    var = self.variable(p, t, "seq")
+                else:
+                    if valid.get(p) not in (("valid", None), ("valid", 0)):
+                        self.refuse("pointer", f"writable pointer {p} needs \\valid({p})")
+                    var = self.variable(p, t, "out")
+                    self.outs.append(var)
+                pointers.append(p)
+            else:
+                var = self.variable(p, self.itype(ty, f"parameter {p}"), "local")
+                self.da.add(var.name)
+            self.params[p] = var
+            self.scopes[0][p] = var
+        if set(valid) - set(pointers):
+            self.refuse("valid-shape", "\\valid of something that is not a pointer parameter")
+        self.separation(pointers, valid, apart)
+        self.outputs = ([self.ret] if self.ret else []) + [v.type for v in self.outs]
+        if not 1 <= len(self.outputs) <= 2:
+            self.refuse("result-count", f"{len(self.outputs)} results (return value and out-pointers); one or two")
+        self.result = self.keep("r")
+        if contract:
+            self.assigns(contract)
+
+        task_params = []
+        for p, var in self.params.items():
+            if var.kind != "out":
+                task_params.append({"name": var.name, "type": "seq" if var.kind == "seq" else "int"})
+                if var.kind == "local":
+                    ranges.append(in_range(V(var.name), var.type))
+        for p, var in self.params.items():
+            if var.kind == "seq":
+                n = self.params.get(valid[p][1])
+                if n is None or n.kind != "local":
+                    self.refuse("valid-shape", f"the length of {p} is not an integer parameter")
+                length = V(n.name) if not n.type.signed else ite(op(">", V(n.name), I(0)), V(n.name), I(0))
+                ranges.append(op("==", op("len", V(var.name)), length))
+                i = self.fresh("k")
+                ranges.append({"forall": {"var": i, "lo": I(0), "hi": op("len", V(var.name)),
+                                          "body": in_range(op("at", V(var.name), V(i)), var.type)}})
+
+        def clause(x, mode):
+            return as_bool(self.spec(x, mode))
+        pre = [clause(x, "requires") for x in plain]
+        post = [clause(x, "ensures") for x in ensures]
+        assumed = {}
+        for b in behaviors:
+            assumes = None
+            for x in b.assumes:
+                y = clause(x, "requires")
+                assumes = y if assumes is None else op("and", assumes, y)
+            assumed[b.name] = assumes or {"bool": True}
+            guarded = (lambda y: y) if assumes is None else (lambda y, a=assumes: op("implies", a, y))
+            pre += [guarded(clause(x, "requires")) for x in b.requires]
+            post += [guarded(clause(x, "ensures")) for x in b.ensures]
+        for word, listed in sets:
+            listed = listed or list(assumed)
+            if not listed or any(n not in assumed for n in listed):
+                self.refuse("contract-clause", f"{word} {', '.join(listed)}")
+            cases = [assumed[n] for n in listed]
+            if word == "complete behaviors":
+                post.append(cases[0] if len(cases) == 1 else op("or", *cases))
+            else:
+                post += [op("not", op("and", a, b)) for i, a in enumerate(cases) for b in cases[i + 1:]]
+        if not post:
+            post = [in_range(self.output(i), t) for i, t in enumerate(self.outputs)]
+            self.note("no contract to prove: the task checks definedness only")
+
+        self.line = 0
+        body: list = []
+        written = set()
+        walk_all(f.body, lambda x: written.add(x.a[1].a[0]) if x.k in ("assign", "incr") and x.a[1].k == "var"
+                 else None)
+        for p, var in self.params.items():
+            if var.kind == "local" and p in written:          # t parameters cannot be assigned
+                copy = Var(self.fresh(var.name), var.type, "local")
+                body.append(declare(copy.name, "int", V(var.name)))
+                self.scopes[0][p] = copy
+                self.da.add(copy.name)
+        for var in self.outs:
+            body.append(declare(var.name, "int", I(0)))       # never read before a write
+
+        if not self.block(f.body, body):
+            if self.ret is not None:
+                self.refuse("missing-return", "a path reaches the end of the function")
+            body.append({"return": [self.result, self.result_value(None, body)]})
+        if "return" in body[-1]:
+            body[-1] = assign(*body[-1]["return"])
+
+        type_ = "int" if len(self.outputs) == 1 else {"pair": ["int", "int"]}
+        task = {"t": 1, "name": name, "params": task_params, "returns": [{"name": self.result, "type": type_}],
+                "requires": ranges + pre, "ensures": post, "body": body}
+        if self.methods:
+            task["methods"] = list(self.methods.values())
+        text = surface.print_task(task)
+        task = surface.parse(text)
+        errors = tlib.check_task(task)
+        if errors:
+            self.line = 0
+            self.refuse("ill-formed", "; ".join(map(str, errors)))
+        return Translated(text, task, self.sites, self.notes)
+
+
+def walk_all(body, fn) -> None:
+    """fn on every expression node in a statement tree."""
+    if isinstance(body, E):
+        walk(body, fn)
+    elif isinstance(body, (list, tuple)):
+        for x in body:
+            walk_all(x, fn)
+
+
+def _returns(body) -> bool:
+    if isinstance(body, tuple) and body and body[0] == "return":
+        return True
+    return isinstance(body, (list, tuple)) and any(_returns(x) for x in body)
+
+
+# ---------------------------------------------------------------------- API --
+
+def translate_preprocessed(plain: str, commented: str, function: str, sources: dict) -> Translated:
+    """The t task of one function from the compiler's two outputs, `-E` and `-E -C -dD`, and the text of each file
+    they name (system headers aside), or Refused."""
+    try:
+        toks, predefined = read_preprocessed(plain, commented, sources)
+        return Machine(CProgram(toks, predefined, function)).run()
+    except Refused as r:
+        if r.reason == "real":
+            raise Refused("float", r.detail, r.where) from None
+        raise
+
+
+def translate(c_file, function: str, includes=(), defines=(), std=None, options=()) -> Translated:
+    """The t task of one C function, or Refused (an AcslRefusal) naming what is not handled."""
+    plain, commented, sources, about = preprocess(c_file, includes, defines, std, options)
+    out = translate_preprocessed(plain, commented, function, sources)
+    out.notes.insert(0, about)
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], allow_abbrev=False)
+    ap.add_argument("file", type=Path)
+    ap.add_argument("--function", required=True)
+    ap.add_argument("-I", "--include", action="append", default=[], help="an include directory for the compiler")
+    ap.add_argument("-D", dest="define", action="append", default=[], help="a macro for the compiler")
+    ap.add_argument("-std", dest="std", help="the C standard for the compiler")
+    ap.add_argument("--sites", action="store_true", help="print the obligation site map instead of the task")
+    a, unknown = ap.parse_known_args(argv)
+    try:
+        out = translate(a.file, a.function, a.include, a.define, a.std, unknown)
+    except Refused as r:
+        print(f"refused: {r.reason}: {r.detail} {r.where}")
+        return 1
+    print(json.dumps(out.sites, indent=2) if a.sites else out.text)
+    for note in out.notes:
+        print(note, file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
