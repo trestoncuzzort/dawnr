@@ -349,7 +349,7 @@ def job(program: str, args: list[str], timeout: float, *, inputs=None, outputs=N
                     record["limit_exhausted"] = "service.stderr"
                 else:
                     detail = read_bounded(service_error, OUTPUT, "service diagnostics").decode(errors="replace")[-700:]
-                    record = failed(detail or "the native job could not finish within its ceilings")
+                    record = failed(detail or f"the native job service ended with status {result.returncode} and no message")
                 record["memory_exhausted"] = (stage / "memory-exhausted").is_file()
                 elapsed = time.monotonic() - start
                 if elapsed >= timeout:
