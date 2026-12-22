@@ -250,6 +250,8 @@ def check_sources(files: set, sources: dict) -> None:
 
 
 def pragma_words(text: str) -> str:
+    """The line without its comments, which the compiler keeps there when it is told to keep comments."""
+    text = COMMENT_OR_STRING.sub(lambda m: " " if m.group().startswith("/") else m.group(), text)
     return " ".join(text.lstrip("# ").split())
 
 

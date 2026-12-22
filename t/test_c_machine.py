@@ -528,6 +528,15 @@ def test_only_known_pragmas_pass(c):
     assert refusal(*pair("#pragma pack(1)\nint f(void) { return 0; }")) == "pragma"
 
 
+def test_a_comment_on_a_pragma_line_is_no_change_of_code():
+    code = "int f(void) { return 7; }\n"
+    plain = '#pragma GCC diagnostic ignored "-W//x"\n' + code
+    commented = '#pragma GCC diagnostic ignored "-W//x" // include_next\n' + code
+    assert run(translate(plain, target() + '# 1 "f.c"\n' + commented, {"f.c": commented})) == 7
+    other = commented.replace("-W//x", "-W//y")            # a string keeps its text
+    assert refusal(plain, target() + '# 1 "f.c"\n' + other, {"f.c": other}) == "preprocessor-comments"
+
+
 def test_the_sources_are_searched_outside_comments_and_strings():
     check = c_machine.check_sources
     check({"f.c"}, {"f.c": '// push_macro\nconst char *s = "pop_macro"; /* _Pragma */'})
