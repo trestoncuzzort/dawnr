@@ -32,6 +32,7 @@ import mmap
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -98,8 +99,11 @@ def stops_unit(allowed: list[str], unit: str) -> tuple[str, list[str]]:
     checked unit is not touched and keeps its hash. A stop the unit defines itself is left out: a weak
     definition is no help, since CBMC given two source files keeps the weak one (goto-cc does not)."""
     text = "/* Written by native_case.py: an execution that stops here must not read as proved. */\n"
+    words = [word for line in source_lines(unit) if not LINE_MARKER.fullmatch(line) and not line.startswith("#")
+             for _, word in lexemes(line)]
+    defined = defined_functions(words)
     for name, parameters in STOP_FUNCTIONS.items():
-        if name not in allowed and not re.search(rf"\b{name}\s*\([^;{{}}]*\)\s*\{{", unit):
+        if name not in allowed and name not in defined:
             text += f'void {name}({parameters})\n{{\n    __CPROVER_assert(0, "native.stop.{name}");\n    __CPROVER_assume(0);\n}}\n'
     for name in STOP_BUILTINS:
         if name not in allowed:
@@ -491,7 +495,7 @@ def marker_name(marker: re.Match) -> str:
     return bytes(marker.group(2), "utf-8").decode("unicode_escape")
 
 
-def validate_preprocessor_output(output: str, dependencies: list[str], root: Path, candidate_lines: int) -> None:
+def validate_preprocessor_output(output: str, dependencies: list[str], root: Path) -> None:
     """Refuse preprocessing controls using GCC's linemarkers, dependencies and retained pragmas."""
     allowed = set()
     for name in dependencies:
@@ -510,9 +514,6 @@ def validate_preprocessor_output(output: str, dependencies: list[str], root: Pat
                 if resolved not in allowed:
                     raise ValueError(f"line directives are unsupported: GCC names a file it did not read: {name}")
                 current = resolved
-                if resolved == candidate:
-                    if int(marker.group(1)) > candidate_lines + 1:
-                        raise ValueError("line directives are unsupported: GCC moves past the end of candidate.c")
             else:
                 current = None
             continue
@@ -645,9 +646,281 @@ def candidate_effect(output: str) -> str:
     return "\n".join(body) + "\n"
 
 
+# The candidate is untrusted. CBMC reads it and GCC runs it, so it may use only what was shown to mean the same to both
+# and may not reach names the gate relies on. Everything below reads GCC's preprocessed tokens, never raw text.
+LEXEME = re.compile(r"""(?P<space>\s+)
+    |(?P<literal>(?:u8|[uUL])?(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'))
+    |(?P<number>\.?[0-9](?:[eEpP][+-]|[A-Za-z0-9_.])*)
+    |(?P<name>(?:[^\W\d]|\$|\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8})(?:\w|\$|\\u[0-9a-fA-F]{4}|\\U[0-9a-fA-F]{8})*)
+    |(?P<punct>%:%:|<<=|>>=|\.\.\.|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\*=|/=|%=|\+=|-=|&=|\^=|\|=|\#\#|<:|:>|<%|%>|%:
+        |[\[\](){}.&*+\-~!/%<>^|?:;=,#])
+    |(?P<other>.)""", re.VERBOSE)
+DIGRAPHS = {"<:": "[", ":>": "]", "<%": "{", "%>": "}", "%:": "#", "%:%:": "##"}
+C_KEYWORDS = frozenset("""auto break case char const continue default do double else enum extern float for goto if inline int
+    long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while
+    _Alignas _Alignof _Atomic _Bool _Static_assert _Thread_local""".split())
+GNU_KEYWORDS = frozenset("""typeof __typeof __typeof__ __alignof __alignof__ __inline __inline__ __const __const__ __signed
+    __signed__ __volatile __volatile__ __restrict __restrict__ __func__ __FUNCTION__ __PRETTY_FUNCTION__""".split())
+# Keywords refused even where a trusted header spells them.
+REFUSED_KEYWORDS = frozenset("""asm _Complex _Generic _Imaginary _Noreturn __auto_type __bf16 __complex __complex__ __float128
+    __float80 __fp16 __ibm128 __imag __imag__ __int128 __label__ __real __real__ __thread __seg_fs __seg_gs
+    __transaction_atomic __transaction_relaxed __transaction_cancel""".split())
+EXTENDED_TYPE = re.compile(r"_(?:Float|Decimal)[0-9]+x?|_(?:Accum|Fract|Sat)")
+BUILTINS = frozenset(["__builtin_" + name for name in """popcount popcountl popcountll clz clzl clzll ctz ctzl ctzll ffs ffsl ffsll
+    bswap16 bswap32 bswap64 expect offsetof va_list va_start va_arg va_end va_copy isnan isinf isinf_sign isnormal signbit
+    signbitf signbitl fpclassify huge_val huge_valf inff nanf fabs fabsf unreachable trap abort""".split()])
+ATTRIBUTES = frozenset("""unused maybe_unused noinline always_inline fallthrough cold hot warn_unused_result nodiscard
+    deprecated format""".split())
+WRAPPER_PREFIXES = ("dawnr_", "__asan_", "__ubsan_", "__lsan_", "__tsan_", "__msan_", "__sanitizer_")
+# Functions the replay and sampler wrappers call, which a candidate may therefore not define.
+WRAPPER_CALLS = ("dprintf", "strtoul", "strtoull", "memcpy", "atexit", "malloc")
+TYPE_OPERATORS = ("sizeof", "typeof", "__typeof", "__typeof__", "_Alignof", "__alignof", "__alignof__")
+INTEGER = re.compile(r"(?:0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)(?:[uU](?:l|L|ll|LL)?|(?:l|L|ll|LL)[uU]?)?")
+FLOATING = re.compile(r"(?:(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+"
+                      r"|0[xX](?:[0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)[pP][+-]?[0-9]+)[fFlL]?")
+
+
+def lexemes(line: str) -> list[tuple[str, str]]:
+    """(kind, spelling) of one preprocessed line, digraphs written as the punctuators they stand for."""
+    found = []
+    for match in LEXEME.finditer(line):
+        kind = match.lastgroup
+        if kind != "space":
+            text = match.group()
+            found.append((kind, DIGRAPHS.get(text, text) if kind == "punct" else text))
+    return found
+
+
+def marked_lexemes(output: str, wanted) -> list[tuple[str, str, bool]]:
+    """(kind, spelling, from a system header) of the lines whose line marker names a wanted file. GCC flags the
+    tokens a system header's macro wrote with 3, and the tokens the file itself wrote without it."""
+    found, current, system = [], False, False
+    for line in source_lines(output):
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            current, system = wanted(Path(marker_name(marker)).name), "3" in marker.group(3).split()
+        elif current:
+            found += [(kind, text, system) for kind, text in lexemes(line)]
+    return found
+
+
+def group_end(words: list[str], start: int) -> int:
+    """The index after the bracket group opening at `start`."""
+    depth = 0
+    for index in range(start, len(words)):
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(words[index], 0)
+        if depth == 0:
+            return index + 1
+    raise ValueError("candidate's brackets do not balance")
+
+
+def declarator_name(head: list[str]) -> str | None:
+    """The function a file-scope header ending in its parameter list names."""
+    words = head + ["", "", ""]
+    for index, word in enumerate(head):
+        after = words[index + 1]
+        if (word[:1].isalpha() or word[:1] == "_") and word not in C_KEYWORDS | GNU_KEYWORDS and after in ("(", ")"):
+            # In `T (*f(int))(int)` and `T (f)(int)` the first word is the return type, not the name.
+            if after == "(" and (words[index + 2] in ("*", "(") or words[index + 3:index + 5] == [")", "("]):
+                continue
+            return word
+    return None
+
+
+def defined_functions(words: list[str]) -> set[str]:
+    """Names of the functions defined at file scope in a token stream."""
+    plain, index = [], 0
+    while index < len(words):
+        word = words[index]
+        if word in ("__attribute__", "__attribute", "__asm__", "__asm", "asm", "__typeof__", "__typeof", "typeof",
+                    "_Atomic", "_Alignas") and words[index + 1:index + 2] == ["("]:
+            index = group_end(words, index + 1)
+        elif word == "[" and words[index + 1:index + 2] == ["["]:
+            index = group_end(words, index)
+        else:
+            if word != "__extension__":
+                plain.append(word)
+            index += 1
+    found, head, depth, index = set(), [], 0, 0
+    while index < len(plain):
+        word = plain[index]
+        header = depth == 0 and head[-1:] == [")"] and "=" not in head
+        if depth == 0 and word == "{":
+            index = group_end(plain, index)
+            if header:
+                found.add(declarator_name(head))
+                head = []
+            else:
+                head.append("{}")
+            continue
+        depth += {"(": 1, ")": -1}.get(word, 0)
+        if header and (word[:1].isalpha() or word[:1] == "_"):
+            found.add(declarator_name(head))  # an old-style definition: parameter declarations follow the list
+        head = [] if depth == 0 and word == ";" else head + [word]
+        index += 1
+    return found - {None}
+
+
+def check_literal(text: str) -> None:
+    """ISO C escapes only. A u, U or u8 literal has another type in CBMC, and L is taken for plain ASCII only."""
+    prefix, body = re.match(r"(u8|[uUL]?)(.*)", text, re.S).groups()
+    if prefix not in ("", "L"):
+        raise ValueError(f"candidate uses a {prefix} literal, which CBMC types differently from GCC")
+    escapes = re.findall(r"\\(.)", body)
+    if any(escape not in "'\"?\\abfnrtvxuU01234567" for escape in escapes):
+        raise ValueError(f"candidate uses an escape that is not ISO C: {text[:40]}")
+    if prefix and (not body.isascii() or any(escape in "xuU01234567" for escape in escapes)):
+        raise ValueError(f"candidate uses a wide literal that is not plain ASCII: {text[:40]}")
+
+
+def check_attributes(group: list[str], scoped: bool) -> None:
+    """Each attribute of `((a, b(x)))`, or of `[[a, gnu::b]]`, is one that changes nothing a run does."""
+    words, index = group[2:-2], 0
+    while index < len(words):
+        if words[index] == ",":
+            index += 1
+            continue
+        if scoped and words[index + 1:index + 3] == [":", ":"]:
+            index += 3
+        name = words[index].strip("_")
+        if name not in ATTRIBUTES:
+            raise ValueError(f"candidate uses an attribute that is not allowed: {name}")
+        index += 1
+        if words[index:index + 1] == ["("]:
+            index = group_end(words, index)
+
+
+def check_candidate_tokens(tokens: list[tuple[str, str, bool]], trusted: set[str], names: set[str] | None) -> None:
+    """Refuse every token of the candidate that is not on the allowed list. `trusted` holds the identifiers of the
+    prelude's own preprocessed text, and `names` the items of the case, when the candidate came from a case."""
+    words = [text for _, text, _ in tokens]
+    listed = names or set()
+    stops = {f"dawnr_stop{name}" for name in STOP_BUILTINS}
+    braces, index = [], 0
+    while index < len(tokens):
+        kind, word, system = tokens[index]
+        if kind == "other" or word in ("#", "##"):
+            raise ValueError(f"candidate uses a character that is not C: {word}")
+        if kind == "literal":
+            check_literal(word)
+        elif kind == "number":
+            if not (INTEGER.fullmatch(word) or FLOATING.fullmatch(word)):
+                raise ValueError(f"candidate uses a number form that is not allowed: {word}")
+            if re.fullmatch(r"[1-9][0-9]*[lL]*", word) and int(word.rstrip("lL")) > 2 ** 63 - 1:
+                raise ValueError(f"candidate uses a number too large for long long: {word}")
+        elif kind == "name":
+            if word.strip("_") == "asm":
+                raise ValueError("candidate uses assembler")
+            if not word.isascii() or "\\" in word:
+                raise ValueError(f"candidate uses an identifier that is not ASCII: {word}")
+            if word in ("__attribute__", "__attribute") and words[index + 1:index + 3] == ["(", "("]:
+                end = group_end(words, index + 1)
+                check_attributes(words[index + 1:end], scoped=False)
+                index = end
+                continue
+            if word == "__extension__":
+                if not system:
+                    raise ValueError("candidate uses __extension__")
+            elif word in REFUSED_KEYWORDS or EXTENDED_TYPE.fullmatch(word):
+                raise ValueError(f"candidate uses a keyword that is not allowed: {word}")
+            elif word.startswith("__CPROVER"):
+                pass  # only a trusted macro can put one here: GCC has poisoned every name the candidate writes
+            elif word.startswith(WRAPPER_PREFIXES) and word not in stops:
+                raise ValueError(f"candidate uses a name of the gate's own: {word}")
+            elif word == "main" and word not in listed:
+                raise ValueError("candidate uses a name of the gate's own: main")
+            elif word.startswith(("__builtin_", "__sync_", "__atomic_")):
+                if word not in BUILTINS:
+                    raise ValueError(f"candidate uses a builtin that is not allowed: {word}")
+            elif re.match(r"__|_[A-Z]", word) and word not in C_KEYWORDS | GNU_KEYWORDS | trusted | set(STOP_FUNCTIONS):
+                raise ValueError(f"candidate uses a reserved identifier the prelude does not declare: {word}")
+            if word == "enum":
+                # GCC gives an enum of non-negative constants an unsigned type and CBMC a signed one, so an enum may
+                # only introduce constants.
+                body = index + (1 if words[index + 1:index + 2] == ["{"] else 2)
+                if words[body:body + 1] != ["{"] or words[group_end(words, body):][:1] != [";"] or words[index - 1:index] == ["typedef"]:
+                    raise ValueError("candidate uses an enum type; only `enum { ... };` is allowed")
+            if word in TYPE_OPERATORS and not system:
+                operand = index + 1
+                while words[operand:operand + 1] and words[operand] in ("-", "+", "*", "&", "!", "~", "sizeof"):
+                    operand += 1
+                if words[operand:operand + 1] == ["("] and "?" in words[operand:group_end(words, operand)]:
+                    raise ValueError("candidate takes the type of a conditional expression, which CBMC does not promote")
+        elif word == "[" and words[index + 1:index + 2] == ["["]:
+            end = group_end(words, index)
+            check_attributes(words[index:end], scoped=True)
+            index = end
+            continue
+        elif word == "{":
+            head = words[max(0, index - 3):index]
+            braces.append(bool({"struct", "union"} & set(head[-2:])))
+        elif word == "}":
+            if not braces:
+                raise ValueError("candidate's braces do not balance")
+            braces.pop()
+        elif word == ":" and braces and braces[-1] and "?" not in words[index - 4:index]:
+            width = words[index + 1] if index + 1 < len(words) else ""
+            if not INTEGER.fullmatch(width) or int(width.rstrip("uUlL"), 0 if width[:2].lower() == "0x" else 10) > 32:
+                raise ValueError("candidate uses a bit-field wider than 32 or not written as a number")
+        index += 1
+    if braces or (words and words[-1] not in (";", "}")):
+        raise ValueError("candidate does not end at the end of a declaration, so the harness would continue it")
+    defined = defined_functions(words)
+    for name in sorted(defined & {*STOP_FUNCTIONS, *WRAPPER_CALLS}):
+        raise ValueError(f"candidate defines a name the gate relies on: {name}")
+    if names is not None:
+        for name in sorted(defined - names - stops):
+            raise ValueError(f"candidate defines a function that is not one of the case's items: {name}")
+
+
+def refuse_extensions(native_unit: str, flags: list[str], root: Path, env: dict[str, str], whole_case: bool) -> None:
+    """GCC names what goes beyond ISO C11 in the candidate's lines, and sizeof of a function and variable arrays.
+    The candidate's copies of `__extension__` are blanked, since they would silence it."""
+    lines, current = [], False
+    for line in source_lines(native_unit):
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            current = Path(marker_name(marker)).name == "candidate.c"
+        elif current:
+            line = LEXEME.sub(lambda match: " " if match.group() == "__extension__" else match.group(), line)
+        lines.append(line)
+    (root / "extensions.i").write_text("".join(f"{line}\n" for line in lines))
+    try:
+        done = subprocess.run([*flags, "-Wpedantic", "-Wpointer-arith", "-Wvla", "-fsyntax-only", "extensions.i"], cwd=root,
+                              env=env, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("candidate extension check timed out") from error
+    for message in re.findall(r"(?m)^candidate\.c:\d+:\d+: warning: (.*)$", done.stderr):
+        # `[[...]]` attributes and a spare `;` change nothing; the attribute names are checked on the tokens.
+        if ((re.search(r"\[-W(pedantic|pointer-arith|vla)[^\]]*\]$", message) or message.startswith("ISO C"))
+                and "extra ';' outside" not in message and "'[[]]' attributes" not in message):
+            raise ValueError(f"candidate uses a form that is not ISO C11: {message[:200]}")
+    if done.returncode and whole_case:
+        raise ValueError(f"GCC does not compile the unit: {done.stderr[:800]}")
+
+
+def harness_apart(output: str, apart: str) -> str:
+    """The unit's output with everything from the harness on taken from the run that never read the candidate."""
+    def split(text: str) -> tuple[list[str], list[str]]:
+        lines = source_lines(text)
+        for index, line in enumerate(lines):
+            marker = LINE_MARKER.fullmatch(line)
+            if marker and Path(marker_name(marker)).name == "harness.h":
+                return lines[:index], lines[index:]
+        raise ValueError("preprocessor output has no attributed harness region")
+    harness = split(apart)[1]
+    # Run apart, GCC may follow the marker that enters the harness with a blank line and a second marker back to
+    # line 1. The two cancel out, and without them the joined text is what one run writes.
+    if harness[1:3] == ["", '# 1 "harness.h"']:
+        del harness[1:3]
+    return "".join(f"{line}\n" for line in [*split(output)[0], *harness])
+
+
 def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_source: str,
-                    compiler_identity: dict, stop_builtins: tuple[str, ...] = STOP_BUILTINS) -> dict:
-    """Preprocess the complete trusted-prelude, candidate and harness unit in both configurations."""
+                    compiler_identity: dict, stop_builtins: tuple[str, ...] = STOP_BUILTINS, macros: str = "",
+                    names: set[str] | None = None) -> dict:
+    """Preprocess the trusted-prelude, candidate and harness unit in both configurations. The harness is preprocessed
+    in a run of its own that reads the prelude and the case's `macros` items and nothing else of the candidate."""
     plain = skeleton(text)
     reserved = sorted({token for token in re.findall(r"[A-Za-z_$][\w$]*", plain)
                        if token.startswith(("CPROVER", "__CPROVER"))})
@@ -664,7 +937,12 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
               + "#ifdef __CPROVER__\n"
                 "void *dawnr_allocate(__SIZE_TYPE__ size) { return __CPROVER_allocate(size, 0); }\n"
                 "#endif\n")
-    (root / "unit.c").write_text(prefix + '#include "prelude.h"\n#include "candidate.c"\n#include "harness.h"\n')
+    unit_text = prefix + '#include "prelude.h"\n#include "candidate.c"\n#include "harness.h"\n'
+    (root / "unit.c").write_text(unit_text)
+    apart = root / "apart"
+    apart.mkdir(exist_ok=True)
+    for name, value in (("prelude.h", prelude), ("candidate.c", macros), ("harness.h", harness_source), ("unit.c", unit_text)):
+        (apart / name).write_text(value)
     poison = "#pragma GCC poison " + " ".join(CBMC_IDENTIFIERS) + "\n"
     (root / "policy.c").write_text(prefix + '#include "prelude.h"\n' + poison + '#include "candidate.c"\n')
     (root / "pragma-trusted.c").write_text(prefix + '#include "prelude.h"\n')
@@ -691,9 +969,14 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
             raise ValueError(f"{name} preprocessing timed out") from error
         if done.returncode:
             raise ValueError(f"{name} preprocessing failed: {done.stderr[:800]}")
-        result[name] = output.read_text()
+        alone = subprocess.run([*common, *configuration, "-MF", deps.name, "-o", output.name, "unit.c"], cwd=apart,
+                               env=env, capture_output=True, text=True, timeout=30)
+        if alone.returncode:
+            raise ValueError(f"{name} harness preprocessing failed: {alone.stderr[:800]}")
+        result[name] = harness_apart(output.read_text(), (apart / output.name).read_text())
+        output.write_text(result[name])
         result["dependencies"][name] = dependency_paths(deps.read_text(), root)
-        validate_preprocessor_output(result[name], result["dependencies"][name], root, len(source_lines(text)))
+        validate_preprocessor_output(result[name], result["dependencies"][name], root)
         result["candidate_tokens"][name] = candidate_tokens(result[name])
         result["candidate_effect"][name] = candidate_effect(result[name])
         policy_output, policy_deps = root / f"policy-{name}.i", root / f"policy-{name}.d"
@@ -708,7 +991,7 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
                 raise ValueError(f"candidate uses a reserved checker identifier: {poisoned.group(1)}")
             raise ValueError(f"{name} preprocessing policy failed: {policy.stderr[:800]}")
         policy_dependencies = dependency_paths(policy_deps.read_text(), root)
-        validate_preprocessor_output(policy_output.read_text(), policy_dependencies, root, len(source_lines(text)))
+        validate_preprocessor_output(policy_output.read_text(), policy_dependencies, root)
         trusted_poison = gcc_poisoned_identifiers(root / "pragma-trusted.c", f"{name}-trusted",
                                                   compiler_flags, root, env)
         candidate_poison = gcc_poisoned_identifiers(root / "pragma-candidate.c", f"{name}-candidate",
@@ -719,6 +1002,11 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
         raise ValueError("candidate behaves differently under checker and native preprocessing configurations")
     if result["candidate_effect"]["checker"] != result["candidate_effect"]["native"]:
         raise ValueError("candidate changes the harness differently under checker and native preprocessing configurations")
+    trusted_text = subprocess.run([*compiler_common, *configurations["native"], "-E", "pragma-trusted.c"], cwd=root, env=env,
+                                  capture_output=True, text=True, timeout=30).stdout
+    trusted = {text for kind, text, _ in marked_lexemes(trusted_text, lambda name: name != "pragma-trusted.c") if kind == "name"}
+    check_candidate_tokens(marked_lexemes(result["native"], lambda name: name == "candidate.c"), trusted, names)
+    refuse_extensions(result["native"], compiler_common, root, env, names is not None)
     return result
 
 
@@ -763,7 +1051,9 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
                       + drawn + contradiction + generated + case["harness"] + END + "}\n")
     if checked is None:
         stopped = tuple(name for name in STOP_BUILTINS if name not in case.get("allowed_stops", []))
-        prepared = preprocess_pair(candidate, prelude, case["machine"], root, harness_source, preprocessor, stopped)
+        macros = "".join(text for text, item in zip(texts, source["definitions"]) if item["kind"] == "macro")
+        prepared = preprocess_pair(candidate, prelude, case["machine"], root, harness_source, preprocessor, stopped, macros,
+                                   {item["name"] for item in source["definitions"]})
     else:
         receipt = json.loads((checked / "receipt.json").read_bytes())
         material = (checked / "candidate.json").read_bytes()
@@ -844,6 +1134,22 @@ void *dawnr_allocate(dawnr_size_t size) {
 '''
 
 
+# The program shares stdout with the candidate. A marker chosen for each run goes on every line the wrapper prints. It
+# arrives as an argument, which is then blanked so that reading the command line does not show it.
+MARKER = """static char dawnr_mark[65];
+static void dawnr_take_mark(char *text) { for (int i = 0; i < 64 && text[i]; ++i) { dawnr_mark[i] = text[i]; text[i] = 0; } }
+"""
+
+
+def new_marker() -> str:
+    return secrets.token_hex(16)
+
+
+def marked_lines(stdout: str, marker: str) -> list[str]:
+    """What the wrapper itself printed: the text after each copy of this run's marker."""
+    return re.findall(re.escape(marker) + r" ([^\n]*)\n", stdout)
+
+
 def native_stop_wrappers(parts: dict) -> str:
     """Native implementations of the checker stop stand-ins used in the common preprocessed unit."""
     return "".join(f"void dawnr_stop{name}(void) {{ {name}(); }}\n" for name in parts.get("stop_builtins", []))
@@ -853,7 +1159,7 @@ def replay_unit(case: dict, parts: dict) -> str:
     """Trusted replay runtime linked with the exact native preprocessor output."""
     inputs, drawn = scalars(case), ""
     for index, item in enumerate(inputs, 1):
-        drawn += (f"    {item['type']} {item['name']};\n    if (!dawnr_input(argv[{index}], argv[{index + len(inputs)}], "
+        drawn += (f"    {item['type']} {item['name']};\n    if (!dawnr_input(argv[{index + 1}], argv[{index + 1 + len(inputs)}], "
                   f"&{item['name']}, sizeof {item['name']})) return 2;\n")
     arguments = ", ".join(item["name"] for item in inputs)
     leaks = "" if "--memory-leak-check" in case.get("checks", []) else 'const char *__asan_default_options(void) { return "detect_leaks=0"; }\n'
@@ -863,9 +1169,9 @@ extern unsigned long strtoul(const char *, char **, int);
 extern unsigned long long strtoull(const char *, char **, int);
 extern void *memcpy(void *, const void *, dawnr_size_t);
 extern void harness(''' + parts["input_parameters"] + ''');
-''' + EXACT_MALLOC + native_stop_wrappers(parts) + '''static int dawnr_failed;
-void __CPROVER_assume(_Bool condition) { if (!condition) { dprintf(1, "native-replay: assumption rejected\\n"); exit(3); } }
-void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) { dprintf(1, "native-replay: assertion failed: %s\\n", name); dawnr_failed = 1; } }
+''' + EXACT_MALLOC + native_stop_wrappers(parts) + MARKER + '''static int dawnr_failed;
+void __CPROVER_assume(_Bool condition) { if (!condition) { dprintf(1, "\\n%s native-replay: assumption rejected\\n", dawnr_mark); exit(3); } }
+void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) { dprintf(1, "\\n%s native-replay: assertion failed: %s\\n", dawnr_mark, name); dawnr_failed = 1; } }
 static int dawnr_input(const char *width, const char *hex, void *target, dawnr_size_t size) {
     unsigned long long bits = strtoull(hex, 0, 16);
     if (strtoul(width, 0, 10) != size * 8 || size > sizeof bits) return 0;
@@ -873,10 +1179,11 @@ static int dawnr_input(const char *width, const char *hex, void *target, dawnr_s
     return 1;
 }
 int main(int argc, char **argv) {
-    if (argc != ''' + str(1 + 2 * len(inputs)) + ''') return 2;
-''' + drawn + '''    dprintf(1, "native-replay: started\\n");
+    if (argc != ''' + str(2 + 2 * len(inputs)) + ''') return 2;
+    dawnr_take_mark(argv[1]);
+''' + drawn + '''    dprintf(1, "\\n%s native-replay: started\\n", dawnr_mark);
     harness(''' + arguments + ''');
-    dprintf(1, "%s", dawnr_failed ? "native-replay: failed\\n" : "native-replay: passed\\n");
+    dprintf(1, "\\n%s native-replay: %s\\n", dawnr_mark, dawnr_failed ? "failed" : "passed");
     return dawnr_failed;
 }
 ''')
@@ -903,7 +1210,8 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
         return report
     inputs = scalars(case)
     for index, witness in enumerate(found):
-        args = [str(witness["inputs"][item["name"]]["width"]) for item in inputs]
+        marker = new_marker()
+        args = [marker, *(str(witness["inputs"][item["name"]]["width"]) for item in inputs)]
         args += [witness["inputs"][item["name"]]["hex"] for item in inputs]
         run = native_run.run(out / "replay", args, timeout, machine=case["machine"], compiler=compiler)
         for stream in ("stdout", "stderr"):
@@ -914,7 +1222,9 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
             failed, sanitizer = [], None
             detail = {"assertions": [], "sanitizer": None, "access": None, "reason": run["stderr"][:600] or status}
         else:
-            failed = re.findall(r"(?m)^native-replay: assertion failed: (.*)$", run["stdout"])
+            said = marked_lines(run["stdout"], marker)
+            prefix = "native-replay: assertion failed: "
+            failed = [line[len(prefix):] for line in said if line.startswith(prefix)]
             sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): \S+).*$", run["stderr"])
             detail = {"assertions": failed, "sanitizer": sanitizer.group(0).strip() if sanitizer else None,
                       "access": native.memory_access(run["stderr"])}
@@ -922,16 +1232,16 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
             pass
         elif sanitizer:
             status = "undefined_behavior" if "runtime error" in sanitizer.group(1) else "memory_error"
-        elif failed:
+        elif failed or "native-replay: failed" in said:
             status = "assertion_failed"
         elif "LeakSanitizer has encountered a fatal error." in run["stderr"]:
             status = "sandbox_error"
             detail["reason"] = "LeakSanitizer could not inspect the process inside the sandbox"
-        elif "native-replay: assumption rejected" in run["stdout"]:
+        elif "native-replay: assumption rejected" in said:
             status = "assumption_rejected"
-        elif run["exit"] == 0 and run["stdout"].endswith("native-replay: passed\n"):
+        elif run["exit"] == 0 and said[-1:] == ["native-replay: passed"]:
             status = "not_reproduced"
-        elif "native-replay: started" in run["stdout"]:
+        elif "native-replay: started" in said:
             status = "stopped_early"  # it ran, and ended before its last line: exit, abort, a trap
             detail["exit"] = run["exit"]
         views = array_views(case, witness)

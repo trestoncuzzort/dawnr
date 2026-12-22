@@ -240,12 +240,25 @@ def interpret(inventory: dict, coverage: dict, checking: dict, scope: dict) -> d
         # "dereferenced function pointer must be one of [...]" at the same place ("must be f" when f is the only
         # target). That assumption is the tool's, not the harness's, and it has to be unreachable, so it is listed
         # apart and kept out of the count.
-        pointer_calls = {(prop.get("sourceLocation", {}).get("function"), prop.get("sourceLocation", {}).get("line")) for prop in props
-                         if str(prop.get("description", "")).startswith("dereferenced function pointer must be")}
+        # CBMC gives no identifier linking a goal to its property, so they are matched by place: at most the before and
+        # after goals of one ASSUME false for each such property there. Any other goal on that line stays counted.
+        def place(row: dict) -> tuple:
+            location = row.get("sourceLocation", {})
+            return location.get("file"), location.get("function"), location.get("line")
+        spare = {}
+        for prop in props:
+            if str(prop.get("description", "")).startswith("dereferenced function pointer must be"):
+                for side in ("before", "after"):
+                    key = (*place(prop), f"assert(false) {side} assume(FALSE)")
+                    spare[key] = spare.get(key, 0) + 1
+        through_pointer = []
+        for goal in every_goal:
+            key = (*place(goal), goal.get("description"))
+            if not library_goal(goal) and place(goal)[1] != "harness" and spare.get(key):
+                spare[key] -= 1
+                through_pointer.append(goal)
         def pointer_goal(goal: dict) -> bool:
-            location = goal.get("sourceLocation", {})
-            return location.get("function") != "harness" and (location.get("function"), location.get("line")) in pointer_calls
-        through_pointer = [goal for goal in every_goal if not library_goal(goal) and pointer_goal(goal)]
+            return goal in through_pointer
         # The coverage stage also lists the preconditions of an inlined library call (memcpy) at the call site in the
         # unit. They are properties checked in the checking stage, not assumptions, so they are listed apart as well.
         # Only a goal that is an inventoried property counts as one; any other goal is still the harness's own.

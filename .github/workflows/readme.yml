@@ -90,6 +90,11 @@ jobs:
         run: |
           mkdir -p proofs/native
           cp -r t/native_fixtures/libuv-utf8-decode1 proofs/native/
+      - name: install the sandbox a C case runs in
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y bubblewrap
+          sudo bash .dawnr/t/apparmor-bwrap.sh
       - name: install the pinned CBMC
         run: |
           curl -fsSL -o cbmc.deb https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb

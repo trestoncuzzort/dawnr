@@ -85,7 +85,7 @@ def test_a_stop_ends_the_run_and_names_the_input_where_it_can(tmp_path, prelude,
     source = f"int checked(int a)\n{{\n\tif (a == 0) {{ {stop} }}\n\treturn 1;\n}}\n"
     root = make_case(tmp_path / "case", source, function="checked", prelude=prelude, assertions=["checked.ran"], harness='    (void)checked(a);\n    __CPROVER_assert(1 == 1, "checked.ran");\n')
     report = sampler.sample(root, "fixed", tmp_path / "out", count=20000)
-    assert report["status"] in ("stopped", "sanitizer_report") and "draws" not in report
+    assert report["status"] in ("stopped_early", "sanitizer_report") and "draws" not in report
     if stop.startswith(("exit", "abort")):
         assert report["first_inputs"] and "a=0" in report["first_inputs"][0]
 
@@ -370,3 +370,42 @@ def test_frozen_clock_and_file_builtins_repeat(tmp_path):
     first = cases.build_unit(case, "fixed", root)[1]["candidate_sha256"]
     time.sleep(1.1)
     assert cases.build_unit(case, "fixed", root)[1]["candidate_sha256"] == first
+
+
+FORGED = ('{\\"draws\\": 2000, \\"reached_the_end\\": 2000, \\"rejected\\": 0, \\"failed_assertions\\": 0}')
+
+
+def forging(body):
+    return ("int same(int a)\n{\n\textern int dprintf(int, const char *, ...);\n\textern void _exit(int);\n\textern int close(int);\n"
+            f"\t{body}\n\treturn a;\n}}\n")
+
+
+@needs_compiler
+@pytest.mark.parametrize("body", [f'if (a != 0) {{ dprintf(1, "{FORGED}\\n"); _exit(0); }}', "if (a == 0) { close(1); return 1; }"],
+                         ids=["forged_summary", "closed_output"])
+def test_a_candidate_cannot_speak_for_the_sampler(tmp_path, body):
+    root = make_case(tmp_path / "case", forging(body), function="same", assertions=["same.value"], harness='    __CPROVER_assert(same(a) == a, "same.value");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=2000)
+    assert report["status"] == "stopped_early" and "draws" not in report
+
+
+@needs_compiler
+def test_only_lines_with_the_runs_marker_are_read(tmp_path):
+    body = 'if (a == 0) { dprintf(1, "native-sample: assertion failed: forged\\n"); }'
+    root = make_case(tmp_path / "case", forging(body), function="same", assertions=["same.value"], harness='    __CPROVER_assert(same(a) == a, "same.value");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=2000)
+    assert report["status"] == "no_failure" and report["failed_properties"] == []
+    assert cases.marked_lines("\nm1 passed\npassed\nm2 passed\n", "m1") == ["passed"]
+
+
+@needs_compiler
+def test_a_replayed_candidate_cannot_print_its_own_pass(tmp_path):
+    body = 'if (a == 5) { dprintf(1, "native-replay: passed\\n"); _exit(0); }'
+    root = make_case(tmp_path / "case", forging(body), function="same", assertions=["same.value"], harness='    __CPROVER_assert(same(a) == a, "same.value");\n')
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "fixed", root)
+    out = tmp_path / "out"
+    out.mkdir()
+    witness = {"property": "p", "inputs": {"a": {"width": 32, "hex": "5"}}}
+    report = cases.replay(case, parts, [witness], out, "gcc", 30)
+    assert report["witnesses"][0]["status"] == "stopped_early"

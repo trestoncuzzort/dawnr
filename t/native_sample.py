@@ -47,7 +47,7 @@ static int dawnr_failed_this_draw, dawnr_profile;
 
 static void dawnr_show_input(const char *label)
 {
-    dprintf(1, "%s draw %llu:", label, dawnr_draw_number);
+    dprintf(1, "\n%s %s draw %llu:", dawnr_mark, label, dawnr_draw_number);
     for (int i = 0; i < COUNT; ++i) {
         dprintf(1, " %s=%llx", dawnr_names[i], dawnr_values[i]);
     }
@@ -60,7 +60,7 @@ static void dawnr_failure(const char *name)
     dawnr_failed_this_draw = 1;
     static unsigned long long shown;
     if (shown++ < 20) {
-        dprintf(1, "native-sample: assertion failed: %s\n", name);
+        dprintf(1, "\n%s native-sample: assertion failed: %s\n", dawnr_mark, name);
         dawnr_show_input("native-sample: input");
     }
 }
@@ -140,9 +140,10 @@ static unsigned long long dawnr_not_zero(int bytes)
 MAIN = r'''
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
+    if (argc != 4) {
         return 2;
     }
+    dawnr_take_mark(argv[3]);
     unsigned long long total = strtoull(argv[1], 0, 10);
     dawnr_state = strtoull(argv[2], 0, 10) * 2 + 1;
     __sanitizer_set_death_callback(dawnr_on_death);
@@ -160,8 +161,8 @@ DRAWS
         }
         dawnr_inside = 0;
     }
-    dprintf(1, "{\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu}\n", total, dawnr_ran, dawnr_rejected, dawnr_failures);
-    return 0;
+    dprintf(1, "\n%s {\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu}\n", dawnr_mark, total, dawnr_ran, dawnr_rejected, dawnr_failures);
+    return dawnr_failures != 0;
 }
 '''
 
@@ -196,7 +197,7 @@ def sample_unit(case: dict, parts: dict) -> str:
     support = (cases.EXACT_MALLOC + cases.native_stop_wrappers(parts)
                + "void __CPROVER_assume(_Bool condition) { if (!condition) __builtin_longjmp(dawnr_jump, 1); }\n"
                + "void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) dawnr_failure(name); }\n")
-    return OPTIONS + cases.NATIVE_TYPES + RUNTIME + loop + support + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments)
+    return OPTIONS + cases.NATIVE_TYPES + RUNTIME + cases.MARKER + loop + support + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments)
 
 
 def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600,
@@ -226,26 +227,30 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
     if build["state"] != "finished" or build["exit"] != 0:
         report.update(status="not_compiled", reason=build["stderr"][:600])
     else:
-        run = native_run.run(out / "sample", [str(count), str(seed)], timeout, machine=case["machine"], compiler=compiler)
-        report["jobs"]["execute"] = native.process_record(run, [str(count), str(seed)])
+        marker = cases.new_marker()
+        arguments = [str(count), str(seed), marker]
+        run = native_run.run(out / "sample", arguments, timeout, machine=case["machine"], compiler=compiler)
+        report["jobs"]["execute"] = native.process_record(run, arguments)
         for stream in ("stdout", "stderr"):
             (out / f"sample.{stream}").write_text(run[stream])
         report.update(seconds=run["seconds"], exit=run["exit"])
         if run["state"] != "finished":
             report.update(status=run["state"], reason=run["stderr"][:600])
         else:
-            final = run["stdout"].splitlines()[-1] if run["stdout"].splitlines() else ""
-            counts = json.loads(final) if final.startswith("{") else {}
+            said = cases.marked_lines(run["stdout"], marker)
+            counts = json.loads(said[-1]) if said and said[-1].startswith("{") else {}
             report.update(counts)
-            report["failed_properties"] = sorted(set(re.findall(r"(?m)^native-sample: assertion failed: (.*)$", run["stdout"])))
-            report["first_inputs"] = re.findall(r"(?m)^native-sample: (?:input|died on|stopped on) draw (.*)$", run["stdout"])[:5]
+            prefix = "native-sample: assertion failed: "
+            report["failed_properties"] = sorted({line[len(prefix):] for line in said if line.startswith(prefix)})
+            report["first_inputs"] = [found.group(1) for line in said
+                                      if (found := re.match(r"native-sample: (?:input|died on|stopped on) draw (.*)", line))][:5]
             sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): .*)$", run["stderr"])
             if sanitizer:
                 report.update(status="sanitizer_report", report=sanitizer.group(1)[:300], access=native.memory_access(run["stderr"]))
-            elif not counts:
-                report.update(status="stopped", reason="the program ended before its last line")
-            elif counts["failed_assertions"]:
+            elif report["failed_properties"] or counts.get("failed_assertions"):
                 report.update(status="failed_assertions")
+            elif not counts or run["exit"] != 0:
+                report.update(status="stopped_early", reason="the program ended before its last line, or with a failing status")
             elif counts["reached_the_end"] == 0:
                 report.update(status="nothing_reached_the_end")
             else:

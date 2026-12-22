@@ -369,3 +369,19 @@ def test_pilot_replay_reports_a_missing_sandbox(tmp_path, monkeypatch):
     definition, _ = native.extract("fixed")
     report = native.replay(definition, [{"property": "range", "bin": 1, "bin_count": 72}], tmp_path, "gcc", 10)
     assert report["witnesses"][0]["status"] == "sandbox_error"
+
+
+def test_only_cbmcs_own_goals_at_a_pointer_call_leave_the_assumption_count():
+    inventory, coverage, checking, scope = sample()
+    location = {"file": "unit.i", "function": "f", "line": "3"}
+    pointer = {"name": "f.pointer_dereference.1", "description": "dereferenced function pointer must be one of [g, h]", "sourceLocation": location}
+    goals = [{"goal": f"f.coverage.{index}", "description": f"assert(false) {side} assume({text})", "sourceLocation": location, "status": status}
+             for index, (side, text, status) in enumerate((("before", "x != 5", "satisfied"), ("after", "x != 5", "satisfied"),
+                                                           ("before", "FALSE", "failed"), ("after", "FALSE", "failed")))]
+    edit(inventory, lambda d: d[0]["properties"].append(pointer))
+    edit(checking, lambda d: d[0]["result"].append({"property": pointer["name"], "description": pointer["description"], "status": "SUCCESS"}))
+    edit(coverage, lambda d: (d[0]["goals"].extend(goals), d[0].update(totalGoals=6, goalsCovered=4)))
+    # An assumption that is not the harness's, on the line of a pointer call, is an assumption all the same.
+    assert native.interpret(inventory, coverage, checking, scope)["verdict"] == "tool_error"
+    counted = native.interpret(inventory, coverage, checking, {**scope, "expected_assumptions": 2})
+    assert counted["verdict"] == "complete" and len(counted["function_pointer_assumption_goals"]) == 2

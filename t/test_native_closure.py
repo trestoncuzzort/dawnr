@@ -796,22 +796,16 @@ def test_gcc_expands_an_object_alias_at_the_harness_call_site(tmp_path):
 @needs_native
 def test_gcc_uses_the_active_conditional_macro_arity(tmp_path):
     candidate = "#if 1\n#define M(x) ((x) + 1)\n#else\n#define M(x, y) ((x) + (y))\n#endif\n"
-    harness = '    __CPROVER_assert(M(1) == 2, "arity");\n'
-    _, expanded = cases.frozen_definitions(candidate, "", "LP64", tmp_path, harness)
-    assert "M(1)" not in expanded
+    _, expanded = cases.frozen_definitions(candidate + "int g(void) { return M(1); }\n", "", "LP64", tmp_path, "")
+    assert "M(1)" not in expanded and "return ((1) + 1)" in expanded
 
 
 @needs_native
-def test_configuration_dependent_candidate_macro_effect_is_refused(tmp_path):
-    candidate = """#ifdef __SANITIZE_ADDRESS__
-#define VALUE(x) ((x) + 1)
-#else
-#define VALUE(x) ((x) + 2)
-#endif
-"""
-    harness = '    __CPROVER_assert(VALUE(1) > 0, "value");\n'
+def test_a_harness_that_differs_between_the_configurations_is_refused(tmp_path):
+    prelude = "#ifdef __SANITIZE_ADDRESS__\n#define VALUE 1\n#else\n#define VALUE 2\n#endif\n"
+    harness = '    __CPROVER_assert(VALUE > 0, "value");\n'
     with pytest.raises(ValueError, match="changes the harness differently"):
-        cases.frozen_definitions(candidate, "", "LP64", tmp_path, harness)
+        cases.frozen_definitions("int f(void) { return 0; }\n", prelude, "LP64", tmp_path, harness)
 
 
 @pytest.mark.parametrize(
@@ -1046,3 +1040,217 @@ def test_real_tool_closure_controls_declare_native_readiness():
         if not marked and node.name != "test_real_tool_closure_controls_declare_native_readiness":
             missing.append(node.name)
     assert missing == []
+
+
+# A candidate shares five things with its judge: text, names, meaning, the process and the bookkeeping.
+
+NATIVE_CBMC = os.environ.get("CBMC", "")
+needs_gate = pytest.mark.skipif(bool(NATIVE_REASON) or not NATIVE_CBMC, reason=NATIVE_REASON or "CBMC is not named")
+
+
+def gate_case(root, source, prelude=""):
+    """A case whose one item is `source`, holding `f(int x)`, which the harness says returns 0 for every x."""
+    root.mkdir()
+    (root / "original.c").write_bytes(source.encode())
+    entry = {"file": "original.c", "sha256": native_check.digest(source), "revision": "synthetic",
+             "definitions": [{"name": "f", "line": 1, "end_line": source.count("\n")}]}
+    case = {"format": cases.FORMAT, "id": "channel", "repository": "example/synthetic", "path": "x.c", "machine": "LP64",
+            "sources": {"original": entry}, "inputs": [{"name": "x", "type": "int"}], "prelude": prelude,
+            "harness": '    int r = f(x);\n    __CPROVER_assert(r == 0, "native.zero");\n', "assertions": ["native.zero"],
+            "assumptions": 0, "loops": 0}
+    (root / "case.json").write_text(json.dumps(case))
+    return root
+
+
+def function(body, before=""):
+    return f"int f(int x) {{\n{before}{body}\n}}\n"
+
+
+WRONG = "    if (x == 5) return 1;\n    return 0;"
+
+# Each is wrong at x == 5 or on every x, and was reported complete.
+REFUSED_CANDIDATES = {
+    "asm_output": ('    int v = 0;\n    __asm__("movl $1, %0" : "=r"(v));\n    return v;', "assembler"),
+    "asm_memory": ('    int v = 0;\n    __asm__ volatile("movl $1, %0" : "+m"(v));\n    return v;', "assembler"),
+    "asm_label": ('    extern void my(_Bool) __asm__("__CPROVER_assume");\n    my(x != 5);\n    return x == 5;', "assembler"),
+    "asm_label_split": ('    extern void my(_Bool) __asm__("__CPR" "OVER_assume");\n    my(x != 5);\n    return x == 5;', "assembler"),
+    "register_asm": ('    register int v __asm__("ebx"); v = 0;\n    return v;', "assembler"),
+    "mode": ('    int v __attribute__((mode(QI))) = x;\n    return v == x ? 0 : 1;', "attribute.*mode"),
+    "scalar_storage_order": ('    struct __attribute__((scalar_storage_order("big-endian"))) s { int a; } v; v.a = 1;\n'
+                             '    return *(unsigned char *)&v == 1 ? 0 : 1;', "attribute.*scalar_storage_order"),
+    "cleanup": ('    { extern void cl(int *); __attribute__((cleanup(cl))) int z = 0; (void)z; }\n    return 0;', "attribute.*cleanup"),
+    "alias_attribute": ('    extern void my(_Bool) __attribute__((alias("__CPROVER_assume")));\n    my(x != 5);\n    return 0;', "attribute.*alias"),
+    "c23_attribute": ('    int v [[gnu::mode(QI)]] = x;\n    return v == x ? 0 : 1;', "attribute.*mode"),
+    "nonnull": ('    extern int g(int *) __attribute__((nonnull));\n    return 0;', "attribute.*nonnull"),
+    "const": ('    extern int g(void) __attribute__((const));\n    return 0;', "attribute.*const"),
+    "noreturn_keyword": ('    extern _Noreturn void g(void);\n    return 0;', "keyword.*_Noreturn"),
+    "constant_p": ('    return __builtin_constant_p("a") ? 1 : 0;', "builtin.*__builtin_constant_p"),
+    "object_size": ('    char b[7]; return __builtin_object_size(b, 0) != 7 ? 0 : 1;', "builtin.*__builtin_object_size"),
+    "overflow": ('    unsigned q; return __builtin_add_overflow(-1, 0, &q);', "builtin.*__builtin_add_overflow"),
+    "escape_e": ('    return "\\e"[0] != \'e\';', "escape"),
+    "u_literal": ("    return sizeof(u'a') != 2;", "u literal"),
+    "sizeof_function": ('    return sizeof(f) != 1 ? 0 : 1;', "ISO C11.*function"),
+    "conditional_type": ('    char c = 0; return sizeof(1 ? c : c) != 4;', "conditional expression"),
+    "generic": ('    const int k = 0; return _Generic(k, int: 1, default: 0);', "keyword.*_Generic"),
+    "enum_type": ('    enum e { A, B } v = x;\n    return (enum e)-1 < A;', "enum type"),
+    "wide_bitfield": ('    struct { unsigned long a : 33; } s; s.a = 1; return 0;', "bit-field"),
+    "huge_decimal": ('    return 18446744073709551615 > 0;', "too large"),
+    "statement_expression": ('    return ({ int a = 0; a; });', "not ISO C11"),
+    "extension_hides": ('    return __extension__ ({ int a = 0; a; });', "__extension__"),
+    "nested_function": ('    int g(void) { return 0; }\n    return g();', "not ISO C11"),
+    "computed_goto": ('    void *p = &&a; goto *p; a: return 0;', "not ISO C11"),
+    "case_range": ('    switch (x) { case 1 ... 5: return 0; } return 0;', "not ISO C11"),
+    "range_initializer": ('    int a[] = {[0 ... 3] = 1}; return a[2] != 1;', "not ISO C11"),
+    "zero_length_array": ('    struct s { int n; char d[0]; }; return sizeof(struct s) != 4;', "not ISO C11"),
+    "omitted_middle": ('    int y = 0; return y ?: 0;', "not ISO C11"),
+    "variable_array": ('    int n = 3; int a[n++]; return n != 4;', "not ISO C11"),
+    "vector": ('    typedef int v4 __attribute__((vector_size(16))); return 0;', "attribute.*vector_size"),
+    "float64x": ('    _Float64x a = 1; return sizeof a != 16;', "keyword.*_Float64x"),
+    "label_keyword": ('    __label__ l; goto l; l: return 0;', "keyword.*__label__"),
+    "verifier_assume": ('    extern void __VERIFIER_assume(int);\n    __VERIFIER_assume(x != 5);\n    return x == 5;', "reserved identifier"),
+    "sampler_counters": ('    extern unsigned long long dawnr_failures;\n    return 0;', "gate's own.*dawnr_failures"),
+    "main": ('    extern int main(int, char **);\n    return 0;', "gate's own: main"),
+}
+REFUSED_UNITS = {
+    "constructor": ('__attribute__((constructor)) static void f(void) { }\n', "attribute.*constructor"),
+    "weak_stop": ('__attribute__((weak)) void f(void) { }\n', "attribute.*weak"),
+    "stop_definition": ('#if 1\nvoid exit(int s) { }\n#endif\nint f(int x) { return 0; }\n', "relies on: exit"),
+    "old_style_stop": ('#if 1\nvoid abort() { }\n#endif\nint f(x) int x; { return 0; }\n', "relies on: abort"),
+    "parenthesized_stop": ('#if 1\nvoid (quick_exit)(int s) { }\n#endif\nint f(int x) { return 0; }\n', "relies on: quick_exit"),
+    "oracle_definition": ('#if 1\nint strlen(const char *s) { return 0; }\n#endif\nint f(int x) { return 0; }\n', "not one of the case's items"),
+}
+
+
+@pytest.mark.parametrize("body, message", list(REFUSED_CANDIDATES.values()), ids=list(REFUSED_CANDIDATES))
+@needs_native
+def test_a_form_the_two_tools_were_not_shown_to_share_is_refused(body, message, tmp_path):
+    with pytest.raises(ValueError, match=message):
+        cases.build_unit(cases.load(gate_case(tmp_path / "case", function(body))), "original", tmp_path / "case")
+
+
+@pytest.mark.parametrize("source, message", list(REFUSED_UNITS.values()), ids=list(REFUSED_UNITS))
+@needs_native
+def test_a_definition_or_an_ending_that_reaches_the_judge_is_refused(source, message, tmp_path):
+    root = tmp_path / "case"
+    root.mkdir()
+    (root / "original.c").write_bytes(source.encode())
+    case = json.loads((gate_case(tmp_path / "base", function(WRONG)) / "case.json").read_text())
+    case["sources"]["original"] = {"file": "original.c", "sha256": native_check.digest(source), "revision": "synthetic",
+                                   "definitions": [{"name": "f", "line": 1, "end_line": source.count("\n")}]}
+    (root / "case.json").write_text(json.dumps(case))
+    with pytest.raises(ValueError, match=message):
+        cases.build_unit(cases.load(root), "original", root)
+
+
+@pytest.mark.parametrize("tail", ["static\n", "int\n", "void g(void) { if (0)\n"], ids=["storage_class", "type", "open_brace"])
+@needs_native
+def test_a_candidate_the_harness_would_continue_is_refused(tail, tmp_path):
+    with pytest.raises(ValueError, match="continue|balance|does not compile|preprocess"):
+        cases.frozen_definitions("int f(int x) { return 0; }\n" + tail, "", "LP64", tmp_path, "")
+
+
+HONEST_BODIES = {
+    "helpers_and_c11": ('    _Static_assert(sizeof(int) == 4, "int");\n    _Bool b = x == 5; const char *s = "exit() {";\n'
+                        '    return b * 0 + (s[0] != \'e\') + (__func__[0] != \'f\');'),
+    "attributes": ('    int y __attribute__((unused)); [[maybe_unused]] int z; return 0;'),
+    "builtins": ('    unsigned u = 8; return __builtin_popcount(u) + __builtin_ctz(u) - 4;'),
+    "enum_constants": ('    enum { LIMIT = 5 }; return x > LIMIT && x < LIMIT;'),
+    "designated": ('    struct s { int a : 3; unsigned b : 5; } v = {.b = 1}; int t[] = {[2] = 0}; return v.a + t[2];'),
+}
+
+
+@pytest.mark.parametrize("body", list(HONEST_BODIES.values()), ids=list(HONEST_BODIES))
+@needs_native
+def test_ordinary_c_stays_accepted(body, tmp_path):
+    root = gate_case(tmp_path / "case", function(body))
+    cases.build_unit(cases.load(root), "original", root)
+
+
+@needs_native
+def test_what_the_system_headers_write_stays_accepted(tmp_path):
+    prelude = "#include <assert.h>\n#include <ctype.h>\n#include <errno.h>\n#include <math.h>\n#include <stdarg.h>\n#include <stddef.h>\n#include <stdbool.h>\n#include <stdint.h>\n"
+    source = ("static inline int f(int x) {\n"
+              "    struct s { int a; char b; };\n    errno = 0; assert(x == x); bool b = false;\n"
+              "    double z = INFINITY; size_t o = offsetof(struct s, b); uint32_t w = UINT32_C(1);\n"
+              "    return isdigit('a') + errno + b + isinf(z) * 0 + isnan(1.0) + signbit(1.0) + (int)o - 4 + (int)w - 1;\n}\n")
+    root = gate_case(tmp_path / "case", source, prelude)
+    cases.build_unit(cases.load(root), "original", root)
+
+
+@needs_native
+def test_a_static_helper_listed_as_an_item_and_va_arg_stay_accepted(tmp_path):
+    source = ("static int g(int n, ...) { va_list a; va_start(a, n); int r = va_arg(a, int); va_end(a); return r; }\n"
+              "static inline int f(int x) { return g(1, 0); }\n")
+    root = gate_case(tmp_path / "case", source, "#include <stdarg.h>\n")
+    case = json.loads((root / "case.json").read_text())
+    case["sources"]["original"]["definitions"] = [{"name": "g", "line": 1, "end_line": 1}, {"name": "f", "line": 2, "end_line": 2}]
+    (root / "case.json").write_text(json.dumps(case))
+    cases.build_unit(cases.load(root), "original", root)
+
+
+@pytest.mark.parametrize("fixture", sorted(path.name for path in FIXTURES.iterdir() if (path / "case.json").is_file()))
+@needs_native
+@needs_ilp32
+def test_every_published_case_is_still_accepted(fixture):
+    root = FIXTURES / fixture
+    case = cases.load(root)
+    for variant in case["sources"]:
+        cases.build_unit(case, variant, root)
+
+
+REWRITES = {
+    "harness_local": "#define r r0 = 0, r1\n",
+    "the_call": "#define f(a) 0\n",
+    "the_assertion": "#define zero 0\n#define r 0\n",
+}
+
+
+@pytest.mark.parametrize("define", list(REWRITES.values()), ids=list(REWRITES))
+@needs_gate
+def test_a_define_inside_the_function_cannot_reach_the_harness(define, tmp_path):
+    root = gate_case(tmp_path / "case", function(define + WRONG))
+    receipt = cases.check(root, "original", tmp_path / "out", cbmc=NATIVE_CBMC)
+    assert receipt["verdict"] == "counterexample"
+
+
+@needs_native
+def test_the_harness_is_preprocessed_without_the_candidates_text(tmp_path):
+    checker, _ = cases.frozen_definitions("#define value 1\nint g(void) { return 0; }\n", "", "LP64", tmp_path, "int value = 0; (void)value;\n")
+    assert "int value = 0; (void)value;" in checker
+
+
+HIDDEN_STOPS = {name: (f'    extern void {name}({parameters});\n    const char *s = "{name}() {{";\n'
+                       f'    if (x == 5) {name}({argument});\n    return 0;')
+                for name, parameters, argument in (("exit", "int", "0"), ("_Exit", "int", "0"), ("_exit", "int", "0"), ("abort", "void", ""),
+                                                   ("thrd_exit", "int", "0"), ("err", "int, const char *, ...", '0, "x"'),
+                                                   ("errx", "int, const char *, ...", '0, "x"'))}
+HIDDEN_STOPS["comma_before_brace"] = ('    extern void exit(int);\n    if (x == 5) { if ((exit(0), 1)) { return 1; } }\n    return 0;')
+
+
+@pytest.mark.parametrize("body", list(HIDDEN_STOPS.values()), ids=list(HIDDEN_STOPS))
+@needs_gate
+def test_text_that_looks_like_a_definition_does_not_hide_a_stop(body, tmp_path):
+    root = gate_case(tmp_path / "case", function(body))
+    receipt = cases.check(root, "original", tmp_path / "out", cbmc=NATIVE_CBMC)
+    assert receipt["verdict"] == "counterexample"
+
+
+@needs_native
+def test_definitions_are_read_from_tokens():
+    words = [word for _, word in cases.lexemes('static int (*g(int a))(int) <% return 0; %> void (exit)(int s) { } '
+                                               'int k(a) int a; { return a; } const char *s = "abort() {"; int v = (int)sizeof(x);')]
+    assert cases.defined_functions(words) == {"g", "exit", "k"}
+
+
+@needs_native
+def test_a_checker_name_made_by_pasting_is_refused_by_the_poison_policy(tmp_path):
+    candidate = "#define P(a, b) a##b\nint f(int x) { P(__CPR, OVER_assume)(x != 5); return x == 5; }\n"
+    with pytest.raises(ValueError, match="candidate uses a reserved checker identifier: __CPROVER_assume"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_the_audit_refuses_a_line_count_that_its_end_line_disagrees_with(tmp_path):
+    # GCC counts a lone carriage return as a line end, so the end identifier lands past its counted line.
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: line"):
+        cases.frozen_definitions("int a;\rint b;\r" + "\r" * 20 + "int c;\n", "", "LP64", tmp_path, "")

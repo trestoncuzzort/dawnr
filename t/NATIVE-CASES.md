@@ -60,9 +60,44 @@ changes the unit hash a published fixture check compares.
 
 The harness must preprocess identically in both configurations; checker-only text belongs in the
 trusted prelude. The harness may not contain a pragma; a trusted pragma belongs in the prelude.
-An extracted macro remains live through the harness, so aliases, conditional definitions,
-stringizing, token pasting, variadic arguments and argument prescan all follow GCC at their real
-call sites. The gate does not inventory, rename or reconstruct candidate macros.
+The harness is preprocessed in a run of its own that reads the prelude and the case's `macro` items
+and nothing else of the extracted text, so a `#define` or `#undef` inside a `function` or
+`declaration` item cannot change it. A `macro` item is the case author's choice and stays live through
+the harness, so aliases, conditional definitions, stringizing, token pasting, variadic arguments and
+argument prescan all follow GCC at their real call sites.
+
+### What the extracted text may use
+
+The extracted text is treated as untrusted. CBMC reads it and GCC runs it, so it may use only what was
+shown to mean the same to both, and may not reach the gate's own names. The prelude and the harness are
+trusted and are not held to this. The gate reads GCC's preprocessed tokens of the extracted text and
+refuses, by name:
+
+- any form that GCC's `-Wpedantic`, `-Wpointer-arith` or `-Wvla` reports in those lines: statement
+  expressions, nested functions, computed `goto`, case ranges, zero-length and variable-length arrays,
+  `?:` with no middle, `sizeof` of a function, and the other extensions of ISO C11;
+- assembler in any spelling, including an `asm` label; `__extension__`; `_Generic`, `_Noreturn`,
+  `_Complex`, `__int128`, the `_Float` types, `__auto_type`, `__label__` and `__thread`;
+- any attribute but `unused`, `maybe_unused`, `noinline`, `always_inline`, `fallthrough`, `cold`, `hot`,
+  `warn_unused_result`, `nodiscard`, `deprecated` and `format`. `const`, `pure`, `noreturn` and `nonnull`
+  change what GCC does, or what is undefined, without CBMC knowing;
+- any builtin but the bit counts (not parity), `bswap`, `expect`, `offsetof`, the `va_` family, `isnan`,
+  `isinf`, `isnormal`, `signbit`, `fpclassify`, `huge_val`, `inf`, `nan`, `fabs`, and the three stops. The
+  `overflow` builtins are refused: CBMC gives another answer for an unsigned result of signed arguments;
+- a reserved identifier (`__x` or `_X`) that the prelude's preprocessed text does not hold;
+- the gate's own names: `dawnr_`, the sanitizer prefixes, and `main` unless an item has that name;
+- a definition of a stop function, of a function the replay wrapper calls, or of a function that is not
+  one of the case's items;
+- a `u`, `U` or `u8` literal, a wide literal that is not plain ASCII, an escape that is not ISO C, and a
+  decimal number too large for `long long`;
+- an `enum` type (GCC and CBMC give it different signedness; `enum { ... };` for constants is allowed), a
+  bit-field wider than 32, and `sizeof` or `typeof` of a conditional expression;
+- text that does not end at the end of a declaration.
+
+This does not make the two tools agree. Both of these are ISO C and are still accepted: the order in
+which the parts of an expression are evaluated, which C leaves open and the two tools choose differently;
+and what a C library function does, where CBMC's model is not the library. A wrong `complete` through
+either shows only in the sampler. Code that depends on where objects are placed in memory is another.
 
 ### Inputs
 
@@ -108,6 +143,10 @@ one case took over 3 GB with a global bound of 26, and 9 seconds with 10.
 
 ### Native execution limits
 
+The replay and the sampler share standard output with the code they run. Each run gets a random
+marker as an argument, which the program blanks after reading, and only lines that carry it are read.
+Any marked failure line is a failure, and a run whose last marked line is missing is `stopped_early`.
+
 Every step that interprets candidate bytes gets a fresh job in the Python grader's selected Linux
 sandbox (bubblewrap, or Landlock ABI 3 or later with seccomp): candidate preprocessing, compilation,
 CBMC, bounds search, formula export, solver and proof checking, replay, sampling, and scaffold
@@ -128,7 +167,8 @@ diagnostic cap, structured adapter results have an 8 MiB cap, and proof artifact
 separate job-disk cap. Crossing any cap is an explicit `output_limit` or `artifact_limit`
 non-result. Filling the writable filesystem, reaching its inode allowance, exhausting memory or
 tasks, reaching CPU or wall time, and hitting the file-size ceiling are explicit `resource_limit`
-non-results. Successful CBMC JSON logs are parsed and compacted as each stage finishes, so the gate
+non-results. A full filesystem and a file at the size ceiling are noticed when the job ends, by looking
+at what it left: a program that removes its files first is not reported. Successful CBMC JSON logs are parsed and compacted as each stage finishes, so the gate
 does not retain the raw logs of all three stages in memory.
 
 The launcher verifies the cgroup memory, zero-swap and task settings, its one-CPU affinity and the
@@ -241,8 +281,8 @@ Where stopping is the function's contract, such as a command line tool's `exit(1
 
 That stop then ends the execution as CBMC models it, with no property, and the receipt names it. Say in
 `limitations` that nothing past it is examined. Or narrow the domain with an assumption, so that the
-input does not reach the stop. A stop the checked code defines itself is the project's own function
-and is modelled as written. These stops are in `STOP_FUNCTIONS` and `STOP_BUILTINS`; other library
+input does not reach the stop. A stop the trusted prelude defines is modelled as written; the extracted
+text may not define one. These stops are in `STOP_FUNCTIONS` and `STOP_BUILTINS`; other library
 models may still narrow what they return, and any assumptions they hold are listed in the receipt under
 `library_assumption_goals`.
 

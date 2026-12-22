@@ -602,7 +602,7 @@ def test_an_array_input_is_a_heap_object_built_from_scalar_draws(tmp_path):
     # The end marker, plus: array range and non-null; string range, exact length and non-null.
     assert scope["expected_assumptions"] == 1 + 2 + 3
     native_text = cases.replay_unit(case, parts)
-    assert "dawnr_allocate" in native_text and "argc != " + str(1 + 2 * 8) in native_text
+    assert "dawnr_allocate" in native_text and "argc != " + str(2 + 2 * 8) in native_text
     assert "malloc(__SIZE_TYPE__)" not in native_text
 
 
