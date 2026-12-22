@@ -6730,6 +6730,16 @@ class Ctx:
                 req = _mreq_at(self, f, e["call"]["args"], env, local)
                 if req is not None:
                     acc.append((list(binders), list(ctx), req))
+            if f == self.task["name"] and not self.concrete:
+                # a self-call owes the unit's own requires at its arguments and a smaller measure there: neither
+                # the fixpoint nor the induction over it asks for them where the contract holds without the call's
+                req = _self_owed(self, self.task, e["call"]["args"], env, local)
+                if req is not None:
+                    acc.append((list(binders), list(ctx), req))
+            spec = getattr(self, "_spec_rec", None)
+            if spec is not None and f == spec["name"]:
+                # the same measure for a spec function: its fuel lemmas do not ask where the value is not needed
+                acc.append((list(binders), list(ctx), _self_owed(self, spec, e["call"]["args"], env, local)))
             return
         op = e["op"]
         if op in ("pow", "isqrt"):
@@ -6747,8 +6757,7 @@ class Ctx:
         if op in ("any", "all") and isinstance(e["args"][0], dict) and "comp" in e["args"][0]:
             # over a comprehension: its source defined; a partial body or filter is refused (bx's predicate)
             c = e["args"][0]["comp"]
-            if "seq" in c:
-                self.defs(c["seq"], ctx, binders, acc, env, local)
+            self.defs(e["args"][0], ctx, binders, acc, env, local)   # its self-calls, at every element
             return
         if op == "at":
             self.defs(e["args"][0], ctx, binders, acc, env, local)
@@ -7101,6 +7110,9 @@ def exec_straight(cx: Ctx, stmts: list, env: dict, local: dict,
             # the collector, the call is recorded with its arguments
             # rendered in the state at this point (the LEMMAS section).
             c = s["lemma"]
+            if cur_ctx is not None:
+                for a in c.get("args", []):
+                    cx.defs(a, cur_ctx, defs_binders, acc, env, local)   # the arguments are evaluated
             if cx.lemma_sites is not None:
                 cx.lemma_sites.append(
                     (c["name"], _lemma_args(cx, cx.lemmas[c["name"]], c["args"], env, local)))
@@ -7926,6 +7938,30 @@ def emit_def_lemmas(cx: Ctx, name: str, obls: list, extra_binders: str = "",
         # byte-identical to before).
         fa = f"forall {allb},\n" if allb else ""
         close = "t_dt_cases; t_dis" if cx.task.get("datatypes") else "t_dis"   # PREDICT T34
+        if isinstance(concl, _SelfReq) and cx.task.get("datatypes"):
+            # a self-call inside an arm owes what the requires says of the arm's fields: put the constructor in
+            # place of the scrutinee and let the spec functions of the requires take their step
+            funs = " ".join(f"sf_{sf['name']}" for sf in cx.task.get("spec_funs", []))
+            step = f"cbn [{funs}] in *; " if funs else ""
+            close = (f"first [ solve [ {close} ] | subst; {step}"
+                     "repeat match goal with H : andb _ _ = true |- _ => "
+                     "apply andb_true_iff in H; destruct H end; "
+                     "repeat match goal with |- andb _ _ = true => apply andb_true_iff end; "
+                     "repeat split; t_dis ]")
+        if any(f"({name}_t " in text for text in [*hyps, concl]):
+            # it speaks of a self-call's result, of which the contract is what is known: pose the proved theorem at
+            # those arguments, as far as its premises can be shown, and keep the result opaque
+            holes = [f"?a{i}" for i in range(len(param_binders(cx)[1].split()))]
+            call, at = f"{name}_t " + " ".join(holes), " ".join(h[1:] for h in holes)
+            use = (f"let H := fresh \"t_S\" in pose proof ({name}_t_spec {at}) as H; "
+                   "repeat lazymatch type of H with ?A -> _ => "
+                   "let D := fresh \"t_D\" in assert (D : A) by t_dis; specialize (H D) end; "
+                   f"let v := fresh \"t_r\" in set (v := {name}_t {at}) in *; clearbody v")
+            close = (f"repeat match goal with |- context [{call}] => {use} "
+                     f"| _ : context [{call}] |- _ => {use} end; "
+                     "repeat match goal with H : _ /\\ _ |- _ => destruct H end; " + close)
+        if isinstance(concl, _SelfReq):
+            close = f"first [ solve [ {close} ] | repeat t_dm1; lia ]"   # the measure alone is arithmetic
         out.append(
             f"Lemma {name}_def_{k} : {fa}{hyp_txt}"
             f"  {concl}.\n"
@@ -8065,7 +8101,12 @@ def emit_spec_funs(cx: Ctx) -> str:
         # definedness obligations of the spec_fun body under its own path
         # conditions; the lemmas are emitted later, once t_dis exists
         obls: list = []
-        cx.defs(sf["body"], [], [], obls, {}, {})
+        cx._spec_rec = sf
+        try:
+            cx.defs(sf["body"], [], [], obls, {}, {})
+        finally:
+            cx._spec_rec = None
+        cx.defs(sf["decreases"], [], [], obls, {}, {})     # the measure is evaluated too
         cx._sf_obls = getattr(cx, "_sf_obls", [])
         for binders, hyps, concl in obls:
             cx._sf_obls.append((f, btxt, sf_lens, binders, hyps, concl))
@@ -8402,10 +8443,11 @@ def emit_sf_def_lemmas(cx: Ctx, counter: list) -> str:
         # `rowsum` (which has params), fixed here for the identical
         # reason regardless.
         fa = f"forall {allb},\n" if allb else ""
+        close = "first [ solve [ t_dis ] | repeat t_dm1; lia ]" if isinstance(concl, _SelfReq) else "t_dis"
         out.append(
             f"Lemma {cx.task['name']}_def_{k} : {fa}{hyp_txt}"
             f"  {concl}.\n"
-            f"Proof. intros. t_dis. Qed.\n")
+            f"Proof. intros. {close}. Qed.\n")
     return "\n".join(out)
 
 
@@ -8418,6 +8460,8 @@ def spec_def_obls(cx: Ctx) -> tuple[list, list]:
     for e in task.get("requires", []):
         cx.defs(e, list(ctx), [], req_obls, {}, {})
         ctx.append(cx.prop(e, {}))
+    if "decreases" in task:
+        cx.defs(task["decreases"], list(ctx), [], req_obls, {}, {})   # the measure, wherever requires holds
     ens_obls: list = []
     ectx = list(ctx)
     for e in task["ensures"]:
@@ -8591,6 +8635,49 @@ def _qvars(e, out: set) -> set:
     return out
 
 
+class _SelfReq(str):
+    """The conclusion of what a self-call owes, told apart for its proof script."""
+
+
+def _self_owed(cx: Ctx, unit: dict, args: list, env: dict, local: dict):
+    """What a self-call of `unit` (a task, a method or a spec function) owes at its argument terms, conjoined: the
+    unit's requires, and an int measure that is not negative there and smaller than at entry (SPEC.md 'Gate 3:
+    recursion + termination'). A datatype measure is judged by the call's form instead. None when nothing is owed."""
+    reqs = unit.get("requires", [])
+    dec = unit.get("decreases")
+    if isinstance(dec, dict) and "var" in dec and any(
+            p["name"] == dec["var"] and _dt_of(p["type"]) is not None for p in unit["params"]):
+        dec = None
+    if not reqs and dec is None:
+        return None
+    menv: dict = {}
+    for formal, a in zip(unit["params"], args, strict=True):
+        v, t = formal["name"], formal["type"]
+        if t == "seq":
+            menv[v], menv[v + "_len"] = cx.seq_fn(a, env, local)
+        elif isinstance(t, dict) and "seq" in t:
+            menv[v], menv[v + "_len"] = cx.nested_fn(a, env, local)
+        elif t == "bool":
+            menv[v] = cx.bx(a, env, local)
+        elif t == "set":
+            menv[v] = cx.stx(a, env, local)
+        elif isinstance(t, dict):
+            menv[v] = cx.px(a, env, local)
+        else:
+            menv[v] = cx.zx(a, env, local)
+    import re
+    for v in _qvars([reqs, dec], set()):
+        if any(re.search(rf"\b{re.escape(v)}\b", text) for text in menv.values()):
+            raise NotImplementedError(
+                f"rocq lowering: self-call-requires-capture: {unit['name']!r} quantifies over "
+                f"{v!r}, a name its call-site argument uses (SPEC.md 'Gate 3: recursion + termination')")
+    owed = [cx.prop(e, menv) for e in reqs]
+    if dec is not None:
+        there = cx.zx(dec, menv, {})
+        owed.append(f"(0 <= {there} /\\ {there} < {cx.zx(dec, {}, {})})")
+    return _SelfReq("(" + " /\\ ".join(owed) + ")")
+
+
 def _mreq_at(cx: Ctx, f: str, args: list, env: dict, local: dict):
     """The callee's requires, conjoined, at the call's argument terms, or
     None when it has none."""
@@ -8751,7 +8838,7 @@ def _unit_code(cx: Ctx, body: list, counter: list) -> list[str]:
             raise NotImplementedError(
                 "rocq lowering: method-rec-calls: a self-recursive unit that "
                 "also calls another method is not lowered yet")
-        parts.append(gen_rec(cx, body))
+        parts.append(gen_rec(cx, body, counter))
     else:
         parts.append(gen_plain(cx, body, counter))
     return parts
@@ -9011,6 +9098,17 @@ def _lemma_steps(cx: Ctx, l: dict, stmts: list, k: list) -> list:
             k[0] += 1
             head = "IH" if c["name"] == l["name"] else f"tl_{c['name']}"
             inst = f"{head} {_lemma_args(cx, cx.lemmas[c['name']], c['args'], {}, {})}".rstrip()
+            # what the call owes is shown where it stands and then forgotten: the instance alone would leave an
+            # unmet premise unused, and a lemma whose value nothing needs would pass
+            callee = cx.lemmas[c["name"]]
+            m = {pm["name"]: a for pm, a in zip(callee.get("params", []), c.get("args", []))}
+            owed = [cx.prop(_subst_expr(rq, m), {}, {}) for rq in callee.get("requires", [])]
+            if c["name"] == l["name"]:
+                there = cx.zx(_subst_expr(l["decreases"], m), {}, {})
+                owed.append(f"(0 <= {there} /\\ {there} < {cx.zx(l['decreases'], {}, {})})")
+            for i, goal in enumerate(owed):
+                out.append(f"assert (tl_O{k[0]}_{i} : {goal}) by (first [ solve [ t_dis ] | repeat t_dm1; lia ]); "
+                           f"clear tl_O{k[0]}_{i}")
             out.append(f"pose proof ({inst}) as tl_C{k[0]}; t_feed tl_C{k[0]}")
         elif "if" in s:
             c = s["if"]
@@ -9026,6 +9124,24 @@ def _lemma_steps(cx: Ctx, l: dict, stmts: list, k: list) -> list:
                 out.append(f"destruct ({cx.bx(c['cond'], {}, {})}) eqn:{hk}; "
                            f"[ {then} | {els} ]")
     return out
+
+
+def _lemma_body_defs(cx: Ctx, stmts: list, path: list, obls: list) -> None:
+    """What a lemma's body evaluates must be defined where it is reached: call arguments, asserted facts and
+    `if` conditions. `path` holds the facts known there."""
+    for s in stmts:
+        if "lemma" in s:
+            for a in s["lemma"]["args"]:
+                cx.defs(a, list(path), [], obls, {}, {})
+        elif "assert" in s:
+            cx.defs(s["assert"], list(path), [], obls, {}, {})
+            path = path + [cx.prop(s["assert"], {}, {})]
+        elif "if" in s:
+            c = s["if"]
+            cx.defs(c["cond"], list(path), [], obls, {}, {})
+            p = cx.prop(c["cond"], {}, {})
+            _lemma_body_defs(cx, c["then"], path + [p], obls)
+            _lemma_body_defs(cx, c["else"], path + [f"(~ {p})"], obls)
 
 
 def _lemma_unfolds(cx: Ctx, l: dict) -> str:
@@ -9074,6 +9190,9 @@ def emit_lemmas(cx: Ctx) -> str:
             for e in l["ensures"]:
                 cx.defs(e, list(ectx), [], obls, {}, {})
                 ectx.append(cx.prop(e, {}, {}))
+            if "decreases" in l:
+                cx.defs(l["decreases"], list(ctx), [], obls, {}, {})
+            _lemma_body_defs(cx, l["body"], list(ctx), obls)
             for k, (binders, hyps, concl) in enumerate(obls, 1):
                 allb = " ".join(x for x in [bt, " ".join(binders)] if x)
                 fa = f"forall {allb},\n" if allb else ""
@@ -9302,7 +9421,7 @@ def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
     elif selfrec and _dt_struct_param(task.get("decreases"), task["params"]) is not None:
         parts.append(gen_dt_rec(cx, body, _dt_struct_param(task["decreases"], task["params"]), counter))
     elif selfrec:
-        parts.append(gen_rec(cx, body))
+        parts.append(gen_rec(cx, body, counter))
     else:
         parts.append(gen_plain(cx, body, counter))
     if task.get("methods"):
@@ -10927,6 +11046,8 @@ def gen_dt_rec(cx: Ctx, body: list, q: str, counter: list) -> str:
     name = task["name"]
     ret = task["returns"][0]["name"]
     ret_t = task["returns"][0]["type"]
+    from lower_lean import require_structural_descent
+    require_structural_descent(task, body, "rocq")
     pb, pargs = param_binders(cx)
     reqs = [cx.prop(e, {}) for e in task.get("requires", [])]
     local: dict[str, str] = {}
@@ -10934,7 +11055,10 @@ def gen_dt_rec(cx: Ctx, body: list, q: str, counter: list) -> str:
     cx.callpre[name] = f"{name}_t"
     env = exec_straight(cx, body, {ret: _recursive_default(task)}, local, list(reqs), [], obls)
     expr = env[ret]
-    def_txt = emit_def_lemmas(cx, name, obls, counter=counter)
+    # an obligation that mentions a self-call's result can only be stated once the Fixpoint exists
+    late = [o for o in obls if any(f"({name}_t " in text for text in [*o[1], o[2]])]
+    def_txt = emit_def_lemmas(cx, name, [o for o in obls if o not in late], counter=counter)
+    late_txt = ("\n" + emit_def_lemmas(cx, name, late, counter=counter)) if late else ""
     ens = ensures_text(cx, f"({name}_t {pargs})")
     unf = " ".join([f"{name}_t"] + [f"sf_{sf['name']}" for sf in task.get("spec_funs", [])])
     fa = f"forall {pb},\n" if pb else ""
@@ -10944,7 +11068,7 @@ Fixpoint {name}_t {pb} {{struct {q}}} : {rty(ret_t)} := {expr}.
 
 Theorem {name}_t_spec :
   {fa}{lens_arrows(cx)}{requires_arrows(cx)}  {ens}.
-{_dt_rec_requires_proof(task, name, q, pargs, unf)}"""
+{_dt_rec_requires_proof(task, name, q, pargs, unf)}{late_txt}"""
     return f"""{def_txt}
 Fixpoint {name}_t {pb} {{struct {q}}} : {rty(ret_t)} := {expr}.
 
@@ -10959,15 +11083,15 @@ Proof.
   all: repeat match goal with H : ?a = true |- context [?a] => rewrite H end.
   all: t_dis.
 Qed.
-"""
+{late_txt}"""
 
 
-def gen_rec(cx: Ctx, body: list) -> str:
+def gen_rec(cx: Ctx, body: list, counter: list) -> str:
     """The recursive task's definitions and lemmas, with every definedness obligation its body collects stated as
     a `<name>_def_k` lemma (a reachable `1 / 0` in a branch is one, and an unprovable one refuses the task)."""
     obls: list = []
     src = _gen_rec_core(cx, body, obls)
-    return src + (("\n" + emit_def_lemmas(cx, cx.task["name"], obls, counter=[0])) if obls else "")
+    return src + (("\n" + emit_def_lemmas(cx, cx.task["name"], obls, counter=counter)) if obls else "")
 
 
 def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
@@ -10987,8 +11111,12 @@ def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
     # fuel body: self-calls become {name}_fuel fu
     cx.callpre[name] = f"{name}_fuel fu"
     env0 = {ret: default}
-    env = exec_straight(cx, body, env0, local, list(reqs), [], obls)
+    env = exec_straight(cx, body, env0, local, None, [], [])
     body_fuel = env[ret]
+    # the obligations are lemmas after the definitions, where the fuel is not in scope: a second walk states them,
+    # naming a self-call's result by the finished function
+    cx.callpre[name] = f"{name}_t"
+    exec_straight(cx, body, env0, {}, list(reqs), [], obls)
     del cx.callpre[name]
 
     lens = len_hyps(cx)
@@ -13421,7 +13549,12 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         body_s = (task_s["body"] if twin_body is None
                   else lower_lean.strip_lemma_calls(body))
         if not _lemmas_stated(task, body):
-            task, body = task_s, body_s
+            # the calls go, but their arguments are still evaluated (the certificates below replay a run,
+            # which skips both, so they keep the fully stripped pair)
+            owed = lower_lean._OwedArgs(task)
+            twin = None if twin_body is None else lower_lean.strip_lemma_calls(body, owed)
+            task = {k: v for k, v in lower_lean._strip_task(task, owed).items() if k != "lemmas"}
+            body = task["body"] if twin_body is None else twin
     if witness is not None:
         cert = (_v0_cert(task_s, body_s, witness)
                if task.get("t") == 0 else
