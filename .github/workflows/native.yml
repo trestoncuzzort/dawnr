@@ -12,6 +12,10 @@ on:
       - t/native_fixtures/**
       - t/native_models/**
       - t/build_certify_tools.sh
+      - t/py_sandbox.py
+      - t/check_scratch.py
+      - t/landlock_exec.py
+      - t/apparmor-bwrap.sh
       - .github/workflows/native.yml
   pull_request:
     branches: [main]
@@ -21,6 +25,10 @@ on:
       - t/native_fixtures/**
       - t/native_models/**
       - t/build_certify_tools.sh
+      - t/py_sandbox.py
+      - t/check_scratch.py
+      - t/landlock_exec.py
+      - t/apparmor-bwrap.sh
       - .github/workflows/native.yml
 
 permissions:
@@ -42,6 +50,14 @@ jobs:
       - name: install pytest
         run: python -m pip install pytest
 
+      - name: install the native sandbox
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bubblewrap gcc-multilib
+          sudo bash t/apparmor-bwrap.sh
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
+
       - name: install the pinned CBMC
         # The digest is the one GitHub publishes for this release asset, and the one recorded
         # in t/PREDICT-2026-11-05-native-cases.md. The gate refuses any other version.
@@ -61,10 +77,15 @@ jobs:
         working-directory: t
         run: |
           "$CBMC" --version
-          python -m pytest -q -p no:cacheprovider test_native_check.py test_native_case.py test_native_sample.py test_native_scaffold.py
+          python -m pytest -q -p no:cacheprovider test_native_check.py test_native_case.py test_native_sample.py test_native_scaffold.py test_native_closure.py
 
       - name: the C library models agree with this runner's C library
         run: python t/native_models/cross_check.py --out "$RUNNER_TEMP/models"
+
+      - name: the ILP32 compiler and sanitizer runtime are ready
+        working-directory: t
+        run: |
+          python -c 'import native_run; reason = native_run.unavailable(machine="ILP32"); assert not reason, reason'
 
       # CaDiCaL, because MiniSat takes about three times as long here. A different solver may find a different
       # witness, so the comparison asks only that a confirmed witness still exists. The sample runs each fix natively,
@@ -105,4 +126,4 @@ jobs:
 
       - name: the gate's controls without the tool
         working-directory: t
-        run: python -m pytest -q -p no:cacheprovider test_native_check.py test_native_case.py test_native_sample.py test_native_scaffold.py
+        run: python -m pytest -q -p no:cacheprovider test_native_check.py test_native_case.py test_native_sample.py test_native_scaffold.py test_native_closure.py

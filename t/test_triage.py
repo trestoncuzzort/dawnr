@@ -10,13 +10,16 @@ import tempfile
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import native_run
 import native_scaffold as scaffold
 import taste_check
 import triage
 
 CBMC = os.environ.get("CBMC", "")
 real = pytest.mark.skipif(not CBMC, reason="set CBMC to run the scan and the gate with the real tool")
-needs_gcc = pytest.mark.skipif(shutil.which("gcc") is None or os.name != "posix", reason="needs a native compiler")
+NATIVE_REASON = native_run.unavailable()
+needs_gcc = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
+pytestmark = needs_gcc  # a draft starts by preprocessing C, which runs as a confined native job
 
 SOURCE = """int last(const unsigned char *buf, unsigned long n)
 {

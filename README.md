@@ -277,6 +277,13 @@ jobs:
           repository: trestoncuzzort/dawnr
           ref: main
           path: .dawnr
+      - name: install the sandbox a C case runs in
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y bubblewrap
+          sudo bash .dawnr/t/apparmor-bwrap.sh
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
       - name: install the pinned CBMC
         run: |
           curl -fsSL -o cbmc.deb https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb
@@ -289,6 +296,9 @@ jobs:
               --out "$RUNNER_TEMP/cases/$(basename "$case")"
           done
 ```
+
+The gate compiles and runs the code of a case, so it runs it confined: in bubblewrap, with no network and no write
+access to the machine.
 
 A case pins exact copies of the function before and after the fix by SHA-256. Rerunning it keeps the evidence for a
 fix honest as dawnr, CBMC and the compiler change. When the function itself changes, rebuild the case from the new

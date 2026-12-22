@@ -1,0 +1,41 @@
+{
+  "case": "libcoap-opt-parse-delta",
+  "format": "dawnr-native-case-v1-suite",
+  "ok": true,
+  "rows": [
+    {
+      "confirmed_witnesses": 1,
+      "expected": "counterexample",
+      "ok": true,
+      "properties": 214,
+      "reason": "a checked property has a concrete failing trace",
+      "unit_sha256": "ab612a08745e102a0ef15915494cde84087d39531d8d5c4c3eb0d18170841883",
+      "unwind": 4,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "ok": true,
+      "properties": 207,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "unit_sha256": "3a01936617b93408f872b63500a023ebe5ef1c84c3b28a712bec0af287ebbb0c",
+      "unwind": 4,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "ok": true,
+      "properties": 207,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "7c511bbc4176c6d2f5a04b4163f1e79837f55247aca580c6a15e7e9761f3968c",
+      "unwind": 4,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    }
+  ],
+  "solver": "cadical"
+}

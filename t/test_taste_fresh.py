@@ -10,6 +10,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import native_run
 import native_scaffold as scaffold
 import taste_fresh as fresh
 
@@ -2075,7 +2076,8 @@ def test_sample_reads_the_limit_every_hundred_and_threads_does_too(tmp_path, cap
     assert counts["written"] == 102 and seen[0] == "rate_limit" and seen.count("rate_limit") == 2 and sleeps.times == [1010, 1010]
 
 
-needs_gcc = pytest.mark.skipif(sys.platform != "linux" or not shutil.which("gcc"), reason="needs linux with gcc (WSL)")
+NATIVE_REASON = native_run.unavailable()
+needs_gcc = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
 
 
 @needs_gcc

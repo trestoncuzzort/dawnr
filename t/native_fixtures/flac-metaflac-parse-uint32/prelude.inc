@@ -80,27 +80,27 @@ static FLAC__bool parse_uint32(const char *src, FLAC__uint32 *dest);
 static FLAC__bool parse_uint64(const char *src, FLAC__uint64 *dest);
 static FLAC__bool parse_add_padding(const char *in, unsigned *out);
 
-#ifdef __CPROVER__
-/* The model has no body for strspn, strtoul and strtoull, and its strlen adds goals that the assumption
- * coverage stage of the gate counts. It reads the four functions as the ones below.
- * The native replay of a counterexample is compiled without __CPROVER__ and calls the C library.
+/* The checker unit defines strspn, strtoul, strtoull and strlen with the bodies below. The
+ * native unit has no definitions and links the C library. Candidate calls keep the same names
+ * in both configurations.
  *
  * What the three functions of this case pass is a string of decimal digits: parse_uint32 and
  * parse_uint64 call strtoul and strtoull only after strspn has shown that every character is
  * a decimal digit and that there is at least one, and the harness calls parse_add_padding only
  * with such strings. The stand-ins cover that and no more.
  *
- * case_strtoull follows C11 7.22.1.4 (https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf)
+ * strtoull follows C11 7.22.1.4 (https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf)
  * for base 10 and a string that does not start with white space or a sign: the longest run of
  * decimal digits is the number, the end pointer is set after it (to the start when there is no
  * digit), and a number above ULLONG_MAX gives ULLONG_MAX. A string that starts with white
  * space or a sign fails the property case_strtoull.covered, and a base other than 10 fails the
  * property case_strtoull.base. unsigned long and unsigned long long have the same width on
- * LP64, so case_strtoul is case_strtoull.
+ * LP64, so strtoul delegates to strtoull.
  *
- * case_strspn is strspn (C11 7.24.5.6) for the accept set "0123456789" only; any other set
- * fails the property case_strspn.accept. case_strlen is strlen (C11 7.24.6.3). Every loop ends
+ * strspn follows C11 7.24.5.6 for the accept set "0123456789" only; any other set
+ * fails the property case_strspn.accept. strlen follows C11 7.24.6.3. Every loop ends
  * at the NUL byte of the string. */
+#ifdef __CPROVER__
 _Static_assert(sizeof(unsigned long) == sizeof(unsigned long long), "case_strtoul needs LP64");
 
 static int case_digit(char c)
@@ -108,7 +108,7 @@ static int case_digit(char c)
     return c >= '0' && c <= '9';
 }
 
-static size_t case_strlen(const char *s)
+size_t strlen(const char *s)
 {
     size_t n = 0;
     while (s[n] != '\0') {
@@ -117,7 +117,7 @@ static size_t case_strlen(const char *s)
     return n;
 }
 
-static size_t case_strspn(const char *s, const char *accept)
+size_t strspn(const char *s, const char *accept)
 {
     size_t n = 0;
     __CPROVER_assert(accept[0] == '0' && accept[1] == '1' && accept[2] == '2' && accept[3] == '3' &&
@@ -129,7 +129,7 @@ static size_t case_strspn(const char *s, const char *accept)
     return n;
 }
 
-static unsigned long long case_strtoull(const char *nptr, char **endptr, int base)
+unsigned long long strtoull(const char *nptr, char **endptr, int base)
 {
     unsigned long long value = 0;
     int saturated = 0;
@@ -154,13 +154,11 @@ static unsigned long long case_strtoull(const char *nptr, char **endptr, int bas
     return value;
 }
 
-static unsigned long case_strtoul(const char *nptr, char **endptr, int base)
+unsigned long strtoul(const char *nptr, char **endptr, int base)
 {
-    return (unsigned long)case_strtoull(nptr, endptr, base);
+    return (unsigned long)strtoull(nptr, endptr, base);
 }
-
-#define strlen(s) case_strlen(s)
-#define strspn(s, accept) case_strspn(s, accept)
-#define strtoul(nptr, endptr, base) case_strtoul(nptr, endptr, base)
-#define strtoull(nptr, endptr, base) case_strtoull(nptr, endptr, base)
 #endif
+
+/* A common declaration boundary keeps the following candidate attribution byte-identical. */
+;

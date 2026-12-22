@@ -1,0 +1,83 @@
+{
+  "case": "betaflight-uvarint-encode",
+  "format": "dawnr-native-case-v1-suite",
+  "memory_limit_mb": 4096,
+  "ok": true,
+  "resources": {
+    "gate_wall_seconds": 6.8,
+    "payload_wall_seconds": 2.91,
+    "peak_service_cgroup_memory_mb": 39.9,
+    "service_cgroup_cpu_seconds": 2.41
+  },
+  "rows": [
+    {
+      "confirmed_witnesses": 2,
+      "expected": "counterexample",
+      "ok": true,
+      "properties": 86,
+      "reason": "a checked property has a concrete failing trace",
+      "resources": {
+        "gate_wall_seconds": 1.7,
+        "payload_wall_seconds": 0.72,
+        "peak_service_cgroup_memory_mb": 39.9,
+        "service_cgroup_cpu_seconds": 0.6
+      },
+      "unit_sha256": "f8a73d0e065e869bfa3d5944ebd60357a49e369581f7fb6ef1fc12bee5b5c69e",
+      "unwind": 6,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "ok": true,
+      "properties": 86,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "resources": {
+        "gate_wall_seconds": 1.7,
+        "payload_wall_seconds": 0.76,
+        "peak_service_cgroup_memory_mb": 39.67,
+        "service_cgroup_cpu_seconds": 0.64
+      },
+      "unit_sha256": "6f742bfc6f06bb4a431ff175872e2ce8f5a18775dfb770e89254d8e2bc4be1b7",
+      "unwind": 6,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "ok": true,
+      "properties": 84,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "resources": {
+        "gate_wall_seconds": 1.7,
+        "payload_wall_seconds": 0.71,
+        "peak_service_cgroup_memory_mb": 38.26,
+        "service_cgroup_cpu_seconds": 0.56
+      },
+      "unit_sha256": "0f081948bc693ea6d234b3c85801e7d42962a5568372dd03ecf1d4189dc40eb1",
+      "unwind": 6,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "incomplete or vacuous",
+      "ok": true,
+      "properties": 86,
+      "reason": "unwinding or another property is unresolved",
+      "resources": {
+        "gate_wall_seconds": 1.7,
+        "payload_wall_seconds": 0.72,
+        "peak_service_cgroup_memory_mb": 38.28,
+        "service_cgroup_cpu_seconds": 0.61
+      },
+      "unit_sha256": "6f742bfc6f06bb4a431ff175872e2ce8f5a18775dfb770e89254d8e2bc4be1b7",
+      "unwind": 1,
+      "variant": "fixed",
+      "verdict": "incomplete"
+    }
+  ],
+  "solver": "minisat2"
+}

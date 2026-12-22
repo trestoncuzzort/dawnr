@@ -33,13 +33,18 @@ import native_case
 out = pathlib.Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 case = native_case.load(root)
+standin_prelude = case["prelude"].replace(
+    "#ifdef __CPROVER__",
+    "#define isprint case_isprint\n#define snprintf case_snprintf\n#ifdef __CPROVER__",
+    1,
+)
 
 standin = r'''#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #define __CPROVER__ 1
-''' + case["prelude"] + r'''
+''' + standin_prelude + r'''
 #undef snprintf
 #undef isprint
 static unsigned long long runs, bad;
