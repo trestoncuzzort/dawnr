@@ -533,20 +533,21 @@ def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]
     """Ask GCC to retain candidate directives, then enforce the allowed complement and the line record GCC keeps.
 
     In this mode GCC keeps backslash-newlines as written and does not join them, so the audit copy joins them
-    first. A directive split across lines then reads as one record, as it does in the real compile. The copy is
-    named from the candidate's SHA-256 and ends with an identifier the candidate cannot contain, so the physical
-    line of that identifier shows whether the candidate moved the line count. A marker that names another file,
-    moves the count backward, or leaves the identifier off its line is refused.
+    first. A directive split across lines then reads as one record, as it does in the real compile. GCC also acts
+    on a directive only when `#` is in the first column, so every line of the copy is indented: each directive the
+    candidate wrote comes back as text to be judged, and the only markers left are the ones GCC adds for long gaps.
+    The copy is named from the candidate's SHA-256 and ends with an identifier the candidate cannot contain. A
+    marker that names another file, moves the count backward, or leaves the identifier off its line is refused.
     """
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     audited = f"audit-{digest[:24]}.c"
-    joined = ESCAPED_NEWLINE.sub("", text)
+    joined = ESCAPED_NEWLINE.sub("", text.removeprefix("\ufeff"))
     identifier, salt = f"DAWNR_AUDIT_END_{digest[:24]}", 0
     while identifier in joined:
         salt += 1
         identifier = f"DAWNR_AUDIT_END_{digest[:24]}_{salt}"
     body = joined if not joined or joined.endswith("\n") else joined + "\n"
-    (root / audited).write_text(body + identifier + "\n", encoding="utf-8")
+    (root / audited).write_text("".join(f" {line}\n" for line in [*source_lines(body), identifier]), encoding="utf-8")
     try:
         audit = subprocess.run([*flags, "-E", "-fpreprocessed", "-dI", audited], cwd=root, env=env,
                                capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=30)
@@ -570,7 +571,7 @@ def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]
             raise ValueError(f"candidate preprocessing control is unsupported: {directive.group(1)}")
         if NUMERIC_RECORD.match(line):
             raise ValueError("candidate preprocessing control is unsupported: line")
-        if line == identifier:
+        if line.strip() == identifier:
             if next_line != expected:
                 raise ValueError("candidate preprocessing control is unsupported: line")
             found = True

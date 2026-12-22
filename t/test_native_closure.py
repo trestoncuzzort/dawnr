@@ -67,7 +67,7 @@ int f(void) { return VALUE; }
         ("error", "#error stop\nint f(void) { return 0; }\n"),
         ("warning", "#warning stop\nint f(void) { return 0; }\n"),
         ("ident", '#ident "candidate"\nint f(void) { return 0; }\n'),
-        ("ident", '#sccs "candidate"\nint f(void) { return 0; }\n'),
+        ("sccs", '#sccs "candidate"\nint f(void) { return 0; }\n'),
         ("assert", "#assert candidate(value)\nint f(void) { return 0; }\n"),
         ("unassert", "#unassert candidate\nint f(void) { return 0; }\n"),
         ("frobnicate", "#frobnicate value\nint f(void) { return 0; }\n"),
@@ -171,6 +171,8 @@ LINE_MOVING_SHAPES = {
     "marker_candidate_file": '# 7 "candidate.c"\nint f(void) { return 0; }\n',
     "marker_no_file_name": "# 7\nint f(void) { return 0; }\n",
     "marker_pair_shift_and_restore": "int a;\n# 40\nint b;\n# 3\nint f(void) { return 0; }\n",
+    "marker_forward_pair_restoring_count": "int a;\n# 20\nint b;\n" + "\n" * 37 + "# 41\nint f(void) { return 0; }\n",
+    "marker_equal_to_true_line": "int a;\n# 3\nint f(void) { return 0; }\n",
     "line_after_long_comment": "/*\n" + LONG_GAP + " */\n#line 1\nint f(void) { return 0; }\n",
     "line_before_later_long_comment": "#line 1\nint f(void) { return 0; }\n/*\n" + LONG_GAP + " */\n",
     "line_inside_inactive_if0": "#if 0\n#line 9\n#endif\nint f(void) { return 0; }\n",
@@ -190,6 +192,7 @@ INDENT_AND_SPLICE_ACCEPTED = {
     "stringize_indented_continuation": "#define S(x) \\\n  #x\nint f(void) { return 0; }\n",
     "paste_at_continuation_start": "#define P(a, b) a \\\n## b\nint f(void) { return 0; }\n",
     "indented_define": "  #define Q 1\nint f(void) { return 0; }\n",
+    "comment_line_starting_with_a_numeric_marker": "/* list\n# 5 items\n*/\nint f(void) { return 0; }\n",
     "define_spliced_keyword": "#def\\\nine Q 1\nint f(void) { return 0; }\n",
     "hash_comment_if": "#/**/if 1\n#endif\nint f(void) { return 0; }\n",
     "include_text_in_string": 'const char *s = "#include <limits.h>";\nint f(void) { return 0; }\n',
@@ -291,7 +294,7 @@ def test_current_native_evidence_and_documented_counts_match_the_baselines():
                 row["native_preprocessed_sha256"] for row in suites[entry["case"]]["rows"]
             ]
     words = (evidence_root / "README.md").read_text()
-    assert "All nine fixture suites pass" in words
+    assert "All twelve fixture suites pass" in words
     assert f"records {evidence['rows_compared']} active baseline rows" in words
 
 
