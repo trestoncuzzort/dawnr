@@ -1,0 +1,343 @@
+{
+ "fn": "gcd_extended",
+ "tests": [
+  "assert gcd_extended(2, 2) == (2, 1, 0)",
+  "assert gcd_extended(0, 0) == (0, 0, 1)",
+  "assert gcd_extended(1, 1) == (1, 1, 0)",
+  "assert gcd_extended(5, 5) == (5, 1, 0)",
+  "assert gcd_extended(-1, -1) == (-1, 1, 0)",
+  "assert gcd_extended(10, 10) == (10, 1, 0)"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: budget)",
+  "answer 2: fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: it returns [2, 0, 1])",
+  "answer 4: fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: budget)",
+  "answer 5: not well formed (unbound var b)",
+  "answer 3: it does not answer as your function does (`gcd_extended(*[3, 1]) == (1, 1, -1)` is the program's answer, not yours)",
+  "specification 2: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1: `len(r) == 3; r[0] == gcds(a, m); r[0] >= 0; r[0] > 0 ==> a % r[0] == 0 and m % r[0] == 0; r[0] > 0 ==> (forall d in [1, r[0]) . a % d == 0 and m % d == 0 ==> false); a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(2, 2) == (2, 1, 0)`",
+  "specification 3: `len(r) == 3; r[0] == 0 or r[0] == 1 or r[0] == -1; r[1] >= 0; r[2] >= 0; a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(2, 2) == (2, 1, 0)`",
+  "answer 5, asked again: fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: it returns [2, 0, 1])",
+  "specification 2, asked again: `len(r) == 3; r[0] == gcd(a, m); a * r[1] + m * r[2] == r[0]`: some supplied examples could not be checked"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: it returns [2, 0, 1])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var b)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`gcd_extended(*[3, 1]) == (1, 1, -1)` is the program's answer, not yours)",
+   "inputs": 204,
+   "first": "assert gcd_extended(*[3, 1]) == (1, 1, -1)",
+   "seeding": {
+    "attempted": 443,
+    "already drawn": 109,
+    "added": 160,
+    "mined literals": 23,
+    "probed literals": 23,
+    "skipped literals": {},
+    "skipped inputs": {
+     "self-call depth": 174
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == 3; r[0] == gcds(a, m); r[0] >= 0; r[0] > 0 ==> a % r[0] == 0 and m % r[0] == 0; r[0] > 0 ==> (forall d in [1, r[0]) . a % d == 0 and m % d == 0 ==> false); a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(2, 2) == (2, 1, 0)`",
+   "at": "gcd_extended(2, 2) == (2, 1, 0)",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 36
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == 3; r[0] == 0 or r[0] == 1 or r[0] == -1; r[1] >= 0; r[2] >= 0; a * r[1] + m * r[2] == r[0]` is false at your function's own answer `gcd_extended(2, 2) == (2, 1, 0)`",
+   "at": "gcd_extended(2, 2) == (2, 1, 0)",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 43
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd_extended(2, 2) == (2, 1, 0)`: it returns [2, 0, 1])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "specification check",
+   "reason": "`len(r) == 3; r[0] == gcd(a, m); a * r[1] + m * r[2] == r[0]`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 92,
+    "outside_requires": 0,
+    "unjudged_draws": 8,
+    "mutants_rejected": 653,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 246,
+    "cross_accepted": 4,
+    "cross_completeness": 0.984,
+    "cross_witness": {
+     "args": [
+      1,
+      1
+     ],
+     "reference_said": [
+      1,
+      1,
+      0
+     ],
+     "also_accepts": [
+      1,
+      0,
+      1
+     ],
+     "which_is_the_answer_for": [
+      3,
+      1
+     ]
+    }
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 36
+   },
+   "spec": "t 1\ngate recursion\ntask f(a: int, m: int) returns (r: seq)\n  requires a >= 0\n  requires m >= 0\n  ensures len(r) == 3\n  ensures r[0] == gcds(a, m)\n  ensures r[0] >= 0\n  ensures r[0] > 0 ==> a % r[0] == 0 and m % r[0] == 0\n  ensures r[0] > 0 ==> (forall d in [1, r[0]) . a % d == 0 and m % d == 0 ==> false)\n  ensures a * r[1] + m * r[2] == r[0]\n  decreases a + m\nspec fun gcds(a: int, b: int): int\n  decreases a + b\n= if a == 0 then b else gcds(b % a, a)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 43
+   },
+   "spec": "t 1\ntask f(a: int, m: int) returns (r: seq)\n  ensures len(r) == 3\n  ensures r[0] == 0 or r[0] == 1 or r[0] == -1\n  ensures r[1] >= 0\n  ensures r[2] >= 0\n  ensures a * r[1] + m * r[2] == r[0]\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 43
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(a: int, m: int) returns (r: seq)\n  ensures len(r) == 3\n  ensures r[0] == gcd(a, m)\n  ensures a * r[1] + m * r[2] == r[0]\nspec fun gcd(a: int, b: int): int\n  decreases if a >= 0 then if b >= 0 then a + b else -a + b else if b >= 0 then a - b else -a - b\n= if a == 0 then b else if b == 0 then a else if a >= 0 and b >= 0 then if a > b then gcd(a - b, b) else if b > a then gcd(a, b - a) else a else if a >= 0 then gcd(a, b + a) else if b >= 0 then gcd(a + b, b) else gcd(a + b, a + b)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 92,
+     "outside_requires": 0,
+     "unjudged_draws": 8,
+     "mutants_rejected": 653,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 246,
+     "cross_accepted": 4,
+     "cross_completeness": 0.984,
+     "cross_witness": {
+      "args": [
+       1,
+       1
+      ],
+      "reference_said": [
+       1,
+       1,
+       0
+      ],
+      "also_accepts": [
+       1,
+       0,
+       1
+      ],
+      "which_is_the_answer_for": [
+       3,
+       1
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`gcd_extended(2, 2) == (2, 1, 0)`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 97,
+     "outside_requires": 0,
+     "unjudged_draws": 3,
+     "mutants_rejected": 691,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 262,
+     "cross_accepted": 4,
+     "cross_completeness": 0.985,
+     "cross_witness": {
+      "args": [
+       1,
+       1
+      ],
+      "reference_said": [
+       1,
+       1,
+       0
+      ],
+      "also_accepts": [
+       1,
+       0,
+       1
+      ],
+      "which_is_the_answer_for": [
+       3,
+       1
+      ]
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 53,
+      "outside_requires": 0,
+      "unjudged_draws": 7,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 378,
+      "mutants_accepted": 0,
+      "cross_rejected": 151,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 53,
+     "outside_requires": 0,
+     "unjudged_draws": 7,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 378,
+     "mutants_accepted": 0,
+     "cross_rejected": 151,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 2,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

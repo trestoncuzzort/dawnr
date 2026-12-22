@@ -63,6 +63,9 @@ is the recommended path; rootless chroot is measured dead on this box.
 
 ## What is arm64-specific, file by file
 
+This list describes the scripts of the 0.1 build (2026-08-31). `driver.sh` has since changed what it needs, and the
+chain scripts were not changed with it (the README's layout table says which scripts call it as it is now).
+
 Reusable verbatim (measured: zero arch references): `driver.sh`,
 `chain7.sh`, `chain8.sh`, `chain-home.sh`, `bundle_receipts.py`, and the
 overrides `02-pkgmgt`, `04-symlinks`, `05-network`, `06-createfiles`,

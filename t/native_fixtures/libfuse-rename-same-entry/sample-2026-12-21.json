@@ -1,0 +1,25 @@
+{
+  "format": "dawnr-native-case-v1-sample",
+  "case": "libfuse-rename-same-entry",
+  "what": "python3 t/native_sample.py CASE --variant VARIANT --count 200000: the harness run natively on the real code under ASan and UBSan; a draw that an assumption of the harness refuses is counted as rejected",
+  "variants": {
+    "original": {
+      "status": "failed_assertions",
+      "draws": 200000,
+      "reached_the_end": 27547,
+      "rejected": 172453,
+      "failed_assertions": 3310,
+      "failed_properties": [
+        "rename.does_not_wait_for_its_own_lock"
+      ]
+    },
+    "fixed": {
+      "status": "no_failure",
+      "draws": 200000,
+      "reached_the_end": 27547,
+      "rejected": 172453,
+      "failed_assertions": 0,
+      "failed_properties": []
+    }
+  }
+}

@@ -147,3 +147,35 @@ def test_the_command_exits_zero_only_with_an_answer(tmp_path, monkeypatch, capsy
 def test_the_grammar_ends_the_working_at_its_first_assignment_to_answer():
     assert calc.GRAMMAR.startswith('root ::= step{0,20} "answer = " expr "\\n"\n')
     assert "assign ::= target " in calc.GRAMMAR and 'target ::= [b-z] rest | "a" (' in calc.GRAMMAR
+
+
+@pytest.mark.parametrize("reply, want", [
+    ("#### -$5", -5), ("#### $-5", -5), ("#### \u22125", -5), ("#### 3/4", Fraction(3, 4)), ("#### 3 1/2", Fraction(7, 2)), ("#### 1.2 million", 1200000), ("#### $1,250.50", Fraction("1250.5")),
+    ("#### .5", Fraction(1, 2)), ("#### 5 - 3", 5), ("so 9 * 2 = 18", 18), ("10 - 4", 4), ("x = 5-3 is 2.", 2),
+    ("#### 1,5", None), ("#### (5)", None), ("#### 2026-12-19", None), ("#### 10:30", None), ("#### 1 250", None), ("#### 10-12", None), ("#### 1/0", None), ("none", None)])
+def test_the_stated_number_is_read_whole_or_not_at_all(reply, want):
+    """`#### 3/4` was read as 3, `#### -$5` as 5 and `#### 2026-12-19` as 2026."""
+    assert calc.reasoned_number(reply) == want
+
+
+def test_digits_are_shown_exactly():
+    assert [calc.show(Fraction(x)) for x in ("12345678901234567.25", "123456789012345678.5", "-1/8", "0.05", "5")] == ["12345678901234567.25", "123456789012345678.5", "-0.125", "0.05", "5"]
+    assert calc.show(Fraction(1, 3)) == "1/3 (about 0.3333)" and calc.show(Fraction(-2, 3)) == "-2/3 (about -0.6667)"
+
+
+@pytest.mark.parametrize("working", ["answer = 0x10", "answer = min(5)", "answer = round(3.14159, 1.9)", "answer = 1e999999999", "a = 10**64\nb = a**64\nanswer = b**64",
+                                     "answer = " + "(" * 300 + "1" + ")" * 300, "answer = " + "9" * 5000, "answer = \x00"])
+def test_a_working_this_cannot_show_is_unusable_and_never_a_crash(working):
+    with pytest.raises(calc.Unusable):
+        calc.evaluate(working + "\n")
+
+
+def test_reasoning_cut_at_the_length_limit_has_no_result():
+    """The last number of an unfinished reasoning was taken for what it ends on."""
+    seen = []
+
+    def post(_url, body):
+        seen.append(body)
+        return {"choices": [{"message": {"content": "16 eggs, 3 + 4 = 7 are eaten"}, "finish_reason": "length"}]}
+    r = calc.calc("h:1", EGGS, 3, 1, post=post)
+    assert r["answer"] is None and "cut off at the length limit" in r["why"] and len(seen) == 1

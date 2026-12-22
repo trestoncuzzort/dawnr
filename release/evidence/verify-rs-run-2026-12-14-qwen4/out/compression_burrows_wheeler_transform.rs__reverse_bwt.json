@@ -1,0 +1,80 @@
+{
+ "fn": "reverse_bwt",
+ "tests": [
+  "assert reverse_bwt('racecar', 3) == 'cececec'",
+  "assert reverse_bwt('Hello World', 5) == 'lWldroeH lW'",
+  "assert reverse_bwt('Hello World', 1) == 'H lWldroeH '",
+  "assert reverse_bwt('racecar', 0) == 'aaraara'",
+  "assert reverse_bwt('ab', 0) == 'aa'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert reverse_bwt('racecar', 3) == 'cececec'`: it returns [101, 99, 97, 114, 114, 97, 99, 0])",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: fails a test (`assert reverse_bwt('racecar', 3) == 'cececec'`: it returns [101, 97, 99, 114, 114, 114, 114])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: not well formed (r[...] := writes r, not an array parameter named in modifies)",
+  "specification 1: it does not parse (expected '{', found 'rot' [Stmt])",
+  "specification 2: it does not parse ('var' does not start an expression [Expr])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert reverse_bwt('racecar', 3) == 'cececec'`: it returns [101, 99, 97, 114, 114, 97, 99, 0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert reverse_bwt('racecar', 3) == 'cececec'`: it returns [101, 97, 99, 114, 114, 114, 114])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (r[...] := writes r, not an array parameter named in modifies)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'rot' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

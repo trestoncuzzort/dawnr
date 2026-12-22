@@ -1,0 +1,83 @@
+{
+ "fn": "binary_search",
+ "tests": [
+  "assert binary_search(2, [1, 2, 3]) == 1",
+  "assert binary_search(0, []) == None",
+  "assert binary_search(1, [1]) == 0",
+  "assert binary_search(5, [3, 1, 2]) == None",
+  "assert binary_search(-1, [2, 2]) == None",
+  "assert binary_search(10, [-1, 5, 0, 4]) == None"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert binary_search(0, []) == None`: type)",
+  "answer 2: does not parse (unexpected character '!' [Id])",
+  "answer 3: fails a test (`assert binary_search(0, []) == None`: type)",
+  "answer 4: not well formed (unbound var Nothing)",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert binary_search(0, []) == None`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert binary_search(0, []) == None`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,376 @@
+{
+ "fn": "lowbit",
+ "tests": [
+  "assert lowbit(2) == 2",
+  "assert lowbit(1) == 1",
+  "assert lowbit(5) == 1",
+  "assert lowbit(10) == 2",
+  "assert lowbit(3) == 1",
+  "assert lowbit(7) == 1"
+ ],
+ "refused": [
+  "answer 2: fails a test (`assert lowbit(2) == 2`: it returns 1)",
+  "answer 3: does not parse (unexpected character '&' [Id])",
+  "answer 4: not well formed (task decreases without a self-call)",
+  "answer 1: `r > 0; x % r == 0; r > 1 ==> r / 2 % 2 == 0` is false at your function's own answer `lowbit(2) == 2`",
+  "answer 5: `r > 0; x % r == 0; r / 2 == 0 or x % (r / 2) != 0` is false at your function's own answer `lowbit(2) == 2`",
+  "specification 2: `r > 0; x % r == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+  "specification 1: `r > 0; x % r == 0; x / r % 2 == 1`: weak specification",
+  "specification 3, body 1: not well formed",
+  "specification 3, body 2: not well formed",
+  "specification 3, body 3: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert lowbit(2) == 2`: it returns 1)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r > 0; x % r == 0; r > 1 ==> r / 2 % 2 == 0` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      2
+     ],
+     "expected": 2
+    },
+    "points_total": 6,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     2
+    ],
+    "reference_said": 2,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r > 0; x % r == 0; r / 2 == 0 or x % (r / 2) != 0` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      2
+     ],
+     "expected": 2
+    },
+    "points_total": 6,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     2
+    ],
+    "reference_said": 2,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r > 0; x % r == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9583333333333334,
+    "tests": 6,
+    "mutants": 48
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r > 0; x % r == 0; x / r % 2 == 1`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "returns its first argument",
+    "lazy_programs_tried": 6,
+    "wrong_at_points": 4,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 86,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 701,
+    "mutants_accepted": 35,
+    "completeness": 0.952,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 1,
+     "also_accepts": 3
+    },
+    "cross_rejected": 142,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 14,
+    "domain_admitted": 0,
+    "reference_ran": 86,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9583333333333334,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate recursion\ntask f(x: int) returns (r: int)\n  requires x > 0\n  ensures r > 0\n  ensures x % r == 0\n  ensures x / r % 2 == 1\n  decreases x\nspec fun lowbit_spec(x: int): int\n  decreases x\n= if x % 2 == 1 then 1 else lowbit_spec(x / 2) * 2\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "returns its first argument",
+     "lazy_programs_tried": 6,
+     "wrong_at_points": 4,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 701,
+     "mutants_accepted": 35,
+     "completeness": 0.952,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 1,
+      "also_accepts": 3
+     },
+     "cross_rejected": 142,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9583333333333334,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ntask f(x: int) returns (r: int)\n  requires x > 0\n  ensures r > 0\n  ensures x % r == 0\n  ensures forall k in [1, r) . x % k != 0\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate recursion\ntask f(x: int) returns (r: int)\n  requires x > 0\n  ensures r == lowbit_spec(x)\nspec fun lowbit_spec(x: int): int\n  decreases x\n= if x % 2 == 1 then 1 else 2 * lowbit_spec(x / 2)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 736,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 142,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 561,
+      "mutants_accepted": 0,
+      "cross_rejected": 118,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 561,
+     "mutants_accepted": 0,
+     "cross_rejected": 118,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       2
+      ],
+      "expected": 2
+     },
+     "points_total": 6,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       2
+      ],
+      "expected": 2
+     },
+     "points_total": 6,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

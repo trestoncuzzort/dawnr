@@ -1,0 +1,392 @@
+{
+ "fn": "int_to_roman",
+ "tests": [
+  "assert int_to_roman(2) == 'II'",
+  "assert int_to_roman(1) == 'I'",
+  "assert int_to_roman(5) == 'V'",
+  "assert int_to_roman(10) == 'X'",
+  "assert int_to_roman(3) == 'III'",
+  "assert int_to_roman(7) == 'VII'"
+ ],
+ "refused": [
+  "answer 2: not well formed (task decreases without a self-call)",
+  "answer 3: not well formed (task decreases without a self-call)",
+  "answer 4: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 5: not well formed (* wants all ints or all reals (not ['seq', 'int']); write real(x) to convert)",
+  "answer 1: no prover proved it",
+  "specification 1, body 1: does not parse",
+  "specification 1, body 2: not well formed",
+  "specification 1, body 3: does not parse",
+  "specification 2, body 1: fails a test",
+  "specification 2, body 2: fails a test",
+  "specification 2, body 3: does not parse",
+  "specification 3, body 1: does not parse",
+  "specification 3, body 2: does not parse",
+  "specification 3, body 3: does not parse"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (* wants all ints or all reals (not ['seq', 'int']); write real(x) to convert)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: seq)\n  requires number >= 1\n  requires number <= 3999\n  ensures r == roman(number)\nspec fun roman(n: int): seq\n  decreases n\n= if n >= 1000 then [77] + roman(n - 1000) else if n >= 900 then [67, 77] + roman(n - 900) else if n >= 500 then [68] + roman(n - 500) else if n >= 400 then [67, 68] + roman(n - 400) else if n >= 100 then [67] + roman(n - 100) else if n >= 90 then [88, 67] + roman(n - 90) else if n >= 50 then [76] + roman(n - 50) else if n >= 40 then [88, 76] + roman(n - 40) else if n >= 10 then [88] + roman(n - 10) else if n >= 9 then [73, 88] + roman(n - 9) else if n >= 5 then [86] + roman(n - 5) else if n >= 4 then [73, 86] + roman(n - 4) else if n >= 1 then [73] + roman(n - 1) else []\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate recursion\ntask f(number: int) returns (r: seq)\n  requires number >= 1\n  requires number <= 3999\n  ensures r == roman(number)\n  decreases number\nspec fun roman(n: int): seq\n  decreases n\n= if n >= 1000 then [77] + roman(n - 1000) else if n >= 900 then [67, 77] + roman(n - 900) else if n >= 500 then [68] + roman(n - 500) else if n >= 400 then [67, 68] + roman(n - 400) else if n >= 100 then [67] + roman(n - 100) else if n >= 90 then [88, 67] + roman(n - 90) else if n >= 50 then [76] + roman(n - 50) else if n >= 40 then [88, 76] + roman(n - 40) else if n >= 10 then [88] + roman(n - 10) else if n >= 9 then [73, 88] + roman(n - 9) else if n >= 5 then [86] + roman(n - 5) else if n >= 4 then [73, 86] + roman(n - 4) else if n >= 1 then [73] + roman(n - 1) else []\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: seq)\n  requires number >= 1 and number <= 3999\n  ensures r == roman_rep(number)\nspec fun roman_rep(n: int): seq\n  decreases n\n= if n >= 1000 then [77] + roman_rep(n - 1000) else if n >= 900 then [67, 77] + roman_rep(n - 900) else if n >= 500 then [68] + roman_rep(n - 500) else if n >= 400 then [67, 68] + roman_rep(n - 400) else if n >= 100 then [67] + roman_rep(n - 100) else if n >= 90 then [88, 67] + roman_rep(n - 90) else if n >= 50 then [76] + roman_rep(n - 50) else if n >= 40 then [88, 76] + roman_rep(n - 40) else if n >= 10 then [88] + roman_rep(n - 10) else if n >= 9 then [73, 88] + roman_rep(n - 9) else if n >= 5 then [86] + roman_rep(n - 5) else if n >= 4 then [73, 86] + roman_rep(n - 4) else if n >= 1 then [73] + roman_rep(n - 1) else []\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 9,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

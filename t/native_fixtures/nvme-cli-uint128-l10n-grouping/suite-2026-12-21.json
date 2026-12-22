@@ -1,0 +1,51 @@
+{
+  "case": "nvme-cli-uint128-l10n-grouping",
+  "format": "dawnr-native-case-v1-suite",
+  "ok": true,
+  "rows": [
+    {
+      "confirmed_witnesses": 1,
+      "expected": "counterexample",
+      "ok": true,
+      "properties": 348,
+      "reason": "a checked property has a concrete failing trace",
+      "unit_sha256": "8f05595ddd0a88854d1d182d8f480696a2662506b4f04c554ba58d69bc1c0acd",
+      "unwind": 2,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "ok": true,
+      "properties": 348,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "unit_sha256": "81fdd189462a252406912d68fdb195ca803112b693f303070f8cae8e3c3c4b3a",
+      "unwind": 2,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "ok": true,
+      "properties": 342,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "bc5f27cb60e81c32b497d6ec12417aba23c955daeb6489ce405130955f5b55d5",
+      "unwind": 2,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "incomplete or vacuous",
+      "ok": true,
+      "properties": 345,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "81fdd189462a252406912d68fdb195ca803112b693f303070f8cae8e3c3c4b3a",
+      "unwind": 1,
+      "variant": "fixed",
+      "verdict": "vacuous"
+    }
+  ]
+}

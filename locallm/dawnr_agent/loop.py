@@ -292,7 +292,7 @@ class ModelPlanner:
         if m:
             try:
                 obj = json.loads(m.group(1))
-            except ValueError as e:
+            except (ValueError, RecursionError) as e:
                 raise PlanError(f"the plan call's arguments are not JSON: {e}") from None
             return Plan.from_json(obj)
         return Finish((text or "").strip())

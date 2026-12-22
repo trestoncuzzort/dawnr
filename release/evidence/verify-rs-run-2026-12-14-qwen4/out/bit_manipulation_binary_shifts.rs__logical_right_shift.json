@@ -1,0 +1,229 @@
+{
+ "fn": "logical_right_shift",
+ "tests": [
+  "assert logical_right_shift(2, 2) == '0b0'",
+  "assert logical_right_shift(0, 0) == '0b0'",
+  "assert logical_right_shift(1, 1) == '0b0'",
+  "assert logical_right_shift(5, 5) == '0b0'",
+  "assert logical_right_shift(10, 10) == '0b0'",
+  "assert logical_right_shift(3, 3) == '0b0'"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: not well formed (task decreases without a self-call)",
+  "answer 4: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 5: does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1: `r == [48, 98] + tostr(number / (1 * (if shift_amount == 0 then 1 else 2) * (if shift_amount <= 1 then 1 else 2) * (if shift_amount <= 2 then 1 else 2) * (if shift_amount <= 3 then 1 else 2) * (if shift_amount <= 4 then 1 else 2) * (if shift_amount <= 5 then 1 else 2) * (if shift_amount <= 6 then 1 else 2) * (if shift_amount <= 7 then 1 else 2) * (if shift_amount <= 8 then 1 else 2) * (if shift_amount <= 9 then 1 else 2) * (if shift_amount <= 10 then 1 else 2) * (if shift_amount <= 11 then 1 else 2) * (if shift_amount <= 12 then 1 else 2) * (if shift_amount <= 13 then 1 else 2) * (if shift_amount <= 14 then 1 else 2) * (if shift_amount <= 15 then 1 else 2) * (if shift_amount <= 16 then 1 else 2) * (if shift_amount <= 17 then 1 else 2) * (if shift_amount <= 18 then 1 else 2) * (if shift_amount <= 19 then 1 else 2) * (if shift_amount <= 20 then 1 else 2) * (if shift_amount <= 21 then 1 else 2) * (if shift_amount <= 22 then 1 else 2) * (if shift_amount <= 23 then 1 else 2) * (if shift_amount <= 24 then 1 else 2) * (if shift_amount <= 25 then 1 else 2) * (if shift_amount <= 26 then 1 else 2) * (if shift_amount <= 27 then 1 else 2) * (if shift_amount <= 28 then 1 else 2) * (if shift_amount <= 29 then 1 else 2) * (if shift_amount <= 30 then 1 else 2)))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+  "specification 2, body 1: no prover proved it",
+  "specification 2, body 2: fails a test",
+  "specification 2, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r == [48, 98] + tostr(number / (1 * (if shift_amount == 0 then 1 else 2) * (if shift_amount <= 1 then 1 else 2) * (if shift_amount <= 2 then 1 else 2) * (if shift_amount <= 3 then 1 else 2) * (if shift_amount <= 4 then 1 else 2) * (if shift_amount <= 5 then 1 else 2) * (if shift_amount <= 6 then 1 else 2) * (if shift_amount <= 7 then 1 else 2) * (if shift_amount <= 8 then 1 else 2) * (if shift_amount <= 9 then 1 else 2) * (if shift_amount <= 10 then 1 else 2) * (if shift_amount <= 11 then 1 else 2) * (if shift_amount <= 12 then 1 else 2) * (if shift_amount <= 13 then 1 else 2) * (if shift_amount <= 14 then 1 else 2) * (if shift_amount <= 15 then 1 else 2) * (if shift_amount <= 16 then 1 else 2) * (if shift_amount <= 17 then 1 else 2) * (if shift_amount <= 18 then 1 else 2) * (if shift_amount <= 19 then 1 else 2) * (if shift_amount <= 20 then 1 else 2) * (if shift_amount <= 21 then 1 else 2) * (if shift_amount <= 22 then 1 else 2) * (if shift_amount <= 23 then 1 else 2) * (if shift_amount <= 24 then 1 else 2) * (if shift_amount <= 25 then 1 else 2) * (if shift_amount <= 26 then 1 else 2) * (if shift_amount <= 27 then 1 else 2) * (if shift_amount <= 28 then 1 else 2) * (if shift_amount <= 29 then 1 else 2) * (if shift_amount <= 30 then 1 else 2)))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+   "at": "logical_right_shift(2, 0) == '0b10'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     2,
+     0
+    ],
+    "reference_said": "0b10",
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 42
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires number >= 0\n  requires shift_amount >= 0\n  ensures r == [48, 98] + tostr(number / (1 * (if shift_amount == 0 then 1 else 2) * (if shift_amount <= 1 then 1 else 2) * (if shift_amount <= 2 then 1 else 2) * (if shift_amount <= 3 then 1 else 2) * (if shift_amount <= 4 then 1 else 2) * (if shift_amount <= 5 then 1 else 2) * (if shift_amount <= 6 then 1 else 2) * (if shift_amount <= 7 then 1 else 2) * (if shift_amount <= 8 then 1 else 2) * (if shift_amount <= 9 then 1 else 2) * (if shift_amount <= 10 then 1 else 2) * (if shift_amount <= 11 then 1 else 2) * (if shift_amount <= 12 then 1 else 2) * (if shift_amount <= 13 then 1 else 2) * (if shift_amount <= 14 then 1 else 2) * (if shift_amount <= 15 then 1 else 2) * (if shift_amount <= 16 then 1 else 2) * (if shift_amount <= 17 then 1 else 2) * (if shift_amount <= 18 then 1 else 2) * (if shift_amount <= 19 then 1 else 2) * (if shift_amount <= 20 then 1 else 2) * (if shift_amount <= 21 then 1 else 2) * (if shift_amount <= 22 then 1 else 2) * (if shift_amount <= 23 then 1 else 2) * (if shift_amount <= 24 then 1 else 2) * (if shift_amount <= 25 then 1 else 2) * (if shift_amount <= 26 then 1 else 2) * (if shift_amount <= 27 then 1 else 2) * (if shift_amount <= 28 then 1 else 2) * (if shift_amount <= 29 then 1 else 2) * (if shift_amount <= 30 then 1 else 2)))\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 42
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires number >= 0\n  requires shift_amount >= 0\n  ensures r == [48, 98] + bin_str(dv(number, pow2(shift_amount)))\nspec fun dv(a: int, b: int): int\n  decreases a + 1\n= if a < b then 0 else dv(a - b, b) + 1\nspec fun pow2(n: int): int\n  decreases n\n= if n == 0 then 1 else 2 * pow2(n - 1)\nspec fun bin_str(n: int): seq\n  decreases n\n= if n == 0 then [48] else if n < 2 then [49] else if n % 2 == 0 then bin_str(n / 2) + [48] else bin_str(n / 2) + [49]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 733,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 160,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 47,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 345,
+      "mutants_accepted": 0,
+      "cross_rejected": 76,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 47,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 345,
+     "mutants_accepted": 0,
+     "cross_rejected": 76,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

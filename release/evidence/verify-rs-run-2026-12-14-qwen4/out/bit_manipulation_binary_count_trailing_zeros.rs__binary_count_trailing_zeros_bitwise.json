@@ -1,0 +1,177 @@
+{
+ "fn": "binary_count_trailing_zeros_bitwise",
+ "tests": [
+  "assert binary_count_trailing_zeros_bitwise(2) == 1",
+  "assert binary_count_trailing_zeros_bitwise(0) == 0",
+  "assert binary_count_trailing_zeros_bitwise(1) == 0",
+  "assert binary_count_trailing_zeros_bitwise(5) == 0",
+  "assert binary_count_trailing_zeros_bitwise(10) == 1",
+  "assert binary_count_trailing_zeros_bitwise(3) == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 4: does not parse (unexpected character '^' [Id])",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "answer 3: `num == 0 ==> r == 0; num != 0 ==> r >= 0; num != 0 ==> (forall k in [0, r) . num % (2 * (k + 1)) == 0); num != 0 ==> num % (2 * (r + 1)) != 0` is false at your function's own answer `binary_count_trailing_zeros_bitwise(12) == 2`",
+  "specification 2: it does not parse (unexpected character '^' [Id])",
+  "specification 3: it does not parse ('end of input' does not start an expression [Expr])",
+  "specification 1: `r == 0 or num > 0 and num % (2 * r) == 0 and num % (2 * (r + 1)) != 0; num == 0 ==> r == 0` is false at your function's own answer `binary_count_trailing_zeros_bitwise(12) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`num == 0 ==> r == 0; num != 0 ==> r >= 0; num != 0 ==> (forall k in [0, r) . num % (2 * (k + 1)) == 0); num != 0 ==> num % (2 * (r + 1)) != 0` is false at your function's own answer `binary_count_trailing_zeros_bitwise(12) == 2`",
+   "at": "binary_count_trailing_zeros_bitwise(12) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     12
+    ],
+    "reference_said": 2,
+    "agreed_before": 35
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r == 0 or num > 0 and num % (2 * r) == 0 and num % (2 * (r + 1)) != 0; num == 0 ==> r == 0` is false at your function's own answer `binary_count_trailing_zeros_bitwise(12) == 2`",
+   "at": "binary_count_trailing_zeros_bitwise(12) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     12
+    ],
+    "reference_said": 2,
+    "agreed_before": 35
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9423076923076923,
+    "tests": 6,
+    "mutants": 52
+   },
+   "spec": "t 1\ngate loops\ntask f(num: int) returns (r: int)\n  requires num >= 0\n  ensures r == 0 or num > 0 and num % (2 * r) == 0 and num % (2 * (r + 1)) != 0\n  ensures num == 0 ==> r == 0\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      12
+     ],
+     "reference_said": 2,
+     "agreed_before": 35
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`binary_count_trailing_zeros_bitwise(12) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      12
+     ],
+     "reference_said": 2,
+     "agreed_before": 35
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -659,6 +659,8 @@ class VentoyFixtureTests(unittest.TestCase):
         self.assertEqual(list(existing.iterdir()), [])
 
     @unittest.skipUnless(LINUX and hasattr(os, "geteuid") and os.geteuid() == 0, "needs Linux root for ownership rules")
+    @unittest.skipUnless(LINUX and "exfat" in Path("/proc/filesystems").read_text().split(),
+                         "build() refuses on a missing exfat driver before it reaches the workspace rule")
     def test_workspace_must_be_named_private_and_contain_the_output(self):
         self.directory.chmod(0o755)
         self.assertEqual(loop_guard.workspace_root(self.directory), self.directory)

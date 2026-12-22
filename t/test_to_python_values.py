@@ -3,8 +3,8 @@
 (an option's None, one kind of a mixed list) and a string inside any of them.
 
 Two things are checked for each:
-  - The COMPARISON of the proved program with a person's function (`to_python.check`, which `dawnr verify` runs before
-    showing a twin) says a right function agrees and REFUTES a function that differs only inside the type: a map with
+  - The COMPARISON of the proved program with a person's function (`to_python.check`, which a verify command runs
+    before showing a twin) says a right function agrees and REFUTES a function that differs only inside the type: a map with
     one value changed, a 3-tuple with one component changed, None where the program has a value, a string inside a
     tuple changed. A function that agrees on its own examples and differs elsewhere is the case that matters, so
     every wrong function here passes the examples it is given, and the refutation names the input and the answer the
@@ -32,7 +32,7 @@ def parse(text: str) -> dict:
 
 
 def compare(task_text: str, code: str, fn: str, tests: list[str]) -> dict:
-    """What `dawnr verify` asks: the person's function `code` against the proved program, on the program's own inputs."""
+    """What a verify command asks: the person's function `code` against the proved program, on its own inputs."""
     return to_python.check(parse(task_text), code, fn, tests, outside=0)
 
 

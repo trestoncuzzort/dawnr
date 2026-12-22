@@ -1,0 +1,100 @@
+{
+ "fn": "longest_increasing_subsequence",
+ "tests": [
+  "assert longest_increasing_subsequence([]) == []",
+  "assert longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]",
+  "assert longest_increasing_subsequence([0, 1, 0, 3, 2, 3]) == [0, 1, 2, 3]",
+  "assert longest_increasing_subsequence([7, 7, 7, 7, 7, 7, 7]) == [7]",
+  "assert longest_increasing_subsequence([-2, -1]) == [-2, -1]"
+ ],
+ "refused": [
+  "answer 1: not well formed (== wants two values of one type, found 'int' and 'bool')",
+  "answer 2: not well formed (unbound var j)",
+  "answer 3: does not parse (expected ']', found 'where' [Expr])",
+  "answer 4: not well formed (unbound var s)",
+  "answer 5: does not parse (expected 'id', found '(' [Stmt])",
+  "specification 1: it does not parse (expected 'id', found 't' [Expr])",
+  "specification 2: it does not parse (expected 'id', found 't' [Expr])",
+  "specification 3: `len(r) <= len(s); forall i in [0, len(r)) . forall j in [0, i) . r[i] >= r[j]; forall i in [0, len(s)) . (exists j in [0, len(r)) . s[i] == r[j]) ==> (exists j in [0, len(r)) . s[i] == r[j] and (forall k in [0, j) . s[i] >= r[k]))` says too little: it accepts 61% of the wrong results tried on your examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var j)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var s)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) <= len(s); forall i in [0, len(r)) . forall j in [0, i) . r[i] >= r[j]; forall i in [0, len(s)) . (exists j in [0, len(r)) . s[i] == r[j]) ==> (exists j in [0, len(r)) . s[i] == r[j] and (forall k in [0, j) . s[i] >= r[k]))` says too little: it accepts 61% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.39285714285714285,
+    "tests": 5,
+    "mutants": 28
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.39285714285714285,
+    "tests": 5,
+    "mutants": 28
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) <= len(s)\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[i] >= r[j]\n  ensures forall i in [0, len(s)) . (exists j in [0, len(r)) . s[i] == r[j]) ==> (exists j in [0, len(r)) . s[i] == r[j] and (forall k in [0, j) . s[i] >= r[k]))\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

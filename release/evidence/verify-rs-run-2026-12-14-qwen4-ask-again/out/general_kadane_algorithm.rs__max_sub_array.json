@@ -1,0 +1,440 @@
+{
+ "fn": "max_sub_array",
+ "tests": [
+  "assert max_sub_array([1, 2, 3]) == 6",
+  "assert max_sub_array([]) == 0",
+  "assert max_sub_array([1]) == 1",
+  "assert max_sub_array([3, 1, 2]) == 6",
+  "assert max_sub_array([2, 2]) == 4",
+  "assert max_sub_array([-1, 5, 0, 4]) == 9"
+ ],
+ "refused": [
+  "answer 1: does not parse ('exists' does not start an expression [Expr])",
+  "answer 2: not well formed (unbound var sum_ending)",
+  "answer 3: not well formed (self-recursive body without a task decreases)",
+  "answer 4: `len(arr) == 0 ==> r == 0; len(arr) > 0 ==> r >= arr[0]; len(arr) > 0 ==> (forall i in [0, len(arr)) . forall j in [i, len(arr)) . sum(arr[i..j]) <= r)` is false at your function's own answer `max_sub_array([-2]) == -2`",
+  "answer 5: `len(arr) == 0 ==> r == 0; len(arr) > 0 ==> r == maxsub(arr, 0)` is false at your function's own answer `max_sub_array([-3, 3, 7, 0]) == 10`",
+  "specification 2: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 3: it does not parse (expected ')', found 'spec' [Expr])",
+  "specification 1: `len(arr) == 0 ==> r == 0; len(arr) > 0 ==> r >= 0; len(arr) > 0 ==> (exists i in [0, len(arr)) . exists j in [i, len(arr)) . r == sum_range(arr, i, j)); len(arr) > 0 ==> (forall i in [0, len(arr)) . forall j in [i, len(arr)) . sum_range(arr, i, j) <= r)` is false at your function's own answer `max_sub_array([1, 2, 3]) == 6`",
+  "answer 1, asked again: does not parse ('exists' does not start an expression [Expr])",
+  "answer 1, asked again 2 times: does not parse ('if' does not start an expression [Expr])",
+  "answer 2, asked again: `r >= 0; forall i in [0, len(arr)) . forall j in [i + 1, len(arr) + 1) . sum_range(arr, i, j) <= r; exists i in [0, len(arr)) . exists j in [i + 1, len(arr) + 1) . sum_range(arr, i, j) == r; len(arr) == 0 ==> r == 0` is false at your function's own answer `max_sub_array([]) == 0`",
+  "answer 3, asked again: fails a test (`assert max_sub_array([1, 2, 3]) == 6`: undefined)",
+  "specification 3, asked again: it does not parse (expected ')', found '{' [Expr])",
+  "specification 3, asked again 2 times: it does not parse (expected ')', found 'spec' [Expr])",
+  "specification 2, asked again: `forall i in [0, len(arr)) . r >= arr[i]; forall lo in [0, len(arr)) . forall hi in [lo + 1, len(arr) + 1) . r >= sum_range(arr, lo, hi); exists lo in [0, len(arr)) . exists hi in [lo + 1, len(arr) + 1) . r == sum_range(arr, lo, hi)`: the requires excludes a supplied example"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var sum_ending)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`len(arr) == 0 ==> r == 0; len(arr) > 0 ==> r >= arr[0]; len(arr) > 0 ==> (forall i in [0, len(arr)) . forall j in [i, len(arr)) . sum(arr[i..j]) <= r)` is false at your function's own answer `max_sub_array([-2]) == -2`",
+   "at": "max_sub_array([-2]) == -2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      -2
+     ]
+    ],
+    "reference_said": -2,
+    "agreed_before": 44
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`len(arr) == 0 ==> r == 0; len(arr) > 0 ==> r == maxsub(arr, 0)` is false at your function's own answer `max_sub_array([-3, 3, 7, 0]) == 10`",
+   "at": "max_sub_array([-3, 3, 7, 0]) == 10",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       -1,
+       5,
+       0,
+       4
+      ]
+     ],
+     "expected": 9
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      -3,
+      3,
+      7,
+      0
+     ]
+    ],
+    "reference_said": 10,
+    "agreed_before": 10
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'spec' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(arr) == 0 ==> r == 0; len(arr) > 0 ==> r >= 0; len(arr) > 0 ==> (exists i in [0, len(arr)) . exists j in [i, len(arr)) . r == sum_range(arr, i, j)); len(arr) > 0 ==> (forall i in [0, len(arr)) . forall j in [i, len(arr)) . sum_range(arr, i, j) <= r)` is false at your function's own answer `max_sub_array([1, 2, 3]) == 6`",
+   "at": "max_sub_array([1, 2, 3]) == 6",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.9253731343283582,
+    "tests": 6,
+    "mutants": 67
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "specification check",
+   "reason": "`r >= 0; forall i in [0, len(arr)) . forall j in [i + 1, len(arr) + 1) . sum_range(arr, i, j) <= r; exists i in [0, len(arr)) . exists j in [i + 1, len(arr) + 1) . sum_range(arr, i, j) == r; len(arr) == 0 ==> r == 0` is false at your function's own answer `max_sub_array([]) == 0`",
+   "at": "max_sub_array([]) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      []
+     ],
+     "expected": 0
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     []
+    ],
+    "reference_said": 0,
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert max_sub_array([1, 2, 3]) == 6`: undefined)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found '{' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'spec' [Expr])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(arr)) . r >= arr[i]; forall lo in [0, len(arr)) . forall hi in [lo + 1, len(arr) + 1) . r >= sum_range(arr, lo, hi); exists lo in [0, len(arr)) . exists hi in [lo + 1, len(arr) + 1) . r == sum_range(arr, lo, hi)`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 76,
+    "outside_requires": 24,
+    "unjudged_draws": 0,
+    "mutants_rejected": 845,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 213,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.9253731343283582,
+    "tests": 6,
+    "mutants": 67
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  requires len(arr) > 0 ==> (exists i in [0, len(arr)) . arr[i] >= 0)\n  ensures len(arr) == 0 ==> r == 0\n  ensures len(arr) > 0 ==> r >= 0\n  ensures len(arr) > 0 ==> (exists i in [0, len(arr)) . exists j in [i, len(arr)) . r == sum_range(arr, i, j))\n  ensures len(arr) > 0 ==> (forall i in [0, len(arr)) . forall j in [i, len(arr)) . sum_range(arr, i, j) <= r)\nspec fun sum_range(arr: seq, i: int, j: int): int\n  decreases j - i\n= if i >= j then 0 else arr[i] + sum_range(arr, i + 1, j)\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 58
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  requires len(arr) > 0\n  ensures forall i in [0, len(arr)) . r >= arr[i]\n  ensures forall lo in [0, len(arr)) . forall hi in [lo + 1, len(arr) + 1) . r >= sum_range(arr, lo, hi)\n  ensures exists lo in [0, len(arr)) . exists hi in [lo + 1, len(arr) + 1) . r == sum_range(arr, lo, hi)\nspec fun sum_range(arr: seq, lo: int, hi: int): int\n  decreases hi - lo\n= if lo >= hi then 0 else arr[lo] + sum_range(arr, lo + 1, hi)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 76,
+     "outside_requires": 24,
+     "unjudged_draws": 0,
+     "mutants_rejected": 845,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 213,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`max_sub_array([1, 2, 3]) == 6`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       -2
+      ]
+     ],
+     "reference_said": -2,
+     "agreed_before": 44
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        -1,
+        5,
+        0,
+        4
+       ]
+      ],
+      "expected": 9
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       -3,
+       3,
+       7,
+       0
+      ]
+     ],
+     "reference_said": 10,
+     "agreed_before": 10
+    }
+   }
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       []
+      ],
+      "expected": 0
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      []
+     ],
+     "reference_said": 0,
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

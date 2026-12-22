@@ -1,0 +1,211 @@
+{
+ "fn": "vernam_encrypt",
+ "tests": [
+  "assert vernam_encrypt('HELLO', 'KEY') == 'RIJVS'",
+  "assert vernam_encrypt('hello', 'key') == 'RIJVS'",
+  "assert vernam_encrypt('HeLLo', 'KeY') == 'RIJVS'",
+  "assert vernam_encrypt('A', 'B') == 'B'",
+  "assert vernam_encrypt('Z', 'B') == 'A'",
+  "assert vernam_encrypt('', 'KEY') == ''",
+  "assert vernam_encrypt('12345', 'KEY') == ''",
+  "assert vernam_encrypt('na\u00efve', 'na\u00efve') == 'AAQI'"
+ ],
+ "refused": [
+  "answer 2: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 3: fails a test (`assert vernam_encrypt('hello', 'key') == 'RIJVS'`: it returns [])",
+  "answer 4: fails a test (`assert vernam_encrypt('hello', 'key') == 'RIJVS'`: it returns [104, 101, 108, 108, 111])",
+  "answer 5: fails a test (`assert vernam_encrypt('hello', 'key') == 'RIJVS'`: it returns [])",
+  "answer 1: `len(r) == len(plaintext); forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90` is false at your function's own answer `vernam_encrypt([1, 4, 0], [70]) == ''`",
+  "specification 3: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 1: `len(r) == len([c for c in plaintext if 65 <= c and c <= 90]); forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(r)) . exists j in [0, len(plaintext)) . exists k in [0, len(key)) . plaintext[j] >= 65 and plaintext[j] <= 90 and key[k] >= 65 and key[k] <= 90 and r[i] == (plaintext[j] - 65 + key[k] - 65) % 26 + 65` is false at your function's own answer `vernam_encrypt('hello', 'key') == 'RIJVS'`",
+  "specification 2: `len(r) == len([c for c in plaintext if 65 <= c and c <= 90]); forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(plaintext)) . not (65 <= plaintext[i] and plaintext[i] <= 90) ==> i >= len(r); forall i in [0, len(r)) . exists j in [0, len(key)) . r[i] == (plaintext[i] - 65 + key[j % len(key)] - 65) % 26 + 65` is false at your function's own answer `vernam_encrypt('hello', 'key') == 'RIJVS'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_encrypt('hello', 'key') == 'RIJVS'`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_encrypt('hello', 'key') == 'RIJVS'`: it returns [104, 101, 108, 108, 111])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_encrypt('hello', 'key') == 'RIJVS'`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`len(r) == len(plaintext); forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90` is false at your function's own answer `vernam_encrypt([1, 4, 0], [70]) == ''`",
+   "at": "vernam_encrypt([1, 4, 0], [70]) == ''",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       49,
+       50,
+       51,
+       52,
+       53
+      ],
+      [
+       75,
+       69,
+       89
+      ]
+     ],
+     "expected": []
+    },
+    "points_total": 8,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      1,
+      4,
+      0
+     ],
+     [
+      70
+     ]
+    ],
+    "reference_said": "",
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len([c for c in plaintext if 65 <= c and c <= 90]); forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(r)) . exists j in [0, len(plaintext)) . exists k in [0, len(key)) . plaintext[j] >= 65 and plaintext[j] <= 90 and key[k] >= 65 and key[k] <= 90 and r[i] == (plaintext[j] - 65 + key[k] - 65) % 26 + 65` is false at your function's own answer `vernam_encrypt('hello', 'key') == 'RIJVS'`",
+   "at": "vernam_encrypt('hello', 'key') == 'RIJVS'",
+   "scores": {
+    "correctness": 0.625,
+    "completeness": 0.9302325581395349,
+    "tests": 8,
+    "mutants": 43
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len([c for c in plaintext if 65 <= c and c <= 90]); forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(plaintext)) . not (65 <= plaintext[i] and plaintext[i] <= 90) ==> i >= len(r); forall i in [0, len(r)) . exists j in [0, len(key)) . r[i] == (plaintext[i] - 65 + key[j % len(key)] - 65) % 26 + 65` is false at your function's own answer `vernam_encrypt('hello', 'key') == 'RIJVS'`",
+   "at": "vernam_encrypt('hello', 'key') == 'RIJVS'",
+   "scores": {
+    "correctness": 0.625,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 43
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.625,
+    "completeness": 0.9302325581395349,
+    "tests": 8,
+    "mutants": 43
+   },
+   "spec": "t 1\ntask f(plaintext: seq, key: seq) returns (r: seq)\n  requires len(key) > 0\n  ensures len(r) == len([c for c in plaintext if 65 <= c and c <= 90])\n  ensures forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90\n  ensures forall i in [0, len(r)) . exists j in [0, len(plaintext)) . exists k in [0, len(key)) . plaintext[j] >= 65 and plaintext[j] <= 90 and key[k] >= 65 and key[k] <= 90 and r[i] == (plaintext[j] - 65 + key[k] - 65) % 26 + 65\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.625,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 43
+   },
+   "spec": "t 1\ntask f(plaintext: seq, key: seq) returns (r: seq)\n  requires len(key) > 0\n  ensures len(r) == len([c for c in plaintext if 65 <= c and c <= 90])\n  ensures forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90\n  ensures forall i in [0, len(plaintext)) . not (65 <= plaintext[i] and plaintext[i] <= 90) ==> i >= len(r)\n  ensures forall i in [0, len(r)) . exists j in [0, len(key)) . r[i] == (plaintext[i] - 65 + key[j % len(key)] - 65) % 26 + 65\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`vernam_encrypt('hello', 'key') == 'RIJVS'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        49,
+        50,
+        51,
+        52,
+        53
+       ],
+       [
+        75,
+        69,
+        89
+       ]
+      ],
+      "expected": []
+     },
+     "points_total": 8,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       1,
+       4,
+       0
+      ],
+      [
+       70
+      ]
+     ],
+     "reference_said": "",
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

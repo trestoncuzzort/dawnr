@@ -105,7 +105,7 @@ def test_a_quote_is_supported_only_word_for_word_with_its_value_inside_and_of_it
     rows = r["structuredContent"]["claims"]
     assert [x["found"] for x in rows] == [True, True, False, False, False]
     assert rows[0]["read as"] == 1250.0 and rows[1]["read as"] == "2026-03-03" and rows[0]["sentence"] == 2
-    assert rows[2]["why"] == "the quote is not in the documents word for word" and rows[3]["why"] == "the value is not in the quoted sentence"
+    assert rows[2]["why"] == "the quote is not in the documents word for word" and rows[3]["why"] == "the value is not in the quote"
     assert r["content"][0]["text"].startswith("2 of 5 quotes are in the documents as quoted.")
 
 
@@ -124,3 +124,17 @@ def test_over_stdio_only_protocol_messages_come_out():
                        capture_output=True, text=True, timeout=60)
     lines = [json.loads(l) for l in p.stdout.splitlines()]
     assert [l["id"] for l in lines] == [1, 2] and lines[1]["result"]["structuredContent"]["answer"] == "409.5"
+
+
+def test_a_piece_of_a_word_or_of_a_number_is_not_a_quote():
+    """`secured` was FOUND word for word in `unsecured`, and `ever been convicted` in `never been convicted`."""
+    asked = [("The loan is unsecured.", {"quote": "secured"}), ("He has never been convicted.", {"quote": "ever been convicted"}),
+             ("The fee was 2012 dollars.", {"quote": "The fee was 2012 dollars", "value": "12", "kind": "number"}),
+             ("Total: 1,250 dollars.", {"quote": "Total: 1,250 dollars", "value": "250", "kind": "number"}),
+             ("It costs 30 dollars by May 5.", {"quote": "by May 5", "value": "30", "kind": "number"})]
+    for text, claim in asked:
+        r = call(server(), "check_quotes", {"documents": [{"name": "d.txt", "text": text}], "claims": [claim]})
+        assert not r["structuredContent"]["claims"][0]["found"], (text, claim)
+    whole = {"quote": "never been convicted"}
+    r = call(server(), "check_quotes", {"documents": [{"name": "d.txt", "text": asked[1][0]}], "claims": [whole]})
+    assert r["structuredContent"]["claims"][0]["found"]
