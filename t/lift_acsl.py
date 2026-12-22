@@ -1043,6 +1043,8 @@ def param_sig(params) -> str:
 class Program:
     """Every function, prototype contract and logic definition of one unit."""
 
+    parser_class = Parser       # reads the C tokens; another front end over the same trees may override it
+
     def __init__(self, unit: Unit):
         self.unit = unit
         self.typedefs: dict[str, CType] = {}
@@ -1058,7 +1060,7 @@ class Program:
         return parse_annot_text(tok, self.unit.macros, self.typedefs)
 
     def _parse(self) -> None:
-        p = Parser(self.unit.toks, self.typedefs)
+        p = self.parser_class(self.unit.toks, self.typedefs)
         pending: Optional[Contract] = None
         while p.peek().kind != "eof":
             t = p.peek()
