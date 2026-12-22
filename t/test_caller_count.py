@@ -9,8 +9,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import caller_count as callers
 import domain_file
+import native_run
 
-needs_gcc = pytest.mark.skipif(shutil.which("gcc") is None or os.name != "posix", reason="needs a native compiler")
+NATIVE_REASON = native_run.unavailable()
+needs_gcc = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
 
 LIB_H = "int f(const unsigned char *buf, unsigned long n);\n"
 LIB_C = """#include "lib.h"

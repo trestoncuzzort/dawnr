@@ -666,7 +666,7 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
             *[f"-D{item}" for item in defines], "/tmp/" + staged_source]
     discovery = cases.native_run.job(executable, args, timeout, read_only=mounts)
     if discovery["state"] != "finished" or discovery["exit"] != 0:
-        raise ValueError(f"the dependency preprocessor failed: {discovery['stderr'][:800] or discovery['state']}")
+        raise ValueError(f"the preprocessor failed: {discovery['stderr'][:800] or discovery['state']}")
     dependencies = make_dependencies(discovery["stdout"], Path("/tmp"))
     inputs = {}
     expected = []

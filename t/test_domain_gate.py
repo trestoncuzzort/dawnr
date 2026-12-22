@@ -11,11 +11,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import domain_file
 import domain_gate as gate_module
 import native_case as cases
+import native_run
 import native_scaffold as scaffold
 
 CBMC = os.environ.get("CBMC", "")
 real = pytest.mark.skipif(not CBMC, reason="set CBMC to run the gate with the real tool")
-needs_gcc = pytest.mark.skipif(shutil.which("gcc") is None or os.name != "posix", reason="needs a native compiler")
+NATIVE_REASON = native_run.unavailable()
+needs_gcc = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
+pytestmark = needs_gcc  # a draft starts by preprocessing C, which runs as a confined native job
 
 LAST = "int last(const unsigned char *buf, unsigned long n)\n{\n\treturn buf[n - 1];\n}\n"
 STRING = 'int has(const char *occur, int flag)\n{\n\treturn occur[0] + flag;\n}\n'

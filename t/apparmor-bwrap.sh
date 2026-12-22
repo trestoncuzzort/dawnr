@@ -44,3 +44,10 @@ PROFILE
   apparmor_parser -r /etc/apparmor.d/dawnr-systemd-executor
   echo "added /etc/apparmor.d/dawnr-systemd-executor (userns for $executor)"
 fi
+
+# A machine nobody logs in to, such as a CI runner, has no service manager for the account that runs the gate.
+if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_UID:-0}" != 0 ] && [ -d /run/systemd/system ]; then
+  loginctl enable-linger "$SUDO_USER"
+  systemctl start "user@$SUDO_UID.service"
+  echo "the service manager of $SUDO_USER is running, and starts with the machine from now on"
+fi
