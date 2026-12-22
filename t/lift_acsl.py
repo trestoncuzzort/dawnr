@@ -1040,12 +1040,76 @@ def param_sig(params) -> str:
     return "".join("p" if ty.kind == "ptr" else "v" for ty, _ in params)
 
 
+def type_shape(ty: CType) -> tuple:
+    """A C type as two declarations of one function must agree on it: typedef names and a parameter's own
+    qualifiers aside."""
+    if ty.kind == "ptr":
+        return ("ptr", ty.const, type_shape(ty.elem))
+    return (ty.kind, ty.signed, ty.width, ty.name if ty.kind in ("struct", "opaque") else "")
+
+
+def contract_names(c: Contract) -> set:
+    clauses = [c.requires, c.ensures, c.assigns]
+    for b in c.behaviors:
+        clauses += [b.assumes, b.requires, b.ensures, b.assigns]
+    return free_vars(clauses) | free_vars([x for _, x in c.other if isinstance(x, E)])
+
+
+def rename_contract(c: Contract, names: dict) -> Contract:
+    """The contract with its parameters renamed all at once (two may trade names)."""
+    m = {old: E("var", (new,)) for old, new in names.items()}
+
+    def each(xs):
+        return [subst(x, m) for x in xs]
+    behaviors = [Behavior(b.name, each(b.assumes), each(b.requires), each(b.ensures), [each(a) for a in b.assigns])
+                 for b in c.behaviors]
+    return Contract(each(c.requires), each(c.ensures), [each(a) for a in c.assigns], behaviors,
+                    [(k, subst(x, m) if isinstance(x, E) else x) for k, x in c.other], c.where)
+
+
+def one_contract(name: str, declarations: list, params: Optional[list]) -> Optional[Contract]:
+    """The one contract of a function, from all its declarations `(ret, params, contract)`, in the parameter names
+    of the definition (`params`; None without one). More than one contract, or declarations that disagree in type,
+    are refused."""
+    shapes = {(type_shape(ret), tuple(type_shape(t) for t, _ in ps)) for ret, ps, _ in declarations}
+    if len(shapes) > 1:
+        raise AcslRefusal("declaration-mismatch", f"the declarations of {name} disagree in type")
+    found = [(c, ps) for _, ps, c in declarations if c is not None]
+    if len(found) > 1:
+        raise AcslRefusal("contract-count", f"{name} has {len(found)} contracts", found[1][0].where)
+    if not found:
+        return None
+    c, own = found[0]
+    if params is None:
+        return c
+    captured = (contract_names(c) - {p for _, p in own}) & {p for _, p in params}
+    if captured:
+        raise AcslRefusal("contract-names", f"{', '.join(sorted(captured))} is a parameter only of the definition",
+                          c.where)
+    names = {old: new for (_, old), (_, new) in zip(own, params) if old != new}
+    return rename_contract(c, names) if names else c
+
+
+def declared_names(toks: list) -> list:
+    """The names a declaration that cannot be read may belong to: those before or after a parenthesis, outside
+    braces."""
+    out, depth = [], 0
+    for i, t in enumerate(toks):
+        depth += (t.text == "{") - (t.text == "}")
+        if depth == 0 and t.kind == "id" and i + 1 < len(toks) and toks[i + 1].text in ("(", ")") \
+                and t.text != "__attribute__":
+            out.append(t.text)
+    return out
+
+
 class Program:
     """Every function, prototype contract and logic definition of one unit."""
 
     parser_class = Parser       # reads the C tokens; another front end over the same trees may override it
 
     def __init__(self, unit: Unit):
+        self.declared: dict = {}       # function -> (ret, params, contract) of each declaration
+        self.unreadable: dict = {}     # name -> why a declaration that may be its could not be read
         self.unit = unit
         self.typedefs: dict[str, CType] = {}
         self.funcs: dict[str, Func] = {}
@@ -1083,6 +1147,8 @@ class Program:
                 else:
                     raise AcslRefusal("global-annotation", first, t.at())
                 continue
+            if t.text in ("typedef", "struct"):
+                self._orphan(pending)
             if t.text == "typedef":
                 p.next()
                 if p.is_("struct"):
@@ -1137,8 +1203,10 @@ class Program:
                 try:
                     pending = self._function(p, pending)
                 except AcslRefusal as r:
+                    if r.reason == "contract-placement":
+                        raise
                     self._skip_decl(p, start)
-                    self.decl_errors.append(r)
+                    self._unread(p.toks[start:p.i], pending, r)
                     pending = None
                 continue
             if t.text == ";":
@@ -1146,7 +1214,38 @@ class Program:
                 continue
             start = p.i
             self._skip_decl(p, start)
-            self.decl_errors.append(AcslRefusal("source-unparseable", f"top level {t.text!r}", t.at()))
+            self._unread(p.toks[start:p.i], pending,
+                         AcslRefusal("source-unparseable", f"top level {t.text!r}", t.at()))
+            pending = None
+        self._orphan(pending)
+        self._resolve_contracts()
+
+    def _orphan(self, pending: Optional[Contract]) -> None:
+        if pending is not None:
+            raise AcslRefusal("contract-placement", "a contract is not followed by a function", pending.where)
+
+    def _unread(self, toks: list, pending: Optional[Contract], why: AcslRefusal) -> None:
+        """A skipped declaration: it takes the pending contract with it and marks what it may have declared."""
+        self.decl_errors.append(why)
+        names = declared_names(toks)
+        if not names:
+            self._orphan(pending)
+        for name in names:
+            self.unreadable[name] = why
+
+    def _resolve_contracts(self) -> None:
+        for name, declarations in self.declared.items():
+            f = self.funcs.get(name)
+            try:
+                c = one_contract(name, declarations, f.params if f is not None and f.body is not None else None)
+            except AcslRefusal as r:
+                if f is not None:
+                    f.error = f.error or r
+                continue
+            if c is not None:
+                self.contracts[name] = c
+                if f is not None:
+                    f.contract = c
 
     def _skip_decl(self, p: Parser, start: int) -> None:
         """Past one top-level declaration: to its `;`, or past its balanced `{...}`."""
@@ -1174,6 +1273,7 @@ class Program:
         name_tok = p.ident()
         if not p.is_("("):
             # a global variable
+            self._orphan(pending)
             while not p.is_(";"):
                 p.next()
             p.next()
@@ -1192,9 +1292,7 @@ class Program:
             if not p.accept(","):
                 break
         p.expect(")")
-        if pending is not None:
-            self.contracts[name_tok.text] = pending
-            pending = None
+        self.declared.setdefault(name_tok.text, []).append((ret, params, pending))
         while p.peek().kind == "id" and p.peek().text == "__attribute__":
             p.next()
             depth = 0
@@ -1216,8 +1314,7 @@ class Program:
         except AcslRefusal as r:
             self._skip_decl(p, start)
             body, err = [], r
-        self.funcs[name_tok.text] = Func(name_tok.text, ret, params, body,
-                                         self.contracts.get(name_tok.text), name_tok.at(), err)
+        self.funcs[name_tok.text] = Func(name_tok.text, ret, params, body, None, name_tok.at(), err)
         return None
 
     # -- statements
@@ -1637,6 +1734,8 @@ class Translator:
     # ---------------------------------------------------------- the function
     def run(self) -> Lifted:
         f = self.prog.funcs.get(self.fname)
+        if self.fname in self.prog.unreadable:
+            raise self.prog.unreadable[self.fname]
         if f is None or f.body is None:
             raise AcslRefusal("no-function", f"no definition of {self.fname}")
         if f.error is not None:
