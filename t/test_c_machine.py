@@ -879,6 +879,80 @@ def test_a_member_that_cannot_be_read_does_not_hide_the_others(c):
     assert run(c(source + "int f(struct S *p) { return p->a + p->b; }"), 1, 2) == 3
 
 
+def test_only_an_untagged_struct_spelled_in_place_lends_its_members(c):
+    for member in ("T;", "struct U { signed char x; };", "struct V;"):
+        out = c("typedef struct { signed char x; } T; struct V { signed char x; };\n"
+                "struct S { %s int x; };\n" % member + R + "int f(struct S *p) { return p->x; }")
+        assert run(out, 1000) == 1000, member          # x is the int, not a signed char
+
+
+def test_a_const_unnamed_member_lends_const_fields(c):
+    source = "struct S { const struct { struct { int x; }; }; int y; };\n"
+    assert run(c(source + R + "int f(struct S *p) { return p->x; }"), 4) == 4
+    assert refusal(*pair(source + W + "void f(struct S *p) { p->x = 1; }")) == "const-write"
+
+
+def test_an_unread_struct_without_valid_is_one_object_to_separate(c):
+    source = ("struct S { int x; };\n/*@ requires \\valid(p) && \\separated(p, q); assigns p->x; ensures p->x == 1; */\n"
+              "void f(struct S *p, struct S *q) { p->x = 1; }")
+    assert run(c(source), 0) == 1
+
+
+def test_of_nested_labels_the_innermost_decides(c):
+    # each inner term is the value now, at the end of the function: the claim `== \old(...)` is false there
+    for inner in (r"\at(\at(p->x, Here), Pre)", r"\old(\at(p->x, Here))", r"\at(\at((*p).x, Here), Old)"):
+        out = c("struct S { int x; };\n" + W + "/*@ ensures %s == \\old(p->x); */ void f(struct S *p) { p->x = 1; }" % inner)
+        false_ensures(out, 7)
+    out = c(r"""/*@ requires \valid(o); ensures \old(\at(*o, Here)) == 1; */ void f(int *o) { *o = 1; }""")
+    assert run(out) == 1
+    for inner, state in ((r"\at(\at(x, Here), Pre)", "x_1"), (r"\old(\at(x, Here))", "x_1"),
+                         (r"\at(\at(x, Pre), Here)", "x")):
+        out = c("int f(int x) { /*@ loop invariant %s <= 100; loop variant x; */ while (x > 0) x--; return x; }" % inner)
+        assert "invariant %s <= 100\n" % state in out.text, inner
+    out = c("struct S { int *a; };\n" + W + r"/*@ ensures \at(\at(p->a, Here), Pre) == \null; */ "
+            "void f(struct S *p) { p->a = 0; }")
+    assert run(out, 7) == 0
+
+
+def test_assigns_from_is_refused_by_name():
+    source = "struct S { int x; };\n/*@ requires \\valid(p); assigns p->x \\from p->x; */ void f(struct S *p) { p->x = 1; }"
+    assert refusal(*pair(source)) == "assigns-from"
+
+
+def test_a_pointer_field_ranges_over_all_64_bit_values(c):
+    out = c("struct S { int *a; };\n" + R + "int f(struct S *p) { return p->a != 0; }")
+    assert run(out, 4294967296) == 1 and run(out, ULONG_MAX) == 1
+    assert run(out, ULONG_MAX + 1) == "outside requires"
+
+
+def test_a_pointer_field_at_pre_is_its_entry_value(c):
+    out = c("struct S { int *a; };\n" + W + r"/*@ ensures \at(p->a, Pre) == \null; */ void f(struct S *p) { p->a = 0; }")
+    false_ensures(out, 7)
+
+
+def test_a_field_named_like_a_local_gets_its_own_name(c):
+    out = c("struct S { int a; };\n" + R + "int f(struct S *p) { int p_a = 1; return p->a + p_a; }")
+    assert names(out) != ["p_a"] and run(out, 5) == 6
+
+
+def test_a_field_only_a_behavior_names_is_an_input(c):
+    out = c("struct S { int a; int b; };\n" + R + r"""/*@ behavior k: assumes p->b > 0; ensures \result == p->a; */
+    int f(struct S *p) { return p->a; }""")
+    assert names(out) == ["p_a", "p_b"]
+
+
+def test_a_parenthesized_declarator_does_not_hide_the_other_members(c):
+    source = "struct S { int (*x), y; int (*z); int w; };\n" + R
+    assert run(c(source + "int f(struct S *p) { return p->w; }"), 5) == 5
+    assert refusal(*pair(source + "int f(struct S *p) { return p->y; }")) == "declarator"
+
+
+def test_a_parameter_name_in_a_skipped_member_is_not_a_member(c):
+    for member in ("unknown_t (*fn)(int x, int y);", "unknown_t (*g[2])(int x);", "unknown_t h(int x, int y);"):
+        out = c("struct S { %s int x; int y; };\n" % member + R + "int f(struct S *p) { return p->x + p->y; }")
+        assert run(out, 1, 2) == 3, member
+
+
 def test_an_attribute_of_a_struct_type_is_not_one_of_the_member(c):
     out = c("struct S { struct in { int x; } __attribute__((__aligned__(8))) m; };\n" + R
             + "int f(struct S *p) { return p->m.x; }")
@@ -1031,6 +1105,32 @@ STRUCT_REFUSED = [
     ("c-type", "struct Z { unknown_t u; }; " + R + "int f(struct Z *p) { return p->u; }"),
     ("bit-field-width", "struct Z { char c : 9; }; " + R + "int f(struct Z *p) { return p->c; }"),
     ("array-field", "struct Z { struct in pins[2]; }; " + R + "int f(struct Z *p) { return p->pins[0].x; }"),
+    # what an unnamed member says holds for every field it lends, however deep
+    ("volatile", "struct Z { volatile struct { int x; }; }; " + R + "int f(struct Z *p) { return p->x; }"),
+    ("volatile", "struct Z { struct { int x; } volatile; }; " + R + "int f(struct Z *p) { return p->x; }"),
+    ("volatile", "struct Z { volatile struct { struct { int x; }; }; }; " + R + "int f(struct Z *p) { return p->x; }"),
+    ("volatile", "struct Z { struct { volatile struct { int x; }; } in; }; " + R
+                 + "int f(struct Z *p) { return p->in.x; }"),
+    ("volatile", "struct Z { volatile struct { int x; }; }; int f(struct Z s) { return s.x; }"),
+    ("atomic", "struct Z { _Atomic struct { int x; }; }; " + R + "int f(struct Z *p) { return p->x; }"),
+    ("attribute", "struct Z { __attribute__((aligned(8))) struct { int x; }; }; " + R
+                  + "int f(struct Z *p) { return p->x; }"),
+    ("attribute", "struct Z { struct __attribute__((packed)) { int x; }; }; " + R + "int f(struct Z *p) { return p->x; }"),
+    ("attribute", "struct Z { struct { int x; } __attribute__((packed)); }; " + R + "int f(struct Z *p) { return p->x; }"),
+    ("duplicate-member", "struct Z { int x; struct { int x; }; }; " + R + "int f(struct Z *p) { return p->x; }"),
+    ("duplicate-member", "struct Z { struct { int x; }; struct { struct { int x; }; }; int y; }; " + R
+                         + "int f(struct Z *p) { return p->y; }"),
+    ("volatile", "struct I { int x; }; struct Z { volatile struct I in; }; " + R + "int f(struct Z *p) { return p->in.x; }"),
+    ("volatile", "typedef volatile struct in VI; struct Z { VI in; }; " + R + "int f(struct Z *p) { return p->in.x; }"),
+    ("volatile", R + "int f(volatile struct M *p) { return p->a; }"),
+    ("volatile", "typedef volatile struct { int x; } V; " + R + "int f(V *p) { return p->x; }"),
+    # a contract's pointer field is only compared with null or another of its type
+    ("pointer-value", R + "/*@ requires -p->q < 0; */ int f(struct M *p) { return 0; }"),
+    ("pointer-value", W + "void f(struct M *p) { p->q = (int) 0; }"),
+    # `->` on a struct, `.` on a pointer to one
+    ("struct", "int f(struct M *p) { return p.a; }"),
+    ("assigns", "struct Z { struct { int x, y; } in; }; " + "/*@ requires \\valid(p); assigns p->in.x; */"
+                "void f(struct Z *p) { p->in.y = 1; }"),
     ("global", "struct G { int a; } g; int f(struct M *p) { return g.a; }"),
     ("const-write", W + "void f(struct M *p) { p->k = 1; }"),
     ("const-write", W + "void f(const struct M *p) { p->a = 1; }"),

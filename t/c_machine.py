@@ -364,6 +364,7 @@ class Member:
     type: CType
     width: int = None      # of a bit-field
     why: str = None        # why using the member is refused
+    const: bool = False    # lent by an unnamed member that is const
 
 
 @dataclass
@@ -457,6 +458,7 @@ class CParser(Parser):
                 # an attribute of the type itself (packed, aligned) changes its bytes, which t does not model
                 while self.peek().text in ANNOTATING:
                     self.next()
+                    flags.add("type-attribute")
                     if self.is_("("):
                         self.group()
                 name = self.next().text if self.peek().kind == "id" else ""
@@ -465,6 +467,8 @@ class CParser(Parser):
                         self.group()
                     named = opaque("enum")
                 else:
+                    if not name and self.is_("{"):
+                        flags.add("unnamed")          # only a struct or union spelled out here can lend its members
                     named = self.record(t.text == "union", name)
             elif t.text in self.typedefs and not words and named is None:
                 self.next()
@@ -478,6 +482,8 @@ class CParser(Parser):
         if "const" in flags and named.kind != "ptr":
             named = replace(named, const=True)
         if named.kind == "struct":
+            if flags & {"attribute", "type-attribute"}:
+                flags.add("unnamed-attribute")        # refused where the struct is an unnamed member
             flags.discard("attribute")
         return named, flags
 
@@ -530,7 +536,11 @@ class CParser(Parser):
         out = []
         if self.accept(";"):
             # C11: an unnamed struct or union member lends its members to this one
-            return [Member(None, base)] if base.kind == "struct" and base.name.startswith("#") else []
+            # `T;` by a typedef name, and `struct T;`, declare no member
+            if base.kind != "struct" or "unnamed" not in flags:
+                return []
+            why = next((f for f in POISON if f in flags), None) or ("attribute" if "unnamed-attribute" in flags else None)
+            return [Member(None, base, None, why)]
         while True:
             more = set(flags)
             ty = self.pointers(base, more)
@@ -544,6 +554,8 @@ class CParser(Parser):
                     self.group()
                     why = "array-field"
                 self.expect(")")
+                if not self.is_("("):                           # only parentheses around a pointer
+                    raise Refused("declarator", name, self.peek().at())
                 first = self.i
                 self.group()
                 signature = " ".join(t.text for t in self.toks[first:self.i])
@@ -572,18 +584,22 @@ class CParser(Parser):
         return out
 
     def skip_member(self) -> list:
-        """Past one member declaration; the names it may declare."""
-        names, depth, previous = [], 0, None
+        """Past one member declaration; the names it may declare: each word outside brackets that ends a
+        declarator, and the `name` of `(*name ...)`. The names of a signature's parameters are not members."""
+        names, depth, before = [], 0, ["", ""]
         while self.peek().kind != "eof":
             t = self.peek()
             if depth == 0 and t.text == "}":
                 break
             self.next()
+            follower = self.peek().text
+            if t.kind == "id" and (depth == 0 and follower in (";", ",", "[", ":", "(", "__attribute__")
+                                   or depth == 1 and before == ["(", "*"]):
+                if t.text not in QUALIFIERS and t.text not in ANNOTATING \
+                        and not (follower == "(" and (t.text in TYPE_WORDS or t.text in self.typedefs)):   # `int (`
+                    names.append(t.text)
             depth += (t.text in ("(", "[", "{")) - (t.text in (")", "]", "}"))
-            declarator = t.text in (";", ",", "[", ":") or t.text == ")" and depth == 0
-            if declarator and depth <= 1 and previous is not None and previous.kind == "id":
-                names.append(previous.text)
-            previous = t
+            before = [before[1], t.text]
             if t.text == ";" and depth == 0:
                 break
         return names
@@ -692,6 +708,8 @@ class CParser(Parser):
         return super().unary()
 
     def expect(self, text: str):
+        if text == ";" and self.is_("\\from"):
+            raise Refused("assigns-from", "assigns ... \\from", self.peek().at())
         if text in (")", ";", "]") and self.is_(","):
             raise Refused("comma-expression", ",", self.peek().at())
         return super().expect(text)
@@ -1156,10 +1174,11 @@ class Machine:
         return out
 
     # -- struct fields
-    def has_member(self, tag_: str, name: str) -> bool:
+    def lent(self, tag_: str) -> list:
+        """Every member name of the struct `tag_`, those of its unnamed members too, repeats kept."""
         rec = self.prog.tags.get(tag_)
-        return bool(rec and rec.members) and any(
-            m.name == name or m.name is None and self.has_member(m.type.name, name) for m in rec.members)
+        return [n for m in (rec.members or [] if rec else [])
+                for n in (self.lent(m.type.name) if m.name is None else [m.name])]
 
     def member(self, tag_: str, name: str):
         """(member, its place) of `name` in the struct `tag_`, looking through unnamed members."""
@@ -1170,11 +1189,18 @@ class Machine:
             self.refuse(rec.bad, tag_)
         if rec.union:
             self.refuse("union", name)
+        twice = [n for n, count in Counter(self.lent(tag_)).items() if count > 1]
+        if twice:
+            self.refuse("duplicate-member", twice[0])
         for i, m in enumerate(rec.members):
             if m.name == name:
                 return m, (i,)
-            if m.name is None and self.has_member(m.type.name, name):
+            if m.name is None and name in self.lent(m.type.name):
+                if m.why:                          # volatile, _Atomic or an attribute on it holds for all it lends
+                    self.refuse(m.why, name)
                 found, order = self.member(m.type.name, name)
+                if m.type.const or m.const:        # and so does const
+                    found = replace(found, const=True)
                 return found, (i,) + order
         self.refuse("unknown-member", name)
 
@@ -1193,7 +1219,9 @@ class Machine:
         elif base.k == "member":
             param, names, order, outer, const = self.place(base)
             if outer.why or outer.type.kind != "struct":
-                self.refuse(outer.why or ("pointer-field-deref" if outer.type.kind == "ptr" else "struct"), ctext(e))
+                poisoned = outer.type.name if outer.type.kind == "opaque" else None       # a volatile typedef
+                self.refuse(outer.why or poisoned or ("pointer-field-deref" if outer.type.kind == "ptr" else "struct"),
+                            ctext(e))
             tag_ = outer.type.name
         else:
             star = base.k == "un" and base.a[0] == "*"
@@ -1205,7 +1233,7 @@ class Machine:
                 self.refuse("pointer-field-deref" if star and root.k == "member" else "struct", ctext(e))
             param, names, order, tag_, const = root.a[0], (), (), struct.tag, struct.const
         m, at = self.member(tag_, name)
-        return param, names + (name,), order + at, m, const or m.type.const
+        return param, names + (name,), order + at, m, const or m.type.const or m.const
 
     def leaf_type(self, m: Member, what: str):
         if m.why:
@@ -1829,7 +1857,7 @@ class Machine:
                     self.refuse("pointer-type", ctext(e))
                 return op(o, left[1], right[1])
             x, y = go(a[1]), go(a[2])
-            logic ={"&&": "and", "||": "or", "==>": "implies", "<==>": "=="}
+            logic = {"&&": "and", "||": "or", "==>": "implies", "<==>": "=="}
             if o in logic:
                 return op(logic[o], as_bool(x), as_bool(y))
             x, y = as_int(x), as_int(y)
@@ -1854,7 +1882,7 @@ class Machine:
         if k == "at":
             if a[1] not in ("Here", "Pre", "Old"):
                 self.refuse("logic-label", a[1])
-            return go(a[0], old or a[1] != "Here")
+            return go(a[0], a[1] != "Here")          # of nested labels the innermost decides
         if k == "index":
             return self.spec_at(a[0], as_int(go(a[1])), mode, old, bound)
         if k == "cast":
@@ -1881,7 +1909,7 @@ class Machine:
         if e.k == "old":
             return self.spec_pointer(e.a[0], mode, True)
         if e.k == "at" and e.a[1] in ("Here", "Pre", "Old"):
-            return self.spec_pointer(e.a[0], mode, old or e.a[1] != "Here")
+            return self.spec_pointer(e.a[0], mode, e.a[1] != "Here")
         if e.k == "member":
             leaf = self.leaf(e)
             if isinstance(leaf.type, Ptr):
@@ -1983,7 +2011,7 @@ class Machine:
     def separation(self, names: list, valid: dict, apart: set) -> None:
         """Every pointer that is written must be declared apart from every other pointer parameter."""
         def covers(name, extent):
-            need = valid[name][1]
+            need = valid.get(name, (None, None))[1]      # a struct nobody reads needs no \valid: one object
             return extent == need or {need, extent} == {None, 0}
         for pair in apart:
             for name, _ in pair:
