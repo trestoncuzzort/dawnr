@@ -134,10 +134,10 @@ def test_spec_function_domain_at_call(probe, function):
 
 
 @pytest.mark.parametrize(("kernel", "guarded"), [
-    ("spark", r"if \(\(not B\)\) then \(Elem \(S, I\) = Elem \(S, I\)\) else True"),
+    ("spark", r"\(if \(Elem \(S, I\) = Elem \(S, I\)\)"),
     ("fstar", r"if \(not b\) then \(let _ = \(Seq.index s i\) in \(\)\) else \(\)"),
 ])
-def test_overwritten_index_checked_only_on_the_missing_path(kernel, guarded):
+def test_an_overwritten_index_keeps_its_check(kernel, guarded):
     task = surface.parse("""t 1
 task read_before_branch(s: seq, i: int, b: bool) returns (r: int)
   ensures true

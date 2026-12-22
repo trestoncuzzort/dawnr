@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import torch  # noqa: E402
 
+import continue_from_checkpoint as cfc  # noqa: E402
 import data  # noqa: E402
 from model import GPT, GPTConfig  # noqa: E402
 
@@ -187,6 +188,56 @@ class ContinueTests(unittest.TestCase):
         r = self.run_json(out)
         self.assertEqual(r["steps_run"], 5)
         self.assertEqual([k["step"] for k in r["kept"]], [5, 10])
+
+    def test_resume_refuses_a_change_to_the_split_or_to_any_setting_that_shapes_the_steps(self):
+        # a resume compared the inputs and seeds only: --val-frac 0.2 then 0.17 trained on documents the first half
+        # held out, and batch and block size, learning rate and dropout changed unremarked (the locallm review of
+        # 2026-12-16, finding T-1)
+        out, _ = self.run_script("--val-frac", "0.2", steps=5)
+        proc = subprocess.run([sys.executable, str(SCRIPT), "--init", str(self.init), "--data", str(self.data),
+                               "--split", str(self.split), "--out", str(out), "--steps", "10",
+                               "--batch-size", "4", "--block-size", "64", "--eval-every", "5",
+                               "--eval-iters", "2", "--log-every", "5", "--save-every", "5",
+                               "--device", "cpu", "--seed", "1", "--val-frac", "0.17", "--resume"],
+                              capture_output=True, text=True, timeout=600)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("split.val_frac changed", proc.stderr)
+        saved = json.loads((out / "run.json").read_text(encoding="utf-8"))["identities"]
+        cfc.check_resume(saved, json.loads(json.dumps(saved)))            # the same run resumes
+        changes = {"batch_size": 2, "block_size": 32, "lr": 1e-2, "warmup": 7, "dropout": 0.2, "grad_clip": 0.5,
+                   "eval_iters": 9}
+        for key, value in changes.items():
+            current = json.loads(json.dumps(saved))
+            current[key] = value
+            with self.assertRaisesRegex(ValueError, f"{key} changed"):
+                cfc.check_resume(saved, current)
+        for part in ("val_frac", "train_sha256", "val_sha256"):
+            current = json.loads(json.dumps(saved))
+            current["split"][part] = "other"
+            with self.assertRaisesRegex(ValueError, f"split.{part} changed"):
+                cfc.check_resume(saved, current)
+        current = json.loads(json.dumps(saved))
+        current["steps"] = 20                                               # continued past its end: allowed
+        cfc.check_resume(saved, current)
+        older = {k: v for k, v in saved.items() if k != "grad_clip"}
+        with self.assertRaisesRegex(ValueError, "does not record grad_clip"):
+            cfc.check_resume(older, saved)
+
+    def test_a_document_naming_a_dev_problem_is_refused(self):
+        # the dev problems choose the stopping step by tests passed; the replay data and the pairs were checked
+        # against them and --data was not (the locallm review of 2026-12-16, finding T-3)
+        split = HERE.parent / "t" / "out" / "loop" / "split-v5.json"
+        dev = sorted(cfc.loop_filter.r12_dev_ids(split_path=split))
+        self.assertTrue(dev)
+        leaked = Path(self.tmp.name) / "dev-leak.txt"
+        leaked.write_text(self.text + f"\nProblem: mbpp_{dev[0]}__leaked\nr := 0;\n}}\n", encoding="utf-8")
+        proc = subprocess.run([sys.executable, str(SCRIPT), "--init", str(self.init), "--data", str(leaked),
+                               "--split", str(split), "--out", str(Path(self.tmp.name) / "dev-leak"),
+                               "--steps", "1", "--batch-size", "2", "--block-size", "64", "--device", "cpu"],
+                              capture_output=True, text=True, timeout=600)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("dev-split ids", proc.stderr)
+        self.assertIn(f"mbpp_{dev[0]}__leaked", proc.stderr)
 
     def test_a_short_holdout_is_refused_by_name(self):
         # A split seed that holds out nothing on a three-document corpus.

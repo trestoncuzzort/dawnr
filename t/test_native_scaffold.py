@@ -3,7 +3,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
 import sys
 
 import pytest
@@ -13,8 +12,9 @@ import native_case as cases
 import native_scaffold as scaffold
 
 CBMC = os.environ.get("CBMC", "")
-real = pytest.mark.skipif(not CBMC, reason="set CBMC to run the drafts with the real tool")
-needs_gcc = pytest.mark.skipif(shutil.which("gcc") is None or os.name != "posix", reason="needs a native compiler")
+NATIVE_REASON = cases.native_run.unavailable()
+real = pytest.mark.skipif(not CBMC or bool(NATIVE_REASON), reason=NATIVE_REASON or "set CBMC to run the drafts with the real tool")
+needs_gcc = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
 
 UNIT = """typedef unsigned long size_t;
 typedef unsigned char u8;
@@ -67,6 +67,7 @@ def test_only_function_definitions_read_as_functions():
 ENUM = "enum { FIRST = 1, SECOND };\nint pick(int a)\n{\n\treturn a ? SECOND : 0;\n}\n"
 
 
+@needs_gcc
 def test_a_bare_type_with_an_initializer_is_a_type_and_not_a_global(tmp_path):
     unit = scaffold.analyse(ENUM)
     assert unit["globals"] == {} and unit["others"] == [0]
@@ -118,9 +119,9 @@ def draft_compiles(tmp_path, text, target):
     root = tmp_path / "case"
     assert "refused" not in scaffold.draft(scaffold.analyse(text), target, root, "x.c")
     case = cases.load(root)
-    unit, _, _ = cases.build_unit(case, "original", root)
-    (tmp_path / "syntax.c").write_text("#define __CPROVER_assert(c, name) ((void)(c))\n#define __CPROVER_assume(c) ((void)(c))\n" + unit)
-    done = cases.native.run_process(["gcc", "-fsyntax-only", "-w", "syntax.c"], tmp_path, 60)
+    _, _, parts = cases.build_unit(case, "original", root)
+    (tmp_path / "syntax.i").write_text(parts["native_unit"])
+    done = cases.native.run_process(["gcc", "-fsyntax-only", "-w", "syntax.i"], tmp_path, 60)
     return done["exit"] == 0, done["stderr"], case["prelude"]
 
 
@@ -162,17 +163,20 @@ def test_a_draft_leaves_out_a_table_its_function_does_not_reach_and_what_the_tab
 
 
 @real
+@needs_gcc
 def test_a_draft_that_calls_through_an_initialized_table_goes_through_the_gate(tmp_path):
     assert "refused" not in scaffold.draft(scaffold.analyse(OPS + "int pick(int a)\n{\n\treturn ops.f(a);\n}\n"), "pick", tmp_path / "case", "x.c")
     assert cases.check(tmp_path / "case", "original", tmp_path / "gate", cbmc=CBMC)["verdict"] == "complete"
 
 
 @real
+@needs_gcc
 def test_a_draft_that_names_a_later_enumerator_goes_through_the_gate(tmp_path):
     assert "refused" not in scaffold.draft(scaffold.analyse(ENUM), "pick", tmp_path / "case", "x.c")
     assert cases.check(tmp_path / "case", "original", tmp_path / "gate", cbmc=CBMC)["verdict"] == "complete"
 
 
+@needs_gcc
 def test_a_draft_holds_what_the_target_reaches_and_nothing_else(tmp_path):
     unit = scaffold.analyse(UNIT)
     result = scaffold.draft(unit, "top", tmp_path / "case", "x.c")
@@ -274,6 +278,7 @@ def test_the_file_s_own_functions_come_from_the_line_markers_wherever_the_name_s
     assert scaffold.own_functions(expanded) == {"at_line_start", "beside"}
 
 
+@needs_gcc
 def test_a_function_that_reaches_the_operating_system_is_not_drafted_to_be_run(tmp_path):
     source = "int kill(int, int);\nstatic int helper(int a)\n{\n\treturn kill(a, 9);\n}\nint f(int a)\n{\n\treturn helper(a);\n}\nint g(int a)\n{\n\treturn a;\n}\n"
     unit = scaffold.analyse(source)
@@ -290,6 +295,7 @@ def test_only_a_call_by_that_name_counts_as_reaching_the_system(text, expected):
     assert bool(scaffold.SYSTEM_CALL.search(text)) is expected
 
 
+@needs_gcc
 def test_a_function_that_defines_its_own_read_is_not_refused_for_it(tmp_path):
     unit = scaffold.analyse("static int read(int a)\n{\n\treturn a;\n}\nint f(int a)\n{\n\treturn read(a);\n}\n")
     assert "refused" not in scaffold.draft(unit, "f", tmp_path / "f", "t.c")
@@ -365,6 +371,7 @@ def test_what_a_draft_cannot_fill_in_is_refused_by_name(parameters, reason):
     assert reason in scaffold.plan_inputs(parameters, TYPES, 4)["refused"]
 
 
+@needs_gcc
 def test_a_model_is_linked_when_the_code_calls_it_and_not_when_the_file_defines_it(tmp_path):
     source = "unsigned long strspn(const char *, const char *);\nint f(const char *s)\n{\n\treturn (int)strspn(s, \"a\");\n}\n"
     result = scaffold.draft(scaffold.analyse(source), "f", tmp_path / "uses", "x.c")

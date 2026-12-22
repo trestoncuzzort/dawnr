@@ -2,6 +2,7 @@
 type a task declares (and refused where that type cannot hold it as it is), drawn in its example's shape, sent into
 the sandbox and back as literal text, and mutated into wrong answers of its own type."""
 import ast
+import importlib.util
 import random
 import sys
 from pathlib import Path
@@ -16,6 +17,10 @@ import py_sandbox                                               # noqa: E402
 import typed_values as tv                                       # noqa: E402
 
 needs_sandbox = pytest.mark.skipif(not py_sandbox.available(), reason="no sandbox here")
+# typed_values.mutations hands a value of a plain type to spec_check.mutations, which lives beside the training
+# pipeline that uses it and is not shipped with the engine
+needs_spec_check = pytest.mark.skipif(importlib.util.find_spec("spec_check") is None,
+                                      reason="spec_check.py is not here")
 
 
 def lit(text):
@@ -158,6 +163,7 @@ def test_a_drawn_value_keeps_its_examples_shape():
     interp.Pair((97,), 3), interp.Tup((1, (2,), True)), frozenset({1, 2}), interp.MapV.of([(1, 2), (3, 4)]),
     interp.Ctor("Option", "Some", (5,)), (interp.Pair(1, 2), interp.Pair(3, 4)),
 ])
+@needs_spec_check
 def test_wrong_answers_are_near_the_right_one_and_of_its_type(value):
     wrong = tv.mutations(value, OPTION)
     assert wrong and value not in wrong
@@ -166,6 +172,7 @@ def test_wrong_answers_are_near_the_right_one_and_of_its_type(value):
         assert interp.Ctor("Option", "Nothing", ()) in wrong and interp.Ctor("Option", "Some", (6,)) in wrong
 
 
+@needs_spec_check
 def test_an_empty_answer_has_wrong_answers_of_its_declared_type():
     assert tv.mutations(frozenset(), ty={"set": "seq"}) == [frozenset({()})]
     assert tv.mutations(interp.MapV(()), ty={"map": ["int", "seq"]}) == [interp.MapV.of([(0, ())])]

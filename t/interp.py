@@ -661,9 +661,9 @@ def _bounded(v):
 
 
 class St:
-    __slots__ = ("n", "d", "check_measures", "_measure_stack")
+    __slots__ = ("n", "d", "check_measures", "_measure_stack", "_memo")
 
-    def __init__(self, check_measures: bool = False):
+    def __init__(self, check_measures: bool = False, memo: bool = False):
         self.n = 0
         self.d = 0
         # ROADMAP 13.4, framac-measure, 2026-09-11: opt-in only (default
@@ -675,6 +675,13 @@ class St:
         # that sets it.
         self.check_measures = check_measures
         self._measure_stack: list[tuple[str, object]] = []
+        # 2026-12-19, opt-in like check_measures: remember what a spec_fun gave for its arguments ("Memo" functions,
+        # Michie, Nature 218, 1968, https://doi.org/10.1038/218019a0). A spec_fun reads its parameters and nothing
+        # else, and a task's own body sees only its parameters and its variables, so a remembered value is the value.
+        # `fib(n - 1) + fib(n - 2)` as written takes more than MAX_STEPS at
+        # n = 20, and a right specification had no verdict there. Not with check_measures, which wants to see every
+        # call. One St serves one table of functions, so the function's name is enough of a key.
+        self._memo: dict | None = {} if memo and not check_measures else None
 
     def tick(self):
         self.n += 1
@@ -808,6 +815,14 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                              f"{len(f['params'])} params")
         sub = {p["name"]: a for p, a in zip(f["params"], args)}
         if "_exec" in f:
+            key = None
+            if st._memo is not None:
+                key = (c["fun"], tuple(map(type, args)), tuple(args))   # the types, because True == 1
+                try:
+                    if key in st._memo:
+                        return st._memo[key]
+                except TypeError:                               # an argument Python cannot hash: worked out again
+                    key = None
             body, ret = f["_exec"]
             if ret in sub:
                 # `sub[ret] = None` below would destroy a parameter of the
@@ -827,6 +842,8 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                 exec_body(body, sub, funs, st)
                 if sub[ret] is None:
                     raise Undef("self-call returned no value", expr=e)
+                if key is not None:
+                    st._memo[key] = sub[ret]
                 return sub[ret]
             finally:
                 st.d -= 1
@@ -838,6 +855,15 @@ def ev(e: dict, env: dict, funs: dict, st: St):
         # here reaches it through a `decreases`-bearing self-call, and
         # closing it is a separate, unmeasured gap, named rather than
         # silently assumed away.
+        if st._memo is not None:
+            key = (c["fun"], tuple(map(type, args)), tuple(args))       # the types, because True == 1
+            try:
+                if key in st._memo:
+                    return st._memo[key]
+            except TypeError:                                   # an argument Python cannot hash: worked out again
+                return ev(f["body"], sub, funs, st)
+            st._memo[key] = value = ev(f["body"], sub, funs, st)
+            return value
         dec = f.get("decreases")
         if st.check_measures and dec is not None:
             callee_m = _measure_value(ev(dec, sub, funs, st))

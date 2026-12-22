@@ -106,21 +106,21 @@ def check_models(args) -> tuple[list[dict], bool]:
         second = cases.suite(shared, args.out / (name + "-models"), args.cbmc, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
         failing = [sorted({row.get("description", row["property"]) for row in json.loads((args.out / (name + suffix) / "original" / "receipt.json").read_text()).get("properties", [])
                            if row["status"] == "FAILURE"}) for suffix in ("-own", "-models")]
-        fixed = [next(row["seconds"] for row in summary["rows"] if row["variant"] == "fixed") for summary in (first, second)]
+        fixed = [next(row["resources"]["gate_wall_seconds"] for row in summary["rows"] if row["variant"] == "fixed") for summary in (first, second)]
         prelude = [len(json.loads((directory / "case.json").read_text())["prelude"].splitlines()) for directory in (own, shared)]
         witnesses = json.loads((args.out / (name + "-models") / "original" / "receipt.json").read_text()).get("native_replay", {}).get("witnesses", [])
         entry = {"case": name, "models": models, "same_verdicts": [row["verdict"] for row in first["rows"]] == [row["verdict"] for row in second["rows"]],
-                 "same_failing_properties": failing[0] == failing[1], "failing_properties": failing, "prelude_lines": prelude, "fixed_seconds": fixed,
+                 "same_failing_properties": failing[0] == failing[1], "failing_properties": failing, "prelude_lines": prelude, "fixed_gate_wall_seconds": fixed,
                  "fixed_time_ratio": round(fixed[1] / fixed[0], 2) if fixed[0] else None, "ok": second["ok"], "own": row_view(first), "shared": row_view(second),
                  "witness_statuses": [witness["status"] for witness in witnesses]}
         same = same and entry["same_verdicts"] and entry["same_failing_properties"] and second["ok"]
         report.append(entry)
-        print(json.dumps({key: entry[key] for key in ("case", "models", "same_verdicts", "same_failing_properties", "prelude_lines", "fixed_seconds", "fixed_time_ratio", "witness_statuses", "ok")}), flush=True)
+        print(json.dumps({key: entry[key] for key in ("case", "models", "same_verdicts", "same_failing_properties", "prelude_lines", "fixed_gate_wall_seconds", "fixed_time_ratio", "witness_statuses", "ok")}), flush=True)
     return report, same
 
 
 def row_view(summary: dict) -> list[dict]:
-    return [{key: row.get(key) for key in ("variant", "unwind", "verdict", "properties", "confirmed_witnesses", "seconds", "ok")} for row in summary["rows"]]
+    return [{key: row.get(key) for key in ("variant", "unwind", "verdict", "properties", "confirmed_witnesses", "resources", "ok")} for row in summary["rows"]]
 
 
 def main(argv=None) -> int:
@@ -146,18 +146,18 @@ def main(argv=None) -> int:
         by_hand = cases.suite(root, args.out / (name + "-by-hand"), args.cbmc, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
         rewritten = cases.suite(new, args.out / (name + "-rewritten"), args.cbmc, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
         verdicts = [row["verdict"] for row in by_hand["rows"]], [row["verdict"] for row in rewritten["rows"]]
-        fixed = [next(row["seconds"] for row in summary["rows"] if row["variant"] == "fixed") for summary in (by_hand, rewritten)]
+        fixed = [next(row["resources"]["gate_wall_seconds"] for row in summary["rows"] if row["variant"] == "fixed") for summary in (by_hand, rewritten)]
         original = json.loads((args.out / (name + "-rewritten") / "original" / "receipt.json").read_text())
         witnesses = original.get("native_replay", {}).get("witnesses", [])
         entry = {"case": name, "same_verdicts": verdicts[0] == verdicts[1], "by_hand": row_view(by_hand), "rewritten": row_view(rewritten),
                  "harness_lines": [len(json.loads((directory / "case.json").read_text())["harness"].splitlines()) for directory in (root, new)],
                  "assumptions": [json.loads((directory / "case.json").read_text())["assumptions"] for directory in (root, new)],
-                 "fixed_seconds": fixed, "fixed_time_ratio": round(fixed[1] / fixed[0], 2) if fixed[0] else None,
+                 "fixed_gate_wall_seconds": fixed, "fixed_time_ratio": round(fixed[1] / fixed[0], 2) if fixed[0] else None,
                  "witness_statuses": [witness["status"] for witness in witnesses], "failing_properties": sorted({witness["property"] for witness in witnesses}),
                  "witness_arrays": [witness.get("arrays") for witness in witnesses][:3]}
         same = same and entry["same_verdicts"] and rewritten["ok"]
         report.append(entry)
-        print(json.dumps({key: entry[key] for key in ("case", "same_verdicts", "harness_lines", "assumptions", "fixed_seconds", "fixed_time_ratio", "witness_statuses")}), flush=True)
+        print(json.dumps({key: entry[key] for key in ("case", "same_verdicts", "harness_lines", "assumptions", "fixed_gate_wall_seconds", "fixed_time_ratio", "witness_statuses")}), flush=True)
     (args.out / "rewrite-check.json").write_text(json.dumps({"format": cases.FORMAT + "-rewrite-check", "report": report}, indent=2, sort_keys=True) + "\n")
     return 0 if same else 1
 

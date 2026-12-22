@@ -4,7 +4,7 @@
 
     python3 t/py_sandbox.py solution.py "assert f(2) == 4" "assert f(3) == 9"
 
-The specification-first pipeline (t/PREDICT-2026-10-01-spec-first.md) has the student write a
+The specification-first pipeline  has the student write a
 Python solution before it writes a specification, and keeps that solution only if it passes the
 problem's visible tests. That means executing code a model wrote.
 
@@ -316,17 +316,49 @@ def _seatbelt_command(job: Path, python: str | None = None, prefix: str | None =
             f"-DTMP={tmp}", python or sys.executable, "-I", str(job / "runner.py")]
 
 
-def _command(job: Path) -> list[str]:
+def native_roots() -> list[str]:
+    """The installed compiler, headers, interpreter and dynamic loader a native job needs."""
+    return [d for d in ("/bin", "/lib", "/lib32", "/lib64", "/libx32", "/usr/bin", "/usr/include",
+                        "/usr/lib", "/usr/lib32", "/usr/lib64", "/usr/libx32",
+                        "/usr/libexec/gcc", "/etc/alternatives") if Path(d).exists()]
+
+
+def _command(job: Path, program: str | None = None, args: tuple[str, ...] = (), *, native_job: bool = False,
+             read_only: dict[str, str] | None = None) -> list[str]:
+    """Run the interpreter or a named job executable inside the configured sandbox."""
+    read_only = read_only or {}
+    def payload(root: Path) -> list[str]:
+        values = [str(root / arg[5:]) if native_job and arg.startswith("@job/") else arg for arg in args]
+        return [str(root / program), *values] if program else ["/usr/bin/python3", "-I", str(root / "runner.py")]
+
     if sys.platform == "darwin":
+        if program:
+            raise RuntimeError("the native resource limits require Linux")
         return _seatbelt_command(job)
+    if native_job:
+        if backend() == "landlock":
+            grants = [item for name, source in read_only.items() for item in ("--read-only", source)]
+            return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), "--native-job", *grants,
+                    str(job), *payload(job)]
+        # Bubblewrap's reaper remains PID 1 so candidate default-action signals keep their ordinary meaning.
+        cmd = ["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent", "--new-session",
+               "--proc", "/proc", "--remount-ro", "/proc", "--dir", "/dev"]
+        for d in native_roots():
+            cmd += ["--ro-bind", d, d]
+        for name in ("null", "zero", "random", "urandom"):
+            cmd += ["--dev-bind", "/dev/" + name, "/dev/" + name]
+        mounts = [item for name, source in read_only.items()
+                  for item in ("--ro-bind", source, "/tmp/" + name, "--ro-bind", source, source)]
+        return cmd + ["--ro-bind", str(job), "/job", "--bind", str(job / "tmp"), "/tmp", *mounts,
+                      "--remount-ro", "/", "--chdir", "/tmp", *payload(Path("/job"))]
     if backend() == "landlock":
-        return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), str(job), "/usr/bin/python3", "-I", str(job / "runner.py")]
+        return [sys.executable, "-I", "-S", str(LANDLOCK_EXEC), *(["--require-truncate"] if program else []), str(job), *payload(job)]
     cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session",
            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/home", "--chdir", "/tmp"]
     for d in ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives"):
         if Path(d).exists():
             cmd += ["--ro-bind", d, d]
-    return cmd + ["--ro-bind", str(job), "/job", "/usr/bin/python3", "-I", "/job/runner.py"]
+    return cmd + ["--ro-bind", str(job), "/job", *payload(Path("/job"))]
 
 
 def run_tests(code: str, asserts: list[str], per_test: int = 3, memory_mb: int = 1024) -> dict:

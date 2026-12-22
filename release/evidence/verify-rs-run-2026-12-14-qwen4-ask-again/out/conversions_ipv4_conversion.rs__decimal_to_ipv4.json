@@ -1,0 +1,2896 @@
+{
+ "fn": "decimal_to_ipv4",
+ "tests": [
+  "assert decimal_to_ipv4(2) == '0.0.0.2'",
+  "assert decimal_to_ipv4(0) == '0.0.0.0'",
+  "assert decimal_to_ipv4(1) == '0.0.0.1'",
+  "assert decimal_to_ipv4(5) == '0.0.0.5'",
+  "assert decimal_to_ipv4(10) == '0.0.0.10'",
+  "assert decimal_to_ipv4(3) == '0.0.0.3'"
+ ],
+ "refused": [
+  "answer 1: not well formed (unbound var o0)",
+  "answer 2: does not parse (expected '{', found 'where' [Stmt])",
+  "answer 3: does not parse (expected '{', found 'where' [Stmt])",
+  "answer 5: does not parse (expected 'task', found 'spec' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var o0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'where' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'where' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  }
+ ],
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 778,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 257,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 480,
+      "mutants_accepted": 0,
+      "cross_rejected": 169,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 480,
+     "mutants_accepted": 0,
+     "cross_rejected": 169,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "shown": {
+  "program": "t 1\ngate loops\ntask decimal_to_ipv4(n: int) returns (r: seq)\n  requires n >= 0\n  requires n <= 4294967295\n  ensures r == tostr(n / 16777216) + [46] + tostr(n / 65536 - n / 16777216 * 256) + [46] + tostr(n / 256 - n / 65536 * 256) + [46] + tostr(n - n / 256 * 256)\n{\n  var o0: int := n / 16777216;\n  var o1: int := n / 65536 - n / 16777216 * 256;\n  var o2: int := n / 256 - n / 65536 * 256;\n  var o3: int := n - n / 256 * 256;\n  r := tostr(o0) + [46] + tostr(o1) + [46] + tostr(o2) + [46] + tostr(o3);\n}\n",
+  "proved by": 3,
+  "verdict": "t program proved by 3 of 7 provers. Rust `decimal_to_ipv4` matched it on 87 compared inputs.",
+  "provers": [
+   "rocq",
+   "spark",
+   "verus"
+  ],
+  "undecided": [
+   "dafny",
+   "framac",
+   "fstar",
+   "lean"
+  ],
+  "cells": {
+   "dafny": "verified / unproved",
+   "verus": "verified / refuted",
+   "spark": "verified / refuted",
+   "framac": "abstain / abstain",
+   "lean": "verified / timeout",
+   "rocq": "verified / refuted",
+   "fstar": "abstain / abstain"
+  },
+  "specification": [
+   "requires n >= 0",
+   "requires n <= 4294967295",
+   "ensures r == tostr(n / 16777216) + [46] + tostr(n / 65536 - n / 16777216 * 256) + [46] + tostr(n / 256 - n / 65536 * 256) + [46] + tostr(n - n / 256 * 256)"
+  ],
+  "behind the specification": {
+   "tests passed": 6,
+   "agrees with the Rust on": 100,
+   "drawn inputs outside its requires": 0,
+   "mutated outputs rejected": 1.0,
+   "cross outputs rejected": 1.0
+  },
+  "specification calls": [
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     4
+    ],
+    "answer": "0.0.0.4"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     4
+    ],
+    "answer": "0.0.0.4"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     20
+    ],
+    "answer": "0.0.0.20"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": "0.0.0.13"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     15
+    ],
+    "answer": "0.0.0.15"
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": "0.0.0.12"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": "0.0.0.10"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     18
+    ],
+    "answer": "0.0.0.18"
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": "0.0.0.12"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     19
+    ],
+    "answer": "0.0.0.19"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     17
+    ],
+    "answer": "0.0.0.17"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     17
+    ],
+    "answer": "0.0.0.17"
+   },
+   {
+    "draw": [
+     19
+    ],
+    "answer": "0.0.0.19"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     4
+    ],
+    "answer": "0.0.0.4"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "draw": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "draw": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": "0.0.0.12"
+   },
+   {
+    "draw": [
+     28
+    ],
+    "answer": "0.0.0.28"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     15
+    ],
+    "answer": "0.0.0.15"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": "0.0.0.10"
+   },
+   {
+    "draw": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": "0.0.0.16"
+   },
+   {
+    "draw": [
+     15
+    ],
+    "answer": "0.0.0.15"
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": "0.0.0.16"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     52
+    ],
+    "answer": "0.0.0.52"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     42
+    ],
+    "answer": "0.0.0.42"
+   },
+   {
+    "draw": [
+     21
+    ],
+    "answer": "0.0.0.21"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     20
+    ],
+    "answer": "0.0.0.20"
+   },
+   {
+    "draw": [
+     18
+    ],
+    "answer": "0.0.0.18"
+   },
+   {
+    "draw": [
+     14
+    ],
+    "answer": "0.0.0.14"
+   },
+   {
+    "draw": [
+     58
+    ],
+    "answer": "0.0.0.58"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     18
+    ],
+    "answer": "0.0.0.18"
+   },
+   {
+    "draw": [
+     14
+    ],
+    "answer": "0.0.0.14"
+   },
+   {
+    "draw": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": "0.0.0.16"
+   },
+   {
+    "draw": [
+     14
+    ],
+    "answer": "0.0.0.14"
+   },
+   {
+    "draw": [
+     21
+    ],
+    "answer": "0.0.0.21"
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": "0.0.0.10"
+   },
+   {
+    "draw": [
+     25
+    ],
+    "answer": "0.0.0.25"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     14
+    ],
+    "answer": "0.0.0.14"
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": "0.0.0.11"
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": "0.0.0.13"
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": "0.0.0.11"
+   },
+   {
+    "draw": [
+     22
+    ],
+    "answer": "0.0.0.22"
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": "0.0.0.13"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     34
+    ],
+    "answer": "0.0.0.34"
+   },
+   {
+    "draw": [
+     32
+    ],
+    "answer": "0.0.0.32"
+   },
+   {
+    "draw": [
+     61
+    ],
+    "answer": "0.0.0.61"
+   },
+   {
+    "draw": [
+     15
+    ],
+    "answer": "0.0.0.15"
+   },
+   {
+    "draw": [
+     9
+    ],
+    "answer": "0.0.0.9"
+   },
+   {
+    "draw": [
+     98
+    ],
+    "answer": "0.0.0.98"
+   },
+   {
+    "draw": [
+     370
+    ],
+    "answer": "0.0.1.114"
+   },
+   {
+    "draw": [
+     80
+    ],
+    "answer": "0.0.0.80"
+   },
+   {
+    "draw": [
+     19
+    ],
+    "answer": "0.0.0.19"
+   },
+   {
+    "draw": [
+     69
+    ],
+    "answer": "0.0.0.69"
+   },
+   {
+    "draw": [
+     10
+    ],
+    "answer": "0.0.0.10"
+   },
+   {
+    "draw": [
+     16
+    ],
+    "answer": "0.0.0.16"
+   },
+   {
+    "draw": [
+     17
+    ],
+    "answer": "0.0.0.17"
+   },
+   {
+    "draw": [
+     12
+    ],
+    "answer": "0.0.0.12"
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": "0.0.0.11"
+   },
+   {
+    "draw": [
+     53
+    ],
+    "answer": "0.0.0.53"
+   },
+   {
+    "draw": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "draw": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "draw": [
+     11
+    ],
+    "answer": "0.0.0.11"
+   },
+   {
+    "draw": [
+     120
+    ],
+    "answer": "0.0.0.120"
+   },
+   {
+    "draw": [
+     24
+    ],
+    "answer": "0.0.0.24"
+   },
+   {
+    "draw": [
+     13
+    ],
+    "answer": "0.0.0.13"
+   }
+  ],
+  "same as yours on": 87,
+  "probes": [
+   {
+    "t args": [
+     0
+    ],
+    "args": [
+     0
+    ],
+    "answer": "0.0.0.0"
+   },
+   {
+    "t args": [
+     1
+    ],
+    "args": [
+     1
+    ],
+    "answer": "0.0.0.1"
+   },
+   {
+    "t args": [
+     4294967295
+    ],
+    "args": [
+     4294967295
+    ],
+    "answer": "255.255.255.255"
+   },
+   {
+    "t args": [
+     4294967294
+    ],
+    "args": [
+     4294967294
+    ],
+    "answer": "255.255.255.254"
+   },
+   {
+    "t args": [
+     16777216
+    ],
+    "args": [
+     16777216
+    ],
+    "answer": "1.0.0.0"
+   },
+   {
+    "t args": [
+     16777217
+    ],
+    "args": [
+     16777217
+    ],
+    "answer": "1.0.0.1"
+   },
+   {
+    "t args": [
+     16777215
+    ],
+    "args": [
+     16777215
+    ],
+    "answer": "0.255.255.255"
+   },
+   {
+    "t args": [
+     46
+    ],
+    "args": [
+     46
+    ],
+    "answer": "0.0.0.46"
+   },
+   {
+    "t args": [
+     47
+    ],
+    "args": [
+     47
+    ],
+    "answer": "0.0.0.47"
+   },
+   {
+    "t args": [
+     45
+    ],
+    "args": [
+     45
+    ],
+    "answer": "0.0.0.45"
+   },
+   {
+    "t args": [
+     65536
+    ],
+    "args": [
+     65536
+    ],
+    "answer": "0.1.0.0"
+   },
+   {
+    "t args": [
+     65537
+    ],
+    "args": [
+     65537
+    ],
+    "answer": "0.1.0.1"
+   },
+   {
+    "t args": [
+     65535
+    ],
+    "args": [
+     65535
+    ],
+    "answer": "0.0.255.255"
+   },
+   {
+    "t args": [
+     256
+    ],
+    "args": [
+     256
+    ],
+    "answer": "0.0.1.0"
+   },
+   {
+    "t args": [
+     257
+    ],
+    "args": [
+     257
+    ],
+    "answer": "0.0.1.1"
+   },
+   {
+    "t args": [
+     255
+    ],
+    "args": [
+     255
+    ],
+    "answer": "0.0.0.255"
+   },
+   {
+    "t args": [
+     2
+    ],
+    "args": [
+     2
+    ],
+    "answer": "0.0.0.2"
+   },
+   {
+    "t args": [
+     1000000
+    ],
+    "args": [
+     1000000
+    ],
+    "answer": "0.15.66.64"
+   },
+   {
+    "t args": [
+     2147483648
+    ],
+    "args": [
+     2147483648
+    ],
+    "answer": "128.0.0.0"
+   },
+   {
+    "t args": [
+     2147483647
+    ],
+    "args": [
+     2147483647
+    ],
+    "answer": "127.255.255.255"
+   },
+   {
+    "t args": [
+     3
+    ],
+    "args": [
+     3
+    ],
+    "answer": "0.0.0.3"
+   },
+   {
+    "t args": [
+     4
+    ],
+    "args": [
+     4
+    ],
+    "answer": "0.0.0.4"
+   },
+   {
+    "t args": [
+     5
+    ],
+    "args": [
+     5
+    ],
+    "answer": "0.0.0.5"
+   },
+   {
+    "t args": [
+     6
+    ],
+    "args": [
+     6
+    ],
+    "answer": "0.0.0.6"
+   },
+   {
+    "t args": [
+     7
+    ],
+    "args": [
+     7
+    ],
+    "answer": "0.0.0.7"
+   },
+   {
+    "t args": [
+     8
+    ],
+    "args": [
+     8
+    ],
+    "answer": "0.0.0.8"
+   },
+   {
+    "t args": [
+     9
+    ],
+    "args": [
+     9
+    ],
+    "answer": "0.0.0.9"
+   },
+   {
+    "t args": [
+     10
+    ],
+    "args": [
+     10
+    ],
+    "answer": "0.0.0.10"
+   },
+   {
+    "t args": [
+     11
+    ],
+    "args": [
+     11
+    ],
+    "answer": "0.0.0.11"
+   },
+   {
+    "t args": [
+     12
+    ],
+    "args": [
+     12
+    ],
+    "answer": "0.0.0.12"
+   },
+   {
+    "t args": [
+     13
+    ],
+    "args": [
+     13
+    ],
+    "answer": "0.0.0.13"
+   },
+   {
+    "t args": [
+     14
+    ],
+    "args": [
+     14
+    ],
+    "answer": "0.0.0.14"
+   },
+   {
+    "t args": [
+     15
+    ],
+    "args": [
+     15
+    ],
+    "answer": "0.0.0.15"
+   },
+   {
+    "t args": [
+     16
+    ],
+    "args": [
+     16
+    ],
+    "answer": "0.0.0.16"
+   },
+   {
+    "t args": [
+     17
+    ],
+    "args": [
+     17
+    ],
+    "answer": "0.0.0.17"
+   },
+   {
+    "t args": [
+     18
+    ],
+    "args": [
+     18
+    ],
+    "answer": "0.0.0.18"
+   },
+   {
+    "t args": [
+     19
+    ],
+    "args": [
+     19
+    ],
+    "answer": "0.0.0.19"
+   },
+   {
+    "t args": [
+     20
+    ],
+    "args": [
+     20
+    ],
+    "answer": "0.0.0.20"
+   },
+   {
+    "t args": [
+     21
+    ],
+    "args": [
+     21
+    ],
+    "answer": "0.0.0.21"
+   },
+   {
+    "t args": [
+     22
+    ],
+    "args": [
+     22
+    ],
+    "answer": "0.0.0.22"
+   },
+   {
+    "t args": [
+     23
+    ],
+    "args": [
+     23
+    ],
+    "answer": "0.0.0.23"
+   },
+   {
+    "t args": [
+     24
+    ],
+    "args": [
+     24
+    ],
+    "answer": "0.0.0.24"
+   },
+   {
+    "t args": [
+     25
+    ],
+    "args": [
+     25
+    ],
+    "answer": "0.0.0.25"
+   },
+   {
+    "t args": [
+     26
+    ],
+    "args": [
+     26
+    ],
+    "answer": "0.0.0.26"
+   },
+   {
+    "t args": [
+     27
+    ],
+    "args": [
+     27
+    ],
+    "answer": "0.0.0.27"
+   },
+   {
+    "t args": [
+     28
+    ],
+    "args": [
+     28
+    ],
+    "answer": "0.0.0.28"
+   },
+   {
+    "t args": [
+     29
+    ],
+    "args": [
+     29
+    ],
+    "answer": "0.0.0.29"
+   },
+   {
+    "t args": [
+     30
+    ],
+    "args": [
+     30
+    ],
+    "answer": "0.0.0.30"
+   },
+   {
+    "t args": [
+     31
+    ],
+    "args": [
+     31
+    ],
+    "answer": "0.0.0.31"
+   },
+   {
+    "t args": [
+     32
+    ],
+    "args": [
+     32
+    ],
+    "answer": "0.0.0.32"
+   },
+   {
+    "t args": [
+     33
+    ],
+    "args": [
+     33
+    ],
+    "answer": "0.0.0.33"
+   },
+   {
+    "t args": [
+     34
+    ],
+    "args": [
+     34
+    ],
+    "answer": "0.0.0.34"
+   },
+   {
+    "t args": [
+     35
+    ],
+    "args": [
+     35
+    ],
+    "answer": "0.0.0.35"
+   },
+   {
+    "t args": [
+     36
+    ],
+    "args": [
+     36
+    ],
+    "answer": "0.0.0.36"
+   },
+   {
+    "t args": [
+     37
+    ],
+    "args": [
+     37
+    ],
+    "answer": "0.0.0.37"
+   },
+   {
+    "t args": [
+     38
+    ],
+    "args": [
+     38
+    ],
+    "answer": "0.0.0.38"
+   },
+   {
+    "t args": [
+     39
+    ],
+    "args": [
+     39
+    ],
+    "answer": "0.0.0.39"
+   },
+   {
+    "t args": [
+     40
+    ],
+    "args": [
+     40
+    ],
+    "answer": "0.0.0.40"
+   },
+   {
+    "args": [
+     2
+    ],
+    "answer": "0.0.0.2",
+    "example": 0,
+    "t args": [
+     2
+    ]
+   },
+   {
+    "args": [
+     0
+    ],
+    "answer": "0.0.0.0",
+    "example": 1,
+    "t args": [
+     0
+    ]
+   },
+   {
+    "args": [
+     1
+    ],
+    "answer": "0.0.0.1",
+    "example": 2,
+    "t args": [
+     1
+    ]
+   },
+   {
+    "args": [
+     5
+    ],
+    "answer": "0.0.0.5",
+    "example": 3,
+    "t args": [
+     5
+    ]
+   },
+   {
+    "args": [
+     10
+    ],
+    "answer": "0.0.0.10",
+    "example": 4,
+    "t args": [
+     10
+    ]
+   },
+   {
+    "args": [
+     3
+    ],
+    "answer": "0.0.0.3",
+    "example": 5,
+    "t args": [
+     3
+    ]
+   },
+   {
+    "t args": [
+     254
+    ],
+    "args": [
+     254
+    ],
+    "answer": "0.0.0.254"
+   },
+   {
+    "t args": [
+     3232235521
+    ],
+    "args": [
+     3232235521
+    ],
+    "answer": "192.168.0.1"
+   },
+   {
+    "t args": [
+     3232235522
+    ],
+    "args": [
+     3232235522
+    ],
+    "answer": "192.168.0.2"
+   },
+   {
+    "t args": [
+     3232235520
+    ],
+    "args": [
+     3232235520
+    ],
+    "answer": "192.168.0.0"
+   },
+   {
+    "t args": [
+     167772415
+    ],
+    "args": [
+     167772415
+    ],
+    "answer": "10.0.0.255"
+   },
+   {
+    "t args": [
+     167772416
+    ],
+    "args": [
+     167772416
+    ],
+    "answer": "10.0.1.0"
+   },
+   {
+    "t args": [
+     167772414
+    ],
+    "args": [
+     167772414
+    ],
+    "answer": "10.0.0.254"
+   },
+   {
+    "t args": [
+     134744072
+    ],
+    "args": [
+     134744072
+    ],
+    "answer": "8.8.8.8"
+   },
+   {
+    "t args": [
+     134744073
+    ],
+    "args": [
+     134744073
+    ],
+    "answer": "8.8.8.9"
+   },
+   {
+    "t args": [
+     134744071
+    ],
+    "args": [
+     134744071
+    ],
+    "answer": "8.8.8.7"
+   },
+   {
+    "t args": [
+     300
+    ],
+    "args": [
+     300
+    ],
+    "answer": "0.0.1.44"
+   },
+   {
+    "t args": [
+     301
+    ],
+    "args": [
+     301
+    ],
+    "answer": "0.0.1.45"
+   },
+   {
+    "t args": [
+     299
+    ],
+    "args": [
+     299
+    ],
+    "answer": "0.0.1.43"
+   },
+   {
+    "t args": [
+     2886794752
+    ],
+    "args": [
+     2886794752
+    ],
+    "answer": "172.16.254.0"
+   },
+   {
+    "t args": [
+     2886794753
+    ],
+    "args": [
+     2886794753
+    ],
+    "answer": "172.16.254.1"
+   },
+   {
+    "t args": [
+     2886794751
+    ],
+    "args": [
+     2886794751
+    ],
+    "answer": "172.16.253.255"
+   },
+   {
+    "t args": [
+     167772160
+    ],
+    "args": [
+     167772160
+    ],
+    "answer": "10.0.0.0"
+   },
+   {
+    "t args": [
+     167772161
+    ],
+    "args": [
+     167772161
+    ],
+    "answer": "10.0.0.1"
+   },
+   {
+    "t args": [
+     167772159
+    ],
+    "args": [
+     167772159
+    ],
+    "answer": "9.255.255.255"
+   },
+   {
+    "t args": [
+     2886729728
+    ],
+    "args": [
+     2886729728
+    ],
+    "answer": "172.16.0.0"
+   },
+   {
+    "t args": [
+     2886729729
+    ],
+    "args": [
+     2886729729
+    ],
+    "answer": "172.16.0.1"
+   },
+   {
+    "t args": [
+     2886729727
+    ],
+    "args": [
+     2886729727
+    ],
+    "answer": "172.15.255.255"
+   },
+   {
+    "t args": [
+     3232235519
+    ],
+    "args": [
+     3232235519
+    ],
+    "answer": "192.167.255.255"
+   }
+  ],
+  "seeding": {
+   "attempted": 41,
+   "already drawn": 16,
+   "added": 23,
+   "mined literals": 15,
+   "probed literals": 15,
+   "skipped literals": {},
+   "skipped inputs": {
+    "outside requires": 2
+   }
+  },
+  "python": {
+   "source": "def decimal_to_ipv4(n):\n    \"\"\"The program dawnr proved in `t`, written in Python (checked against `t`, not itself proved).\n\n    requires n >= 0\n    requires n <= 4294967295\n    ensures  r == tostr(n / 16777216) + [46] + tostr(n / 65536 - n / 16777216 * 256) + [46] + tostr(n / 256 - n / 65536 * 256) + [46] + tostr(n - n / 256 * 256)\n\n    Outside its `requires` it raises ValueError: nothing was proved there.\n    \"\"\"\n    if not (_t_ints(n, 0)):\n        raise TypeError('decimal_to_ipv4: `n` must be an integer; nothing was proved for anything else')\n    if not _t_requires(n):\n        raise ValueError('decimal_to_ipv4: this input is outside what was proved (requires n >= 0; n <= 4294967295)')\n    _t_result = _t_core(n)\n    return ''.join(chr(c) for c in _t_result)\n\ndef _t_core(n):\n    o0 = _t_div(n, 16777216)\n    o1 = (_t_div(n, 65536) - (_t_div(n, 16777216) * 256))\n    o2 = (_t_div(n, 256) - (_t_div(n, 65536) * 256))\n    o3 = (n - (_t_div(n, 256) * 256))\n    r = ((((((_str_tostr(o0) + (46, )) + _str_tostr(o1)) + (46, )) + _str_tostr(o2)) + (46, )) + _str_tostr(o3))\n    return r\n\ndef _t_requires(n):\n    try:\n        return bool((n >= 0)) and bool((n <= 4294967295))\n    except (IndexError, ZeroDivisionError):   # a `requires` with no value here admits nothing\n        return False\n\ndef _t_ints(v, depth):\n    if depth == 0:\n        return isinstance(v, int) and not isinstance(v, bool)\n    return isinstance(v, (list, tuple)) and all(_t_ints(x, depth - 1) for x in v)\n\ndef _t_mod(x, y):\n    return x % abs(y)          # Euclidean, as t defines it (SPEC.md)\n\ndef _t_div(x, y):\n    return (x - x % abs(y)) // y\n\ndef _str_tostr(n: int) -> tuple:\n    return tuple(ord(c) for c in str(n))\n",
+   "function": "decimal_to_ipv4",
+   "inputs": 64,
+   "refused": 43,
+   "probes": [
+    {
+     "t args": [
+      0
+     ],
+     "args": [
+      0
+     ],
+     "answer": "0.0.0.0"
+    },
+    {
+     "t args": [
+      1
+     ],
+     "args": [
+      1
+     ],
+     "answer": "0.0.0.1"
+    },
+    {
+     "t args": [
+      4294967295
+     ],
+     "args": [
+      4294967295
+     ],
+     "answer": "255.255.255.255"
+    },
+    {
+     "t args": [
+      4294967294
+     ],
+     "args": [
+      4294967294
+     ],
+     "answer": "255.255.255.254"
+    },
+    {
+     "t args": [
+      16777216
+     ],
+     "args": [
+      16777216
+     ],
+     "answer": "1.0.0.0"
+    },
+    {
+     "t args": [
+      16777217
+     ],
+     "args": [
+      16777217
+     ],
+     "answer": "1.0.0.1"
+    },
+    {
+     "t args": [
+      16777215
+     ],
+     "args": [
+      16777215
+     ],
+     "answer": "0.255.255.255"
+    },
+    {
+     "t args": [
+      46
+     ],
+     "args": [
+      46
+     ],
+     "answer": "0.0.0.46"
+    },
+    {
+     "t args": [
+      47
+     ],
+     "args": [
+      47
+     ],
+     "answer": "0.0.0.47"
+    },
+    {
+     "t args": [
+      45
+     ],
+     "args": [
+      45
+     ],
+     "answer": "0.0.0.45"
+    },
+    {
+     "t args": [
+      65536
+     ],
+     "args": [
+      65536
+     ],
+     "answer": "0.1.0.0"
+    },
+    {
+     "t args": [
+      65537
+     ],
+     "args": [
+      65537
+     ],
+     "answer": "0.1.0.1"
+    },
+    {
+     "t args": [
+      65535
+     ],
+     "args": [
+      65535
+     ],
+     "answer": "0.0.255.255"
+    },
+    {
+     "t args": [
+      256
+     ],
+     "args": [
+      256
+     ],
+     "answer": "0.0.1.0"
+    },
+    {
+     "t args": [
+      257
+     ],
+     "args": [
+      257
+     ],
+     "answer": "0.0.1.1"
+    },
+    {
+     "t args": [
+      255
+     ],
+     "args": [
+      255
+     ],
+     "answer": "0.0.0.255"
+    },
+    {
+     "t args": [
+      2
+     ],
+     "args": [
+      2
+     ],
+     "answer": "0.0.0.2"
+    },
+    {
+     "t args": [
+      1000000
+     ],
+     "args": [
+      1000000
+     ],
+     "answer": "0.15.66.64"
+    },
+    {
+     "t args": [
+      2147483648
+     ],
+     "args": [
+      2147483648
+     ],
+     "answer": "128.0.0.0"
+    },
+    {
+     "t args": [
+      2147483647
+     ],
+     "args": [
+      2147483647
+     ],
+     "answer": "127.255.255.255"
+    },
+    {
+     "t args": [
+      3
+     ],
+     "args": [
+      3
+     ],
+     "answer": "0.0.0.3"
+    },
+    {
+     "t args": [
+      4
+     ],
+     "args": [
+      4
+     ],
+     "answer": "0.0.0.4"
+    },
+    {
+     "t args": [
+      5
+     ],
+     "args": [
+      5
+     ],
+     "answer": "0.0.0.5"
+    },
+    {
+     "t args": [
+      6
+     ],
+     "args": [
+      6
+     ],
+     "answer": "0.0.0.6"
+    },
+    {
+     "t args": [
+      7
+     ],
+     "args": [
+      7
+     ],
+     "answer": "0.0.0.7"
+    },
+    {
+     "t args": [
+      8
+     ],
+     "args": [
+      8
+     ],
+     "answer": "0.0.0.8"
+    },
+    {
+     "t args": [
+      9
+     ],
+     "args": [
+      9
+     ],
+     "answer": "0.0.0.9"
+    },
+    {
+     "t args": [
+      10
+     ],
+     "args": [
+      10
+     ],
+     "answer": "0.0.0.10"
+    },
+    {
+     "t args": [
+      11
+     ],
+     "args": [
+      11
+     ],
+     "answer": "0.0.0.11"
+    },
+    {
+     "t args": [
+      12
+     ],
+     "args": [
+      12
+     ],
+     "answer": "0.0.0.12"
+    },
+    {
+     "t args": [
+      13
+     ],
+     "args": [
+      13
+     ],
+     "answer": "0.0.0.13"
+    },
+    {
+     "t args": [
+      14
+     ],
+     "args": [
+      14
+     ],
+     "answer": "0.0.0.14"
+    },
+    {
+     "t args": [
+      15
+     ],
+     "args": [
+      15
+     ],
+     "answer": "0.0.0.15"
+    },
+    {
+     "t args": [
+      16
+     ],
+     "args": [
+      16
+     ],
+     "answer": "0.0.0.16"
+    },
+    {
+     "t args": [
+      17
+     ],
+     "args": [
+      17
+     ],
+     "answer": "0.0.0.17"
+    },
+    {
+     "t args": [
+      18
+     ],
+     "args": [
+      18
+     ],
+     "answer": "0.0.0.18"
+    },
+    {
+     "t args": [
+      19
+     ],
+     "args": [
+      19
+     ],
+     "answer": "0.0.0.19"
+    },
+    {
+     "t args": [
+      20
+     ],
+     "args": [
+      20
+     ],
+     "answer": "0.0.0.20"
+    },
+    {
+     "t args": [
+      21
+     ],
+     "args": [
+      21
+     ],
+     "answer": "0.0.0.21"
+    },
+    {
+     "t args": [
+      22
+     ],
+     "args": [
+      22
+     ],
+     "answer": "0.0.0.22"
+    },
+    {
+     "t args": [
+      23
+     ],
+     "args": [
+      23
+     ],
+     "answer": "0.0.0.23"
+    },
+    {
+     "t args": [
+      24
+     ],
+     "args": [
+      24
+     ],
+     "answer": "0.0.0.24"
+    },
+    {
+     "t args": [
+      25
+     ],
+     "args": [
+      25
+     ],
+     "answer": "0.0.0.25"
+    },
+    {
+     "t args": [
+      26
+     ],
+     "args": [
+      26
+     ],
+     "answer": "0.0.0.26"
+    },
+    {
+     "t args": [
+      27
+     ],
+     "args": [
+      27
+     ],
+     "answer": "0.0.0.27"
+    },
+    {
+     "t args": [
+      28
+     ],
+     "args": [
+      28
+     ],
+     "answer": "0.0.0.28"
+    },
+    {
+     "t args": [
+      29
+     ],
+     "args": [
+      29
+     ],
+     "answer": "0.0.0.29"
+    },
+    {
+     "t args": [
+      30
+     ],
+     "args": [
+      30
+     ],
+     "answer": "0.0.0.30"
+    },
+    {
+     "t args": [
+      31
+     ],
+     "args": [
+      31
+     ],
+     "answer": "0.0.0.31"
+    },
+    {
+     "t args": [
+      32
+     ],
+     "args": [
+      32
+     ],
+     "answer": "0.0.0.32"
+    },
+    {
+     "t args": [
+      33
+     ],
+     "args": [
+      33
+     ],
+     "answer": "0.0.0.33"
+    },
+    {
+     "t args": [
+      34
+     ],
+     "args": [
+      34
+     ],
+     "answer": "0.0.0.34"
+    },
+    {
+     "t args": [
+      35
+     ],
+     "args": [
+      35
+     ],
+     "answer": "0.0.0.35"
+    },
+    {
+     "t args": [
+      36
+     ],
+     "args": [
+      36
+     ],
+     "answer": "0.0.0.36"
+    },
+    {
+     "t args": [
+      37
+     ],
+     "args": [
+      37
+     ],
+     "answer": "0.0.0.37"
+    },
+    {
+     "t args": [
+      38
+     ],
+     "args": [
+      38
+     ],
+     "answer": "0.0.0.38"
+    },
+    {
+     "t args": [
+      39
+     ],
+     "args": [
+      39
+     ],
+     "answer": "0.0.0.39"
+    },
+    {
+     "t args": [
+      40
+     ],
+     "args": [
+      40
+     ],
+     "answer": "0.0.0.40"
+    },
+    {
+     "args": [
+      2
+     ],
+     "answer": "0.0.0.2",
+     "example": 0,
+     "t args": [
+      2
+     ]
+    },
+    {
+     "args": [
+      0
+     ],
+     "answer": "0.0.0.0",
+     "example": 1,
+     "t args": [
+      0
+     ]
+    },
+    {
+     "args": [
+      1
+     ],
+     "answer": "0.0.0.1",
+     "example": 2,
+     "t args": [
+      1
+     ]
+    },
+    {
+     "args": [
+      5
+     ],
+     "answer": "0.0.0.5",
+     "example": 3,
+     "t args": [
+      5
+     ]
+    },
+    {
+     "args": [
+      10
+     ],
+     "answer": "0.0.0.10",
+     "example": 4,
+     "t args": [
+      10
+     ]
+    },
+    {
+     "args": [
+      3
+     ],
+     "answer": "0.0.0.3",
+     "example": 5,
+     "t args": [
+      3
+     ]
+    },
+    {
+     "t args": [
+      -1
+     ],
+     "args": [
+      -1
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      4294967296
+     ],
+     "args": [
+      4294967296
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -2
+     ],
+     "args": [
+      -2
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -1000000
+     ],
+     "args": [
+      -1000000
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -2147483649
+     ],
+     "args": [
+      -2147483649
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -3
+     ],
+     "args": [
+      -3
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -4
+     ],
+     "args": [
+      -4
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -5
+     ],
+     "args": [
+      -5
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -6
+     ],
+     "args": [
+      -6
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -7
+     ],
+     "args": [
+      -7
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -8
+     ],
+     "args": [
+      -8
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -9
+     ],
+     "args": [
+      -9
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -10
+     ],
+     "args": [
+      -10
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -11
+     ],
+     "args": [
+      -11
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -12
+     ],
+     "args": [
+      -12
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -13
+     ],
+     "args": [
+      -13
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -14
+     ],
+     "args": [
+      -14
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -15
+     ],
+     "args": [
+      -15
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -16
+     ],
+     "args": [
+      -16
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -17
+     ],
+     "args": [
+      -17
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -18
+     ],
+     "args": [
+      -18
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -19
+     ],
+     "args": [
+      -19
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -20
+     ],
+     "args": [
+      -20
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -21
+     ],
+     "args": [
+      -21
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -22
+     ],
+     "args": [
+      -22
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -23
+     ],
+     "args": [
+      -23
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -24
+     ],
+     "args": [
+      -24
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -25
+     ],
+     "args": [
+      -25
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -26
+     ],
+     "args": [
+      -26
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -27
+     ],
+     "args": [
+      -27
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -28
+     ],
+     "args": [
+      -28
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -29
+     ],
+     "args": [
+      -29
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -30
+     ],
+     "args": [
+      -30
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -31
+     ],
+     "args": [
+      -31
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -32
+     ],
+     "args": [
+      -32
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -33
+     ],
+     "args": [
+      -33
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -34
+     ],
+     "args": [
+      -34
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -35
+     ],
+     "args": [
+      -35
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -36
+     ],
+     "args": [
+      -36
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -37
+     ],
+     "args": [
+      -37
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -38
+     ],
+     "args": [
+      -38
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -39
+     ],
+     "args": [
+      -39
+     ],
+     "refuses": true
+    },
+    {
+     "t args": [
+      -40
+     ],
+     "args": [
+      -40
+     ],
+     "refuses": true
+    }
+   ]
+  },
+  "language": "Rust",
+  "adapters": [
+   "inputs where it returns an error are not covered"
+  ],
+  "set aside": 0
+ },
+ "answers asked": 5,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "route": "answers",
+ "asked again": {
+  "rounds": 2,
+  "questions": 0,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": []
+ },
+ "rustc": "1.97.1"
+}

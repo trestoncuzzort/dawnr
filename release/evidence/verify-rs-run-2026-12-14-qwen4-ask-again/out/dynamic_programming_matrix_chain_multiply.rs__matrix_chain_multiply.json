@@ -1,0 +1,488 @@
+{
+ "fn": "matrix_chain_multiply",
+ "tests": [
+  "assert matrix_chain_multiply([1, 2, 3]) == 6",
+  "assert matrix_chain_multiply([3, 1, 2]) == 6",
+  "assert matrix_chain_multiply([2, 2]) == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse ('var' does not start an expression [Expr])",
+  "answer 2: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 3: does not parse ('var' does not start an expression [Expr])",
+  "answer 4: does not parse ('var' does not start an expression [Expr])",
+  "answer 5: does not parse ('var' does not start an expression [Expr])",
+  "specification 1: it does not parse ('var' does not start an expression [Expr])",
+  "specification 3: `r == mcm(dimensions, 0, len(dimensions) - 1)` is false at your function's own answer `matrix_chain_multiply([1, 2, 3]) == 6`",
+  "specification 2, body 1: does not parse",
+  "specification 2, body 2: not well formed",
+  "specification 2, body 3: does not parse",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: not well formed (call of unknown fun mcm_loop)",
+  "answer 2, asked again 2 times: the same task came back",
+  "answer 3, asked again: the same task came back",
+  "answer 4, asked again: does not parse (expected ')', found ',' [Expr])",
+  "answer 4, asked again 2 times: does not parse ('+' does not start an expression [Expr])",
+  "answer 5, asked again: the same task came back",
+  "specification 2, body 1, asked again: not well formed",
+  "specification 2, body 1, asked again 2 times: the same task came back",
+  "specification 2, body 2, asked again: the same task came back",
+  "specification 2, body 3, asked again: not well formed",
+  "specification 2, body 3, asked again 2 times: not well formed",
+  "specification 1, asked again, body 1: not well formed",
+  "specification 1, asked again, body 1, asked again: the same task came back",
+  "specification 1, asked again, body 2: not well formed",
+  "specification 1, asked again, body 3: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == mcm(dimensions, 0, len(dimensions) - 1)` is false at your function's own answer `matrix_chain_multiply([1, 2, 3]) == 6`",
+   "at": "matrix_chain_multiply([1, 2, 3]) == 6",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9428571428571428,
+    "tests": 3,
+    "mutants": 35
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun mcm_loop)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('+' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 1",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 1, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 2",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 3",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 35
+   },
+   "spec": "t 1\ngate loops\ntask f(dimensions: seq) returns (r: int)\n  requires len(dimensions) >= 2\n  ensures r == mcm(dimensions, 0, len(dimensions) - 1)\nspec fun mcm(d: seq, i: int, j: int): int\n  decreases j - i\n= if j - i < 2 then 0 else mcm_min(d, i, j, i + 1, mcm(d, i, i + 1) + mcm(d, i + 1, j) + d[i] * d[i + 1] * d[j])\nspec fun mcm_min(d: seq, i: int, j: int, k: int, acc: int): int\n  decreases k - (i + 1)\n= if k >= j then acc else mcm_min(d, i, j, k + 1, if mcm(d, i, k) + mcm(d, k, j) + d[i] * d[k] * d[j] < acc then mcm(d, i, k) + mcm(d, k, j) + d[i] * d[k] * d[j] else acc)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 48,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 512,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 75,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 52,
+     "domain_admitted": 18,
+     "reference_ran": 48,
+     "pre_completeness": 0.654,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        5,
+        5,
+        5
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 6,
+      "outside_requires": 0,
+      "unjudged_draws": 19,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 59,
+      "mutants_accepted": 0,
+      "cross_rejected": 5,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 6,
+     "outside_requires": 0,
+     "unjudged_draws": 19,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 59,
+     "mutants_accepted": 0,
+     "cross_rejected": 5,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9428571428571428,
+    "tests": 3,
+    "mutants": 35
+   },
+   "spec": "t 1\ngate recursion\ntask f(dimensions: seq) returns (r: int)\n  requires len(dimensions) >= 2\n  ensures r == mcm(dimensions, 0, len(dimensions) - 1)\nspec fun mcm(d: seq, i: int, j: int): int\n  decreases j - i\n= if j <= i + 1 then 0 else (exists k in [i + 1, j) . forall l in [i + 1, j) . mcm(d, i, k) + mcm(d, k, j) + d[i] * d[k] * d[j] <= mcm(d, i, l) + mcm(d, l, j) + d[i] * d[l] * d[j]) ==> (exists k in [i + 1, j) . mcm(d, i, k) + mcm(d, k, j) + d[i] * d[k] * d[j]) and (forall l in [i + 1, j) . mcm(d, i, l) + mcm(d, l, j) + d[i] * d[l] * d[j] >= (exists k in [i + 1, j) . mcm(d, i, k) + mcm(d, k, j) + d[i] * d[k] * d[j]))\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 35
+   },
+   "spec": "t 1\ngate recursion\ntask f(dimensions: seq) returns (r: int)\n  requires len(dimensions) >= 2\n  ensures r == mcm(dimensions, 0, len(dimensions) - 1)\nspec fun mcm(d: seq, i: int, j: int): int\n  decreases j - i\n= if j - i <= 1 then 0 else min_over_splits(d, i, j, i + 1)\nspec fun min_over_splits(d: seq, i: int, j: int, k: int): int\n  decreases j - k\n= if k >= j then 999999999 else min2(min_over_splits(d, i, j, k + 1), mcm(d, i, k) + mcm(d, k, j) + d[i] * d[k] * d[j])\nspec fun min2(a: int, b: int): int\n= if a <= b then a else b\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 48,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 512,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 75,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 52,
+     "domain_admitted": 18,
+     "reference_ran": 48,
+     "pre_completeness": 0.654,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        5,
+        5,
+        5
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 9,
+      "outside_requires": 0,
+      "unjudged_draws": 16,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 86,
+      "mutants_accepted": 0,
+      "cross_rejected": 6,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 9,
+     "outside_requires": 0,
+     "unjudged_draws": 16,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 86,
+     "mutants_accepted": 0,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 14,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2, body 1",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, asked again, body 1",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

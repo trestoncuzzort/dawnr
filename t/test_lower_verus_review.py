@@ -1,4 +1,3 @@
-import shutil
 import sys
 from pathlib import Path
 
@@ -6,10 +5,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from verifiers.verus import VERUS  # the adapter's own search: a release under ~/.local is not on PATH
+
 # Eight findings of the review on the Verus lowering, each reproduced before its fix: a spec function's invented domain is owed at its calls, the source loop measure is asserted non-negative under the guard, lemma bodies owe definedness, a value certificate certifies what the twin body computes, division bridges stay under their guards, a map-valued early-return slot, the split length law only for an int separator, the static scope follows the renamed identifiers.
 
 
-@pytest.mark.skipif(shutil.which("verus") is None, reason="verus is not installed")
+@pytest.mark.skipif(VERUS is None, reason="verus is not installed")
 def test_partial_spec_function_is_not_verified():
     import lower_verus as lv
     import subprocess, tempfile
@@ -28,11 +29,11 @@ def test_partial_spec_function_is_not_verified():
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / 'case.rs'
         p.write_text(lv.lower(task, task['body']))
-        result = subprocess.run(['verus', '--no-cheating', str(p)], capture_output=True, text=True)
+        result = subprocess.run([VERUS, '--no-cheating', str(p)], capture_output=True, text=True)
     assert result.returncode != 0, 'Verified a call outside the invented spec-function domain'
 
 
-@pytest.mark.skipif(shutil.which("verus") is None, reason="verus is not installed")
+@pytest.mark.skipif(VERUS is None, reason="verus is not installed")
 def test_negative_source_loop_measure_is_rejected():
     import lower_verus as lv
     import subprocess, tempfile
@@ -51,11 +52,11 @@ def test_negative_source_loop_measure_is_rejected():
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / 'case.rs'
         p.write_text(lv.lower(task, task['body']))
-        result = subprocess.run(['verus', '--no-cheating', str(p)], capture_output=True, text=True)
+        result = subprocess.run([VERUS, '--no-cheating', str(p)], capture_output=True, text=True)
     assert result.returncode != 0, 'Accepted a negative source measure while the guard holds'
 
 
-@pytest.mark.skipif(shutil.which("verus") is None, reason="verus is not installed")
+@pytest.mark.skipif(VERUS is None, reason="verus is not installed")
 def test_undefined_lemma_assertion_is_rejected():
     import lower_verus as lv
     import subprocess, tempfile
@@ -72,7 +73,7 @@ def test_undefined_lemma_assertion_is_rejected():
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / 'case.rs'
         p.write_text(lv.lower(task, task['body']))
-        result = subprocess.run(['verus', '--no-cheating', str(p)], capture_output=True, text=True)
+        result = subprocess.run([VERUS, '--no-cheating', str(p)], capture_output=True, text=True)
     assert result.returncode != 0, 'Verified a lemma containing an undefined assertion'
 
 
@@ -88,7 +89,7 @@ def test_value_certificate_rejects_result_not_produced_by_body():
         'Produced a true refutation certificate for a result this body cannot return'
 
 
-@pytest.mark.skipif(shutil.which("verus") is None, reason="verus is not installed")
+@pytest.mark.skipif(VERUS is None, reason="verus is not installed")
 def test_guarded_division_verifies():
     import lower_verus as lv
     import subprocess, tempfile
@@ -104,7 +105,7 @@ def test_guarded_division_verifies():
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / 'case.rs'
         p.write_text(lv.lower(task, task['body']))
-        result = subprocess.run(['verus', '--no-cheating', str(p)], capture_output=True, text=True)
+        result = subprocess.run([VERUS, '--no-cheating', str(p)], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

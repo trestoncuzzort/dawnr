@@ -1,0 +1,330 @@
+{
+ "fn": "mod_inverse",
+ "tests": [
+  "assert mod_inverse(17, 3120) == 2753",
+  "assert mod_inverse(7, 40) == 23"
+ ],
+ "refused": [
+  "answer 1: not well formed (task decreases without a self-call)",
+  "answer 2: not well formed (task decreases without a self-call)",
+  "answer 3: not well formed (call of unknown fun gcd)",
+  "answer 4: does not parse (unterminated block [Stmt])",
+  "answer 5: does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: `r == -1 or r >= 0 and r < m; r != -1 ==> a * r % m == 1; r == -1 ==> (forall x in [0, m) . a * x % m != 1)` is false at your function's own answer `mod_inverse(2, 1) == 0`",
+  "specification 1, body 1: does not parse",
+  "specification 1, body 2: not well formed",
+  "specification 1, body 3: it does not answer as your function does (`mod_inverse(*[0, 2]) == 0` is the t program's answer, not yours)",
+  "specification 2, body 1: no prover proved it",
+  "specification 2, body 2: no prover proved it",
+  "specification 2, body 3: fails a test"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun gcd)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r == -1 or r >= 0 and r < m; r != -1 ==> a * r % m == 1; r == -1 ==> (forall x in [0, m) . a * x % m != 1)` is false at your function's own answer `mod_inverse(2, 1) == 0`",
+   "at": "mod_inverse(2, 1) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     1
+    ],
+    "reference_said": 0,
+    "agreed_before": 45
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`mod_inverse(*[0, 2]) == 0` is the t program's answer, not yours)",
+   "inputs": 206,
+   "first": "assert mod_inverse(*[0, 2]) == 0",
+   "seeding": {
+    "attempted": 544,
+    "already drawn": 51,
+    "added": 200,
+    "mined literals": 32,
+    "probed literals": 32,
+    "skipped literals": {},
+    "skipped inputs": {
+     "outside requires": 213,
+     "loop cap": 80
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 28
+   },
+   "spec": "t 1\ntask f(a: int, m: int) returns (r: int)\n  requires m > 1\n  ensures r >= 0 and r < m\n  ensures a * r % m == 1 or (forall x in [0, m) . a * x % m != 1 and r == 0)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 1,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference result has no t value": 40
+     },
+     "mutants_rejected": 745,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 147,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 36,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 491,
+      "mutants_accepted": 0,
+      "cross_rejected": 64,
+      "cross_accepted": 0,
+      "skipped": {
+       "reference result has no t value": 24
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 36,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 491,
+     "mutants_accepted": 0,
+     "cross_rejected": 64,
+     "cross_accepted": 0,
+     "skipped": {
+      "reference result has no t value": 24
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 28
+   },
+   "spec": "t 1\ntask f(a: int, m: int) returns (r: int)\n  requires m > 1\n  requires a >= 0 and a < m\n  requires gcd(a, m) == 1\n  ensures r >= 0 and r < m\n  ensures (a * r - 1) % m == 0\nspec fun gcd(x: int, y: int): int\n  decreases x + y\n= if y == 0 then x else gcd(y, x % y)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 58,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference result has no t value": 40
+     },
+     "mutants_rejected": 737,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 164,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 33,
+      "outside_requires": 3,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 453,
+      "mutants_accepted": 0,
+      "cross_rejected": 92,
+      "cross_accepted": 0,
+      "skipped": {
+       "reference result has no t value": 24
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 33,
+     "outside_requires": 3,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 453,
+     "mutants_accepted": 0,
+     "cross_rejected": 92,
+     "cross_accepted": 0,
+     "skipped": {
+      "reference result has no t value": 24
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 28
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(a: int, m: int) returns (r: int)\n  requires m > 0\n  ensures r == -1 or r >= 0 and r < m\n  ensures r != -1 ==> a * r % m == 1\n  ensures r == -1 ==> (forall x in [0, m) . a * x % m != 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      1
+     ],
+     "reference_said": 0,
+     "agreed_before": 45
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

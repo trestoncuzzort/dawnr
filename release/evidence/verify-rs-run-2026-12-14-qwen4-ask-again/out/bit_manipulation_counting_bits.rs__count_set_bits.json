@@ -1,0 +1,716 @@
+{
+ "fn": "count_set_bits",
+ "tests": [
+  "assert count_set_bits(2) == 1",
+  "assert count_set_bits(0) == 0",
+  "assert count_set_bits(1) == 1",
+  "assert count_set_bits(5) == 2",
+  "assert count_set_bits(10) == 2",
+  "assert count_set_bits(3) == 2"
+ ],
+ "refused": [
+  "answer 1: not well formed (task decreases without a self-call)",
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: not well formed (task decreases without a self-call)",
+  "answer 5: does not parse ('<' does not start an expression [Expr])",
+  "specification 2: it does not parse ('if' does not start an expression [Expr])",
+  "specification 1, body 1: no prover proved it",
+  "specification 3, body 1: no prover proved it",
+  "answer 1, asked again: no prover proved it",
+  "answer 2, asked again: no prover proved it",
+  "answer 3, asked again: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3, asked again 2 times: `r >= 0; r <= 32`: weak specification",
+  "answer 4, asked again: no prover proved it",
+  "answer 5, asked again: `r >= 0; r <= 32`: weak specification",
+  "specification 2, asked again: `r == popcount(n)` is false at your function's own answer `count_set_bits(5) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / refuted",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= 32`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 282,
+    "mutants_accepted": 552,
+    "completeness": 0.338,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": 1,
+     "also_accepts": 0
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 208,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 2,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      2
+     ]
+    }
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= 32`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 282,
+    "mutants_accepted": 552,
+    "completeness": 0.338,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": 1,
+     "also_accepts": 0
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 208,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 2,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      2
+     ]
+    }
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r == popcount(n)` is false at your function's own answer `count_set_bits(5) == 2`",
+   "at": "count_set_bits(5) == 2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9591836734693877,
+    "tests": 6,
+    "mutants": 49
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 49
+   },
+   "spec": "t 1\ngate recursion\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  ensures r == popcount(n)\n  decreases n\nspec fun popcount(n: int): int\n  decreases n\n= if n == 0 then 0 else if n % 2 == 0 then popcount(n / 2) else 1 + popcount(n / 2)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 834,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 208,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 523,
+      "mutants_accepted": 0,
+      "cross_rejected": 135,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 523,
+     "mutants_accepted": 0,
+     "cross_rejected": 135,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 49
+   },
+   "spec": "t 1\ngate recursion\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  requires n < 4294967296\n  ensures r == popcount(n)\n  decreases n\nspec fun popcount(n: int): int\n  decreases n\n= if n == 0 then 0 else if n % 2 == 0 then popcount(n / 2) else 1 + popcount(n / 2)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 834,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 208,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 523,
+      "mutants_accepted": 0,
+      "cross_rejected": 135,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 523,
+     "mutants_accepted": 0,
+     "cross_rejected": 135,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9591836734693877,
+    "tests": 6,
+    "mutants": 49
+   },
+   "spec": "t 1\ngate recursion\ntask f(n: int) returns (r: int)\n  requires n >= 0\n  requires n < 4294967296\n  ensures r == popcount(n)\n  decreases n\nspec fun popcount(n: int): int\n  decreases n\n= if n <= 0 then 0 else if is_odd(n) then 1 + popcount(n - 1) else popcount(n - 1)\nspec fun is_odd(n: int): bool\n  decreases n\n= if n <= 0 then false else if n == 1 then true else is_odd(n - 2)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 834,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 208,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 523,
+      "mutants_accepted": 0,
+      "cross_rejected": 135,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 523,
+     "mutants_accepted": 0,
+     "cross_rejected": 135,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 834,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 208,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 523,
+      "mutants_accepted": 0,
+      "cross_rejected": 135,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 523,
+     "mutants_accepted": 0,
+     "cross_rejected": 135,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 3, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 282,
+     "mutants_accepted": 552,
+     "completeness": 0.338,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 1,
+      "also_accepts": 0
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 208,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 2,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       2
+      ]
+     }
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 4, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 834,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 208,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 523,
+      "mutants_accepted": 0,
+      "cross_rejected": 135,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 523,
+     "mutants_accepted": 0,
+     "cross_rejected": 135,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 282,
+     "mutants_accepted": 552,
+     "completeness": 0.338,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 1,
+      "also_accepts": 0
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 208,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 2,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       2
+      ]
+     }
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

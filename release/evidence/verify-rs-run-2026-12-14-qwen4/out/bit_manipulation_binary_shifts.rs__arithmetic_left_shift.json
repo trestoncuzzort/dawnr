@@ -1,0 +1,120 @@
+{
+ "fn": "arithmetic_left_shift",
+ "tests": [
+  "assert arithmetic_left_shift(2, 2) == '0b1000'",
+  "assert arithmetic_left_shift(0, 0) == '0b0'",
+  "assert arithmetic_left_shift(1, 1) == '0b10'",
+  "assert arithmetic_left_shift(5, 5) == '0b10100000'",
+  "assert arithmetic_left_shift(10, 10) == '0b10100000000000'",
+  "assert arithmetic_left_shift(3, 3) == '0b11000'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: fails a test (`assert arithmetic_left_shift(2, 2) == '0b1000'`: it returns [48, 98, 49, 54])",
+  "answer 4: does not parse (unexpected character '^' [Id])",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "specification 3: it does not parse ('end of input' does not start an expression [Expr])",
+  "specification 1: `r[0..2] == [48, 98]; r[2..len(r)] == tostr(shifted_val(number, shift_amount)); len(r) == 2 + len(tostr(shifted_val(number, shift_amount)))` is false at your function's own answer `arithmetic_left_shift(2, 2) == '0b1000'`",
+  "specification 2: `r == [48, 98] + tostr(number * mul2pow(shift_amount)); shift_amount < 0 ==> len(r) == 0` is false at your function's own answer `arithmetic_left_shift(2, 2) == '0b1000'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert arithmetic_left_shift(2, 2) == '0b1000'`: it returns [48, 98, 49, 54])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r[0..2] == [48, 98]; r[2..len(r)] == tostr(shifted_val(number, shift_amount)); len(r) == 2 + len(tostr(shifted_val(number, shift_amount)))` is false at your function's own answer `arithmetic_left_shift(2, 2) == '0b1000'`",
+   "at": "arithmetic_left_shift(2, 2) == '0b1000'",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 47
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == [48, 98] + tostr(number * mul2pow(shift_amount)); shift_amount < 0 ==> len(r) == 0` is false at your function's own answer `arithmetic_left_shift(2, 2) == '0b1000'`",
+   "at": "arithmetic_left_shift(2, 2) == '0b1000'",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 47
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires shift_amount >= 0\n  requires number >= -2147483648\n  requires number <= 2147483647\n  requires shift_amount <= 31\n  ensures r[0..2] == [48, 98]\n  ensures r[2..len(r)] == tostr(shifted_val(number, shift_amount))\n  ensures len(r) == 2 + len(tostr(shifted_val(number, shift_amount)))\nspec fun shifted_val(n: int, s: int): int\n  decreases s\n= if s == 0 then n else shifted_val(n * 2, s - 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 47
+   },
+   "spec": "t 1\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires shift_amount >= 0\n  ensures r == [48, 98] + tostr(number * mul2pow(shift_amount))\n  ensures shift_amount < 0 ==> len(r) == 0\nspec fun mul2pow(n: int): int\n  decreases n\n= if n == 0 then 1 else 2 * mul2pow(n - 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`arithmetic_left_shift(2, 2) == '0b1000'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,422 @@
+{
+ "fn": "reverse_bits",
+ "tests": [
+  "assert reverse_bits(43261596) == 964176192",
+  "assert reverse_bits(1) == 2147483648",
+  "assert reverse_bits(4294967293) == 3221225471",
+  "assert reverse_bits(0) == 0",
+  "assert reverse_bits(2863311530) == 1431655765"
+ ],
+ "refused": [
+  "answer 1: does not parse ('if' does not start an expression [Expr])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 2070552606110908416)",
+  "answer 4: fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 2070552606110908416)",
+  "answer 5: does not parse (expected '{', found 'lo' [Stmt])",
+  "specification 1: `r >= 0 and r < 4294967296; r == reverse_bits_spec(n)` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+  "specification 2: `0 <= r and r < 4294967296; r == rb(n, 0, 0, 0); r == 0 ==> n == 0` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+  "specification 3, body 1: no prover proved it",
+  "specification 3, body 2: no prover proved it",
+  "specification 3, body 3: no prover proved it",
+  "answer 1, asked again: not well formed (assign to n, not a return or local)",
+  "answer 1, asked again 2 times: `0 <= r and r < 4294967296; r == rb(n, 0, 0)` is false at your function's own answer `reverse_bits(2) == 1073741824`",
+  "answer 2, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2, asked again 2 times: no prover proved it",
+  "answer 5, asked again: fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 4294967232)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 2070552606110908416)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 2070552606110908416)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'lo' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= 0 and r < 4294967296; r == reverse_bits_spec(n)` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+   "at": "reverse_bits(43261596) == 964176192",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`0 <= r and r < 4294967296; r == rb(n, 0, 0, 0); r == 0 ==> n == 0` is false at your function's own answer `reverse_bits(43261596) == 964176192`",
+   "at": "reverse_bits(43261596) == 964176192",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (assign to n, not a return or local)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`0 <= r and r < 4294967296; r == rb(n, 0, 0)` is false at your function's own answer `reverse_bits(2) == 1073741824`",
+   "at": "reverse_bits(2) == 1073741824",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 4,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      43261596
+     ],
+     "expected": 964176192
+    },
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2
+    ],
+    "reference_said": 1073741824,
+    "agreed_before": 0
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert reverse_bits(43261596) == 964176192`: it returns 4294967232)",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   },
+   "spec": "t 1\ngate loops\ntask f(n: int) returns (r: int)\n  requires n >= 0 and n < 4294967296\n  ensures r >= 0 and r < 4294967296\n  ensures r == reverse_bits_spec(n)\nspec fun reverse_bits_spec(n: int): int\n  decreases n\n= if n == 0 then 0 else if n % 2 == 1 then 2147483648 + reverse_bits_spec(n / 2) else reverse_bits_spec(n / 2) / 2\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   },
+   "spec": "t 1\ngate loops\ntask f(n: int) returns (r: int)\n  requires 0 <= n and n < 4294967296\n  ensures 0 <= r and r < 4294967296\n  ensures r == rb(n, 0, 0, 0)\n  ensures r == 0 ==> n == 0\nspec fun rb(n: int, i: int, num: int, acc: int): int\n  decreases 32 - i\n= if i >= 32 then acc else rb(n, i + 1, num / 2, 2 * acc + num - num / 2 * 2)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 65
+   },
+   "spec": "t 1\ngate loops\ntask f(n: int) returns (r: int)\n  requires 0 <= n and n <= 4294967295\n  ensures 0 <= r and r <= 4294967295\n  ensures r == revb(n, 32, 0)\nspec fun revb(n: int, k: int, acc: int): int\n  decreases k\n= if k == 0 then acc else revb(n / 2, k - 1, acc % 2147483648 * 2 + n % 2)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 85,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1160,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 232,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 15,
+     "domain_admitted": 0,
+     "reference_ran": 85,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 29,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 406,
+      "mutants_accepted": 0,
+      "cross_rejected": 78,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 29,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 406,
+     "mutants_accepted": 0,
+     "cross_rejected": 78,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 4,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       43261596
+      ],
+      "expected": 964176192
+     },
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2
+     ],
+     "reference_said": 1073741824,
+     "agreed_before": 0
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 2, asked again 2 times",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 85,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 1160,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 232,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 15,
+     "domain_admitted": 0,
+     "reference_ran": 85,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 29,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 406,
+      "mutants_accepted": 0,
+      "cross_rejected": 78,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 29,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 406,
+     "mutants_accepted": 0,
+     "cross_rejected": 78,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   },
+   "again": 2
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 5,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

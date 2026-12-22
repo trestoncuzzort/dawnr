@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import torch
 
@@ -57,6 +58,29 @@ def run(dataset, init, out, arm, *extra):
     return json.loads((Path(out) / "run.json").read_text())
 
 
+class BatchBoundaryTests(unittest.TestCase):
+    def test_insufficient_examples_are_rejected(self):
+        for n, batch_size in ((0, 1), (1, 2), (3, 4)):
+            with self.subTest(n=n, batch_size=batch_size):
+                with self.assertRaisesRegex(ValueError, "full batch"):
+                    list(factorial.batches(list(range(n)), batch_size=batch_size, seed=7, epoch=0))
+
+    def test_nonpositive_batch_size_is_rejected(self):
+        for batch_size in (0, -1):
+            with self.assertRaisesRegex(ValueError, "positive"):
+                list(factorial.batches([0, 1], batch_size=batch_size, seed=7, epoch=0))
+
+    def test_full_batch_count_and_deterministic_order(self):
+        for n in range(1, 17):
+            for b in range(1, n + 1):
+                batches = list(factorial.batches(list(range(n)), batch_size=b, seed=7, epoch=3))
+                self.assertEqual(len(batches), n // b)
+                self.assertTrue(all(len(batch) == b for batch in batches))
+                self.assertEqual(batches, list(factorial.batches(list(range(n)), batch_size=b, seed=7, epoch=3)))
+                flattened = [item for batch in batches for item in batch]
+                self.assertEqual(len(set(flattened)), len(flattened))
+
+
 class FactorialTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -70,6 +94,15 @@ class FactorialTests(unittest.TestCase):
     def arm(self, name, *extra):
         out = Path(self.directory.name) / name
         return run(self.dataset, self.init, out, name, *extra), out
+
+    def test_insufficient_examples_fail_before_model_construction(self):
+        argv = ["train_factorial.py", "--dataset", str(self.dataset), "--init", str(self.init),
+                "--out", str(Path(self.directory.name) / "too-small"), "--arm", "baseline",
+                "--seed", "7", "--batch-size", "100", "--block-size", "128", "--device", "cpu"]
+        with patch.object(sys, "argv", argv), patch.object(factorial, "build") as build:
+            with self.assertRaisesRegex(ValueError, "full batch"):
+                factorial.main()
+            build.assert_not_called()
 
     def test_every_arm_sees_the_same_examples_in_the_same_order(self):
         orders, answers = set(), set()
@@ -116,6 +149,44 @@ class FactorialTests(unittest.TestCase):
         run(self.dataset, self.init, out, "baseline", "--dry-run", "2")
         with self.assertRaises(AssertionError):
             run(self.dataset, self.init, out, "combined", "--resume")
+
+    def test_resume_refuses_a_different_batch_size(self):
+        out = Path(self.directory.name) / "changed-batch"
+        run(self.dataset, self.init, out, "baseline", "--dry-run", "2")
+        with self.assertRaisesRegex(AssertionError, "batch_size changed"):
+            run(self.dataset, self.init, out, "baseline", "--resume", "--batch-size", "8")
+
+    def test_resume_refuses_changed_data_with_an_unchanged_manifest(self):
+        out = Path(self.directory.name) / "changed-data"
+        run(self.dataset, self.init, out, "baseline", "--dry-run", "2")
+        path = self.dataset / "train.jsonl"
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        rows[0]["completion"] = "  r := 0;\n}\n"
+        path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
+        with self.assertRaisesRegex(AssertionError, "train_jsonl_sha256 changed"):
+            run(self.dataset, self.init, out, "baseline", "--resume")
+
+    def test_resume_refuses_changed_schedule_and_optimizer_settings(self):
+        out = Path(self.directory.name) / "changed-trajectory"
+        run(self.dataset, self.init, out, "baseline", "--dry-run", "2")
+        checkpoint_bytes = (out / "state.pt").read_bytes()
+        for flag, value, key in (("--updates", "6", "updates"), ("--warmup", "9", "warmup"),
+                                 ("--lr", "0.001", "lr"), ("--dropout", "0.1", "dropout"),
+                                 ("--grad-clip", "0.5", "grad_clip"), ("--block-size", "256", "block_size")):
+            with self.subTest(flag=flag):
+                with self.assertRaisesRegex(AssertionError, key + " changed"):
+                    run(self.dataset, self.init, out, "baseline", "--resume", flag, value)
+                self.assertEqual((out / "state.pt").read_bytes(), checkpoint_bytes)
+
+    def test_resume_does_not_guess_missing_identity(self):
+        out = Path(self.directory.name) / "old-identity"
+        run(self.dataset, self.init, out, "baseline", "--dry-run", "2")
+        state_path = out / "state.pt"
+        state = torch.load(state_path, map_location="cpu", weights_only=False)
+        del state["identities"]["grad_clip"]
+        torch.save(state, state_path)
+        with self.assertRaisesRegex(AssertionError, "missing grad_clip"):
+            run(self.dataset, self.init, out, "baseline", "--resume")
 
     def test_the_export_is_core_only_and_loads_for_inference(self):
         _, out = self.arm("combined")

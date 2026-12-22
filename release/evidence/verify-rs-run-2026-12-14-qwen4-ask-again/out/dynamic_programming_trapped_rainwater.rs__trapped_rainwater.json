@@ -1,0 +1,625 @@
+{
+ "fn": "trapped_rainwater",
+ "tests": [
+  "assert trapped_rainwater([1, 2, 3]) == 0",
+  "assert trapped_rainwater([]) == 0",
+  "assert trapped_rainwater([1]) == 0",
+  "assert trapped_rainwater([3, 1, 2]) == 1",
+  "assert trapped_rainwater([2, 2]) == 0"
+ ],
+ "refused": [
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse (expected '{', found 'var' [Stmt])",
+  "answer 1: `r >= 0; r == 0 ==> (forall i in [0, len(elevation_map)) . i > 0 ==> elevation_map[i] <= elevation_map[i - 1])` is false at your function's own answer `trapped_rainwater([2, 4, 2]) == 0`",
+  "answer 3: `r >= 0; r == 0 ==> (forall k in [0, len(elevation_map)) . forall i in [0, k) . forall j in [i, len(elevation_map)) . elevation_map[k] <= elevation_map[i] or elevation_map[k] <= elevation_map[j]); r > 0 ==> (exists k in [0, len(elevation_map)) . exists i in [0, k) . exists j in [i, len(elevation_map)) . elevation_map[k] > elevation_map[i] and elevation_map[k] > elevation_map[j])` is false at your function's own answer `trapped_rainwater([2, 4, 2]) == 0`",
+  "specification 2: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 3: `r == trapped_water(elevation_map, 0, len(elevation_map))` is false at your function's own answer `trapped_rainwater([1, 2, 3]) == 0`",
+  "specification 1: `r >= 0; r == 0 ==> (forall i in [0, len(elevation_map)) . true); r == sum_water(elevation_map)` is false at your function's own answer `trapped_rainwater([4, 0, 1]) == 1`",
+  "answer 2, asked again: not well formed (spec_fun max_val decreases is not int or a datatype value)",
+  "answer 2, asked again 2 times: not well formed (call of unknown fun max_w)",
+  "answer 4, asked again: fails a test (`assert trapped_rainwater([1, 2, 3]) == 0`: it returns 1)",
+  "answer 5, asked again: `r == trw(elevation_map, 0)` is false at your function's own answer `trapped_rainwater([4, 0, 1]) == 1`",
+  "specification 2, asked again: it does not parse ('var' does not start an expression [Expr])",
+  "specification 2, asked again 2 times, body 1: not well formed",
+  "specification 2, asked again 2 times, body 1, asked again: the same task came back",
+  "specification 2, asked again 2 times, body 2: does not parse",
+  "specification 2, asked again 2 times, body 2, asked again: does not parse",
+  "specification 2, asked again 2 times, body 2, asked again 2 times: not well formed",
+  "specification 2, asked again 2 times, body 3: does not parse",
+  "specification 2, asked again 2 times, body 3, asked again: the same task came back"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'var' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r >= 0; r == 0 ==> (forall i in [0, len(elevation_map)) . i > 0 ==> elevation_map[i] <= elevation_map[i - 1])` is false at your function's own answer `trapped_rainwater([2, 4, 2]) == 0`",
+   "at": "trapped_rainwater([2, 4, 2]) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "expected": 0
+    },
+    "points_total": 5,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 4,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": 0,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r >= 0; r == 0 ==> (forall k in [0, len(elevation_map)) . forall i in [0, k) . forall j in [i, len(elevation_map)) . elevation_map[k] <= elevation_map[i] or elevation_map[k] <= elevation_map[j]); r > 0 ==> (exists k in [0, len(elevation_map)) . exists i in [0, k) . exists j in [i, len(elevation_map)) . elevation_map[k] > elevation_map[i] and elevation_map[k] > elevation_map[j])` is false at your function's own answer `trapped_rainwater([2, 4, 2]) == 0`",
+   "at": "trapped_rainwater([2, 4, 2]) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "expected": 0
+    },
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": 0,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == trapped_water(elevation_map, 0, len(elevation_map))` is false at your function's own answer `trapped_rainwater([1, 2, 3]) == 0`",
+   "at": "trapped_rainwater([1, 2, 3]) == 0",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.9545454545454546,
+    "tests": 5,
+    "mutants": 44
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r >= 0; r == 0 ==> (forall i in [0, len(elevation_map)) . true); r == sum_water(elevation_map)` is false at your function's own answer `trapped_rainwater([4, 0, 1]) == 1`",
+   "at": "trapped_rainwater([4, 0, 1]) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       3,
+       1,
+       2
+      ]
+     ],
+     "expected": 1
+    },
+    "points_total": 5,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 1,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      4,
+      0,
+      1
+     ]
+    ],
+    "reference_said": 1,
+    "agreed_before": 16
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (spec_fun max_val decreases is not int or a datatype value)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun max_w)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert trapped_rainwater([1, 2, 3]) == 0`: it returns 1)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "specification check",
+   "reason": "`r == trw(elevation_map, 0)` is false at your function's own answer `trapped_rainwater([4, 0, 1]) == 1`",
+   "at": "trapped_rainwater([4, 0, 1]) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       3,
+       1,
+       2
+      ]
+     ],
+     "expected": 1
+    },
+    "points_total": 5,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 1,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      4,
+      0,
+      1
+     ]
+    ],
+    "reference_said": 1,
+    "agreed_before": 16
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('var' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times, body 1",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times, body 1, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times, body 2",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times, body 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times, body 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 4
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times, body 3",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times, body 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 3
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8,
+    "completeness": 0.9772727272727273,
+    "tests": 5,
+    "mutants": 44
+   },
+   "spec": "t 1\ngate loops\ntask f(elevation_map: seq) returns (r: int)\n  requires forall i in [0, len(elevation_map)) . elevation_map[i] >= 0\n  ensures r >= 0\n  ensures r == 0 ==> (forall i in [0, len(elevation_map)) . true)\n  ensures r == sum_water(elevation_map)\nspec fun sum_water(e: seq): int\n  decreases len(e)\n= if len(e) == 0 then 0 else if len(e) == 1 then 0 else if len(e) == 2 then 0 else water_at(e, 0, left_max(e, 0), right_max(e, len(e) - 1)) + sum_water(e[1..len(e)])\nspec fun left_max(e: seq, i: int): int\n  decreases len(e) - i\n= if i == 0 then e[0] else if e[i] > left_max(e, i - 1) then e[i] else left_max(e, i - 1)\nspec fun right_max(e: seq, i: int): int\n  decreases i\n= if i == len(e) - 1 then e[i] else if e[i] > right_max(e, i + 1) then e[i] else right_max(e, i + 1)\nspec fun water_at(e: seq, i: int, lm: int, rm: int): int\n= if lm < rm then if lm > e[i] then lm - e[i] else 0 else if rm > e[i] then rm - e[i] else 0\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        3,
+        1,
+        2
+       ]
+      ],
+      "expected": 1
+     },
+     "points_total": 5,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 1,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       4,
+       0,
+       1
+      ]
+     ],
+     "reference_said": 1,
+     "agreed_before": 16
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.9545454545454546,
+    "tests": 5,
+    "mutants": 44
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(elevation_map: seq) returns (r: int)\n  ensures r == trapped_water(elevation_map, 0, len(elevation_map))\nspec fun trapped_water(e: seq, i: int, n: int): int\n  decreases n - i\n= if i >= n then 0 else water_at(e, i, n) + trapped_water(e, i + 1, n)\nspec fun water_at(e: seq, i: int, n: int): int\n= if i < 0 or i >= n then 0 else if left_max(e, i) <= e[i] and right_max(e, i) <= e[i] then 0 else if left_max(e, i) < right_max(e, i) then right_max(e, i) - e[i] else left_max(e, i) - e[i]\nspec fun left_max(e: seq, i: int): int\n= if i <= 0 then if i == 0 then e[0] else 0 else if e[i - 1] > left_max(e, i - 1) then e[i - 1] else left_max(e, i - 1)\nspec fun right_max(e: seq, i: int): int\n= if i >= len(e) - 1 then if i == len(e) - 1 then e[len(e) - 1] else 0 else if e[i + 1] > right_max(e, i + 1) then e[i + 1] else right_max(e, i + 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 44
+   },
+   "spec": "t 1\ngate loops\ntask f(elevation_map: seq) returns (r: int)\n  requires forall i in [0, len(elevation_map)) . elevation_map[i] >= 0\n  ensures r == trapped_water(elevation_map, 0, len(elevation_map))\nspec fun trapped_water(e: seq, lo: int, hi: int): int\n  decreases hi - lo\n= if hi - lo <= 1 then 0 else trapped_water(e, lo, (lo + hi) / 2) + trapped_water(e, (lo + hi) / 2, hi) + trapped_water_at(e, (lo + hi) / 2)\nspec fun trapped_water_at(e: seq, i: int): int\n  decreases 1\n= if i <= 0 or i >= len(e) then 0 else if (if left_max(e, i) <= right_max(e, i) then left_max(e, i) else right_max(e, i)) > e[i] then (if left_max(e, i) <= right_max(e, i) then left_max(e, i) else right_max(e, i)) - e[i] else 0\nspec fun left_max(e: seq, i: int): int\n  decreases 1\n= if i <= 0 then e[0] else if e[i - 1] > left_max(e, i - 1) then e[i - 1] else left_max(e, i - 1)\nspec fun right_max(e: seq, i: int): int\n  decreases 1\n= if i >= len(e) - 1 then e[len(e) - 1] else if e[i + 1] > right_max(e, i + 1) then e[i + 1] else right_max(e, i + 1)\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 78,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 707,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 33,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 22,
+     "domain_admitted": 0,
+     "reference_ran": 78,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 0,
+      "unjudged_draws": 7,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 130,
+      "mutants_accepted": 0,
+      "cross_rejected": 6,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 0,
+     "unjudged_draws": 7,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 130,
+     "mutants_accepted": 0,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`trapped_rainwater([1, 2, 3]) == 0`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ]
+      ],
+      "expected": 0
+     },
+     "points_total": 5,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 4,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": 0,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ]
+      ],
+      "expected": 0
+     },
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": 0,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        3,
+        1,
+        2
+       ]
+      ],
+      "expected": 1
+     },
+     "points_total": 5,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 1,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       4,
+       0,
+       1
+      ]
+     ],
+     "reference_said": 1,
+     "agreed_before": 16
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 10,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2, asked again 2 times, body 1",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2, asked again 2 times, body 2",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 2, asked again 2 times, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

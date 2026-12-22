@@ -107,7 +107,7 @@ def test_exit_reaper_kills_other_groups_in_session():
         def running():
             try:
                 stat = Path('/proc/%d/stat' % descendant).read_text()
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):  # gone before the open, or between it and the read
                 return False
             return stat.rsplit(')', 1)[1].split()[0] not in ('Z', 'X')
         with patch.object(v, '_LIVE_GROUPS', {leader.pid}):

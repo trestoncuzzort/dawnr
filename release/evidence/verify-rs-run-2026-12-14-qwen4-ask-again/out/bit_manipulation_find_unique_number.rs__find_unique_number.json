@@ -1,0 +1,223 @@
+{
+ "fn": "find_unique_number",
+ "tests": [
+  "assert find_unique_number([1, 2, 3]) == 0",
+  "assert find_unique_number([1]) == 1",
+  "assert find_unique_number([3, 1, 2]) == 0",
+  "assert find_unique_number([2, 2]) == 0",
+  "assert find_unique_number([-1, 5, 0, 4]) == -2",
+  "assert find_unique_number([10, -3, 7, 7, 0]) == -9"
+ ],
+ "refused": [
+  "answer 1: no task block",
+  "answer 2: fails a test (`assert find_unique_number([1, 2, 3]) == 0`: it returns 1)",
+  "answer 3: fails a test (`assert find_unique_number([1, 2, 3]) == 0`: it returns 1)",
+  "answer 4: fails a test (`assert find_unique_number([1]) == 1`: undefined)",
+  "answer 5: not well formed (unbound var r)",
+  "specification 3: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 2: `arr.count([r]) == 1; forall v in arr . v != r ==> arr.count([v]) == 2` is false at your function's own answer `find_unique_number([1, 2, 3]) == 0`",
+  "specification 1: `r == arr[0]` is false at your function's own answer `find_unique_number([4, 1, 2, 4, 1]) == 2`",
+  "answer 5, asked again: the same task came back",
+  "specification 3, asked again: `r == xor_fold(arr, 0)` is false at your function's own answer `find_unique_number([-1, 5, 0, 4]) == -2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "reply",
+   "reason": "no task block"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_unique_number([1, 2, 3]) == 0`: it returns 1)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_unique_number([1, 2, 3]) == 0`: it returns 1)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_unique_number([1]) == 1`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var r)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`arr.count([r]) == 1; forall v in arr . v != r ==> arr.count([v]) == 2` is false at your function's own answer `find_unique_number([1, 2, 3]) == 0`",
+   "at": "find_unique_number([1, 2, 3]) == 0",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 39
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r == arr[0]` is false at your function's own answer `find_unique_number([4, 1, 2, 4, 1]) == 2`",
+   "at": "find_unique_number([4, 1, 2, 4, 1]) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 0,
+    "points_excluded": 5,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      4,
+      1,
+      2,
+      4,
+      1
+     ]
+    ],
+    "reference_said": 2,
+    "agreed_before": 10
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r == xor_fold(arr, 0)` is false at your function's own answer `find_unique_number([-1, 5, 0, 4]) == -2`",
+   "at": "find_unique_number([-1, 5, 0, 4]) == -2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9642857142857143,
+    "tests": 6,
+    "mutants": 56
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 8
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  requires len(arr) > 0\n  requires exists u in [0, len(arr)) . arr[u] == r and (forall i in [0, len(arr)) . i != u ==> (exists j in [0, len(arr)) . j != i and j != u and arr[j] == arr[i]))\n  ensures r == arr[0]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 0,
+     "points_excluded": 5,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       4,
+       1,
+       2,
+       4,
+       1
+      ]
+     ],
+     "reference_said": 2,
+     "agreed_before": 10
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.25,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 39
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  requires len(arr) >= 1\n  requires len(arr) % 2 == 1\n  requires forall v in arr . arr.count([v]) == 2 ==> (forall w in arr . w == v ==> w == v)\n  requires exists v in arr . arr.count([v]) == 1\n  requires forall v in arr . arr.count([v]) == 1 or arr.count([v]) == 2\n  ensures arr.count([r]) == 1\n  ensures forall v in arr . v != r ==> arr.count([v]) == 2\n{\n}\n"
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9642857142857143,
+    "tests": 6,
+    "mutants": 56
+   },
+   "spec": "t 1\ntask f(arr: seq) returns (r: int)\n  requires len(arr) > 0\n  ensures r == xor_fold(arr, 0)\nspec fun xor_bit(a: int, b: int): int\n  decreases a + b + 2\n= if a == 0 and b == 0 then 0 else if a == 0 then b else if b == 0 then a else if a > 0 and b > 0 then if a % 2 == b % 2 then 2 * xor_bit(a / 2, b / 2) else 1 + 2 * xor_bit(a / 2, b / 2) else if a < 0 and b < 0 then -1 - (if a % 2 == b % 2 then 2 * xor_bit(a / 2, b / 2) else 1 + 2 * xor_bit(a / 2, b / 2)) else if a > 0 then -1 - (if (a - 1) % 2 == (-b - 1) % 2 then 2 * xor_bit((a - 1) / 2, (-b - 1) / 2) else 1 + 2 * xor_bit((a - 1) / 2, (-b - 1) / 2)) else if b > 0 then -1 - (if (-a - 1) % 2 == (b - 1) % 2 then 2 * xor_bit((-a - 1) / 2, (b - 1) / 2) else 1 + 2 * xor_bit((-a - 1) / 2, (b - 1) / 2)) else if a % 2 == b % 2 then -1 - 2 * xor_bit((-a - 1) / 2, (-b - 1) / 2) else -1 - (1 + 2 * xor_bit((-a - 1) / 2, (-b - 1) / 2))\nspec fun xor_fold(s: seq, i: int): int\n  decreases len(s) - i\n= if i >= len(s) then 0 else xor_bit(s[i], xor_fold(s, i + 1))\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`find_unique_number([1, 2, 3]) == 0`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 2,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

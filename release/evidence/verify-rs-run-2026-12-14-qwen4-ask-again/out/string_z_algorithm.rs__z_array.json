@@ -1,0 +1,474 @@
+{
+ "fn": "z_array",
+ "tests": [
+  "assert z_array([1, 2, 3]) == [0, 0, 0]",
+  "assert z_array([]) == []",
+  "assert z_array([1]) == [0]",
+  "assert z_array([3, 1, 2]) == [0, 0, 0]",
+  "assert z_array([2, 2]) == [0, 1]",
+  "assert z_array([-1, 5, 0, 4]) == [0, 0, 0, 0]"
+ ],
+ "refused": [
+  "answer 2: does not parse ('decreases' does not start an expression [Expr])",
+  "answer 3: fails a test (`assert z_array([2, 2]) == [0, 1]`: it returns [0, 0])",
+  "answer 4: fails a test (`assert z_array([1, 2, 3]) == [0, 0, 0]`: it returns [0, 3, 3])",
+  "answer 5: does not parse (expected ')', found 'else' [Expr])",
+  "answer 1: `len(r) == len(input); r[0] == 0; forall i in [1, len(input)) . r[i] >= 0; forall i in [1, len(input)) . r[i] <= len(input) - i; forall i in [1, len(input)) . r[i] < len(input) ==> (forall k in [0, r[i]) . input[k] == input[i + k]); forall i in [1, len(input)) . r[i] == len(input) - i ==> (forall k in [0, len(input) - i) . input[k] == input[i + k]); forall i in [1, len(input)) . r[i] < len(input) - i ==> r[i] == 0 or input[r[i]] != input[i + r[i]]`: some supplied examples could not be checked",
+  "specification 1: `len(r) == len(s); r[0] == 0; forall i in [1, len(s)) . r[i] >= 0; forall i in [1, len(s)) . r[i] <= len(s) - i; forall i in [1, len(s)) . r[i] == 0 or s[0..r[i]] == s[i..i + r[i]]; forall i in [1, len(s)) . r[i] == 0 or i + r[i] == len(s) or s[i + r[i]] != s[r[i]]`: some supplied examples could not be checked",
+  "specification 2: `len(r) == len(s); r[0] == 0; forall i in [1, len(s)) . r[i] <= len(s) - i; forall i in [1, len(s)) . forall k in [0, r[i]) . s[k] == s[i + k]; forall i in [1, len(s)) . r[i] < len(s) - i ==> i + r[i] < len(s) ==> s[i + r[i]] != s[r[i]]`: some supplied examples could not be checked",
+  "specification 3: `len(r) == len(s); r[0] == 0; forall i in [1, len(s)) . 0 <= r[i] and r[i] <= len(s) - i; forall i in [1, len(s)) . forall j in [0, r[i]) . s[i + j] == s[j]; forall i in [1, len(s)) . r[i] < len(s) - i ==> i + r[i] < len(s) ==> s[i + r[i]] != s[r[i]]`: some supplied examples could not be checked",
+  "answer 2, asked again: fails a test (`assert z_array([1, 2, 3]) == [0, 0, 0]`: it returns [1, 0, 0])",
+  "answer 5, asked again: not well formed (call of unknown fun zval2)",
+  "answer 5, asked again 2 times: the same task came back"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('decreases' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert z_array([2, 2]) == [0, 1]`: it returns [0, 0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert z_array([1, 2, 3]) == [0, 0, 0]`: it returns [0, 3, 3])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'else' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`len(r) == len(input); r[0] == 0; forall i in [1, len(input)) . r[i] >= 0; forall i in [1, len(input)) . r[i] <= len(input) - i; forall i in [1, len(input)) . r[i] < len(input) ==> (forall k in [0, r[i]) . input[k] == input[i + k]); forall i in [1, len(input)) . r[i] == len(input) - i ==> (forall k in [0, len(input) - i) . input[k] == input[i + k]); forall i in [1, len(input)) . r[i] < len(input) - i ==> r[i] == 0 or input[r[i]] != input[i + r[i]]`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 76,
+    "outside_requires": 0,
+    "unjudged_draws": 24,
+    "mutants_rejected": 322,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 172,
+    "cross_accepted": 2,
+    "cross_completeness": 0.989,
+    "cross_witness": {
+     "args": [
+      [
+       0,
+       1,
+       0,
+       4
+      ]
+     ],
+     "reference_said": [
+      0,
+      0,
+      1,
+      0
+     ],
+     "also_accepts": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "which_is_the_answer_for": [
+      [
+       -3,
+       3,
+       7,
+       0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`len(r) == len(s); r[0] == 0; forall i in [1, len(s)) . r[i] >= 0; forall i in [1, len(s)) . r[i] <= len(s) - i; forall i in [1, len(s)) . r[i] == 0 or s[0..r[i]] == s[i..i + r[i]]; forall i in [1, len(s)) . r[i] == 0 or i + r[i] == len(s) or s[i + r[i]] != s[r[i]]`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 76,
+    "outside_requires": 0,
+    "unjudged_draws": 24,
+    "mutants_rejected": 322,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 172,
+    "cross_accepted": 2,
+    "cross_completeness": 0.989,
+    "cross_witness": {
+     "args": [
+      [
+       0,
+       1,
+       0,
+       4
+      ]
+     ],
+     "reference_said": [
+      0,
+      0,
+      1,
+      0
+     ],
+     "also_accepts": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "which_is_the_answer_for": [
+      [
+       -3,
+       3,
+       7,
+       0
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(r) == len(s); r[0] == 0; forall i in [1, len(s)) . r[i] <= len(s) - i; forall i in [1, len(s)) . forall k in [0, r[i]) . s[k] == s[i + k]; forall i in [1, len(s)) . r[i] < len(s) - i ==> i + r[i] < len(s) ==> s[i + r[i]] != s[r[i]]`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 76,
+    "outside_requires": 0,
+    "unjudged_draws": 24,
+    "mutants_rejected": 322,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 174,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`len(r) == len(s); r[0] == 0; forall i in [1, len(s)) . 0 <= r[i] and r[i] <= len(s) - i; forall i in [1, len(s)) . forall j in [0, r[i]) . s[i + j] == s[j]; forall i in [1, len(s)) . r[i] < len(s) - i ==> i + r[i] < len(s) ==> s[i + r[i]] != s[r[i]]`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 76,
+    "outside_requires": 0,
+    "unjudged_draws": 24,
+    "mutants_rejected": 322,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 174,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert z_array([1, 2, 3]) == [0, 0, 0]`: it returns [1, 0, 0])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun zval2)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 23
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures r[0] == 0\n  ensures forall i in [1, len(s)) . r[i] >= 0\n  ensures forall i in [1, len(s)) . r[i] <= len(s) - i\n  ensures forall i in [1, len(s)) . r[i] == 0 or s[0..r[i]] == s[i..i + r[i]]\n  ensures forall i in [1, len(s)) . r[i] == 0 or i + r[i] == len(s) or s[i + r[i]] != s[r[i]]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 76,
+     "outside_requires": 0,
+     "unjudged_draws": 24,
+     "mutants_rejected": 322,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 172,
+     "cross_accepted": 2,
+     "cross_completeness": 0.989,
+     "cross_witness": {
+      "args": [
+       [
+        0,
+        1,
+        0,
+        4
+       ]
+      ],
+      "reference_said": [
+       0,
+       0,
+       1,
+       0
+      ],
+      "also_accepts": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "which_is_the_answer_for": [
+       [
+        -3,
+        3,
+        7,
+        0
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 23
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures r[0] == 0\n  ensures forall i in [1, len(s)) . r[i] <= len(s) - i\n  ensures forall i in [1, len(s)) . forall k in [0, r[i]) . s[k] == s[i + k]\n  ensures forall i in [1, len(s)) . r[i] < len(s) - i ==> i + r[i] < len(s) ==> s[i + r[i]] != s[r[i]]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 76,
+     "outside_requires": 0,
+     "unjudged_draws": 24,
+     "mutants_rejected": 322,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 23
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures r[0] == 0\n  ensures forall i in [1, len(s)) . 0 <= r[i] and r[i] <= len(s) - i\n  ensures forall i in [1, len(s)) . forall j in [0, r[i]) . s[i + j] == s[j]\n  ensures forall i in [1, len(s)) . r[i] < len(s) - i ==> i + r[i] < len(s) ==> s[i + r[i]] != s[r[i]]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 76,
+     "outside_requires": 0,
+     "unjudged_draws": 24,
+     "mutants_rejected": 322,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 76,
+     "outside_requires": 0,
+     "unjudged_draws": 24,
+     "mutants_rejected": 322,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 172,
+     "cross_accepted": 2,
+     "cross_completeness": 0.989,
+     "cross_witness": {
+      "args": [
+       [
+        0,
+        1,
+        0,
+        4
+       ]
+      ],
+      "reference_said": [
+       0,
+       0,
+       1,
+       0
+      ],
+      "also_accepts": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "which_is_the_answer_for": [
+       [
+        -3,
+        3,
+        7,
+        0
+       ]
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 3,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

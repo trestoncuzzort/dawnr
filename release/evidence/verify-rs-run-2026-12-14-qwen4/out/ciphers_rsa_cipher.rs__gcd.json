@@ -1,0 +1,202 @@
+{
+ "fn": "gcd",
+ "tests": [
+  "assert gcd(48, 18) == 6",
+  "assert gcd(17, 13) == 1",
+  "assert gcd(100, 50) == 50",
+  "assert gcd(7, 7) == 7"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ']' [Expr])",
+  "answer 4: does not parse (expected '{', found 'divides' [Stmt])",
+  "answer 5: does not parse (expected ')', found ']' [Expr])",
+  "answer 2: `r >= 1; a % r == 0; b % r == 0; forall d in [1, r) . a % d == 0 and b % d == 0 ==> false` is false at your function's own answer `gcd(4, 8) == 4`",
+  "answer 3: no prover proved it",
+  "specification 1: it does not parse (expected '{', found 'divides' [Stmt])",
+  "specification 2: it does not parse (expected ')', found ']' [Expr])",
+  "specification 3: it does not parse (expected '{', found 'divides' [Stmt])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r >= 1; a % r == 0; b % r == 0; forall d in [1, r) . a % d == 0 and b % d == 0 ==> false` is false at your function's own answer `gcd(4, 8) == 4`",
+   "at": "gcd(4, 8) == 4",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 3,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      48,
+      18
+     ],
+     "expected": 6
+    },
+    "points_total": 4,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     4,
+     8
+    ],
+    "reference_said": 4,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "unproved / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'divides' [Stmt])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 3,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       48,
+       18
+      ],
+      "expected": 6
+     },
+     "points_total": 4,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      4,
+      8
+     ],
+     "reference_said": 4,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 865,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 152,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 519,
+      "mutants_accepted": 0,
+      "cross_rejected": 94,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 519,
+     "mutants_accepted": 0,
+     "cross_rejected": 94,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

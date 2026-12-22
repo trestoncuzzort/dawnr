@@ -21,17 +21,16 @@ tools, and read-only build diagnostics support that work. Do not revive desktop 
 control, or general computer administration from older plans. Built-in host control is already retired;
 the older ambitions and measurements remain historical records.
 
-**The t engine has its own repository.** `trestoncuzzort/t-language`, private, formerly public as t-proof-engine (the old name in this file and in
-`t/sync_engine.sh` means this repository), holds the language, the seven lowerings, the kernel adapters, the twin harness, the matrix runner, the tasks and their
+**The t engine has its own repository.** `trestoncuzzort/t-language`, private, formerly public as t-proof-engine, holds the language, the seven lowerings, the kernel adapters, the twin harness, the matrix runner, the tasks and their
 documents. It was split out on 2026-10-06 with its history. `t/` here carries a pinned copy (`t/ENGINE.md` names
-the commit) beside the pipeline scripts, which still live here. Engine changes land in t-proof-engine first, then
+the commit) beside the pipeline scripts, which still live here. Engine changes land in t-language first, then
 `bash t/sync_engine.sh` brings them here; never edit an engine file only in this repository.
 
 **locallm and tup have their own repositories too** (split out with their history on 2026-10-08):
 [locallm](https://github.com/trestoncuzzort/locallm) holds the trainer, its experiments and findings;
-[tup](https://github.com/trestoncuzzort/tup) holds the receipted Linux From Scratch build. `locallm/` here stays the copy
+[tup](https://github.com/trestoncuzzort/tup) is an older copy of the receipted Linux From Scratch build. `locallm/` here stays the copy
 dawnr's pipeline imports from (the assistant layer, `dawnr_*`, chat, home and the tool evaluations, lives only here);
-`tup/` here is the copy it was split from. New trainer or build work lands in its own repository first.
+`tup/` here is where tup is built ([its handoff](tup/HANDOFF-CLAUDE.md)). New trainer work lands in its own repository first.
 
 ## The rules that matter
 
@@ -75,7 +74,7 @@ dawnr's pipeline imports from (the assistant layer, `dawnr_*`, chat, home and th
 | `t/RUN-NEXT-locallm-r12.md` | the next locallm run: blockers, data, recipe, how it is judged |
 | `t/DECONTAMINATION-2026-09-21.md` | the 32 held-out problems with a same-task source in training |
 | `internal/RELEASE-6.0-PLAN.md` | the roadmap of record since 2026-10-24: the 6.0 release plan, its door and milestones (the old ROADMAP-LOG.md is in git history at a24d20a2) |
-| `ROADMAP.md` | the public face of the same, updated as things finish |
+| `docs/ROADMAP.md` | the public face of the same, updated as things finish |
 | `t/RUN-NEXT.md` | the recipe for the next pipeline run, with the number behind each choice |
 | `t/` | the language, the seven lowerings, and every pipeline script |
 | `t/twins/` | 426 pairs over 213 verified programs, each paired with a near-miss and the input that separates them |

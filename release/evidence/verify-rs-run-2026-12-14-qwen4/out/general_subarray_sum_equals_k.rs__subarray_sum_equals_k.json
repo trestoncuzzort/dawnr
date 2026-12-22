@@ -1,0 +1,208 @@
+{
+ "fn": "subarray_sum_equals_k",
+ "tests": [
+  "assert subarray_sum_equals_k([1, 1, 1], 2) == 2",
+  "assert subarray_sum_equals_k([1, 2, 3], 3) == 2",
+  "assert subarray_sum_equals_k([1], 1) == 1",
+  "assert subarray_sum_equals_k([1], 0) == 0",
+  "assert subarray_sum_equals_k([], 0) == 0",
+  "assert subarray_sum_equals_k([], 5) == 0",
+  "assert subarray_sum_equals_k([-1, -1, 1], 0) == 1",
+  "assert subarray_sum_equals_k([1, -1, 0], 0) == 3",
+  "assert subarray_sum_equals_k([1, 2, 3], 10) == 0",
+  "assert subarray_sum_equals_k([1, 0, 1, 0, 1], 1) == 8"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun sum_range)",
+  "answer 2: does not parse (expected '.', found ',' [Expr])",
+  "answer 3: does not parse (unterminated block [Stmt])",
+  "answer 4: does not parse (expected ')', found 'else' [Expr])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1: `r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`",
+  "specification 2: `r == count_matching_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`",
+  "specification 3: `r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([-1, 0, 0, 1, 1], 0) == 4`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun sum_range)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '.', found ',' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'else' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`",
+   "at": "subarray_sum_equals_k([1, 1, 1], 2) == 2",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.9666666666666667,
+    "tests": 10,
+    "mutants": 90
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == count_matching_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`",
+   "at": "subarray_sum_equals_k([1, 1, 1], 2) == 2",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9333333333333333,
+    "tests": 10,
+    "mutants": 90
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([-1, 0, 0, 1, 1], 0) == 4`",
+   "at": "subarray_sum_equals_k([-1, 0, 0, 1, 1], 0) == 4",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 8,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       -1,
+       0
+      ],
+      0
+     ],
+     "expected": 3
+    },
+    "points_total": 10,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      -1,
+      0,
+      0,
+      1,
+      1
+     ],
+     0
+    ],
+    "reference_said": 4,
+    "agreed_before": 44
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.9666666666666667,
+    "tests": 10,
+    "mutants": 90
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(nums: seq, k: int) returns (r: int)\n  ensures r == count_subarrays(nums, k)\nspec fun count_subarrays(nums: seq, k: int): int\n  decreases 0\n= if len(nums) == 0 then 0 else count_subarrays(nums[1..len(nums)], k) + (if sum_sub(nums[0..len(nums)]) == k then 1 else 0)\nspec fun sum_sub(s: seq): int\n  decreases 0\n= if len(s) == 0 then 0 else s[0] + sum_sub(s[1..len(s)])\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9333333333333333,
+    "tests": 10,
+    "mutants": 90
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq, k: int) returns (r: int)\n  ensures r == count_matching_subarrays(nums, k)\nspec fun prefix_sums(nums: seq): seq\n  decreases len(nums)\n= if len(nums) == 0 then [0] else prefix_sums(nums[0..len(nums) - 1]) + [prefix_sums(nums[0..len(nums) - 1])[len(nums) - 1] + nums[len(nums) - 1]]\nspec fun count_matching_subarrays(nums: seq, k: int): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else count_matching_subarrays(nums[0..len(nums) - 1], k) + (if prefix_sums(nums)[len(nums) - 1] - k in prefix_sums(nums)[0..len(nums) - 1] then 1 else 0)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8,
+    "completeness": 0.9777777777777777,
+    "tests": 10,
+    "mutants": 90
+   },
+   "spec": "t 1\ntask f(nums: seq, k: int) returns (r: int)\n  ensures r == count_subarrays(nums, k)\nspec fun count_subarrays(nums: seq, k: int): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else count_subarrays(nums[1..len(nums)], k) + (if subarray_sum_from(nums, k, 0) then 1 else 0)\nspec fun subarray_sum_from(nums: seq, k: int, i: int): bool\n  decreases len(nums) - i\n= if i >= len(nums) then k == 0 else if k == nums[i] then true else subarray_sum_from(nums, k - nums[i], i + 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 8,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        -1,
+        0
+       ],
+       0
+      ],
+      "expected": 3
+     },
+     "points_total": 10,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       -1,
+       0,
+       0,
+       1,
+       1
+      ],
+      0
+     ],
+     "reference_said": 4,
+     "agreed_before": 44
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`subarray_sum_equals_k([1, 1, 1], 2) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

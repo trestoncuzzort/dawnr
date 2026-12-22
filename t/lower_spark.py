@@ -4118,9 +4118,7 @@ def _with_obls(obls: list, e: str) -> str:
 
 class Lower:
     def __init__(self, task: dict, ce: bool = False):
-        from tshape import has_float
         self.task = task
-        self.has_float = has_float(task, task.get("body"))
         self.helpers: list[str] = []   # emitted W_k record types + functions
         self.comps: dict = {}          # SPEC.md "Comprehensions (v1)", PREDICT T18: shape key -> (k, Ada text)
         self.wcount = 0
@@ -4182,6 +4180,10 @@ class Lower:
         # value-neutral `(if OBL then E else E)` wrapper (_with_obls).
         self.path: list[str] = []
         self.obls: list[str] = []
+        # _owe's obligations, text -> (guards, value), and what the texts built here evaluate, text -> ("if",
+        # cond, then, else) or ("all", parts): _pending reads both to leave out what the result computes anyway
+        self.owed: dict[str, tuple] = {}
+        self.nodes: dict[str, tuple] = {}
         # SPEC.md "Lemmas (v1)": each lemma's parameter types (expr()'s
         # expected type for its call arguments).
         self.lemma_ptys = {l["name"]: [p["type"] for p in l["params"]]
@@ -4214,69 +4216,80 @@ class Lower:
         predefined "=" is not directly visible in the emitted package (the
         file compares seqs through T_Eq), so a seq-valued call is evaluated
         under Len instead; any Boolean that evaluates the call serves."""
-        guard = " and then ".join(f"({p})" for p in self.path)
-        if ty in ("int", "bool", "real"):
-            ev = f"{text} = {text}"
-        elif ty == "seq" or _is_nested_seq(ty):
-            ev = f"Len ({text}) = Len ({text})"
-        else:
+        self._owe(text, ty, what="method call", always=True)
+
+    def _owe(self, text: str, ty, extra: tuple | list = (), what: str = "statement", value: str | None = None,
+             always: bool = False) -> None:
+        """Evaluate `text`, the Ada for a value of type `ty`, where the statement that computes it runs, guarded by
+        the path condition and by `extra` (compile_r's "nothing has returned yet"). The function is built by
+        substitution, so a value nothing later reads leaves no text, and with it went the checks t still makes
+        when the statement runs: an index, a division, a call's requires or variant, a loop's invariants on entry
+        (review of 2026-12-09, lower-spark-F1: a dead `q := 1 / (a * a + b * b - 1000001)` was VERIFIED). An
+        assignment's precondition is "dom.E and R[x:=E]", dom.E holding where E is well defined (D. Gries and F. B.
+        Schneider, "A Logical Approach to Discrete Math", 1993, Ch. 10), whether or not R reads x.
+
+        `value` is the text whose evaluation is owed when it is not `text` itself (a loop's call). _pending drops
+        the obligation where the result evaluates that text anyway, unless `always`."""
+        guards = [*self.path, *extra]
+        guard = " and then ".join(f"({p})" for p in guards)
+        ev = _carrier(text, ty)
+        if ev is None:
             raise NotImplementedError(
-                f"spark: method call of result type {ty!r} has no "
+                f"spark: {what} of result type {ty!r} has no "
                 f"obligation carrier")
-        self.obls.append(f"(if {guard} then {ev} else True)" if guard
-                         else f"({ev})")
+        ob = f"(if {guard} then {ev} else True)" if guard else f"({ev})"
+        self.obls.append(ob)
+        if not always:
+            self.owed[ob] = (guards, value or text)
 
-    def _evaluated(self, e, sub, types, ty, *, initializer=False):
-        from defined_evaluation import partial_operator, partial_values
-
-        text = self.expr(e, sub, types, ty)
-        if self._is_method_call(e):
-            self._owe_call(text, ty)
-            return text
-        if initializer and ty in ("int", "bool", "real") and defined(e) != TRUE:
-            self.obls.append(f"({text} = {text})")
-            return text
-
-        def partial(node, scoped=False):
-            if partial_operator(node):
-                return True
-            if "field" in node:
-                field = node["field"]
-                if scoped:
-                    return any(0 < len(_dt_field_ctors(d, field["name"])) < len(dt["ctors"])
-                               for d, dt in _DTS.items())
-                dtype = _dt_of(self._ty(field["of"], types))
-                return len(_dt_field_ctors(dtype, field["name"])) < len(_DTS[dtype]["ctors"])
-            return (self.has_float and node.get("op") in ("+", "-", "*")
-                    and (scoped or self._ty(node, types) == "float"))
-
-        def render(node):
-            return text if node is e else self.expr(node, sub, types)
-
-        path = tuple((g, True) for g in self.path)
-        for node, guards in partial_values(e, render, partial, path):
-            self.obls.append((render(node), guards, ty if node is e else self._ty(node, types)))
+    def _if(self, cond: str, then: str, els: str) -> str:
+        """The Ada conditional a merge writes, remembered in `nodes`."""
+        text = f"(if {cond} then {then} else {els})"
+        self.nodes[text] = ("if", cond, then, els)
         return text
 
-    def with_obls(self, obls, result):
-        from defined_evaluation import groups, missing_paths
+    def _evaluates(self, text: str, guards: list, value: str) -> bool:
+        """Whether evaluating `text` where every guard holds is certain to evaluate `value`. Only what `nodes`
+        recorded while the text was built is used, so an unknown text answers no and the obligation stays. A
+        conditional evaluates its condition and the arm the guards select, or either arm when they select none;
+        a call evaluates every argument (Ada RM 6.4)."""
+        if text == value:
+            return True
+        node = self.nodes.get(text)
+        if node is None:
+            return False
+        if node[0] == "all":
+            return any(self._evaluates(a, guards, value) for a in node[1])
+        _, cond, then, els = node
+        if self._evaluates(cond, guards, value):
+            return True
+        if cond in guards:
+            return self._evaluates(then, guards, value)
+        if f"not ({cond})" in guards:
+            return self._evaluates(els, guards, value)
+        return self._evaluates(then, guards, value) and self._evaluates(els, guards, value)
 
-        checks = [ob for ob in obls if isinstance(ob, str)]
-        deferred = [ob for ob in obls if isinstance(ob, tuple)]
-        if deferred:
-            terms = [groups(t) for t in [result, *checks]]
-            for text, path, ty in deferred:
-                for missing in missing_paths(text, path, terms):
-                    if ty == "seq" or _is_nested_seq(ty):
-                        ev = f"Len ({text}) = Len ({text})"
-                    else:
-                        v = {"var": "value"}
-                        ev = self.expr({"op": "==", "args": [v, v]}, {"value": text}, {"value": ty})
-                    guard = " and then ".join(f"({c})" if yes else f"(not ({c}))" for c, yes in missing)
-                    check = f"(if {guard} then {ev} else True)" if guard else f"({ev})"
-                    checks.append(check)
-                    terms.append(groups(check))
-        return _with_obls(checks, result)
+    def _pending(self, obls: list, result: str) -> list:
+        """The obligations `result` does not discharge by itself, each once. A value the result computes is
+        checked there under the same path, and to compute it a second time costs the prover the same calls again:
+        factorial, gcd and px4_request_event_fixed, VERIFIED before _owe, ran out of budget with every obligation
+        kept (measured 2026-12-19, each proved alone)."""
+        return [ob for ob in dict.fromkeys(obls)
+                if ob not in self.owed or not self._evaluates(result, *self.owed[ob])]
+
+    def _owe_loop(self, extra: tuple | list = ()) -> None:
+        """The loop lower_while just lowered: its helper W_k is proved on its own, but its Pre (the task's requires
+        and the invariants where the loop starts) is checked only where W_k is called, and that call is in the
+        result only when a value the loop leaves is read later. A loop whose result nothing reads still runs in t,
+        so it still owes them (lower-spark-F1: `while j != 0 invariant j >= 0` entered with j below 0)."""
+        call, fields = self._last_loop
+        for v, ty in fields:
+            if _carrier(f"{call}.{cap(v)}", ty) is not None:
+                self._owe(f"{call}.{cap(v)}", ty, extra, what="loop", value=call)
+                return
+        raise NotImplementedError(
+            "spark: a loop that leaves no value with an obligation carrier, so the checks where it starts "
+            "cannot be owed")
 
     # --- expressions -------------------------------------------------------
 
@@ -4648,9 +4661,7 @@ class Lower:
             if v not in sub:
                 raise ValueError(f"unbound variable {v!r}")
             if sub[v] is None:
-                raise NotImplementedError(
-                    f"spark: no assigned value for read of {v!r} on this path "
-                    "(SPEC.md 'The twins', WRONG-VAR)")
+                raise ValueError(f"read of unassigned {v!r}")
             return sub[v]
         if "comp" in e:
             return self._comp_call(e, sub, types)
@@ -5108,15 +5119,30 @@ class Lower:
                 # `v`'s own declared type, threaded as expr()'s `expect`
                 # so an empty `[]` assigned into a nested-typed name
                 # renders Rows, not Seqs (expr()'s own docstring).
-                env[v] = self._evaluated(e, {**psub, **env}, types, types[v])
+                env[v] = self.expr(e, {**psub, **env}, types, types.get(v))
+                if self._is_method_call(e):
+                    self._owe_call(env[v], types.get(v))
+                elif _may_fail(e):
+                    self._owe(env[v], types.get(v), what="assignment")
             elif "var" in s:
                 d = s["var"]
-                env[d["name"]] = self._evaluated(
-                    d["init"], {**psub, **env}, types, d["type"], initializer=True)
+                env[d["name"]] = self.expr(
+                    d["init"], {**psub, **env}, types, d["type"])
                 types[d["name"]] = d["type"]
+                # the expression function keeps only what the result reads; an initialiser that may fail is
+                # evaluated here regardless (t runs it), under the path it runs on. Before 2026-12-16 this
+                # obligation had no path guard, so a division guarded by an `if` was owed on the other branch too
+                # and a correct program was refused (lower-spark-F3).
+                if self._is_method_call(d["init"]):
+                    self._owe_call(env[d["name"]], d["type"])
+                elif _may_fail(d["init"]):
+                    self._owe(env[d["name"]], d["type"], what="variable")
             elif "if" in s:
                 c = s["if"]
-                cond = self._evaluated(c["cond"], {**psub, **env}, types, "bool")
+                cond = self.expr(c["cond"], {**psub, **env}, types)
+                if _may_fail(c["cond"]):
+                    # a condition whose two branches leave the same values is in the result nowhere
+                    self._owe(cond, "bool", what="condition")
                 self.path.append(cond)
                 et = self.compile(c["then"], env, types, psub)
                 self.path[-1] = f"not ({cond})"
@@ -5130,9 +5156,10 @@ class Lower:
                             f"spark: {v!r} assigned on only one branch of an "
                             f"`if` and read later; no join value")
                     else:
-                        env[v] = f"(if {cond} then {et[v]} else {ee[v]})"
+                        env[v] = self._if(cond, et[v], ee[v])
             elif "while" in s:
                 env = self.lower_while(s["while"], env, types, psub)
+                self._owe_loop()
             elif "return" in s:
                 # SPEC.md "Early exit" (2026-09-08). compile() is the
                 # ORIGINAL, non-return-aware statement compiler: `lower()`
@@ -5197,7 +5224,6 @@ class Lower:
     def compile_r(self, stmts: list, env: dict, types: dict, psub: dict,
                   ret_name: str):
         env, types = dict(env), dict(types)
-        entry_path = self.path
         esc = None
         val = None
 
@@ -5213,20 +5239,22 @@ class Lower:
             # unaffected.
 
         for s in stmts:
-            self.path = entry_path.copy()
-            if esc is not None:
-                self.path.append(f"not ({esc})")
+            # SPEC.md "Methods (v1)": the escape threading here does not
+            # carry compile()'s path condition, so a call obligation could
+            # not be guarded by "nothing escaped yet"; refused by name.
             if "lemma" in s:
                 # SPEC.md "Lemmas (v1)": the call's Pre is an obligation where the call executes, which here is
                 # every path that has not escaped yet: guarded by the running escape condition
                 call = self._lemma_call(s["lemma"], env, types, psub)
-                self.obls.append(call)
+                self.obls.append(f"(if {esc} then True else {call})" if esc is not None else call)
                 continue
             if ("assign" in s and self._is_method_call(s["assign"][1])) \
                     or ("var" in s and self._is_method_call(s["var"]["init"])):
                 raise NotImplementedError(
                     "spark: method call in a body with an early `return`; "
                     "its Pre obligation has no escape-aware path guard")
+            # the statement runs only when no earlier one in this list returned (lower-spark-F1, as in compile())
+            live = [f"not ({esc})"] if esc is not None else []
             if "assign" in s:
                 v, e = s["assign"]
                 if v not in env:
@@ -5234,7 +5262,9 @@ class Lower:
                 # `types.get(v)`: NESTED SEQUENCES RESIDUAL (2026-09-10),
                 # mirroring compile()'s own identical hint (expr()'s
                 # docstring).
-                env[v] = self._evaluated(e, {**psub, **env}, types, types[v])
+                env[v] = self.expr(e, {**psub, **env}, types, types.get(v))
+                if _may_fail(e):
+                    self._owe(env[v], types.get(v), live, what="assignment")
             elif "return" in s:
                 name, e = s["return"]
                 new_val = self.expr(
@@ -5243,20 +5273,25 @@ class Lower:
                 combine("True", new_val)
             elif "var" in s:
                 d = s["var"]
-                env[d["name"]] = self._evaluated(
+                env[d["name"]] = self.expr(
                     d["init"], {**psub, **env}, types, d["type"])
                 types[d["name"]] = d["type"]
+                if _may_fail(d["init"]):
+                    self._owe(env[d["name"]], d["type"], live, what="variable")
             elif "if" in s:
                 c = s["if"]
-                cond = self._evaluated(c["cond"], {**psub, **env}, types, "bool")
+                cond = self.expr(c["cond"], {**psub, **env}, types)
+                if _may_fail(c["cond"]):
+                    self._owe(cond, "bool", live, what="condition")
                 default = env.get(ret_name)
-                self.path.append(cond)
+                # each branch's obligations are owed under its own condition, as compile()'s are
+                self.path.extend([*live, cond])
                 et, esc_then, val_then = self.compile_r(
                     c["then"], env, types, psub, ret_name)
                 self.path[-1] = f"not ({cond})"
                 ee, esc_else, val_else = self.compile_r(
                     c["else"], env, types, psub, ret_name)
-                self.path.pop()
+                del self.path[len(self.path) - 1 - len(live):]
                 # SPARK-TAIL, 2026-09-15 (ROADMAP 16.2, allow42's abstain):
                 # a branch that escapes UNCONDITIONALLY (esc == the literal
                 # "True" combine() writes for a straight-line `return`, no
@@ -5323,7 +5358,7 @@ class Lower:
                                 f"spark: {v!r} assigned on only one branch of "
                                 f"an `if` and read later; no join value")
                         else:
-                            env[v] = f"(if {cond} then {et[v]} else {ee[v]})"
+                            env[v] = self._if(cond, et[v], ee[v])
                 if esc_then is None and esc_else is None:
                     local_esc, local_val = None, None
                 else:
@@ -5356,6 +5391,10 @@ class Lower:
             elif "while" in s:
                 env, wesc, wval = self.lower_while(
                     s["while"], env, types, psub, ret_name)
+                if wesc is None:
+                    # a loop that can return is read through its Esc in the final merge; one that cannot is
+                    # owed here, or its entry checks go when nothing reads what it leaves
+                    self._owe_loop(live)
                 combine(wesc, wval)
                 # DIVISOR-BOUND LEMMA (2026-09-12, ROADMAP 16.2, spark's
                 # own item, see the module note above `_quant_mod_relop`):
@@ -5393,7 +5432,6 @@ class Lower:
                         f"      else {_r_text})")
             else:
                 raise ValueError(f"unknown statement {sorted(s)!r}")
-        self.path = entry_path
         return env, esc, val
 
     def lower_while(self, w: dict, env: dict, types: dict,
@@ -5684,20 +5722,25 @@ class Lower:
             esc_fields = ", ".join(f"{cap(v)} => {benv[v]}" for v in mut)
             base_case = (f"{tname}'({agg}, Esc => False, "
                         f"Ret => {cap(ret_name)})")
-            recurse_or_escape = (
+            # the body's obligations (lemma and method calls, and since 2026-12-16 every value that may fail)
+            # are owed here too: before, only the shape without a `return` kept them, so a lemma called in
+            # a loop that could return lost its requires (lower-spark-F2)
+            go_on = (
                 f"(if {besc}\n"
                 f"         then {tname}'({esc_fields}, Esc => True, "
                 f"Ret => {bval})\n"
                 f"         else {name} ({', '.join(rec_args)}))")
-            recurse_or_escape = self.with_obls(body_obls, recurse_or_escape)
+            self.nodes[go_on] = ("all", [besc])
+            recurse_or_escape = _with_obls(self._pending(body_obls, go_on), go_on)
             body_expr = (f"(if {cond}\n"
                         f"        then {recurse_or_escape}\n"
                         f"        else {base_case})")
         else:
             fields = "\n".join(f"      {cap(v)} : {ada_type(types[v])};"
                                for v in mut)
-            rec_call = self.with_obls(body_obls,
-                                  f"{name} ({', '.join(rec_args)})")
+            rec_call = f"{name} ({', '.join(rec_args)})"
+            self.nodes[rec_call] = ("all", rec_args)
+            rec_call = _with_obls(self._pending(body_obls, rec_call), rec_call)
             body_expr = (f"(if {cond}\n"
                         f"        then {rec_call}\n"
                         f"        else {tname}'({agg}))")
@@ -5766,6 +5809,11 @@ class Lower:
         call = f"{name} ({', '.join(out_args)})"
         out_env = {v: (f"{call}.{cap(v)}" if v in mut else env[v])
                   for v in state}
+        self.nodes[call] = ("all", out_args)
+        for field in [*(cap(v) for v in mut), *(("Esc", "Ret") if body_has_return else ())]:
+            self.nodes[f"{call}.{field}"] = ("all", [call])
+        # read by _owe_loop, which the caller runs right after this returns
+        self._last_loop = (call, [(v, types[v]) for v in mut])
         if ret_name is None:
             return out_env
         if body_has_return:
@@ -5935,6 +5983,38 @@ def _t_guard(p: dict, q: dict) -> dict:
     if q == TRUE:
         return TRUE
     return {"op": "implies", "args": [p, q]}
+
+
+def _carrier(text: str, ty) -> str | None:
+    """A Boolean that evaluates `text`, the Ada for a value of type `ty`, whatever its value (Lower._owe), or None
+    for a type with no carrier. A scalar is compared with itself. A seq has no "=" visible in this package (the
+    file compares seqs through T_Eq), so its length is. A pair or a datatype value is evaluated through its first
+    field or its tag, inside a qualified expression so that any expression, a conditional one too, can be
+    selected from (Ada 2012 made a qualified expression a name, RM 4.1)."""
+    if ty in ("int", "bool", "real", "float"):
+        return f"{text} = {text}"
+    if ty == "seq" or _is_nested_seq(ty):
+        return f"Len ({text}) = Len ({text})"
+    if _dt_of(ty) is not None:
+        return f"{_adt(_dt_of(ty))}'({text}).Tag = {_adt(_dt_of(ty))}'({text}).Tag"
+    if isinstance(ty, dict) and "pair" in ty:
+        return _carrier(f"{_pair_ada_name(ty)}'({text}).P_A", ty["pair"][0])
+    return None
+
+
+def _may_fail(e: dict) -> bool:
+    """Whether evaluating `e` makes a check of its own: an operation SPEC.md's definedness rule constrains (an index,
+    a division and the rest, `defined()` below) or a call, whose requires and, in the task's own recursion, whose
+    variant are checked where it is made. `defined()` is TRUE for a call whose arguments are total, since this
+    file states a call's checks as Pre aspects at the call site, so calls are looked for separately. Lower._owe
+    evaluates every such value where its statement runs; a total one needs nothing (lower-spark-F1)."""
+    def has_call(x) -> bool:
+        if isinstance(x, dict):
+            return "call" in x or any(has_call(v) for v in x.values())
+        if isinstance(x, list):
+            return any(has_call(v) for v in x)
+        return False
+    return has_call(e) or defined(e) != TRUE
 
 
 def defined(e: dict, is_real=None) -> dict:
@@ -6739,15 +6819,15 @@ def _lower_method(task: dict, m: dict, L: "Lower") -> list[str]:
         env, esc, val = mL.compile_r(
             m["body"], {ret["name"]: None}, base_types, psub, ret["name"])
         if env[ret["name"]] is None:
-            raise NotImplementedError(f"spark: method body never assigns {ret['name']!r} (SPEC.md 'Early exit (v1)')")
+            raise ValueError(f"method body never assigns {ret['name']!r}")
         final = env[ret["name"]] if esc is None \
-            else f"(if {esc} then {val} else {env[ret['name']]})"
+            else mL._if(esc, val, env[ret["name"]])
     else:
         env = mL.compile(m["body"], {ret["name"]: None}, base_types, psub)
         if env[ret["name"]] is None:
-            raise NotImplementedError(f"spark: method body never assigns {ret['name']!r} (SPEC.md 'Early exit (v1)')")
+            raise ValueError(f"method body never assigns {ret['name']!r}")
         final = env[ret["name"]]
-    final = mL.with_obls(mL.obls, final)
+    final = _with_obls(mL._pending(mL.obls, final), final)
     aspects = []
     reqs = [mL.expr(e, psub, base_types) for e in m.get("requires", [])]
     # An explicit Pre even when the method requires nothing: a contract is
@@ -7225,17 +7305,17 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         env, esc, val = L.compile_r(
             body, {ret["name"]: None}, base_types, psub, ret["name"])
         if env[ret["name"]] is None:
-            raise NotImplementedError(f"spark: body never assigns {ret['name']!r} (SPEC.md 'Early exit (v1)')")
+            raise ValueError(f"body never assigns {ret['name']!r}")
         final = env[ret["name"]] if esc is None \
-            else f"(if {esc} then {val} else {env[ret['name']]})"
+            else L._if(esc, val, env[ret["name"]])
     else:
         env = L.compile(body, {ret["name"]: None}, base_types, psub)
         if env[ret["name"]] is None:
-            raise NotImplementedError(f"spark: body never assigns {ret['name']!r} (SPEC.md 'Early exit (v1)')")
+            raise ValueError(f"body never assigns {ret['name']!r}")
         final = env[ret["name"]]
     # SPEC.md "Methods (v1)": the task body's method-call Pre obligations
     # (Lower.obls); none, and `final` unchanged, for a task without methods.
-    final = L.with_obls(L.obls, final)
+    final = _with_obls(L._pending(L.obls, final), final)
 
     # SPLIT_CONCAT_LEMMA (ROADMAP 16.2, 2026-09-11, see the preamble's own
     # note above): route F's return through Split_Concat_Lemma's own

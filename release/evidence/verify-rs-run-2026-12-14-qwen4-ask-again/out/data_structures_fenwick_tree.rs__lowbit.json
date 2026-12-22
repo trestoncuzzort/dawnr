@@ -1,0 +1,458 @@
+{
+ "fn": "lowbit",
+ "tests": [
+  "assert lowbit(2) == 2",
+  "assert lowbit(1) == 1",
+  "assert lowbit(5) == 1",
+  "assert lowbit(10) == 2",
+  "assert lowbit(3) == 1",
+  "assert lowbit(7) == 1"
+ ],
+ "refused": [
+  "answer 2: not well formed (unbound var bin)",
+  "answer 3: does not parse (unexpected character '&' [Id])",
+  "answer 5: does not parse (unexpected character '&' [Id])",
+  "answer 1: `r > 0; x % r == 0; (r > 1 ==> r / 2 % 2 == 1) or r == 1; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+  "answer 4: `r > 0; x % r == 0; r / 2 % 2 == 0 or r / 2 == 0; forall k in [1, r / 2) . x % k != 0 ==> k % 2 != 1` is false at your function's own answer `lowbit(2) == 2`",
+  "specification 1: `r > 0; x % r == 0; r > 1 ==> (r - 1) % 2 == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+  "specification 2: `r > 0; x % r == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+  "specification 3: `r > 0; forall k in [1, r) . x - k * (x / r) != r / 2; x - r * (x / r) == r / 2` is false at your function's own answer `lowbit(2) == 2`",
+  "answer 2, asked again: `r > 0; x % r == 0; r == 1 or r % 2 == 0; r <= x`: weak specification",
+  "answer 3, asked again: fails a test (`assert lowbit(2) == 2`: it returns 1)",
+  "answer 5, asked again: `r > 0; r == 1 or r % 2 == 0; x % r == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var bin)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r > 0; x % r == 0; (r > 1 ==> r / 2 % 2 == 1) or r == 1; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      2
+     ],
+     "expected": 2
+    },
+    "points_total": 6,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     2
+    ],
+    "reference_said": 2,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`r > 0; x % r == 0; r / 2 % 2 == 0 or r / 2 == 0; forall k in [1, r / 2) . x % k != 0 ==> k % 2 != 1` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      2
+     ],
+     "expected": 2
+    },
+    "points_total": 6,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     2
+    ],
+    "reference_said": 2,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r > 0; x % r == 0; r > 1 ==> (r - 1) % 2 == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9583333333333334,
+    "tests": 6,
+    "mutants": 48
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r > 0; x % r == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9583333333333334,
+    "tests": 6,
+    "mutants": 48
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r > 0; forall k in [1, r) . x - k * (x / r) != r / 2; x - r * (x / r) == r / 2` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.8125,
+    "tests": 6,
+    "mutants": 48
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "specification check",
+   "reason": "`r > 0; x % r == 0; r == 1 or r % 2 == 0; r <= x`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 86,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 678,
+    "mutants_accepted": 58,
+    "completeness": 0.921,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "also_accepts": 1
+    },
+    "cross_rejected": 73,
+    "cross_accepted": 69,
+    "cross_completeness": 0.514,
+    "cross_witness": {
+     "args": [
+      6
+     ],
+     "reference_said": 2,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      3
+     ]
+    },
+    "domain_probes": 14,
+    "domain_admitted": 0,
+    "reference_ran": 86,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert lowbit(2) == 2`: it returns 1)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "specification check",
+   "reason": "`r > 0; r == 1 or r % 2 == 0; x % r == 0; forall k in [1, r) . x % k != 0` is false at your function's own answer `lowbit(2) == 2`",
+   "at": "lowbit(2) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      2
+     ],
+     "expected": 2
+    },
+    "points_total": 6,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 2,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     2
+    ],
+    "reference_said": 2,
+    "agreed_before": 0
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9583333333333334,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate recursion\ntask f(x: int) returns (r: int)\n  requires x > 0\n  ensures r > 0\n  ensures x % r == 0\n  ensures r > 1 ==> (r - 1) % 2 == 0\n  ensures forall k in [1, r) . x % k != 0\n  decreases x\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.9583333333333334,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(x: int) returns (r: int)\n  requires x > 0\n  ensures r > 0\n  ensures x % r == 0\n  ensures forall k in [1, r) . x % k != 0\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.8125,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate recursion\ntask f(x: int) returns (r: int)\n  requires x > 0\n  ensures r > 0\n  ensures forall k in [1, r) . x - k * (x / r) != r / 2\n  ensures x - r * (x / r) == r / 2\n  decreases x\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`lowbit(2) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       2
+      ],
+      "expected": 2
+     },
+     "points_total": 6,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       2
+      ],
+      "expected": 2
+     },
+     "points_total": 6,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 678,
+     "mutants_accepted": 58,
+     "completeness": 0.921,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 2,
+      "also_accepts": 1
+     },
+     "cross_rejected": 73,
+     "cross_accepted": 69,
+     "cross_completeness": 0.514,
+     "cross_witness": {
+      "args": [
+       6
+      ],
+      "reference_said": 2,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       3
+      ]
+     },
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       2
+      ],
+      "expected": 2
+     },
+     "points_total": 6,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 2,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 3,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

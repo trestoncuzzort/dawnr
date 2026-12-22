@@ -1,0 +1,354 @@
+{
+ "fn": "compute_hash",
+ "tests": [
+  "assert compute_hash('ab') == 84",
+  "assert compute_hash('') == 0",
+  "assert compute_hash('na\u00efve') == 74",
+  "assert compute_hash('a') == 97",
+  "assert compute_hash('hello') == 97",
+  "assert compute_hash('Hello World') == 94"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert compute_hash('ab') == 84`: it returns 195)",
+  "answer 2: fails a test (`assert compute_hash('ab') == 84`: it returns 5)",
+  "answer 3: not well formed (call of unknown fun compute_hash)",
+  "answer 4: fails a test (`assert compute_hash('ab') == 84`: it returns 38)",
+  "answer 5: fails a test (`assert compute_hash('ab') == 84`: it returns 98)",
+  "specification 3: `r == 0 ==> s == []; r != 0 ==> (exists i in [0, len(s)) . r == hash(s, i))` is false at your function's own answer `compute_hash('ab') == 84`",
+  "specification 1: `r >= 0; r < 1000; s == [] ==> r == 0; s == [97, 98] ==> r == 84; s == [110, 97, 239, 184, 118, 101] ==> r == 74; s == [97] ==> r == 97; s == [104, 101, 108, 108, 111] ==> r == 97; s == [72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100] ==> r == 94`: weak specification",
+  "specification 2: `r >= 0; r < 1000; s == [] ==> r == 0; s == [97, 98] ==> r == 84; s == [110, 97, 239, 142, 118, 101] ==> r == 74; s == [97] ==> r == 97; s == [104, 101, 108, 108, 111] ==> r == 97; s == [72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100] ==> r == 94`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert compute_hash('ab') == 84`: it returns 195)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert compute_hash('ab') == 84`: it returns 5)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun compute_hash)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert compute_hash('ab') == 84`: it returns 38)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert compute_hash('ab') == 84`: it returns 98)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == 0 ==> s == []; r != 0 ==> (exists i in [0, len(s)) . r == hash(s, i))` is false at your function's own answer `compute_hash('ab') == 84`",
+   "at": "compute_hash('ab') == 84",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 79
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < 1000; s == [] ==> r == 0; s == [97, 98] ==> r == 84; s == [110, 97, 239, 184, 118, 101] ==> r == 74; s == [97] ==> r == 97; s == [104, 101, 108, 108, 111] ==> r == 97; s == [72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100] ==> r == 94`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 89,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 274,
+    "mutants_accepted": 874,
+    "completeness": 0.239,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       221
+      ]
+     ],
+     "reference_said": 82,
+     "also_accepts": 78
+    },
+    "cross_rejected": 31,
+    "cross_accepted": 223,
+    "cross_completeness": 0.122,
+    "cross_witness": {
+     "args": [
+      [
+       221
+      ]
+     ],
+     "reference_said": 82,
+     "also_accepts": 0,
+     "which_is_the_answer_for": [
+      []
+     ]
+    },
+    "domain_probes": 11,
+    "domain_admitted": 11,
+    "reference_ran": 89,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       -3,
+       4
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < 1000; s == [] ==> r == 0; s == [97, 98] ==> r == 84; s == [110, 97, 239, 142, 118, 101] ==> r == 74; s == [97] ==> r == 97; s == [104, 101, 108, 108, 111] ==> r == 97; s == [72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100] ==> r == 94`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 89,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 274,
+    "mutants_accepted": 874,
+    "completeness": 0.239,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       221
+      ]
+     ],
+     "reference_said": 82,
+     "also_accepts": 78
+    },
+    "cross_rejected": 31,
+    "cross_accepted": 223,
+    "cross_completeness": 0.122,
+    "cross_witness": {
+     "args": [
+      [
+       221
+      ]
+     ],
+     "reference_said": 82,
+     "also_accepts": 0,
+     "which_is_the_answer_for": [
+      []
+     ]
+    },
+    "domain_probes": 11,
+    "domain_admitted": 11,
+    "reference_ran": 89,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       -3,
+       4
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8481012658227848,
+    "tests": 6,
+    "mutants": 79
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: int)\n  ensures r >= 0\n  ensures r < 1000\n  ensures s == [] ==> r == 0\n  ensures s == [97, 98] ==> r == 84\n  ensures s == [110, 97, 239, 184, 118, 101] ==> r == 74\n  ensures s == [97] ==> r == 97\n  ensures s == [104, 101, 108, 108, 111] ==> r == 97\n  ensures s == [72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100] ==> r == 94\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 89,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 274,
+     "mutants_accepted": 874,
+     "completeness": 0.239,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        221
+       ]
+      ],
+      "reference_said": 82,
+      "also_accepts": 78
+     },
+     "cross_rejected": 31,
+     "cross_accepted": 223,
+     "cross_completeness": 0.122,
+     "cross_witness": {
+      "args": [
+       [
+        221
+       ]
+      ],
+      "reference_said": 82,
+      "also_accepts": 0,
+      "which_is_the_answer_for": [
+       []
+      ]
+     },
+     "domain_probes": 11,
+     "domain_admitted": 11,
+     "reference_ran": 89,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -3,
+        4
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8481012658227848,
+    "tests": 6,
+    "mutants": 79
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: int)\n  ensures r >= 0\n  ensures r < 1000\n  ensures s == [] ==> r == 0\n  ensures s == [97, 98] ==> r == 84\n  ensures s == [110, 97, 239, 142, 118, 101] ==> r == 74\n  ensures s == [97] ==> r == 97\n  ensures s == [104, 101, 108, 108, 111] ==> r == 97\n  ensures s == [72, 101, 108, 108, 111, 32, 87, 111, 114, 108, 100] ==> r == 94\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 89,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 274,
+     "mutants_accepted": 874,
+     "completeness": 0.239,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        221
+       ]
+      ],
+      "reference_said": 82,
+      "also_accepts": 78
+     },
+     "cross_rejected": 31,
+     "cross_accepted": 223,
+     "cross_completeness": 0.122,
+     "cross_witness": {
+      "args": [
+       [
+        221
+       ]
+      ],
+      "reference_said": 82,
+      "also_accepts": 0,
+      "which_is_the_answer_for": [
+       []
+      ]
+     },
+     "domain_probes": 11,
+     "domain_admitted": 11,
+     "reference_ran": 89,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -3,
+        4
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 79
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: int)\n  ensures r == 0 ==> s == []\n  ensures r != 0 ==> (exists i in [0, len(s)) . r == hash(s, i))\nspec fun hash(s: seq, i: int): int\n  decreases len(s) - i\n= if i == len(s) then 0 else (if i == 0 then 0 else hash(s, i - 1)) * 100 + s[i]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

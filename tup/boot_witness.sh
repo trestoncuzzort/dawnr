@@ -88,9 +88,15 @@ if command -v limactl >/dev/null && limactl list 2>/dev/null | grep -q "^lfs-hos
   busy=$(limactl shell lfs-host -- bash -c \
     'pgrep -f "[r]un-ch0|[c]hain-home|[d]river\\.sh" >/dev/null && echo BUSY || echo IDLE' \
     2>/dev/null || echo UNKNOWN)
-  if [ "$busy" = "BUSY" ] && [ "${TUP_FORCE_STOP:-}" != "1" ]; then
-    echo "REFUSING: a build is still running in lfs-host." >&2
-    echo "  Stopping the VM now would discard it. Wait for it to finish, or" >&2
+  # Only IDLE permits the stop. A VM that did not answer used to be stopped like
+  # an idle one, and that is the one time nobody knows whether a build is in it.
+  if [ "$busy" != "IDLE" ] && [ "${TUP_FORCE_STOP:-}" != "1" ]; then
+    if [ "$busy" = "BUSY" ]; then
+      echo "REFUSING: a build is still running in lfs-host." >&2
+    else
+      echo "REFUSING: lfs-host did not say whether a build is running in it." >&2
+    fi
+    echo "  Stopping the VM now would discard a build. Wait for it to finish, or" >&2
     echo "  set TUP_FORCE_STOP=1 if you are certain." >&2
     exit 1
   fi
@@ -105,6 +111,8 @@ if command -v limactl >/dev/null && limactl list 2>/dev/null | grep -q "^lfs-hos
 fi
 # The QEMU build VM (buildvm/vm.sh) holds a write lock on the disk file. Say
 # WHO holds it rather than letting qemu print an error that names no process.
+command -v fuser >/dev/null || {
+  echo "REFUSING: fuser (package psmisc) is not installed, so nothing can say whether $DISK is in use" >&2; exit 1; }
 holder=$(fuser "$DISK" 2>/dev/null | tr -d ' ')
 if [ -n "$holder" ]; then
   echo "REFUSING: $DISK is open by pid(s) $holder:" >&2

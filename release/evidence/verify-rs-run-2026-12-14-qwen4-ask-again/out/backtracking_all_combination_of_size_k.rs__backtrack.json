@@ -1,0 +1,283 @@
+{
+ "fn": "backtrack",
+ "tests": [
+  "assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], [1, 2, 3]])",
+  "assert backtrack(0, 0, 0, 0, [], []) == ([], [[]])",
+  "assert backtrack(1, 1, 1, 1, [1], [[1]]) == ([1], [[1], [1]])",
+  "assert backtrack(5, 5, 5, 5, [3, 1, 2], [[3], [], [1, 2]]) == ([3, 1, 2], [[3], [], [1, 2], [3, 1, 2]])",
+  "assert backtrack(7, 7, 7, 7, [], [[1, 2], [3, 4]]) == ([], [[1, 2], [3, 4], []])",
+  "assert backtrack(12, 12, 12, 12, [1], []) == ([1], [[1]])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 1, asked again: not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 2, asked again: fails a test (`assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], `: type)",
+  "answer 3, asked again: fails a test (`assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], `: type)",
+  "answer 4, asked again: not well formed (== wants two values of one type, found 'int' and 'seq')",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: fails a test (`assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], `: type)",
+  "specification 3, asked again: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1, asked again: `r == combinations + [current]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+  "specification 2, asked again: `len(r) == len(combinations) + (if index == k then 1 else 0); forall i in [0, len(combinations)) . r[i] == combinations[i]; index == k ==> r[len(r) - 1] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+  "specification 3, asked again 2 times: `len(r) == len(combinations) + len(all_combos(start, n, k, index)); forall i in [0, len(combinations)) . r[i] == combinations[i]; forall i in [0, len(all_combos(start, n, k, index))) . r[len(combinations) + i] == all_combos(start, n, k, index)[i]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'seq' and {'seq': 'seq'})",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], `: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], `: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'seq')",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], `: type)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r == combinations + [current]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == len(combinations) + (if index == k then 1 else 0); forall i in [0, len(combinations)) . r[i] == combinations[i]; index == k ==> r[len(r) - 1] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "`len(r) == len(combinations) + len(all_combos(start, n, k, index)); forall i in [0, len(combinations)) . r[i] == combinations[i]; forall i in [0, len(all_combos(start, n, k, index))) . r[len(combinations) + i] == all_combos(start, n, k, index)[i]` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "spec": "t 1\ntask f(start: int, n: int, k: int, index: int, current: seq, combinations: seq<seq>) returns (r: seq<seq>)\n  requires 0 <= start\n  requires 0 <= n\n  requires 0 <= k\n  requires 0 <= index\n  requires index <= k\n  requires len(current) == k\n  ensures r == combinations + [current]\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "spec": "t 1\ntask f(start: int, n: int, k: int, index: int, current: seq, combinations: seq<seq>) returns (r: seq<seq>)\n  requires k >= 0\n  requires n >= 0\n  requires index >= 0 and index <= k\n  requires start >= 0\n  requires forall i in [0, len(current)) . current[i] >= 0\n  requires forall i in [0, len(combinations)) . forall j in [0, len(combinations[i])) . combinations[i][j] >= 0\n  ensures len(r) == len(combinations) + (if index == k then 1 else 0)\n  ensures forall i in [0, len(combinations)) . r[i] == combinations[i]\n  ensures index == k ==> r[len(r) - 1] == current\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "spec": "t 1\ntask f(start: int, n: int, k: int, index: int, current: seq, combinations: seq<seq>) returns (r: seq<seq>)\n  requires 0 <= index\n  requires index <= k\n  requires 0 <= k\n  requires 0 <= n\n  requires 0 <= start\n  requires start <= n + 1\n  ensures len(r) == len(combinations) + len(all_combos(start, n, k, index))\n  ensures forall i in [0, len(combinations)) . r[i] == combinations[i]\n  ensures forall i in [0, len(all_combos(start, n, k, index))) . r[len(combinations) + i] == all_combos(start, n, k, index)[i]\nspec fun all_combos(start: int, n: int, k: int, index: int): seq<seq>\n  decreases n - k + index - start + 1\n= if index == k then [seq(k, 0)] else if start > n - k + index then [] else (seq(k - index, 0) + [start]).join(all_combos(start + 1, n, k, index + 1)) + (if start + 1 <= n - k + index then all_combos(start + 1, n, k, index) else [])\n{\n}\n",
+   "again": 2
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed arguments `current` and `combinations` are returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 11,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,99 @@
+{
+ "fn": "base32_encode",
+ "tests": [
+  "assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]",
+  "assert base32_encode([]) == []",
+  "assert base32_encode([1]) == [65, 69, 61, 61, 61, 61, 61, 61]",
+  "assert base32_encode([3, 1, 2]) == [65, 77, 65, 81, 69, 61, 61, 61]",
+  "assert base32_encode([2, 2]) == [65, 73, 66, 65, 61, 61, 61, 61]"
+ ],
+ "refused": [
+  "answer 1: does not parse ('>' does not start an expression [Expr])",
+  "answer 2: does not parse ('var' does not start an expression [Expr])",
+  "answer 3: does not parse (expected ']', found ')' [Expr])",
+  "answer 4: does not parse (expected ']', found 'end of input' [Expr])",
+  "answer 5: does not parse (expected 'else', found 'c0' [Expr])",
+  "specification 1: it does not parse (expected ']', found 'end of input' [Expr])",
+  "specification 2: it does not parse (expected '{', found 'v' [Stmt])",
+  "specification 3: `len(data) == 0 ==> r == []; len(data) > 0 ==> len(r) == (len(data) + 4) / 5 * 8; len(r) == 0 or len(r) == 8; forall i in [0, len(r)) . r[i] == 61 or r[i] >= 65 and r[i] <= 90 or r[i] >= 50 and r[i] <= 55; r == b32_encode(data)` is false at your function's own answer `base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'end of input' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'else', found 'c0' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found 'end of input' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'v' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(data) == 0 ==> r == []; len(data) > 0 ==> len(r) == (len(data) + 4) / 5 * 8; len(r) == 0 or len(r) == 8; forall i in [0, len(r)) . r[i] == 61 or r[i] >= 65 and r[i] <= 90 or r[i] >= 50 and r[i] <= 55; r == b32_encode(data)` is false at your function's own answer `base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`",
+   "at": "base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 33
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate loops\ntask f(data: seq) returns (r: seq)\n  requires forall i in [0, len(data)) . data[i] >= 0 and data[i] < 256\n  ensures len(data) == 0 ==> r == []\n  ensures len(data) > 0 ==> len(r) == (len(data) + 4) / 5 * 8\n  ensures len(r) == 0 or len(r) == 8\n  ensures forall i in [0, len(r)) . r[i] == 61 or r[i] >= 65 and r[i] <= 90 or r[i] >= 50 and r[i] <= 55\n  ensures r == b32_encode(data)\nspec fun b32_char(i: int): int\n  decreases i\n= if i < 26 then 65 + i else i - 26 + 50\nspec fun b32_index(data: seq, b: int, j: int): int\n  decreases b\n= if j >= 5 then 0 else if b * 8 + j >= len(data) then b32_index(data, b - 1, j + 1) * 2 else if data[b * 8 + j] == 1 then 1 + b32_index(data, b - 1, j + 1) * 2 else b32_index(data, b - 1, j + 1) * 2\nspec fun b32_encode(data: seq): seq\n  decreases len(data)\n= if len(data) == 0 then [] else b32_char(b32_index(data, (len(data) + 4) / 5 - 1, 0)) + b32_encode(data[0..len(data) - 1]) + seq((len(data) + 4) / 5 * 8 - len(data[1..len(data)]) * 8 / 5, 61)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

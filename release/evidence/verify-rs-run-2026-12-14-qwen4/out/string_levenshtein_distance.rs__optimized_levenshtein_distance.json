@@ -1,0 +1,188 @@
+{
+ "fn": "optimized_levenshtein_distance",
+ "tests": [
+  "assert optimized_levenshtein_distance('ab', 'ab') == 0",
+  "assert optimized_levenshtein_distance('', '') == 0",
+  "assert optimized_levenshtein_distance('na\u00efve', 'na\u00efve') == 6",
+  "assert optimized_levenshtein_distance('a', 'a') == 0",
+  "assert optimized_levenshtein_distance('hello', 'hello') == 0",
+  "assert optimized_levenshtein_distance('Hello World', 'Hello World') == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'id', found 't' [SpecFun])",
+  "answer 2: does not parse (expected ']', found '|' [Expr])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse (expected 'id', found 't' [Stmt])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1: it does not parse (expected 'id', found 't' [Task])",
+  "specification 2: it does not parse (expected 'id', found 't' [Task])",
+  "specification 3: `r == lev(string1, string2)` is false at your function's own answer `optimized_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found '|' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r == lev(string1, string2)` is false at your function's own answer `optimized_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`",
+   "at": "optimized_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       110,
+       97,
+       239,
+       118,
+       101
+      ],
+      [
+       110,
+       97,
+       239,
+       118,
+       101
+      ]
+     ],
+     "expected": 6
+    },
+    "points_total": 6,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 1,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      183,
+      95,
+      232,
+      233,
+      179,
+      212
+     ],
+     []
+    ],
+    "reference_said": 11,
+    "agreed_before": 5
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.9827586206896551,
+    "tests": 6,
+    "mutants": 58
+   },
+   "spec": "t 1\ngate recursion\ntask f(string1: seq, string2: seq) returns (r: int)\n  ensures r == lev(string1, string2)\n  decreases len(string1) + len(string2)\nspec fun lev(a: seq, b: seq): int\n  decreases len(a) + len(b)\n= if len(a) == 0 then len(b) else if len(b) == 0 then len(a) else if a[0] == b[0] then lev(a[1..len(a)], b[1..len(b)]) else 1 + min3(lev(a[1..len(a)], b), lev(a, b[1..len(b)]), lev(a[1..len(a)], b[1..len(b)]))\nspec fun min3(x: int, y: int, z: int): int\n= if x <= y then if x <= z then x else z else if y <= z then y else z\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        110,
+        97,
+        239,
+        118,
+        101
+       ],
+       [
+        110,
+        97,
+        239,
+        118,
+        101
+       ]
+      ],
+      "expected": 6
+     },
+     "points_total": 6,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 1,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       183,
+       95,
+       232,
+       233,
+       179,
+       212
+      ],
+      []
+     ],
+     "reference_said": 11,
+     "agreed_before": 5
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`optimized_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

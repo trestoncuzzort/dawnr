@@ -1,0 +1,104 @@
+{
+ "fn": "traceback",
+ "tests": [
+  "assert traceback([[1, 2], [3, 4]], 'ab', 'ab', 2, 2, 2) == 'A\\n-'",
+  "assert traceback([], '', '', 0, 0, 0) == ''",
+  "assert traceback([[1, 2], [3, 4]], 'na\u00efve', 'na\u00efve', 2, 2, 2) == 'N\\n-'",
+  "assert traceback([[1]], 'a', 'a', 1, 1, 1) == '\\n'",
+  "assert traceback([[3], [], [1, 2]], 'hello', 'hello', 5, 5, 5) == '\\n'",
+  "assert traceback([[1, 2], [3, 4]], 'Hello World', 'Hello World', -1, -1, -1) == '-\\nH'"
+ ],
+ "refused": [
+  "answer 1: does not parse (a char literal holds exactly one code point, found 0 [Strings as sequences of code points (v1)])",
+  "answer 2: does not parse ('/' does not start a statement [Stmt])",
+  "answer 3: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 4: does not parse ('/' does not start a statement [Stmt])",
+  "answer 5: does not parse (expected 'id', found '(' [Stmt])",
+  "specification 2: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 1: `len(r) == 0 or len(r) > 0 and r[0..len(r) / 2] == query and r[len(r) / 2..len(r)] == subject` cannot be judged on your examples (no test inside the requires)",
+  "specification 3: `r == [] ==> (forall i in [0, len(score)) . forall j in [0, len(score[i])) . score[i][j] <= 0); r != [] ==> (exists i in [0, len(score)) . exists j in [0, len(score[i])) . score[i][j] > 0); r != [] ==> len(r) >= 2 * max_score(score) and r[0..len(r) / 2] == query and r[len(r) / 2..len(r)] == subject or len(r) >= 2 * max_score(score) and r[0..len(r) / 2] == subject and r[len(r) / 2..len(r)] == query` cannot be judged on your examples (ValueError: max: 1 args for 2 params)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (a char literal holds exactly one code point, found 0 [Strings as sequences of code points (v1)])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == 0 or len(r) > 0 and r[0..len(r) / 2] == query and r[len(r) / 2..len(r)] == subject` cannot be judged on your examples (no test inside the requires)",
+   "scores": {
+    "unscorable": "no test inside the requires"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == [] ==> (forall i in [0, len(score)) . forall j in [0, len(score[i])) . score[i][j] <= 0); r != [] ==> (exists i in [0, len(score)) . exists j in [0, len(score[i])) . score[i][j] > 0); r != [] ==> len(r) >= 2 * max_score(score) and r[0..len(r) / 2] == query and r[len(r) / 2..len(r)] == subject or len(r) >= 2 * max_score(score) and r[0..len(r) / 2] == subject and r[len(r) / 2..len(r)] == query` cannot be judged on your examples (ValueError: max: 1 args for 2 params)",
+   "scores": {
+    "unscorable": "ValueError: max: 1 args for 2 params"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "no test inside the requires"
+   },
+   "spec": "t 1\ntask f(score: seq<seq>, query: seq, subject: seq, match_score: int, mismatch_score: int, gap_score: int) returns (r: seq)\n  requires len(score) == len(query) + 1\n  requires forall i in [0, len(score)) . len(score[i]) == len(subject) + 1\n  requires forall i in [0, len(score)) . forall j in [0, len(score[i])) . score[i][j] >= 0\n  ensures len(r) == 0 or len(r) > 0 and r[0..len(r) / 2] == query and r[len(r) / 2..len(r)] == subject\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "ValueError: max: 1 args for 2 params"
+   },
+   "spec": "t 1\ntask f(score: seq<seq>, query: seq, subject: seq, match_score: int, mismatch_score: int, gap_score: int) returns (r: seq)\n  ensures r == [] ==> (forall i in [0, len(score)) . forall j in [0, len(score[i])) . score[i][j] <= 0)\n  ensures r != [] ==> (exists i in [0, len(score)) . exists j in [0, len(score[i])) . score[i][j] > 0)\n  ensures r != [] ==> len(r) >= 2 * max_score(score) and r[0..len(r) / 2] == query and r[len(r) / 2..len(r)] == subject or len(r) >= 2 * max_score(score) and r[0..len(r) / 2] == subject and r[len(r) / 2..len(r)] == query\nspec fun max_score(score: seq<seq>): int\n  decreases len(score)\n= if len(score) == 0 then 0 else max(max_score(score[1..len(score)]), max(score[0]))\nspec fun max(a: int, b: int): int\n  decreases a + b\n= if a >= b then a else b\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,525 @@
+{
+ "fn": "is_isogram",
+ "tests": [
+  "assert is_isogram('ab') == True",
+  "assert is_isogram('') == True",
+  "assert is_isogram('a') == True",
+  "assert is_isogram('hello') == False",
+  "assert is_isogram('Hello World') == False",
+  "assert is_isogram('racecar') == False"
+ ],
+ "refused": [
+  "answer 3: does not parse (expected 'then', found ')' [Expr])",
+  "answer 4: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 1: `r == (forall i in [0, len(input)) . input[i] >= 97 and input[i] <= 122 or input[i] >= 65 and input[i] <= 90 ==> (forall j in [0, len(input)) . j < i ==> input[i] == input[j] or input[i] == input[j] + 32 or input[i] + 32 == input[j]))` is false at your function's own answer `is_isogram([32, 83, 101, 112]) == True`",
+  "answer 2: `r == (forall i in [0, len(input)) . input[i] >= 97 and input[i] <= 122 and (forall j in [0, i) . j < len(input) ==> input[j] != input[i]))` is false at your function's own answer `is_isogram([32, 83, 101, 112]) == True`",
+  "answer 5: `r == true or r == false`: weak specification",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1, body 1: no prover proved it",
+  "specification 1, body 2: no prover proved it",
+  "specification 1, body 3: not well formed",
+  "specification 3, body 1: no prover proved it",
+  "specification 3, body 2: fails a test",
+  "specification 3, body 3: fails a test"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'then', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r == (forall i in [0, len(input)) . input[i] >= 97 and input[i] <= 122 or input[i] >= 65 and input[i] <= 90 ==> (forall j in [0, len(input)) . j < i ==> input[i] == input[j] or input[i] == input[j] + 32 or input[i] + 32 == input[j]))` is false at your function's own answer `is_isogram([32, 83, 101, 112]) == True`",
+   "at": "is_isogram([32, 83, 101, 112]) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       97,
+       98
+      ]
+     ],
+     "expected": true
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      32,
+      83,
+      101,
+      112
+     ]
+    ],
+    "reference_said": true,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r == (forall i in [0, len(input)) . input[i] >= 97 and input[i] <= 122 and (forall j in [0, i) . j < len(input) ==> input[j] != input[i]))` is false at your function's own answer `is_isogram([32, 83, 101, 112]) == True`",
+   "at": "is_isogram([32, 83, 101, 112]) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      32,
+      83,
+      101,
+      112
+     ]
+    ],
+    "reference_said": true,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r == true or r == false`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "constant false",
+    "lazy_programs_tried": 3,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 52,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 0,
+    "mutants_accepted": 52,
+    "completeness": 0.0,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      []
+     ],
+     "reference_said": true,
+     "also_accepts": false
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 47,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      [
+       112,
+       107,
+       105,
+       108,
+       112,
+       99,
+       106
+      ]
+     ],
+     "reference_said": false,
+     "also_accepts": true,
+     "which_is_the_answer_for": [
+      [
+       100
+      ]
+     ]
+    },
+    "domain_probes": 48,
+    "domain_admitted": 48,
+    "reference_ran": 52,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       113,
+       78,
+       56,
+       42,
+       92,
+       33,
+       79
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "timeout / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "timeout / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate loops\ntask f(input: seq) returns (r: bool)\n  requires forall i in [0, len(input)) . input[i] >= 97 and input[i] <= 122 or input[i] >= 65 and input[i] <= 90 or input[i] == 32\n  ensures r == (forall i in [0, len(input)) . forall j in [0, i) . j < len(input) ==> input[i] == input[j] ==> input[i] != input[j] and input[i] == 32 and input[j] == 32)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 52,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 52,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 47,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 48,
+     "domain_admitted": 0,
+     "reference_ran": 52,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "mutants_rejected": 14,
+      "mutants_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "mutants_rejected": 14,
+     "mutants_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(input: seq) returns (r: bool)\n  requires forall i in [0, len(input)) . input[i] >= 97 and input[i] <= 122 or input[i] >= 65 and input[i] <= 90 or input[i] == 32\n  ensures r == true ==> (forall i in [0, len(input)) . forall j in [0, i) . j < i ==> (if input[i] >= 97 then input[i] else input[i] - 32) != (if input[j] >= 97 then input[j] else input[j] - 32))\n  ensures r == false ==> (exists i in [0, len(input)) . exists j in [0, i) . j < i and (if input[i] >= 97 then input[i] else input[i] - 32) == (if input[j] >= 97 then input[j] else input[j] - 32))\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 52,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 52,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 47,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 48,
+     "domain_admitted": 0,
+     "reference_ran": 52,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "mutants_rejected": 14,
+      "mutants_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "mutants_rejected": 14,
+     "mutants_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        97,
+        98
+       ]
+      ],
+      "expected": true
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       32,
+       83,
+       101,
+       112
+      ]
+     ],
+     "reference_said": true,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       32,
+       83,
+       101,
+       112
+      ]
+     ],
+     "reference_said": true,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "constant false",
+     "lazy_programs_tried": 3,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 52,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 0,
+     "mutants_accepted": 52,
+     "completeness": 0.0,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       []
+      ],
+      "reference_said": true,
+      "also_accepts": false
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 47,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       [
+        112,
+        107,
+        105,
+        108,
+        112,
+        99,
+        106
+       ]
+      ],
+      "reference_said": false,
+      "also_accepts": true,
+      "which_is_the_answer_for": [
+       [
+        100
+       ]
+      ]
+     },
+     "domain_probes": 48,
+     "domain_admitted": 48,
+     "reference_ran": 52,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        113,
+        78,
+        56,
+        42,
+        92,
+        33,
+        79
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

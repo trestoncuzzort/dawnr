@@ -1,0 +1,135 @@
+{
+ "fn": "transposition",
+ "tests": [
+  "assert transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'",
+  "assert transposition(False, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,/;'[]{}:|_+=-`~() \", 'Tenacious') == 'DMVENW ENWFOX BKTCLU FOXGPY CLUDMV GPYHQZ IRAJSA JSBKTH QZIR'",
+  "assert transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS') == 'EVLNA CDTES EAROF ODEEC WIREE'",
+  "assert transposition(True, 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO', 'Archive') == 'THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG'",
+  "assert transposition(True, 'DMVENW ENWFOX BKTCLU FOXGPY CLUDMV GPYHQZ IRAJSA JSBKTH QZIR', 'Tenacious') == 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ'",
+  "assert transposition(True, 'EVLNA CDTES EAROF ODEEC WIREE', 'ZEBRAS') == 'WEAREDISCOVEREDFLEEATONCE'",
+  "assert transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive Snow') == 'KEZEUWHAH ORCGRMBIO TLESOUDVP OJFQYTXN'",
+  "assert transposition(False, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,/;'[]{}:|_+=-`~() \", 'Tenacious Drink') == 'DWOCXLGZSKI VNBUPDYRJHN FTOCVQJBZEW KFYMHASQMEX LGUPIATR'",
+  "assert transposition(False, 'WE ARE DISCOVERED. FLEE AT ONCE.', 'ZEBRAS STRIPE') == 'CAEEN SOIAE DRLEF WEDRE EVTOC'",
+  "assert transposition(True, 'KEZEUWHAH ORCGRMBIO TLESOUDVP OJFQYTXN', 'Archive Snow') == 'THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG'",
+  "assert transposition(True, 'DWOCXLGZSKI VNBUPDYRJHN FTOCVQJBZEW KFYMHASQMEX LGUPIATR', 'Tenacious Drink') == 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ'",
+  "assert transposition(True, 'CAEEN SOIAE DRLEF WEDRE EVTOC', 'ZEBRAS STRIPE') == 'WEAREDISCOVEREDFLEEATONCE'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('/' does not start a statement [Stmt])",
+  "answer 2: does not parse (unterminated block [Stmt])",
+  "answer 3: does not parse (expected ')', found 'a' [Expr])",
+  "answer 4: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 5: does not parse (expected ':=', found '[' [Stmt])",
+  "specification 1: `len(r) == len(msg); forall i in [0, len(r)) . r[i] == msg[i]` is false at your function's own answer `transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'`",
+  "specification 2: `len(r) == len(msg.replace([32], [])); forall i in [0, len(r)) . r[i] == msg[i] or r[i] == msg[i].lower() or r[i] == msg[i].upper()` cannot be judged on your examples (TypeError: 'int' object is not iterable)",
+  "specification 3: `decrypt_mode ==> (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90); not decrypt_mode ==> (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90 or r[i] == 32); decrypt_mode ==> (exists k in [0, len(key)) . key[k] >= 65 and key[k] <= 90) ==> (forall i in [0, len(msg)) . msg[i] >= 65 and msg[i] <= 90 or msg[i] == 32); not decrypt_mode ==> (exists k in [0, len(key)) . key[k] >= 65 and key[k] <= 90) ==> (forall i in [0, len(msg)) . msg[i] >= 65 and msg[i] <= 90)` is false at your function's own answer `transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'a' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ':=', found '[' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(msg); forall i in [0, len(r)) . r[i] == msg[i]` is false at your function's own answer `transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'`",
+   "at": "transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 12,
+    "mutants": 96
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(msg.replace([32], [])); forall i in [0, len(r)) . r[i] == msg[i] or r[i] == msg[i].lower() or r[i] == msg[i].upper()` cannot be judged on your examples (TypeError: 'int' object is not iterable)",
+   "scores": {
+    "unscorable": "TypeError: 'int' object is not iterable"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`decrypt_mode ==> (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90); not decrypt_mode ==> (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90 or r[i] == 32); decrypt_mode ==> (exists k in [0, len(key)) . key[k] >= 65 and key[k] <= 90) ==> (forall i in [0, len(msg)) . msg[i] >= 65 and msg[i] <= 90 or msg[i] == 32); not decrypt_mode ==> (exists k in [0, len(key)) . key[k] >= 65 and key[k] <= 90) ==> (forall i in [0, len(msg)) . msg[i] >= 65 and msg[i] <= 90)` is false at your function's own answer `transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'`",
+   "at": "transposition(False, 'The quick brown fox jumps over the lazy dog', 'Archive') == 'TKOOL ERJEZ CFSEG QOURY UWMTD HBXVA INPHO'",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.6458333333333334,
+    "tests": 12,
+    "mutants": 96
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 12,
+    "mutants": 96
+   },
+   "spec": "t 1\ngate loops\ntask f(decrypt_mode: bool, msg: seq, key: seq) returns (r: seq)\n  ensures len(r) == len(msg)\n  ensures forall i in [0, len(r)) . r[i] == msg[i]\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: 'int' object is not iterable"
+   },
+   "spec": "t 1\ntask f(decrypt_mode: bool, msg: seq, key: seq) returns (r: seq)\n  ensures len(r) == len(msg.replace([32], []))\n  ensures forall i in [0, len(r)) . r[i] == msg[i] or r[i] == msg[i].lower() or r[i] == msg[i].upper()\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.6458333333333334,
+    "tests": 12,
+    "mutants": 96
+   },
+   "spec": "t 1\ngate loops\ntask f(decrypt_mode: bool, msg: seq, key: seq) returns (r: seq)\n  ensures decrypt_mode ==> (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90)\n  ensures not decrypt_mode ==> (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90 or r[i] == 32)\n  ensures decrypt_mode ==> (exists k in [0, len(key)) . key[k] >= 65 and key[k] <= 90) ==> (forall i in [0, len(msg)) . msg[i] >= 65 and msg[i] <= 90 or msg[i] == 32)\n  ensures not decrypt_mode ==> (exists k in [0, len(key)) . key[k] >= 65 and key[k] <= 90) ==> (forall i in [0, len(msg)) . msg[i] >= 65 and msg[i] <= 90)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

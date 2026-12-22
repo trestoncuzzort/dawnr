@@ -224,7 +224,7 @@ def parse_call(text: str) -> tuple[str, dict]:
         return name, {}
     try:
         args = json.loads(rest)
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise CallError(f"call {name}: the arguments are not JSON: {e}") from None
     if not isinstance(args, dict):
         raise CallError(f"call {name}: the arguments must be one JSON object, not {_json_type(args)}")

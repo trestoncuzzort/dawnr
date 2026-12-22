@@ -1,0 +1,116 @@
+{
+ "fn": "mex_using_set",
+ "tests": [
+  "assert mex_using_set([1, 2, 3]) == 0",
+  "assert mex_using_set([]) == 0",
+  "assert mex_using_set([1]) == 0",
+  "assert mex_using_set([3, 1, 2]) == 0",
+  "assert mex_using_set([2, 2]) == 0",
+  "assert mex_using_set([-1, 5, 0, 4]) == 1"
+ ],
+ "refused": [
+  "answer 1: not well formed (== wants two values of one type, found 'int' and 'bool')",
+  "answer 2: does not parse (unexpected character '?' [Id])",
+  "answer 3: not well formed (== wants two values of one type, found 'int' and 'bool')",
+  "answer 4: does not parse (a char literal holds exactly one code point, found 0 [Strings as sequences of code points (v1)])",
+  "answer 5: does not parse (expected 'id', found '(' [Stmt])",
+  "specification 2: it does not parse (expected ']', found 'as' [Expr])",
+  "specification 1: `r >= 0; (forall x in [0, r) . exists i in [0, len(arr)) . arr[i] == x) ==> (forall y in [r, r + 1) . forall j in [0, len(arr)) . arr[j] != y)` says too little: it accepts 55% of the wrong results tried on your examples",
+  "specification 3: `r >= 0; (exists i in [0, len(arr)) . arr[i] == r) ==> r != 0; r == 0 ==> (forall i in [0, len(arr)) . arr[i] != 0)` says too little: it accepts 56% of the wrong results tried on your examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '?' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (a char literal holds exactly one code point, found 0 [Strings as sequences of code points (v1)])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found 'as' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= 0; (forall x in [0, r) . exists i in [0, len(arr)) . arr[i] == x) ==> (forall y in [r, r + 1) . forall j in [0, len(arr)) . arr[j] != y)` says too little: it accepts 55% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.4528301886792453,
+    "tests": 6,
+    "mutants": 53
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r >= 0; (exists i in [0, len(arr)) . arr[i] == r) ==> r != 0; r == 0 ==> (forall i in [0, len(arr)) . arr[i] != 0)` says too little: it accepts 56% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.4444444444444444,
+    "tests": 5,
+    "mutants": 45
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.4528301886792453,
+    "tests": 6,
+    "mutants": 53
+   },
+   "spec": "t 1\ntask f(arr: seq) returns (r: int)\n  ensures r >= 0\n  ensures (forall x in [0, r) . exists i in [0, len(arr)) . arr[i] == x) ==> (forall y in [r, r + 1) . forall j in [0, len(arr)) . arr[j] != y)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.4444444444444444,
+    "tests": 5,
+    "mutants": 45
+   },
+   "spec": "t 1\ntask f(arr: seq) returns (r: int)\n  requires forall i in [0, len(arr)) . arr[i] >= 0\n  ensures r >= 0\n  ensures (exists i in [0, len(arr)) . arr[i] == r) ==> r != 0\n  ensures r == 0 ==> (forall i in [0, len(arr)) . arr[i] != 0)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

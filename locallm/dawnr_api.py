@@ -174,7 +174,7 @@ def _assistant_turn(message: dict, tool_results: list[dict]) -> dict:
             raise ApiError(400, "a tool_calls entry's function needs a \"name\"", param="messages")
         try:
             args = json.loads(fn.get("arguments") or "{}")
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             raise ApiError(400, f"tool_calls[].function.arguments is not JSON: {e}", param="messages") from None
         if not isinstance(args, dict):
             raise ApiError(400, "tool_calls[].function.arguments must be a JSON object", param="messages")
@@ -723,6 +723,18 @@ class DawnrAPI:
 
 # --------------------------------------------------------------------------------------- the server --
 
+def same_key(given: str, key: str) -> bool:
+    """The key check, in constant time over bytes. secrets.compare_digest on two str raises TypeError when either
+    holds a character outside ASCII, so a key with one could never log in and such a header dropped the connection.
+    http.server decodes header bytes as ISO-8859-1, so encoding with it gives back the bytes the client sent, and a
+    client sends a key in UTF-8."""
+    try:
+        sent = given.encode("iso-8859-1")
+    except UnicodeEncodeError:
+        return False
+    return secrets.compare_digest(sent, key.encode("utf-8"))
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"{SERVER_NAME}/1"
     protocol_version = "HTTP/1.1"
@@ -740,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         header = self.headers.get("Authorization", "")
         prefix = "Bearer "
-        if header.startswith(prefix) and secrets.compare_digest(header[len(prefix):], key):
+        if header.startswith(prefix) and same_key(header[len(prefix):], key):
             return True
         self._send_error(ApiError(401, "incorrect API key", code="invalid_api_key"))
         return False
@@ -765,18 +777,25 @@ class Handler(BaseHTTPRequestHandler):
         length = self.headers.get("Content-Length")
         if length is None:
             raise ApiError(400, "Content-Length is required")
-        try:
-            n = int(length)
-        except ValueError:
-            raise ApiError(400, "Content-Length is not an integer") from None
+        # RFC 9110, section 8.6: Content-Length = 1*DIGIT. int() also takes "-1", "+5" and "1_0", and "-1" made
+        # rfile.read() read to the end of the stream, past the size cap
+        length = length.strip()
+        if not (length.isascii() and length.isdigit()):
+            raise ApiError(400, "Content-Length must be a whole number of bytes")
+        n = int(length)
         limit = self._api().max_request_bytes
         if n > limit:
             raise ApiError(413, f"the request body is {n} bytes; the limit is {limit}", code="request_too_large")
         raw = self.rfile.read(n)
         try:
-            return json.loads(raw.decode("utf-8"))
+            body = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as e:
             raise ApiError(400, f"the request body is not valid JSON: {e}") from None
+        except RecursionError:                    # json's own parser recurses once a level: "[" * 100000
+            raise ApiError(400, "the request body is nested too deeply") from None
+        if not isinstance(body, dict):            # do_POST reads body.get("stream") before create() checks this
+            raise ApiError(400, "the request body must be a JSON object")
+        return body
 
     def do_GET(self) -> None:
         if not self._check_auth():

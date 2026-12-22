@@ -157,14 +157,16 @@ class Bwrap:
         if network:
             a.append("--share-net")
         a += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"]
+        for r in self.space.roots:
+            if r.write:
+                a += ["--bind", r.path, r.path]
+        # bubblewrap mounts in the order given (bwrap(1)): hidden after the roots are bound, or a writable root that
+        # holds a secret folder (the home folder holds ~/.ssh) would mount the real one over its hiding
         for h in self.hide:
             if os.path.isdir(h) and not os.path.islink(h):
                 a += ["--tmpfs", h]
             elif os.path.isfile(h) and not os.path.islink(h):
                 a += ["--ro-bind", "/dev/null", h]
-        for r in self.space.roots:
-            if r.write:
-                a += ["--bind", r.path, r.path]
         return a + ["--chdir", cwd, "--"] + list(argv)
 
     def probe(self) -> str | None:

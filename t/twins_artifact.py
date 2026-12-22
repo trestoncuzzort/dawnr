@@ -127,8 +127,7 @@ def render(rows: list[dict]) -> dict[str, str]:
         "by the seven, and recorded by `t/loop_dataset.py`. `written_by` names the answer set. The verdicts",
         "are the same runs `t/AGREEMENT.md` and each set's `kernels.md` record.", "",
         "## Licence", "",
-        "Research and education only, as the repository's [`LICENSE`](../../LICENSE) states; commercial use,",
-        "and training a model on this artifact outside research, need written permission.", "",
+        "MIT, as the repository's [`LICENSE`](../../LICENSE) states.", "",
     ])
     return files
 

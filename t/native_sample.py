@@ -23,23 +23,22 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_case as cases
 import native_check as native
+import native_run
 
 FORMAT = "dawnr-native-sample-v1"
 OPTIONS = r'''
 const char *__asan_default_options(void) { return "detect_leaks=0:handle_abort=1:allocator_may_return_null=1"; }
 const char *__ubsan_default_options(void) { return "print_stacktrace=0"; }
 '''
-# After the prelude, as in the checked unit: a feature macro it defines has to come before any system header.
 RUNTIME = r'''
-#include <limits.h>
-#include <setjmp.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+extern int atexit(void (*)(void));
+extern int dprintf(int, const char *, ...);
+extern void *memcpy(void *, const void *, dawnr_size_t);
+extern unsigned long long strtoull(const char *, char **, int);
 extern void __sanitizer_set_death_callback(void (*)(void));
 '''
 LOOP = r'''
-static jmp_buf dawnr_jump;
+static void *dawnr_jump[5];
 static unsigned long long dawnr_state, dawnr_ran, dawnr_rejected, dawnr_failures, dawnr_draw_number;
 static int dawnr_inside;
 static const char *const dawnr_names[] = {NAMES};
@@ -48,11 +47,11 @@ static int dawnr_failed_this_draw, dawnr_profile;
 
 static void dawnr_show_input(const char *label)
 {
-    printf("%s draw %llu:", label, dawnr_draw_number);
+    dprintf(1, "\n%s %s draw %llu:", dawnr_mark, label, dawnr_draw_number);
     for (int i = 0; i < COUNT; ++i) {
-        printf(" %s=%llx", dawnr_names[i], dawnr_values[i]);
+        dprintf(1, " %s=%llx", dawnr_names[i], dawnr_values[i]);
     }
-    printf("\n");
+    dprintf(1, "\n");
 }
 
 static void dawnr_failure(const char *name)
@@ -61,7 +60,7 @@ static void dawnr_failure(const char *name)
     dawnr_failed_this_draw = 1;
     static unsigned long long shown;
     if (shown++ < 20) {
-        printf("native-sample: assertion failed: %s\n", name);
+        dprintf(1, "\n%s native-sample: assertion failed: %s\n", dawnr_mark, name);
         dawnr_show_input("native-sample: input");
     }
 }
@@ -141,12 +140,12 @@ static unsigned long long dawnr_not_zero(int bytes)
 MAIN = r'''
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
+    if (argc != 4) {
         return 2;
     }
+    dawnr_take_mark(argv[3]);
     unsigned long long total = strtoull(argv[1], 0, 10);
     dawnr_state = strtoull(argv[2], 0, 10) * 2 + 1;
-    setvbuf(stdout, 0, _IONBF, 0);
     __sanitizer_set_death_callback(dawnr_on_death);
     atexit(dawnr_at_exit);
     for (dawnr_draw_number = 0; dawnr_draw_number < total; ++dawnr_draw_number) {
@@ -154,7 +153,7 @@ int main(int argc, char **argv)
 DRAWS
         dawnr_failed_this_draw = 0;
         dawnr_inside = 1;
-        if (setjmp(dawnr_jump) == 0) {
+        if (__builtin_setjmp(dawnr_jump) == 0) {
             dawnr_body(ARGUMENTS);
             ++dawnr_ran;
         } else {
@@ -162,8 +161,8 @@ DRAWS
         }
         dawnr_inside = 0;
     }
-    printf("{\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu}\n", total, dawnr_ran, dawnr_rejected, dawnr_failures);
-    return 0;
+    dprintf(1, "\n%s {\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu}\n", dawnr_mark, total, dawnr_ran, dawnr_rejected, dawnr_failures);
+    return dawnr_failures != 0;
 }
 '''
 
@@ -193,50 +192,69 @@ def sample_unit(case: dict, parts: dict) -> str:
     declarations = "".join(f"        static {item['type']} {item['name']};\n" for item in inputs)
     draws = declarations + "".join(draw_statement(case, item, index) for index, item in enumerate(inputs))
     loop = LOOP.replace("NAMES", names).replace("COUNT", str(len(inputs)))
-    body = (f"static void dawnr_body({parameters})\n{{\n" + parts.get("setup", "") + parts["harness"] + cases.END + "}\n")
-    return (OPTIONS + parts["prelude"] + parts["definitions"] + RUNTIME + (cases.EXACT_MALLOC if parts.get("setup") else "") + loop
-            + "#define __CPROVER_assume(c) do { if (!(c)) longjmp(dawnr_jump, 1); } while (0)\n"
-            + "#define __CPROVER_assert(c, name) do { if (!(c)) dawnr_failure(name); } while (0)\n"
-            + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments))
+    body = (f"extern void harness({parts['input_parameters']});\n"
+            f"static void dawnr_body({parameters})\n{{\n    harness({arguments});\n}}\n")
+    support = (cases.EXACT_MALLOC + cases.native_stop_wrappers(parts)
+               + "void __CPROVER_assume(_Bool condition) { if (!condition) __builtin_longjmp(dawnr_jump, 1); }\n"
+               + "void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) dawnr_failure(name); }\n")
+    return OPTIONS + cases.NATIVE_TYPES + RUNTIME + cases.MARKER + loop + support + body + MAIN.replace("DRAWS", draws).replace("ARGUMENTS", arguments)
 
 
-def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600) -> dict:
+def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600,
+           checked: Path | None = None) -> dict:
     case = cases.load(root)
-    _, scope, parts = cases.build_unit(case, variant, root)
+    reason = native_run.unavailable(compiler, case["machine"])
+    if reason:
+        raise ValueError(reason)
+    _, scope, parts = cases.build_unit(case, variant, root, checked)
     out.mkdir(parents=True, exist_ok=False)
-    unit = sample_unit(case, parts)
+    unit = parts["sample"]
     (out / "sample.c").write_text(unit)
+    (out / "native.i").write_text(parts["native_unit"])
     # -O0, as in the replay: at -O1 the compiler removes a call whose result is unused, and the undefined behaviour with it.
-    flags = ["-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all", "sample.c", "-o", "sample"]
-    report = {"format": FORMAT, "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "source_sha256": native.digest(unit), "count": count, "seed": seed,
-              "compiler": native.compiler_identity(compiler, out, timeout)}
-    build = native.run_process([compiler, *flags], out, timeout)
+    identity = native.compiler_identity(compiler, out, timeout)
+    options = native_run.compiler_options(case["machine"], identity["target"])
+    (out / "sample.i").write_text(parts["native_unit"] + unit)
+    flags = [*options, "-std=gnu11", "-O0", "-g", "-w", "-fsanitize=undefined", "-fsanitize=address",
+             "-fno-sanitize-recover=all", "sample.i", "-o", "sample"]
+    report = {"format": FORMAT, "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "source_sha256": native.digest(unit),
+              "candidate_sha256": scope["candidate_sha256"], "count": count, "seed": seed,
+              "native_preprocessed_sha256": native.digest(parts["native_unit"]), "compiler": identity,
+              "jobs": {"prepare": parts.get("jobs", {}).get("prepare")}}
+    build = native_run.tool([compiler, *flags], out, timeout, output_names=("sample",))
+    report["jobs"]["compile"] = native.process_record(build, flags)
     (out / "compile.stderr").write_text(build["stderr"])
     if build["state"] != "finished" or build["exit"] != 0:
         report.update(status="not_compiled", reason=build["stderr"][:600])
     else:
-        run = native.run_process([str((out / "sample").resolve()), str(count), str(seed)], out, timeout)
+        marker = cases.new_marker()
+        arguments = [str(count), str(seed), marker]
+        run = native_run.run(out / "sample", arguments, timeout, machine=case["machine"], compiler=compiler)
+        report["jobs"]["execute"] = native.process_record(run, arguments)
         for stream in ("stdout", "stderr"):
             (out / f"sample.{stream}").write_text(run[stream])
         report.update(seconds=run["seconds"], exit=run["exit"])
-        final = run["stdout"].splitlines()[-1] if run["stdout"].splitlines() else ""
-        counts = json.loads(final) if final.startswith("{") else {}
-        report.update(counts)
-        report["failed_properties"] = sorted(set(re.findall(r"(?m)^native-sample: assertion failed: (.*)$", run["stdout"])))
-        report["first_inputs"] = re.findall(r"(?m)^native-sample: (?:input|died on|stopped on) draw (.*)$", run["stdout"])[:5]
-        sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): .*)$", run["stderr"])
         if run["state"] != "finished":
-            report.update(status=run["state"])
-        elif sanitizer:
-            report.update(status="sanitizer_report", report=sanitizer.group(1)[:300], access=native.memory_access(run["stderr"]))
-        elif not counts:
-            report.update(status="stopped", reason="the program ended before its last line")
-        elif counts["failed_assertions"]:
-            report.update(status="failed_assertions")
-        elif counts["reached_the_end"] == 0:
-            report.update(status="nothing_reached_the_end")
+            report.update(status=run["state"], reason=run["stderr"][:600])
         else:
-            report.update(status="no_failure")
+            said = cases.marked_lines(run["stdout"], marker)
+            counts = json.loads(said[-1]) if said and said[-1].startswith("{") else {}
+            report.update(counts)
+            prefix = "native-sample: assertion failed: "
+            report["failed_properties"] = sorted({line[len(prefix):] for line in said if line.startswith(prefix)})
+            report["first_inputs"] = [found.group(1) for line in said
+                                      if (found := re.match(r"native-sample: (?:input|died on|stopped on) draw (.*)", line))][:5]
+            sanitizer = re.search(r"(?m)^.*(runtime error: .*|ERROR: (?:AddressSanitizer|LeakSanitizer): .*)$", run["stderr"])
+            if sanitizer:
+                report.update(status="sanitizer_report", report=sanitizer.group(1)[:300], access=native.memory_access(run["stderr"]))
+            elif report["failed_properties"] or counts.get("failed_assertions"):
+                report.update(status="failed_assertions")
+            elif not counts or run["exit"] != 0:
+                report.update(status="stopped_early", reason="the program ended before its last line, or with a failing status")
+            elif counts["reached_the_end"] == 0:
+                report.update(status="nothing_reached_the_end")
+            else:
+                report.update(status="no_failure")
     (out / "sample.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     return report
 
@@ -248,11 +266,12 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, default=1_000_000)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--compiler", default="gcc")
+    parser.add_argument("--checked", type=Path, help="use the frozen candidate from this gate output directory")
     parser.add_argument("--timeout", type=float, default=600)
     parser.add_argument("--out", type=Path, required=True, help="new artifact directory; existing directories are refused")
     args = parser.parse_args(argv)
     try:
-        report = sample(args.case, args.variant, args.out, args.count, args.seed, args.compiler, args.timeout)
+        report = sample(args.case, args.variant, args.out, args.count, args.seed, args.compiler, args.timeout, args.checked)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(json.dumps({"status": "input_error", "reason": str(error)}))
         return 2

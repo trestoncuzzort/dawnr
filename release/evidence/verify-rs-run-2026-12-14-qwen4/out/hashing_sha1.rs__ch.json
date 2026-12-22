@@ -1,0 +1,136 @@
+{
+ "fn": "ch",
+ "tests": [
+  "assert ch(2, 2, 2) == 2",
+  "assert ch(0, 0, 0) == 0",
+  "assert ch(1, 1, 1) == 1",
+  "assert ch(5, 5, 5) == 5",
+  "assert ch(10, 10, 10) == 10",
+  "assert ch(3, 3, 3) == 3"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '&' [Id])",
+  "answer 2: not well formed (and over non-bool)",
+  "answer 3: not well formed (not over non-bool)",
+  "answer 4: fails a test (`assert ch(2, 2, 2) == 2`: it returns 4)",
+  "answer 5: not well formed (not over non-bool)",
+  "specification 1: it does not parse ('end of input' does not start an expression [Expr])",
+  "specification 3: it does not parse ('if' does not start an expression [Expr])",
+  "specification 2: `r == (if b == c then b else d)` is false at your function's own answer `ch(3, 6, 1) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (not over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert ch(2, 2, 2) == 2`: it returns 4)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (not over non-bool)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r == (if b == c then b else d)` is false at your function's own answer `ch(3, 6, 1) == 2`",
+   "at": "ch(3, 6, 1) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     3,
+     6,
+     1
+    ],
+    "reference_said": 2,
+    "agreed_before": 2
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 0\ntask f(b: int, c: int, d: int) returns (r: int)\n  ensures r == (if b == c then b else d)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      3,
+      6,
+      1
+     ],
+     "reference_said": 2,
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`ch(3, 6, 1) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -10,9 +10,15 @@ import answer
 import interp
 import py_sandbox
 import python_seeds
+import spec_check
 import spec_experiment
+import text_seeds
 import to_python
 import typed_values
+
+# A function in another language that gives no answer at some inputs is compared on the rest only when at least
+# this many inputs answered: the same floor the specification check sets for its draws.
+MIN_COMPARED = spec_check.MIN_DRAWS
 
 
 def pack(value):
@@ -165,8 +171,26 @@ def _example(line, raw):
     return row, line
 
 
+def _tuple_kind(kind, shape):
+    """The boundary's kind of an argument, with the tuples the tests write it with. The reader of the result already
+    had this (t/to_python.py `_boundary_kinds`); an argument went over as a list."""
+    if not spec_check.has_tuple(shape):
+        return kind
+    if kind == "strs" and shape[0]:
+        return "strs-tuple"
+    if kind != "list":
+        return kind
+    containers = []
+    while shape is not None:
+        containers.append("tuple" if shape[0] else "list")
+        shape = shape[1]
+    return "shape:" + ",".join(containers)
+
+
 class Comparison:
-    def __init__(self, task, fn, tests):
+    def __init__(self, task, fn, tests, tuples=True):
+        """`tuples`: an argument the tests write as a tuple is given to the function as one. Not to a function of
+        another language, whose own types say what it is given."""
         if not isinstance(fn, str) or not fn.isidentifier():
             raise ValueError("invalid Python function name")
         self.task, self.fn = task, fn
@@ -179,9 +203,13 @@ class Comparison:
         if any(p["fn"] != fn for p in self.points):
             raise ValueError("invalid example for " + fn)
         self.examples = [_example(line, p["raw"]) for line, p in zip(tests, self.points)]
+        self.as_lists = self.ins
+        if tuples:
+            shapes = spec_check.argument_shapes(self.points)
+            self.ins = [_tuple_kind(kind, shape) for kind, shape in zip(self.ins, shapes)] if shapes else self.ins
 
     def check_example(self, index, env):
-        verdict = spec_experiment.evaluate_point(self.task, self.points[index], env=env)["verdict"]
+        verdict = spec_experiment.evaluate_point(self.task, self.points[index], env=env, memo=True)["verdict"]
         if verdict != "pass":
             raise ValueError(f"the t test {self.examples[index][1]} reports {verdict}")
 
@@ -191,10 +219,13 @@ class Comparison:
             raise ValueError(f"the t test {self.examples[index][1]} reports {refusal['verdict']}")
         return self.input(env)
 
+    def arguments(self, env, kinds):
+        return [to_python._t_value_to_py(env[name], kind) for (name, _), kind in zip(self.names, kinds)]
+
     def result(self, env, maximum=None, remaining=None):
         heap = {}
         got, refusal = to_python._interp_result(self.task, env, heap)
-        args = [to_python._t_value_to_py(env[name], kind) for (name, _), kind in zip(self.names, self.ins)]
+        args = self.arguments(env, self.ins)
         if refusal:
             return args, {"refuses": True}
         if got is None:
@@ -266,18 +297,19 @@ class Comparison:
         return rows, refusals
 
 
-def check(task, src, fn, tests=None, n=200, per_test=3, outside=0, *, seed=True):
+def check(task, src, fn, tests=None, n=200, per_test=3, outside=0, *, seed=True, subject=None):
+    """`subject` (t/rust_subject.py) runs the comparison in another language in place of the Python sandbox."""
     tests = [t.strip() for t in tests or [] if t.strip()]
     try:
-        comp = Comparison(task, fn, tests)
-        return _compare(comp, src, tests, n, per_test, outside, seed)
+        comp = Comparison(task, fn, tests, tuples=subject is None)
+        return _compare(comp, src, tests, n, per_test, outside, seed, subject)
     except to_python.Uncarried as why:
         return {"agrees": False, "abstained": True, "inputs": 0, "why": f"the comparison with your function cannot carry {why}"}
     except (ValueError, RecursionError) as why:
         return {"agrees": False, "abstained": True, "inputs": 0, "why": str(why)}
 
 
-def _compare(comp, src, tests, n, per_test, outside, seed):
+def _compare(comp, src, tests, n, per_test, outside, seed, subject=None):
     ordinary, refusals = comp.ordinary(tests, n, outside)
     examples = [{**row, "example": i, "t args": comp.example_input(i)} for i, (row, _) in enumerate(comp.examples)]
 
@@ -301,8 +333,27 @@ def _compare(comp, src, tests, n, per_test, outside, seed):
         args = unpack(row["args"])
         return key(row, args), row, len(assertion), args
 
-    extra, seeding = (python_seeds.additions(comp.task, src, comp.fn, comp.names, existing, tried_integers, n, make_probe)
+    extra, seeding = (python_seeds.additions(comp.task, src, comp.fn, comp.names, existing, tried_integers, n, make_probe,
+                                             seeds=None if subject is None else subject.seeds)
                       if seed else ([], {}))
+    if seed and subject is not None and "str" in comp.ins and not seeding.get("unrecordable"):
+        # A function in another language that takes a text is also compared on the texts written in its file and on
+        # its characters set into the texts of the examples (t/text_seeds.py).
+        def text_probe(env):
+            row = comp.probe(env)
+            if "refuses" in row:
+                raise ValueError("outside requires")
+            return key(row, unpack(row["args"])), row
+
+        drawn = existing | {key(row, unpack(row["args"])) for row in extra}
+        more, tried = text_seeds.additions(src, comp.fn, comp.names, comp.ins, [comp.environment(row) for row in examples],
+                                           subject.texts, drawn, text_probe)
+        extra = extra + more
+        if tried:
+            seeding["text inputs"] = tried
+            for said in ("unrecordable", "mining error"):       # read below and printed as the integers' are
+                if tried.get(said):
+                    seeding.setdefault(said, tried[said])
     report = {"agrees": False, "inputs": 0, "refused": 0}
     if seed:
         report["seeding"] = seeding
@@ -319,6 +370,8 @@ def _compare(comp, src, tests, n, per_test, outside, seed):
     rows = ordinary + examples + extra + refusals
     # The sandbox and the certificate consume the same ordered comparisons.
     lines = [comp.assertion(row) for row in rows]
+    if subject is not None:
+        return _compare_subject(comp, subject, rows, lines, examples, report)
     result = py_sandbox.run_tests(src + to_python._REFUSES, [strict for strict, _ in lines], per_test=per_test)
     if result.get("status") == "ran":
         report.update(inputs=len(rows) - len(refusals), refused=len(refusals))
@@ -336,6 +389,35 @@ def _compare(comp, src, tests, n, per_test, outside, seed):
     else:
         _unrun(seeding, "sandbox " + result.get("status", "unavailable"))
     return {**report, "why": json.dumps(result)[:300]}
+
+
+def _compare_subject(comp, subject, rows, lines, examples, report):
+    """The comparison run by a function in another language. An input where it gives no answer (a panic, a time
+    out, an argument its type cannot hold) is set aside and counted; the rest must answer as the t program does.
+    No answer at one of its own examples, or too few answers left, is an abstention."""
+    if any("heap" in row or row.get("refuses") for row in rows):
+        return {**report, "abstained": True,
+                "why": f"a t program that changes its arguments is not compared with a {subject.language} function yet"}
+    verdicts = subject.run_rows(rows)
+    answered = [row for row, verdict in zip(rows, verdicts) if verdict == "pass"]
+    aside = sum(verdict == "none" and "example" not in row for row, verdict in zip(rows, verdicts))
+    report.update(inputs=len(answered), refused=0, **{"set aside": aside})
+    for (_, shown), row, verdict in zip(lines, rows, verdicts):
+        if verdict == "fail":
+            return {**report, "first": shown, "why": "it does not answer as your function does"}
+        if verdict == "none" and "example" in row:
+            return {**report, "abstained": True,
+                    "why": f"your function gave no answer at its own example `{shown[7:]}` this time"}
+    if aside and len(answered) < MIN_COMPARED:
+        return {**report, "abstained": True,
+                "why": f"your function gave no answer on {aside} of the {len(rows)} inputs tried, and {len(answered)} "
+                       "answered inputs are too few to compare"}
+    try:
+        for i, row in enumerate(examples):
+            comp.check_example(i, comp.environment(row))
+    except ValueError as why:
+        return {**report, "abstained": isinstance(why, python_seeds.Unrecordable), "why": str(why)}
+    return {**report, "agrees": True, "probes": answered}
 
 
 def _unrun(seeding, reason):
@@ -373,7 +455,10 @@ def _replay_checks(task, fn, tests, probes):
             inputs += 1
         else:
             rebuilt, outcome = comp.result(env)
-            if value_key(rebuilt) != value_key(archived.pop("args")):
+            recorded = archived.pop("args")
+            if value_key(rebuilt) != value_key(recorded):       # a certificate from before 2026-12-19 gave a tuple as a list
+                rebuilt = comp.arguments(env, comp.as_lists)
+            if value_key(rebuilt) != value_key(recorded):
                 raise ValueError(f"{fn}(*{literal(args)}) differs from the recorded Python arguments")
             if value_key(archived) != value_key({k: unpack(v) for k, v in outcome.items()}):
                 raise ValueError(f"{fn}(*{literal(args)}) differs from the recorded t result")
@@ -471,10 +556,10 @@ class SpecificationCalls:
             self.pending = []
 
 
-def measure(task, entry, code, recorded=None):
+def measure(task, entry, code, recorded=None, subject=None):
     import spec_gate
     evidence = SpecificationCalls(recorded)
-    result = spec_gate.judge(task, entry, code, evidence=evidence)
+    result = spec_gate.judge(task, entry, code, evidence=evidence, subject=subject)
     evidence.finish()
     if evidence.unrecordable:
         return {**result, "passes": False, "why": evidence.unrecordable}

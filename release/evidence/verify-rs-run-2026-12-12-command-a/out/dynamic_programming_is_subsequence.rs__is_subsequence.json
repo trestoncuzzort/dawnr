@@ -1,0 +1,285 @@
+{
+ "fn": "is_subsequence",
+ "tests": [
+  "assert is_subsequence('ab', 'ab') == True",
+  "assert is_subsequence('', '') == True",
+  "assert is_subsequence('na\u00efve', 'na\u00efve') == True",
+  "assert is_subsequence('a', 'a') == True",
+  "assert is_subsequence('hello', 'hello') == True",
+  "assert is_subsequence('Hello World', 'Hello World') == True"
+ ],
+ "refused": [
+  "answer 1: does not parse ('forall' does not start an expression [Expr])",
+  "answer 2: not well formed (quantifier range is not a set or a seq: 'int')",
+  "answer 3: not well formed (find wants (seq, seq))",
+  "answer 5: not well formed (find wants (seq, seq))",
+  "answer 4: `r ==> (exists i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] == main[j]); r ==> len(sub) <= len(main); r ==> (forall i in [0, len(sub)) . exists j in [0, len(main)) . sub[i] == main[j]); not r ==> (exists i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j])` is false at your function's own answer `is_subsequence([], []) == True`",
+  "specification 2: it does not parse (expected 'in', found ':' [Expr])",
+  "specification 1: `r ==> (exists i in [0, len(sub)) . exists j in [0, len(main)) . sub[i] == main[j] and (forall k in [0, i) . exists l in [0, j) . sub[k] == main[l])); not r ==> (exists i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j])` is false at your function's own answer `is_subsequence([], []) == True`",
+  "specification 3: `r ==> (exists i in [0, len(sub)) . exists j in [0, len(main)) . sub[0..i] + sub[i + 1..len(sub)] == main[0..j] + main[j + 1..len(main)]); r ==> len(sub) <= len(main); not r ==> (forall i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j]) or len(sub) > len(main)` is false at your function's own answer `is_subsequence([], []) == True`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier range is not a set or a seq: 'int')"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (find wants (seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (find wants (seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`r ==> (exists i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] == main[j]); r ==> len(sub) <= len(main); r ==> (forall i in [0, len(sub)) . exists j in [0, len(main)) . sub[i] == main[j]); not r ==> (exists i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j])` is false at your function's own answer `is_subsequence([], []) == True`",
+   "at": "is_subsequence([], []) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 5,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       97,
+       98
+      ],
+      [
+       97,
+       98
+      ]
+     ],
+     "expected": true
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": true,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'in', found ':' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r ==> (exists i in [0, len(sub)) . exists j in [0, len(main)) . sub[i] == main[j] and (forall k in [0, i) . exists l in [0, j) . sub[k] == main[l])); not r ==> (exists i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j])` is false at your function's own answer `is_subsequence([], []) == True`",
+   "at": "is_subsequence([], []) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": true
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": true,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r ==> (exists i in [0, len(sub)) . exists j in [0, len(main)) . sub[0..i] + sub[i + 1..len(sub)] == main[0..j] + main[j + 1..len(main)]); r ==> len(sub) <= len(main); not r ==> (forall i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j]) or len(sub) > len(main)` is false at your function's own answer `is_subsequence([], []) == True`",
+   "at": "is_subsequence([], []) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": true
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": true,
+    "agreed_before": 2
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ntask f(sub: seq, main: seq) returns (r: bool)\n  ensures r ==> (exists i in [0, len(sub)) . exists j in [0, len(main)) . sub[i] == main[j] and (forall k in [0, i) . exists l in [0, j) . sub[k] == main[l]))\n  ensures not r ==> (exists i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j])\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": true
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": true,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.8333333333333334,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ntask f(sub: seq, main: seq) returns (r: bool)\n  ensures r ==> (exists i in [0, len(sub)) . exists j in [0, len(main)) . sub[0..i] + sub[i + 1..len(sub)] == main[0..j] + main[j + 1..len(main)])\n  ensures r ==> len(sub) <= len(main)\n  ensures not r ==> (forall i in [0, len(sub)) . forall j in [0, len(main)) . sub[i] != main[j]) or len(sub) > len(main)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": true
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": true,
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`is_subsequence([], []) == True`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 5,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        97,
+        98
+       ],
+       [
+        97,
+        98
+       ]
+      ],
+      "expected": true
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": true,
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}
