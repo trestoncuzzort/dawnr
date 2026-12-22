@@ -71,6 +71,8 @@ def run(out, *args):
     for clause in task["ensures"]:
         assert interp.ev(clause, env, funs, interp.St()), ("ensures", args, env[ret])
     r = env[ret]
+    if isinstance(r, interp.Ctor):
+        return tuple(r.args)
     return (r.a, r.b) if isinstance(r, interp.Pair) else r
 
 
@@ -764,6 +766,304 @@ REFUSED = [
 def test_refused_by_name(reason, source):
     with pytest.raises(c_machine.Refused) as got:
         translate(*pair(source))
+    assert got.value.reason == reason, str(got.value)
+
+
+# ------------------------------------------------------------ struct parameters
+
+def names(out):
+    return [p["name"] for p in out.task["params"]]
+
+
+S = "struct S { int a; unsigned b; long c; };\n"
+
+
+def test_a_suffixed_zero_is_a_number_not_a_null_pointer(c):
+    assert run(c("int f(int a) { return 0u + a == 1; }"), 1) == 1
+    assert run(c("long f(long a) { return a - 0ul < 0L; }"), 5) == 0
+
+
+def test_a_field_read_by_pointer_is_a_parameter_with_its_range(c):
+    out = c(S + r"""/*@ requires \valid_read(p); ensures \result == p->a; */
+    int f(const struct S *p, int k) { return k ? p->a : p->b; }""")
+    assert names(out) == ["p_a", "p_b", "k"]
+    assert "p_a is p->a" in out.notes and any("holds a value of its type" in n for n in out.notes)
+    assert run(out, -7, 1, 1) == -7
+    assert run(out, 2147483648, 0, 1) == "outside requires"
+    assert run(out, 0, 4294967296, 0) == "outside requires"
+
+
+def test_a_struct_by_value_is_local_and_its_writes_are_not_results(c):
+    out = c(S + r"""/*@ ensures \result == s.a + 1 && s.a <= 10; requires s.a <= 10; */
+    int f(struct S s) { s.a += 1; return s.a; }""")
+    assert names(out) == ["s_a"] and "s_a is s.a" in out.notes
+    assert run(out, 3) == 4                  # in the ensures s.a is still the value passed in
+    assert run(out, 11) == "outside requires"
+
+
+def test_written_fields_are_results_in_declaration_order(c):
+    head = S + r"/*@ requires \valid(p); assigns p->a, p->b, p->c; */ "
+    one = c(S + r"/*@ requires \valid(p); assigns p->b; */ void f(struct S *p) { p->b = 5; }")
+    assert run(one, 0) == 5
+    two = c(head + "void f(struct S *p) { p->c = 3; p->a = 1; }")
+    assert run(two, 0, 0) == (1, 3)
+    three = c(head + "int f(struct S *p) { p->c = 3; p->b = 2; p->a = 1; return 9; }")
+    assert run(three, 0, 0, 0) == (9, 1, 2, 3)
+    assert "datatype Out = Out(ret: int, p_a: int, p_b: int, p_c: int)" in three.text
+
+
+def test_a_field_written_on_some_paths_keeps_its_entry_value_on_the_others(c):
+    out = c(S + r"""/*@ requires \valid(p); assigns p->a; ensures k == 0 ==> p->a == \old(p->a); */
+    void f(struct S *p, int k) { if (k) p->a = 1; }""")
+    assert names(out) == ["p_a", "k"]
+    assert run(out, 42, 0) == 42 and run(out, 42, 1) == 1
+
+
+B = """struct B { signed int s3 : 3; unsigned u3 : 3; int p3 : 3; unsigned one : 1; _Bool yes : 1;
+    signed char c4 : 4; unsigned u32 : 32; unsigned : 2; unsigned w : (sizeof(int) * 8 - 27); };
+"""
+
+
+def test_bit_fields_have_their_width_and_sign(c):
+    out = c(B + r"""/*@ requires \valid_read(b); */
+    int f(const struct B *b) { return b->s3 + b->u3 + b->p3 + b->one + b->yes + b->c4 + b->w; }""")
+    lows, highs = (-4, 0, -4, 0, 0, -8, 0), (3, 7, 3, 1, 1, 7, 31)       # plain `int : 3` is signed
+    assert run(out, *lows) == -16 and run(out, *highs) == 53
+    for i in range(7):
+        for wrong in (lows[i] - 1, highs[i] + 1):
+            assert run(out, *(highs[:i] + (wrong,) + highs[i + 1:])) == "outside requires"
+
+
+def test_a_bit_field_store_reduces_to_its_width(c):
+    head = B + r"/*@ requires \valid(b); assigns *b; */ void f(struct B *b, int x) "
+    assert run(c(head + "{ b->s3 = x; }"), 0, 7) == -1
+    assert run(c(head + "{ b->u3 = x; }"), 0, 9) == 1
+    assert run(c(head + "{ b->one = x; }"), 0, 2) == 0          # an unsigned bit: modulo 2
+    assert run(c(head + "{ b->yes = x; }"), 0, 2) == 1          # a _Bool bit: nonzero
+    assert run(c(head + "{ b->c4 = x; }"), 0, 8) == -8
+    assert run(c(head + "{ b->u3++; }"), 7, 0) == 0
+    assert run(c(head + "{ b->yes--; }"), 0, 0) == 1
+
+
+def test_a_narrow_bit_field_promotes_to_int(c):
+    head = B + r"/*@ requires \valid_read(b); */ int f(const struct B *b) "
+    assert run(c(head + "{ return b->u3 - 8 < 0; }"), 0) == 1
+    assert run(c(head + "{ return b->u32 - 1 < 0; }"), 0) == 0   # as wide as unsigned int, so it stays unsigned
+
+
+NESTED = """typedef struct node node_t;
+struct in { short x; short y; };
+struct node { int n; struct in first; union { int i; float g; } u; struct { char tag; struct { int deep; }; };
+    struct in second; node_t *next; int table[4]; };
+"""
+
+
+def test_embedded_and_unnamed_structs_and_typedef_names(c):
+    out = c(NESTED + r"""/*@ requires \valid_read(p); */
+    int f(node_t *p) { return p->second.y + (*p).first.x + p->tag + p->deep; }""")
+    assert names(out) == ["p_first_x", "p_tag", "p_deep", "p_second_y"]      # declaration order
+    assert run(out, 1, 2, 3, 4) == 10
+
+
+def test_a_tag_declared_later_and_a_packed_struct(c):
+    out = c(r"""struct S; /*@ requires \valid_read(p); */ int f(struct S *p);
+    struct __attribute__((__packed__)) S { int a; }; int f(struct S *p) { return p->a; }""")
+    assert run(out, 8) == 8
+
+
+P = "struct P { int *a; int *b; void (*cb)(int); struct P *next; };\n"
+
+
+def test_a_member_that_cannot_be_read_does_not_hide_the_others(c):
+    source = "struct S { int a; unknown_t u; __int128 w; int (*g[2])(int); int b; };\n" + R
+    assert run(c(source + "int f(struct S *p) { return p->a + p->b; }"), 1, 2) == 3
+
+
+def test_an_attribute_of_a_struct_type_is_not_one_of_the_member(c):
+    out = c("struct S { struct in { int x; } __attribute__((__aligned__(8))) m; };\n" + R
+            + "int f(struct S *p) { return p->m.x; }")
+    assert run(out, 4) == 4
+
+
+def test_a_field_only_a_loop_annotation_names_is_an_input(c):
+    out = c(S + r"""/*@ requires \valid_read(p); */ int f(struct S *p, int n) {
+      /*@ loop invariant p->b == \at(p->b, Pre); loop variant n; */ while (n > 0) n--; return n; }""")
+    assert names(out) == ["p_b", "n"]
+
+
+def test_pointer_fields_are_copied_and_compared_with_null(c):
+    out = c(P + r"""/*@ requires \valid(p); assigns *p;
+        ensures p->b == \old(p->a); ensures p->a == \null; ensures p->next == 0; */
+    int f(struct P *p) { int had = p->a != (void *) 0; p->b = p->a; p->a = 0; p->next = 0;
+        if (p->cb) return had; return !p->b; }""")
+    assert names(out) == ["p_a", "p_b", "p_cb", "p_next"]
+    assert run(out, 5, 6, 0, 7) == (0, 0, 5, 0)
+    assert run(out, 5, 6, 1, 7) == (1, 0, 5, 0)
+
+
+def test_contract_terms_name_fields_at_entry_and_exit(c):
+    out = c(S + r"""/*@ requires \valid(p) && p->a >= 0 && (*p).a < 100;
+        assigns *p;
+        behavior z: assumes p->a == 0; ensures p->a == 1;
+        ensures p->a == \old(p->a) + 1 && p->b == \at(p->a, Pre) && (*p).c == 5; */
+    void f(struct S *p) { p->b = p->a; p->a += 1; p->c = 5; }""")
+    assert run(out, 0, 9, 9) == (1, 0, 5) and run(out, 4, 9, 9) == (5, 4, 5)
+    assert run(out, 100, 0, 0) == "outside requires"
+
+
+def test_a_field_only_the_contract_names_is_an_input_and_unchanged(c):
+    out = c(S + r"""/*@ requires \valid(p); assigns p->a; ensures p->c == \old(p->c) && p->c == 3; requires p->c == 3; */
+    void f(struct S *p) { p->a = 0; }""")
+    assert names(out) == ["p_a", "p_c"]
+    assert run(out, 7, 3) == 0
+
+
+def test_loops_over_fields(c):
+    out = c(S + r"""/*@ requires \valid(p) && 0 <= p->a <= 5; assigns p->a, p->b; ensures p->a == 0; */
+    void f(struct S *p) {
+      /*@ loop invariant 0 <= p->a <= \at(p->a, Pre); loop assigns p->a, p->b; loop variant p->a; */
+      while (p->a > 0) { p->b++; p->a--; } }""")
+    assert run(out, 3, 10) == (0, 13)
+    assert "invariant 0 <= p_a_1 and p_a_1 <= p_a" in out.text
+    inner = """struct T { struct { int x, y; } in; };\n/*@ requires \\valid(p); assigns %s; */
+    void f(struct T *p) { /*@ loop assigns %s; loop variant 2 - p->in.x; */ while (p->in.x < 2) p->in.x++; }"""
+    for listed in ("p->in", "*p", "p->in.x"):
+        assert run(c(inner % (listed, listed)), 0) == 2
+
+
+def test_names_differ_in_more_than_letter_case(c):
+    out = c("struct S { int a; int A; };\n"
+            r"/*@ requires \valid_read(P); */ int f(struct S *P, int p_A) { return P->a + P->A * 10 + p_A * 100; }")
+    assert len({n.lower() for n in names(out)}) == 3
+    assert run(out, 1, 2, 3) == 321
+
+
+def test_a_struct_parameter_may_hide_its_typedef(c):
+    out = c(r"""typedef struct q { int fill; } q;
+    /*@ requires \valid(q); assigns q->fill; */ void f(q *q) { q->fill = 1; }""")
+    assert run(out, 0) == 1
+
+
+def test_sites_name_the_field(c):
+    out = c(S + r"/*@ requires \valid_read(p); */ int f(struct S *p) { return p->a + 1; }")
+    assert kinds(out) == [("signed-overflow", "i32_add", "p->a + 1")]
+
+
+def test_out_pointers_beside_a_struct(c):
+    out = c(S + r"""/*@ requires \valid_read(p) && \valid(o) && \separated(p, o); */
+    void f(struct S *p, int *o) { *o = p->a; }""")
+    assert run(out, 6) == 6
+
+
+def test_a_struct_not_read_needs_nothing(c):
+    assert run(c(S + "int f(struct S *p, int x) { return x; }"), 3) == 3
+
+
+def test_unsigned_bit_fields_option_is_refused(monkeypatch, tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0; }")
+    monkeypatch.setenv("T_CC", "gcc -funsigned-bitfields")
+    with pytest.raises(c_machine.Refused, match="compiler-option"):
+        c_machine.preprocess(path)
+
+
+R = r"/*@ requires \valid_read(p); */ "
+W = r"/*@ requires \valid(p); assigns *p; */ "
+M = """struct in { int x; };
+struct M { int a; const int k; union { int i; float g; } u; union { int n; long m; }; int arr[4]; int flex[];
+    volatile int v; _Atomic int at; float r; enum { E1 } e; struct in in; struct in *pin; int *q; char *z;
+    long big : 3; int odd : 2 * N; struct later *l; struct later by; int b : 3; };
+"""
+STRUCT_REFUSED = [
+    # accesses the model cannot say
+    ("address-of", R + "int f(struct M *p) { return &p->a != 0; }"),
+    ("address-of", W + "void f(struct M *p) { p->q = &p->a; }"),
+    ("array-field", R + "int f(struct M *p) { return p->arr[0]; }"),
+    ("array-field", R + "int f(struct M *p) { return p->flex[0]; }"),
+    ("array-field", W + "void f(struct M *p) { p->q = p->arr; }"),
+    ("pointer", R + "int f(struct M *p) { return p[0].a; }"),
+    ("pointer", R + "int f(struct M *p) { return p + 1 != 0; }"),
+    ("pointer", R + "int f(struct M *p) { if (!p) return 0; return p->a; }"),
+    ("pointer-field-deref", R + "int f(struct M *p) { return p->pin->x; }"),
+    ("pointer-field-deref", R + "int f(struct M *p) { return *p->q; }"),
+    ("pointer-field-deref", R + "int f(struct M *p) { return p->q[1]; }"),
+    ("pointer-field-deref", R + "int f(struct M *p) { return (*p->pin).x; }"),
+    ("pointer-field-deref", W + "int f(struct M *p) { *p->q = 1; return 0; }"),
+    ("pointer-comparison", R + "int f(struct M *p) { return p->q == p->q; }"),
+    ("pointer-comparison", R + "int f(struct M *p) { return p->q < 0; }"),
+    ("pointer-comparison", "/*@ requires \\valid_read(p); ensures p->q > \\null; */ int f(struct M *p) { return 0; }"),
+    ("pointer-arithmetic", R + "int f(struct M *p) { return p->q + 1 != 0; }"),
+    ("pointer-arithmetic", W + "void f(struct M *p) { p->q++; }"),
+    ("pointer-cast", R + "long f(struct M *p) { return (long) p->q; }"),
+    ("pointer-value", R + "int f(struct M *p) { _Bool b = p->q; return b; }"),
+    ("pointer-value", R + "int f(struct M *p) { return -p->q; }"),
+    ("pointer-value", W + "void f(struct M *p) { p->q = 1; }"),
+    ("pointer-value", W + "void f(struct M *p, int c) { p->q = c ? p->q : 0; }"),
+    ("pointer-value", r"/*@ requires \valid(p) && \valid_read(o) && \separated(p, o); assigns *p; */"
+                      "void f(struct M *p, struct M *o) { p->pin = o; }"),
+    ("pointer-type", W + "void f(struct M *p) { p->q = p->z; }"),
+    ("pointer-type", "/*@ requires \\valid_read(p); ensures p->q == p->z; */ int f(struct M *p) { return 0; }"),
+    ("union", R + "int f(struct M *p) { return p->u.i; }"),
+    ("union", R + "int f(struct M *p) { return p->n; }"),
+    ("union", "union U { int i; }; " + R + "int f(union U *p) { return p->i; }"),
+    ("volatile", R + "int f(struct M *p) { return p->v; }"),
+    ("atomic", R + "int f(struct M *p) { return p->at; }"),
+    ("float", R + "int f(struct M *p) { return p->r != 0; }"),
+    ("enum", R + "int f(struct M *p) { return p->e; }"),
+    ("bit-field-type", R + "int f(struct M *p) { return p->big; }"),
+    ("bit-field-width", R + "int f(struct M *p) { return p->odd; }"),
+    ("whole-struct", R + "int f(struct M *p) { return p->in != 0; }"),
+    ("whole-struct", W + "int f(struct M *p, struct M s) { *p = s; return 0; }"),
+    ("whole-struct", "int f(struct M s, struct M t) { s = t; return 0; }"),
+    ("pointer", R + "int f(struct M *p) { p = 0; return 0; }"),
+    ("whole-struct", "int f(struct M s) { return s + 1; }"),
+    ("struct", "struct M f(struct M *p) { return *p; }"),
+    ("struct", "int f(struct M *p) { struct M s; return 0; }"),
+    ("struct", "int f(struct M *p) { return ((struct in *) p->q)->x; }"),
+    ("incomplete-struct", R + "int f(struct M *p) { return p->by.x; }"),
+    ("incomplete-struct", "struct N; " + R + "int f(struct N *p) { return p->x; }"),
+    ("unknown-member", R + "int f(struct M *p) { return p->nothing; }"),
+    ("prototype-struct", R + "int f(struct Z { char a; } *p) { return p->a; }"),
+    ("redefined-tag", "struct Z { int a; }; union Z; " + R + "int f(struct Z *p) { return p->a; }"),
+    # a tag first seen in a parameter list is that list's own type, not the one defined afterwards
+    ("declaration-mismatch", "int f(struct Z *p); struct Z { int a; }; " + R + "int f(struct Z *p) { return p->a; }"),
+    ("union", "union U { int i; }; int f(union U *p, int x) { return x; }"),
+    ("c-type", "struct Z { unknown_t u; }; " + R + "int f(struct Z *p) { return p->u; }"),
+    ("bit-field-width", "struct Z { char c : 9; }; " + R + "int f(struct Z *p) { return p->c; }"),
+    ("array-field", "struct Z { struct in pins[2]; }; " + R + "int f(struct Z *p) { return p->pins[0].x; }"),
+    ("global", "struct G { int a; } g; int f(struct M *p) { return g.a; }"),
+    ("const-write", W + "void f(struct M *p) { p->k = 1; }"),
+    ("const-write", W + "void f(const struct M *p) { p->a = 1; }"),
+    # what the contract must say
+    ("pointer", "int f(struct M *p) { return p->a; }"),
+    ("pointer", R + "void f(struct M *p) { p->a = 1; }"),
+    ("valid-shape", r"/*@ requires \valid_read(p + (0..n-1)); */ int f(struct M *p, int n) { return p->a; }"),
+    ("separation-missing", r"/*@ requires \valid(p) && \valid_read(o); assigns p->a; */"
+                           "void f(struct M *p, struct M *o) { p->a = o->a; }"),
+    ("separation-missing", r"/*@ requires \valid(p) && \valid_read(a + (0..n-1)); assigns p->a; */"
+                           "void f(struct M *p, const int *a, int n) { p->a = n; }"),
+    ("separation-missing", r"/*@ requires \valid_read(p) && \valid(o); */ void f(struct M *p, int *o) { *o = p->a; }"),
+    ("separation-missing", r"/*@ requires \valid(p) && \valid(o); assigns p->a; */"
+                           "void f(struct M *p, int *o) { *o = 0; p->a = *o; }"),
+    ("separated-shape", r"/*@ requires \valid(p) && \separated(p, p); assigns p->a; */"
+                        "void f(struct M *p) { p->a = 1; }"),
+    ("assigns-missing", r"/*@ requires \valid(p); */ void f(struct M *p) { p->a = 1; }"),
+    ("assigns-missing", "/*@ requires \\valid(p); behavior b: assigns p->a; */ void f(struct M *p) { p->a = 1; }"),
+    ("assigns", r"/*@ requires \valid(p); assigns p->b; */ void f(struct M *p, int c) { if (c) p->a = 1; }"),
+    ("assigns", r"/*@ requires \valid(p); assigns \nothing; */ void f(struct M *p) { p->a = 1; }"),
+    ("assigns", "/*@ requires \\valid(p); assigns p->a; behavior b: assumes c > 0; assigns \\nothing; */"
+                "void f(struct M *p, int c) { p->a = 1; }"),
+    ("assigns", r"/*@ requires \valid(p); assigns p; */ void f(struct M *p) { p->a = 1; }"),
+    ("loop-assigns", W + "void f(struct M *p) { /*@ loop assigns p->b; loop variant 2 - p->a; */"
+                         " while (p->a < 2) p->a++; }"),
+]
+
+
+@pytest.mark.parametrize("reason,source", STRUCT_REFUSED,
+                         ids=[f"{r}-{i}" for i, (r, _) in enumerate(STRUCT_REFUSED)])
+def test_refused_with_structs(reason, source):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(M.replace("2 * N", "2 * x") + source))
     assert got.value.reason == reason, str(got.value)
 
 
