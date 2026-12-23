@@ -1394,11 +1394,11 @@ STRUCT_REFUSED = [
     ("array-field", W + "void f(struct M *p) { p->q = p->arr; }"),
     ("pointer", R + "int f(struct M *p) { return p[0].a; }"),
     ("pointer", R + "int f(struct M *p) { return p + 1 != 0; }"),
-    ("pointer", R + "int f(struct M *p) { if (!p) return 0; return p->a; }"),
-    ("pointer-field-deref", R + "int f(struct M *p) { return p->pin->x; }"),
+    # M holds a `struct in` by value, so no table of `struct in` may stand beside M's
+    ("embedded-object", R + "int f(struct M *p) { return p->pin->x; }"),
     ("pointer-field-deref", R + "int f(struct M *p) { return *p->q; }"),
     ("pointer-field-deref", R + "int f(struct M *p) { return p->q[1]; }"),
-    ("pointer-field-deref", R + "int f(struct M *p) { return (*p->pin).x; }"),
+    ("embedded-object", R + "int f(struct M *p) { return (*p->pin).x; }"),
     ("pointer-field-deref", W + "int f(struct M *p) { *p->q = 1; return 0; }"),
     ("pointer-comparison", R + "int f(struct M *p) { return p->q == p->q; }"),
     ("pointer-comparison", R + "int f(struct M *p) { return p->q < 0; }"),
@@ -1427,7 +1427,6 @@ STRUCT_REFUSED = [
     ("whole-struct", R + "int f(struct M *p) { return p->in != 0; }"),
     ("whole-struct", W + "int f(struct M *p, struct M s) { *p = s; return 0; }"),
     ("whole-struct", "int f(struct M s, struct M t) { s = t; return 0; }"),
-    ("pointer", R + "int f(struct M *p) { p = 0; return 0; }"),
     ("whole-struct", "int f(struct M s) { return s + 1; }"),
     ("struct", "struct M f(struct M *p) { return *p; }"),
     ("struct", "int f(struct M *p) { struct M s; return 0; }"),
@@ -3597,4 +3596,222 @@ def test_two_results_may_hold_floats(c):
     out = c(r"""/*@ requires \valid(o) && \is_finite(x); assigns *o; */
         int f(double x, double *o) { *o = x * 2.0; return x > 0.0; }""")
     assert run(out, 1.5) == (1, 3.0)
+
+
+# ------------------------------------------------------------ memory: pointers to structs
+
+NODE = "struct node { int val; struct node *next; unsigned char tag; _Bool on; };\n"
+
+
+def mem_run(out, **given):
+    """A run of a task over tables: a table is given as {ref: entry} and a ref as its number, 0 for null. The result,
+    then each table the task modifies, as it is at the end."""
+    task = out.task
+    env = {}
+    for p in task["params"]:
+        v = given.get(p["name"], {})
+        if p["type"] == "table":
+            v = interp.Table.of(0, {interp.Ref(k): x for k, x in v.items()})
+        elif p["type"] == {"table": "ref"}:
+            v = interp.Table.of(interp.NULL, {interp.Ref(k): interp.Ref(x) for k, x in v.items()})
+        elif p["type"] == "ref":
+            v = interp.Ref(given[p["name"]])
+        env[p["name"]] = v
+    funs = interp.funs_of(task, task["body"])
+    ret = task["returns"][0]["name"]
+    env[ret] = None
+    env[interp.OLD_KEY] = {n: env[n] for n in interp.heap_arrays(task)}
+    try:
+        for clause in task["requires"]:
+            if not interp.ev(clause, env, funs, interp.St()):
+                return "outside requires"
+        interp.exec_body(task["body"], env, funs, interp.St())
+        for clause in task["ensures"]:
+            if not interp.ev(clause, env, funs, interp.St()):
+                return "ensures fails"
+    except interp.Undef:
+        return UNDEFINED
+    after = [{k.n: (v.n if isinstance(v, interp.Ref) else v) for k, v in env[m].items}
+             for m in task.get("modifies", [])]
+    value = env[ret].n if isinstance(env[ret], interp.Ref) else env[ret]
+    return (value, *after) if after else value
+
+
+LIVE = {1: 1, 2: 1, 3: 1}
+
+
+def test_a_field_is_a_table_and_a_pointer_field_a_table_of_refs(c):
+    out = c(NODE + r"/*@ requires \valid_read(p); */ int f(const struct node *p) { return p->next->val; }")
+    assert [(q["name"], q["type"]) for q in out.task["params"]] == [
+        ("p", "ref"), ("node_live", "table"), ("node_next", {"table": "ref"}), ("node_val", "table")]
+    assert mem_run(out, p=1, node_next={1: 2}, node_val={2: 7}, node_live=LIVE) == 7
+    assert mem_run(out, p=1, node_next={1: 0}, node_val={}, node_live=LIVE) == "outside requires" \
+        or mem_run(out, p=1, node_next={1: 0}, node_live=LIVE) == UNDEFINED
+
+
+def test_a_null_or_dead_object_is_not_dereferenced(c):
+    out = c(NODE + "int f(struct node *p) { return p->next->val; }")
+    assert mem_run(out, p=0, node_live=LIVE) == UNDEFINED
+    assert mem_run(out, p=1, node_next={1: 2}, node_live={1: 1}) == UNDEFINED          # the second is dead
+    assert mem_run(out, p=1, node_next={1: 2}, node_live={2: 1}) == UNDEFINED          # the first is
+    assert mem_run(out, p=1, node_next={1: 2}, node_live={1: 2, 2: 2}) == 0            # read-only is readable
+    assert [s["kind"] for s in out.sites if s["kind"] == "dead-object"] == ["dead-object"] * 2
+
+
+def test_a_store_needs_a_writable_object(c):
+    out = c(NODE + r"/*@ assigns p->next->val; */ void f(struct node *p) { p->next->val = 5; }")
+    assert mem_run(out, p=1, node_next={1: 2}, node_live=LIVE) == (0, {2: 5})
+    assert mem_run(out, p=1, node_next={1: 2}, node_live={1: 1, 2: 2}) == UNDEFINED
+
+
+def test_valid_and_valid_read_in_a_contract(c):
+    head = NODE + r"/*@ requires \valid(p) && \valid_read(p->next); assigns p->val; */ "
+    out = c(head + "void f(struct node *p) { p->val = p->next->val; }")
+    assert mem_run(out, p=1, node_next={1: 2}, node_val={2: 9}, node_live={1: 1, 2: 2}) == (0, {1: 9, 2: 9})
+    assert mem_run(out, p=1, node_next={1: 2}, node_live={1: 2, 2: 1}) == "outside requires"
+    assert mem_run(out, p=1, node_next={1: 2}, node_live={1: 1}) == "outside requires"
+    assert mem_run(out, p=1, node_next={1: 0}, node_live=LIVE) == "outside requires"
+
+
+def test_two_pointers_may_be_one_object(c):
+    out = c(NODE + r"""/*@ requires \valid(a) && \valid(b); assigns a->val, b->val; ensures a->val == 1; */
+        void f(struct node *a, struct node *b) { a->val = 1; b->val = 2; if (a == b) a = 0; }""")
+    assert mem_run(out, a=1, b=2, node_live=LIVE)[1] == {1: 1, 2: 2}
+    assert mem_run(out, a=1, b=1, node_live=LIVE) == "ensures fails"
+
+
+def test_separated_pointers_are_two_objects(c):
+    out = c(NODE + r"""/*@ requires \valid(a) && \valid(b) && \separated(a, b); assigns a->val, b->val;
+        ensures a->val == 1 && a != b; */
+        void f(struct node *a, struct node *b) { a->val = 1; b->val = 2; if (a == b) a = 0; }""")
+    assert mem_run(out, a=1, b=1, node_live=LIVE) == "outside requires"
+
+
+def test_assigns_is_what_may_change(c):
+    head = NODE + r"/*@ requires \valid(p) && \valid(q); assigns p->val; */ "
+    out = c(head + "void f(struct node *p, struct node *q) { if (p != NULL) q->val = 1; }"
+            .replace("NULL", "0"))
+    assert out.task["modifies"] == ["node_val"]
+    assert mem_run(out, p=1, q=2, node_live=LIVE) == "ensures fails"
+    assert mem_run(out, p=1, q=1, node_live=LIVE) == (0, {1: 1})
+    # the address is the one at entry, so a store after the pointer moved is outside it
+    out = c(NODE + r"""/*@ requires \valid(p) && \valid(p->next); assigns p->next->val, p->next; */
+        void f(struct node *p) { struct node *n = p->next; p->next = 0; n->val = 3; }""")
+    assert mem_run(out, p=1, node_next={1: 2}, node_live=LIVE) == (0, {}, {2: 3})
+
+
+@pytest.mark.parametrize("reason, clauses", [
+    ("assigns-missing", ""),
+    ("assigns", r"assigns \nothing;"),
+    ("assigns", "assigns p->next;"),
+    ("assigns", "assigns p->val; behavior b: assumes p == q; assigns q->next;"),
+])
+def test_a_table_written_is_covered_by_every_assigns(reason, clauses):
+    source = NODE + r"/*@ requires \valid(p); " + clauses + " */ " \
+        "void f(struct node *p, struct node *q) { if (p == q) p->val = 1; }"
+    assert why(source)[0] == reason
+
+
+def test_a_behavior_assumes_the_state_at_entry(c):
+    out = c(NODE + r"""/*@ requires \valid(p); assigns p->val;
+        behavior zero: assumes p->val == 0; ensures p->val == 2; */
+        void f(struct node *p) { if (p == p) p->val = p->val + 1; }""")
+    assert mem_run(out, p=1, node_live=LIVE) == "ensures fails"            # entry 0, exit 1
+    assert mem_run(out, p=1, node_val={1: 5}, node_live=LIVE) == (0, {1: 6})
+
+
+def test_an_entry_is_read_and_stored_as_a_value_of_its_type(c):
+    out = c(NODE + r"""/*@ requires \valid(p); assigns p->tag, p->on, p->val; ensures 0 <= p->tag <= 255; */
+        void f(struct node *p, int v) { p->tag = v; p->on = v; p->val = p->next == p; }""")
+    assert mem_run(out, p=1, v=257, node_live=LIVE)[1:] == ({1: 1}, {1: 1}, {})
+    out = c(NODE + r"/*@ requires \valid(p); */ int f(struct node *p) { struct node *q = p; return q->tag + q->on; }")
+    assert mem_run(out, p=1, node_tag={1: 300}, node_on={1: 8}, node_live=LIVE) == 45     # as C would hold them
+
+
+def test_pointers_are_compared_held_and_returned(c):
+    out = c(NODE + r"""/*@ ensures p == \null ==> \result == \null; ensures p != \null ==> \result == p->next; */
+        struct node *f(struct node *p) { if (!p) return NULL_; struct node *n = (*p).next; return n ? n : NULL_; }"""
+            .replace("NULL_", "((void *)0)"))
+    assert out.task["returns"][0]["type"] == "ref"
+    assert mem_run(out, p=0, node_live=LIVE) == 0
+    assert mem_run(out, p=1, node_next={1: 2}, node_live=LIVE) == 2
+    assert mem_run(out, p=1, node_next={1: 0}, node_live=LIVE) == 0
+
+
+def test_a_loop_follows_a_list_and_keeps_the_frame(c):
+    out = c(NODE + r"""/*@ requires 0 <= n <= 3; assigns p->val; */
+        void f(struct node *p, int n) { struct node *q = p;
+        /*@ loop invariant 0 <= i <= n; loop assigns i, q, p->val; loop variant n - i; */
+        for (int i = 0; i < n && q; i++) { p->val = i; q = q->next; } }""")
+    assert mem_run(out, p=1, n=3, node_next={1: 2, 2: 1}, node_live=LIVE) == (0, {1: 2})
+    loop = next(s["while"] for s in out.task["body"] if "while" in s)
+    assert {"unchanged": {"table": "node_val", "except": [{"var": "p"}]}} in loop["invariants"]
+
+
+def test_a_compound_store_reads_then_writes(c):
+    out = c(NODE + r"/*@ assigns p->next->val; */ void f(struct node *p) { p->next->val += p->val; p->next->val++; }")
+    assert mem_run(out, p=1, node_next={1: 1}, node_val={1: 3}, node_live=LIVE) == (0, {1: 7})
+    assert mem_run(out, p=1, node_next={1: 2}, node_val={1: 3, 2: 2147483647}, node_live=LIVE) == UNDEFINED
+
+
+def test_a_callee_that_reads_takes_the_tables(c):
+    out = c(NODE + r"""/*@ requires \valid_read(n); ensures \result == n->val; */
+        static int value(const struct node *n) { return n->val; }
+        /*@ requires \valid_read(p) && \valid_read(p->next); ensures \result == p->next->val; */
+        int f(const struct node *p) { return value(p->next); }""")
+    assert mem_run(out, p=1, node_next={1: 2}, node_val={2: 4}, node_live=LIVE) == 4
+    method = methods(out)["value_value"]
+    assert [q["name"] for q in method["params"]] == ["n", "node_live", "node_val"]
+    assert mem_run(out, p=1, node_next={1: 2}, node_live={1: 1}) == "outside requires"
+
+
+def test_a_pointer_used_as_today_keeps_todays_translation(c):
+    source = "struct S { int a; int *q; };\n/*@ requires \\valid(p); assigns p->a; */ " \
+             "void f(struct S *p) { if (p->q == 0) p->a = 1; }"
+    out = c(source)
+    assert [q["name"] for q in out.task["params"]] == ["p_a", "p_q"] and "modifies" not in out.task
+    # nothing is followed: the refusal stays today's
+    assert why(source.replace("p->a = 1", "p[1].a = 1"))[0] == "pointer"
+    assert why(NODE + "int f(struct node *a, struct node *b) { return a->val + b->val; }")[0] == "pointer"
+
+
+@pytest.mark.parametrize("reason, source", [
+    ("embedded-object", "struct in { int x; struct in *n; }; struct out { struct in m; struct out *o; };\n"
+                        "int f(struct out *p, struct in *q) { return p->o->m.x + q->n->x; }"),
+    ("embedded-object", "struct in { int x; struct in *n; }; struct out { struct in m[2]; struct out *o; int k; };\n"
+                        "int f(struct out *p, struct in *q) { return p->o->k + q->n->x; }"),
+    ("embedded-unknown", "struct in { int x; struct in *n; }; typedef struct in two[2];\n"
+                         "struct out { two m; struct out *o; int k; };\n"
+                         "int f(struct out *p, struct in *q) { return p->o->k + q->n->x; }"),
+    ("union", "struct in { int x; struct in *n; }; struct out { int k; struct out *o; };\n"
+              "union both { struct in i; struct out o; };\n"
+              "int f(struct out *p, struct in *q) { return p->o->k + q->n->x; }"),
+    ("union", "struct s { union { int i; long l; } u; struct s *n; }; int f(struct s *p) { return p->n->u.i; }"),
+    ("scalar-pointer", NODE + "int f(struct node *p, int *o) { return p->next->val; }"),
+    ("global-with-memory", NODE + "struct node g; int f(struct node *p) { return p->next->val + g.val; }"),
+    ("global-with-memory", NODE + "int k; int f(struct node *p) { return p->next->val + k; }"),
+    ("global-with-memory", NODE + "struct node *head; int f(struct node *p) { return p->next == head; }"),
+    ("pointer-cast", NODE + "struct w { struct node *n; }; int f(struct node *p) "
+                     "{ return p->next == (struct node *) (struct w *) p; }"),
+    ("pointer-type", NODE + "struct w { struct w *n; }; int f(struct node *p, struct w *q) "
+                     "{ return p->next == q->n; }"),
+    ("array-field", NODE + "int f(struct node *p) { return p->next[1].val; }"),           # today's refusal stands
+    ("pointer-arithmetic", NODE + "int f(struct node *p) { struct node *q = p->next; q++; return 0; }"),
+    ("pointer-comparison", NODE + "int f(struct node *p) { return p->next < p; }"),
+    ("pointer-to-pointer", NODE + "int f(struct node *p, struct node **o) { return p->next == p; }"),
+    ("by-value-struct", NODE + "int f(struct node *p, struct node s) { return p->next == p; }"),
+    ("pointer-field-deref", NODE + "int f(struct node *p) { *p->next = *p; return 0; }"),
+    ("whole-struct", NODE + "int f(struct node *p) { struct node *q = p->next; *q = *p; return 0; }"),
+    ("table-field", "struct s { double d; struct s *n; }; int f(struct s *p) { return p->n->d > 0; }"),
+    ("table-field", "struct s { int a[2]; struct s *n; }; int f(struct s *p) { return p->n->a != 0; }"),
+    ("table-field", "struct s { int b : 3; struct s *n; }; int f(struct s *p) { return p->n->b; }"),
+    ("table-field", "struct s { void (*g)(void); struct s *n; }; int f(struct s *p) { return p->n->g != 0; }"),
+    ("const-write", NODE + "void f(const struct node *p) { p->next->val = 1; p->val = 1; }"),
+    ("callee-writes", NODE + r"""/*@ assigns n->val; */ static void set(struct node *n) { n->val = 1; }
+                     /*@ assigns p->next->val; */ void f(struct node *p) { set(p->next); }"""),
+    ("call", "void free(void *); " + NODE + "void f(struct node *p) { struct node *n = p->next; free(n); }"),
+])
+def test_refused_in_memory(reason, source):
+    got = why(source)
+    assert got[0] == reason or got[0] == "callee" and reason in got[1], got
 

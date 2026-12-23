@@ -77,9 +77,14 @@ F64, F32 = FT(64), FT(32)
 FLOAT_NAMES = {F64: "float", F32: "float32"}
 
 
+# A pointer to a struct in the memory form: t's "ref". `tag` is the struct's, None for the null constant.
+Ref = namedtuple("Ref", "tag const")
+NULL = {"null": True}
+
+
 def ttype(t) -> str:
     """The t type of a variable of the C type t."""
-    return FLOAT_NAMES[t] if isinstance(t, FT) else "int"
+    return FLOAT_NAMES[t] if isinstance(t, FT) else "ref" if isinstance(t, Ref) else "int"
 
 
 def low(t: IT) -> int:
@@ -91,16 +96,20 @@ def high(t: IT) -> int:
 
 
 def tag(t: IT) -> str:
-    return ("i" if t.signed else "u") + str(t.bits)
+    return "ref" if isinstance(t, Ref) else ("i" if t.signed else "u") + str(t.bits)
 
 
 def promote(t: IT) -> IT:
+    if isinstance(t, Ref):
+        raise Refused("pointer-arithmetic", "an operation on a pointer")
     return INT if t.bits < 32 else t
 
 
 def common(a: IT, b: IT) -> IT:
     """The usual arithmetic conversions (ISO C 6.3.1.8). long and long long have one representation, so merging
     their ranks changes no value."""
+    if isinstance(a, Ref) or isinstance(b, Ref):     # a comparison or `?:`; the other side is a pointer or 0
+        return next((x for x in (a, b) if isinstance(x, Ref) and x.tag), Ref(None, False))
     if isinstance(a, FT) or isinstance(b, FT):
         return F64 if F64 in (a, b) else F32
     a, b = promote(a), promote(b)
@@ -164,7 +173,14 @@ def flit(t: FT, q):
 
 
 def zero_of(t):
-    return flit(t, 0) if isinstance(t, FT) else I(0)
+    return flit(t, 0) if isinstance(t, FT) else NULL if isinstance(t, Ref) else I(0)
+
+
+def without_old(x):
+    """A t term with its `old` wrappers removed."""
+    if isinstance(x, dict):
+        return without_old(x["old"]) if set(x) == {"old"} else {k: without_old(v) for k, v in x.items()}
+    return [without_old(v) for v in x] if isinstance(x, list) else x
 
 
 def rounded(t: FT, q):
@@ -1101,6 +1117,7 @@ class CProgram(Program):
         self.found: dict = {}              # function name -> Found, of every declaration read
         pending = None
         self.float_ban = float_ban(toks, predefined)
+        self.memory = False                # reading for the memory form, where `struct S *` may declare a local
         self.items = list(split(toks))         # every top-level item, kept for the mentions of the function
         self.noreturn = noreturn_names(self.items)     # the functions that some declaration says noreturn
         for self.item, item in enumerate(self.items):
@@ -1289,12 +1306,16 @@ class CProgram(Program):
                 while p.accept("*"):
                     pass
             name = p.ident().text
+            array = False
             while p.is_(")") or p.is_("(") or p.is_("["):
-                derived = True
+                derived, array = True, array or p.is_("[")
                 p.next() if p.is_(")") else p.group()
             p.annotations(more)
             if derived:
+                # an array typedef may hold structs by value, which the memory form must know (Memory.held)
                 ty = opaque("function-or-array-typedef")
+                if array:
+                    ty = replace(ty, width="array")
             for f in POISON:
                 if f in more and not (ty.kind == "struct" and f == "attribute"):
                     ty = opaque(f)
@@ -1367,7 +1388,9 @@ class CProgram(Program):
             for i, t in enumerate(d.toks):
                 banned = BANNED.get(t.text) if t.kind == "id" else None
                 if banned and not (banned in ("extern", "struct", "union") and i < end):
-                    raise Refused(banned, t.text, t.at())
+                    # the memory form takes `struct S *p` in a body; a struct defined there is still refused
+                    if not (self.memory and banned == "struct" and d.toks[i + 2].text != "{"):
+                        raise Refused(banned, t.text, t.at())
             if d.variadic:
                 raise Refused("variadic", name, d.toks[0].at())
         definitions = [d for d in self.declarations if d.body is not None]
@@ -1411,6 +1434,23 @@ class CProgram(Program):
     # -- statements that end a path in a call that never returns; the rest is lift_acsl's reader
     def _never_returns(self, name: str) -> bool:
         return name in NEVER_RETURNS or name in self.noreturn
+
+    def _decl(self, p: CParser) -> list:
+        """In the memory form each declarator takes its own `*`: in `struct S *a, b;` only a is a pointer."""
+        if not self.memory:
+            return super()._decl(p)
+        line, out = p.peek().line, []
+        base = p.ctype(stars=False, allow_static=False)
+        while True:
+            ty = p.pointers(base, set())
+            name = p.ident().text
+            if p.is_("["):
+                raise Refused("local-array", name, p.peek().at())
+            out.append(("decl", ty, name, p.expr() if p.accept("=") else None, line))
+            if not p.accept(","):
+                break
+        p.expect(";")
+        return out
 
     def _block(self, p: CParser) -> list:
         """A block, where calls before a call that never returns make up one path with it."""
@@ -2161,9 +2201,12 @@ UNREPORTED_NAMES = frozenset({
 # No generated name may hold one of these words.
 BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
 # The names of the methods for C's operations (tag and operation) and for a path that never returns.
-OPERATION_METHODS = re.compile(r"[iu](32|64)_(add|sub|mul|div|rem|neg|shl)|unreachable")
+OPERATION_METHODS = re.compile(r"[iu](32|64)_(add|sub|mul|div|rem|neg|shl)|unreachable|mem_(read|write)")
 # Attributes that give one object a second name.
 ALIASES = {"alias", "__alias__", "weakref", "__weakref__"}
+# Where today's form stops at one of these, the memory form's refusal says more.
+POINTER_REASONS = {"pointer", "pointer-field-deref", "pointer-comparison", "pointer-value", "pointer-type", "struct",
+                   "argument", "separation-missing"}
 
 
 class Unit:
@@ -2180,6 +2223,9 @@ class Unit:
         self.stack: list = []                 # the functions whose callees are being translated
         self.done: dict = {}                  # function name -> Callee
         self.literals: set = set()            # (floating constant of the code, its value in hexadecimal)
+        # the memory form: (struct tag, place of the field) -> (table name, t type, type); place () is `tag_live`
+        self.tables: dict = {}
+        self.follows = False                  # a pointer is followed, compared, held or returned
         # every name the C of the function and of the functions it can reach uses; no method may take one
         self.cnames, todo, seen = set(), [prog.function], set()
         while todo:
@@ -2397,6 +2443,19 @@ class Machine:
 
     def convert(self, x, src: IT, dst: IT, e: E):
         """x, the value of the expression e, converted from src to dst."""
+        if isinstance(dst, Ref):
+            if isinstance(src, Ref):
+                if src.tag and dst.tag and src.tag != dst.tag:
+                    self.refuse("pointer-type", ctext(e))
+                return x
+            if x == I(0) and is_null(e):
+                return NULL
+            self.refuse("pointer-value", ctext(e))
+        if isinstance(src, Ref):
+            if dst != BOOL:
+                self.refuse("pointer-value", ctext(e))
+            self.unit.follows = True
+            return ite(op("!=", x, NULL), I(1), I(0))
         if isinstance(dst, FT):
             if src == dst:
                 return x
@@ -2667,7 +2726,7 @@ class Machine:
             try:
                 if any(d.system for d in self.prog.found[name]):
                     raise Refused("system-header", f"{name} is declared in a system header")
-                machine = Machine(self.prog.callee(name), self.unit)
+                machine = type(self)(self.prog.callee(name), self.unit)        # the same form as the caller
                 if machine.func.contract is None:
                     self.refuse("callee-contract", name)
                 machine.linkage()
@@ -2949,6 +3008,8 @@ class Machine:
         return self.substitute(x, self.pure)
 
     def arithmetic(self, o: str, a, b, t: IT, e: E, out: list):
+        if isinstance(t, Ref):
+            self.refuse("pointer-arithmetic", ctext(e))
         if isinstance(t, FT):                        # t owes a finite result, and a divisor that is not zero
             if o == "%":
                 self.refuse("float-remainder", ctext(e))
@@ -3184,11 +3245,16 @@ class Machine:
             a, ta = self.value(e.a[1], out)
             b, tb = self.value(e.a[2], out)
             t = common(ta, tb)
+            if isinstance(t, Ref):
+                if e.a[0] not in ("==", "!="):
+                    self.refuse("pointer-comparison", ctext(e))
+                self.unit.follows = True
             return op(e.a[0], self.convert(a, ta, t, e.a[1]), self.convert(b, tb, t, e.a[2]))
         found = self.pointer(e) if e.k == "member" else None
         if found:
             return op("!=", found[1], I(0))
         v, t = self.value(e, out)
+        self.unit.follows = self.unit.follows or isinstance(t, Ref)
         return op("!=", v, zero_of(t))
 
     # -- statements: True when every path through them returns
@@ -4235,20 +4301,47 @@ class Machine:
                 ranges.append({"forall": {"var": i, "lo": I(0), "hi": op("len", V(var.name)),
                                           "body": in_range(op("at", V(var.name), V(i)), var.type)}})
 
-        clause = self.predicate
-        pre = [clause(x, "requires") for x in plain]
+        pre = [self.predicate(x, "requires") for x in plain]
         self.not_finite(task_params, plain, pre)
-        post = [(clause(x, "ensures"), ctext(x)) for x in ensures]       # each clause with what the contract wrote
+        post, _ = self.postconditions(ensures, behaviors, sets, pre)
+
+        self.line = 0
+        body: list = []
+        self.parameter_copies(body)
+        for var in self.outs:
+            body.append(declare(var.name, ttype(var.type), zero_of(var.type)))       # never read before a write
+        body += copies
+        if stored or self.structs:
+            self.note("assumed: every field read holds a value of its type (a bit-field its width), and nothing but "
+                      "this function writes these objects while it runs")
+        self.whole_body(body)
+        if self.inner:
+            return self.as_callee(task_params, ranges + pre, post, body)
+
+        types = [ttype(t) for t in self.outputs]
+        type_ = types[0] if len(types) == 1 else {"pair": types} if len(types) == 2 else {"datatype": self.datatype}
+        task = {"t": 1, "name": name, "params": task_params, "returns": [{"name": self.result, "type": type_}],
+                "requires": ranges + pre, "ensures": [c for c, _ in post], "body": body}
+        if len(self.outputs) > 2:
+            task["datatypes"] = [{"name": self.datatype, "ctors": [
+                {"name": self.datatype, "fields": [{"name": n, "type": t} for n, t in zip(self.names, types)]}]}]
+        return self.emit(task)
+
+    def postconditions(self, ensures: list, behaviors: list, sets: list, pre: list) -> tuple:
+        """((ensures clause, what the contract wrote) for each, what each behavior assumes); the requires of the
+        behaviors are added to pre."""
+        clause = self.predicate
+        post = [(clause(x, "ensures"), ctext(x)) for x in ensures]
         assumed = {}
         for b in behaviors:
             assumes = None
             for x in b.assumes:
                 y = clause(x, "requires")
                 assumes = y if assumes is None else op("and", assumes, y)
-            assumed[b.name] = assumes or {"bool": True}
-            guarded = (lambda y: y) if assumes is None else (lambda y, a=assumes: op("implies", a, y))
-            pre += [guarded(clause(x, "requires")) for x in b.requires]
-            post += [(guarded(clause(x, "ensures")), ctext(x)) for x in b.ensures]
+            assumed[b.name] = self.at_entry(assumes or {"bool": True})     # as an ensures reads it
+            guarded = (lambda y, a: y) if assumes is None else (lambda y, a: op("implies", a, y))
+            pre += [guarded(clause(x, "requires"), assumes) for x in b.requires]
+            post += [(guarded(clause(x, "ensures"), assumed[b.name]), ctext(x)) for x in b.ensures]
         for word, listed in sets:
             listed = listed or list(assumed)
             if not listed or any(n not in assumed for n in listed):
@@ -4260,29 +4353,31 @@ class Machine:
             else:
                 post += [(op("not", op("and", a, b)), text) for i, a in enumerate(cases) for b in cases[i + 1:]]
         if not post and not self.inner:
-            post = [({"bool": True} if isinstance(t, FT)
+            post = [({"bool": True} if isinstance(t, (FT, Ref))
                      else in_range(self.output(i), U64 if isinstance(t, Ptr) else t), "")
                     for i, t in enumerate(self.outputs)]
             self.note("no contract to prove: the task checks definedness only")
+        return post, assumed
 
-        self.line = 0
-        body: list = []
+    def at_entry(self, assumes: dict) -> dict:
+        """A behavior's `assumes`, which speaks of the state at entry, as a clause about the exit may hold it. Here
+        every name it reads keeps its entry value already."""
+        return assumes
+
+    def parameter_copies(self, body: list) -> None:
+        """A parameter the body assigns gets a local copy, for t parameters cannot be assigned."""
         written = set()
-        walk_all(f.body, lambda x: written.add(x.a[1].a[0]) if x.k in ("assign", "incr") and x.a[1].k == "var"
+        walk_all(self.func.body, lambda x: written.add(x.a[1].a[0]) if x.k in ("assign", "incr") and x.a[1].k == "var"
                  else None)
         for p, var in self.params.items():
-            if var.kind == "local" and p in written:          # t parameters cannot be assigned
+            if var.kind == "local" and p in written:
                 copy = Var(self.fresh(var.name), var.type, "local")
                 body.append(declare(copy.name, ttype(var.type), V(var.name)))
                 self.scopes[0][p] = copy
                 self.da.add(copy.name)
-        for var in self.outs:
-            body.append(declare(var.name, ttype(var.type), zero_of(var.type)))       # never read before a write
-        body += copies
-        if stored or self.structs:
-            self.note("assumed: every field read holds a value of its type (a bit-field its width), and nothing but "
-                      "this function writes these objects while it runs")
 
+    def whole_body(self, body: list) -> None:
+        f = self.func
         if not self.block(f.body, body):
             if self.ret is not None:
                 self.refuse("missing-return", "a path reaches the end of the function")
@@ -4292,16 +4387,9 @@ class Machine:
             body.append({"return": [self.result, self.zero()]})
         if "return" in body[-1]:
             body[-1] = assign(*body[-1]["return"])
-        if self.inner:
-            return self.as_callee(task_params, ranges + pre, post, body)
 
-        types = [ttype(t) for t in self.outputs]
-        type_ = types[0] if len(types) == 1 else {"pair": types} if len(types) == 2 else {"datatype": self.datatype}
-        task = {"t": 1, "name": name, "params": task_params, "returns": [{"name": self.result, "type": type_}],
-                "requires": ranges + pre, "ensures": [c for c, _ in post], "body": body}
-        if len(self.outputs) > 2:
-            task["datatypes"] = [{"name": self.datatype, "ctors": [
-                {"name": self.datatype, "fields": [{"name": n, "type": t} for n, t in zip(self.names, types)]}]}]
+    def emit(self, task: dict) -> Translated:
+        """The task with the methods it calls, printed, read back and checked."""
         if self.methods:
             task["methods"] = list(self.methods.values())
         self.notes += [n for n in self.unit.notes if n not in self.notes]
@@ -4349,6 +4437,570 @@ class Machine:
             methods.append(name)
         return Callee(params, fields, inputs, outputs, [ttype(t) for t in self.outputs], methods, self.ret, self.valid, self.apart, self.ctypes,
                       [p for p, _ in self.roots() if p in self.statics])
+
+
+# ----------------------------------------------------------- the memory form --
+
+# What a call of a function in the memory form needs: (name, type) of each parameter, the tables it takes, its method
+# and the type it returns (None for void).
+MemoryCallee = namedtuple("MemoryCallee", "params keys method ret")
+
+
+class Memory(Machine):
+    """The form over t's memory (SPEC.md "Memory (v1)"), taken when a function follows, compares, holds or returns a
+    pointer to a struct. A field f of struct S is the table S_f, a map from refs, so two pointers are one object
+    exactly when they are equal. Nothing else may be a second name for what a table holds (one_memory).
+
+    Every dereference in the code owes that the object is live: S_live, never written, is 1 where `\\valid` holds and
+    not 0 where `\\valid_read` does. A contract's dereference owes only what t does, a pointer that is not null.
+
+    An integer field is read converted to its C type. In every real memory the entry is in that range already and
+    the conversion changes nothing, and what is proved over all tables holds for those; nothing is assumed of an
+    entry, so nothing follows about any other one."""
+
+    def __init__(self, prog: CProgram, unit: Unit = None, knows=None, enum_ask=None):
+        super().__init__(prog, unit, knows, enum_ask)
+        self.taking: dict = {}                # the keys of the tables this function takes
+        self.written: set = set()             # and of those it stores to
+        self.loops_made: list = []            # its t loops, which keep the frame as an invariant
+
+    def itype(self, ty: CType, what: str = "") -> IT:
+        if ty.kind != "ptr":
+            return super().itype(ty, what)
+        if ty.elem.kind != "struct":
+            self.refuse("pointer-to-pointer" if ty.elem.kind == "ptr" else "scalar-pointer", what)
+        record = self.prog.tags.get(ty.elem.name)
+        if record is not None and record.union:
+            self.refuse("union", what)
+        return Ref(ty.elem.name, ty.elem.const)
+
+    def pointer(self, e: E):
+        return None                            # no opaque pointer fields here
+
+    def spec_pointer(self, e: E, mode: str, old: bool):
+        return None
+
+    # -- tables
+    def field(self, tag_: str, names: list) -> tuple:
+        """(place, member, const) of the field `names` of the struct tag_. No union may lie on the way."""
+        place, const = (), False
+        for k, name in enumerate(names):
+            m, at = self.member(tag_, name)
+            cur = tag_
+            for i in at:                                   # `at` passes through unnamed members
+                if self.prog.tags[cur].union:
+                    self.refuse("union", name)
+                cur = self.prog.tags[cur].members[i].type.name
+            place, const = place + at, const or m.const or m.type.const
+            if k + 1 < len(names):
+                if m.why or m.type.kind != "struct":
+                    self.refuse(m.why or ("pointer" if m.type.kind == "ptr" else "struct"), name)
+                tag_ = m.type.name
+        return place, m, const
+
+    def table_name(self, base: str) -> str:
+        """A name for a table: no C name and no name of the task."""
+        base = re.sub(r"[^A-Za-z0-9_]", "", base.replace("#", "anon")).lstrip("_0123456789") or "t"
+        name, k = base, 0
+        while any(self.used_name(name, names) for names in (self.cnames, self.unit.taken, self.unit.named)) \
+                or name in RESERVED or OPERATION_METHODS.fullmatch(name.casefold()):
+            k += 1
+            name = f"{base}_{k}"
+        self.unit.named.add(name)
+        return name
+
+    def used_name(self, name: str, names: set) -> bool:
+        return name.casefold() in {x.casefold() for x in names}
+
+    def table(self, tag_: str, names: list) -> tuple:
+        """(key, t name, type of a row) of the table of a field."""
+        place, m, const = self.field(tag_, names)
+        key = (tag_, place)
+        if key not in self.unit.tables:
+            what = f"struct {tag_}: {'.'.join(names)}"
+            if m.why:
+                self.refuse(m.why if m.why != "array-field" else "table-field", what)
+            if m.width is not None or m.type.kind == "float" or m.type.kind == "ptr" and m.type.elem.kind != "struct":
+                self.refuse("table-field", what)
+            if m.type.kind == "struct":
+                self.refuse("whole-struct", what)
+            type_ = self.itype(m.type, what)
+            name = self.table_name("_".join([tag_, *names]))
+            self.unit.tables[key] = (name, {"table": "ref"} if isinstance(type_, Ref) else "table", type_)
+        self.taking[key] = True
+        name, _, type_ = self.unit.tables[key]
+        return key, name, type_
+
+    def live_table(self, tag_: str) -> str:
+        key = (tag_, ())
+        if key not in self.unit.tables:
+            self.unit.tables[key] = (self.table_name(f"{tag_}_live"), "table", INT)
+        self.taking[key] = True
+        return self.unit.tables[key][0]
+
+    def path(self, e: E) -> tuple:
+        """(pointer expression, member names) of `p->a.b` or `(*p).a`."""
+        base, name, arrow = e.a
+        if arrow:
+            return base, [name]
+        if base.k == "un" and base.a[0] == "*":
+            return base.a[1], [name]
+        if base.k == "member":
+            pointer, names = self.path(base)
+            return pointer, names + [name]
+        if base.k == "var" and self.lookup(base.a[0]) is None and base.a[0] in self.prog.globals:
+            self.refuse("global-with-memory", base.a[0])
+        self.refuse("pointer-arithmetic" if base.k == "index" else "by-value-struct", ctext(e))
+
+    def held(self, tag_: str) -> tuple:
+        """(the structs that a struct holds by value at any depth, a member whose type is not known or None)."""
+        out, todo, unknown = set(), [tag_], None
+        while todo:
+            record = self.prog.tags.get(todo.pop())
+            for m in (record.members or []) if record else []:
+                ty = m.type
+                if ty.kind == "struct" and ty.name not in out:
+                    out.add(ty.name)
+                    todo.append(ty.name)
+                elif ty.kind == "opaque" and ty.name not in ("float", "long-double", "enum") \
+                        and not (ty.name == "function-or-array-typedef" and ty.width != "array"):
+                    unknown = m.name
+        return out, unknown
+
+    def one_memory(self) -> None:
+        """Two tables are two memories in t, so nothing may make them one in C. A struct held by value in another, or
+        two sharing a union, is such a way when both have tables. The other ways are refused where they appear: a
+        cast between pointers, a scalar pointer, a file-scope variable and the address of anything."""
+        kinds = {tag_ for tag_, _ in self.unit.tables}
+        for tag_, record in self.prog.tags.items():
+            if record.members is None or not (tag_ in kinds or record.union):
+                continue
+            held, unknown = self.held(tag_)
+            both = held & kinds
+            if tag_ in kinds and both:
+                self.refuse("embedded-object", f"struct {tag_} holds a struct {sorted(both)[0]}, and both have tables")
+            if record.union and (len(both) > 1 or both and unknown):
+                self.refuse("union", f"union {tag_} shares the bytes of structs that have tables")
+            if tag_ in kinds and unknown and len(kinds) > 1:
+                self.refuse("embedded-unknown", f"struct {tag_}: what its member {unknown} holds is not known")
+
+    # -- dereferences
+    def owe(self, write: bool, tag_: str, address: dict, e: E, out: list) -> None:
+        """The object at address is live, and writable for a store; t itself owes that the address is not null."""
+        key = "mem_write" if write else "mem_read"
+        if key not in self.methods:
+            live = op("at", V("l"), V("p"))
+            self.methods[key] = {
+                "name": key if key not in self.cnames else self.fresh(key),
+                "params": [{"name": "l", "type": "table"}, {"name": "p", "type": "ref"}],
+                "returns": [{"name": "z", "type": "int"}],
+                "requires": [op("!=", V("p"), NULL), op("==", live, I(1)) if write else op("!=", live, I(0))],
+                "ensures": [op("==", V("z"), I(0))], "body": [assign("z", I(0))]}
+        temp = self.fresh(key)
+        args = [V(self.live_table(tag_)), address]
+        out.append(declare(temp, "int", {"call": {"fun": self.methods[key]["name"], "args": args}}))
+        self.site("dead-object", e, self.methods[key]["name"])
+
+    def address(self, e: E, out: list) -> tuple:
+        """(term, Ref) of a pointer that is dereferenced."""
+        v, t = self.value(e, out)
+        if not isinstance(t, Ref) or t.tag is None:
+            self.refuse("pointer", f"{ctext(e)} is dereferenced and is no pointer to a struct")
+        return v, t
+
+    @staticmethod
+    def typed(term: dict, t) -> dict:
+        """A table's entry as a value of the field's type (the class's last paragraph)."""
+        return term if isinstance(t, Ref) else convert_expr(term, None, t)
+
+    def value(self, e: E, out: list, whole: bool = False):
+        k = e.k
+        if k == "cast" and e.a[0].kind == "ptr" and literal_of(e) is None:
+            if is_null(e):
+                return NULL, Ref(None, False)
+            t = self.itype(e.a[0], ctext(e))
+            v, src = self.value(e.a[1], out, whole)
+            if not isinstance(src, Ref) or src.tag not in (None, t.tag):
+                self.refuse("pointer-cast", ctext(e))
+            return v, t
+        if k == "member":
+            pointer, names = self.path(e)
+            address, rt = self.address(pointer, out)
+            _, name, t = self.table(rt.tag, names)
+            self.owe(False, rt.tag, address, e, out)
+            self.unit.follows = self.unit.follows or isinstance(t, Ref)
+            return self.typed(op("at", V(name), address), t), t
+        if k == "var" and self.lookup(e.a[0]) is None and e.a[0] in self.prog.globals \
+                and not isinstance(self.prog.globals[e.a[0]], tuple):
+            self.refuse("global-with-memory", e.a[0])
+        if k == "un" and e.a[0] == "*":
+            self.refuse("pointer-field-deref" if e.a[1].k == "member" else "whole-struct", ctext(e))
+        if k == "index":
+            self.refuse("pointer-field-deref" if e.a[0].k == "member" else "pointer-arithmetic", ctext(e))
+        return super().value(e, out, whole)
+
+    def size_of(self, e: E):
+        if e.a[0] is None:
+            self.refuse("sizeof", ctext(e))
+        return super().size_of(e)
+
+    # -- stores
+    def target(self, lhs: E) -> Var:
+        if lhs.k != "var":
+            through = lhs.k in ("un", "index") and lhs.a[1 if lhs.k == "un" else 0].k == "member"
+            self.refuse("pointer-field-deref" if through else "whole-struct" if lhs.k == "un" else "array-write",
+                        ctext(lhs))
+        if self.lookup(lhs.a[0]) is None and lhs.a[0] in self.prog.globals:
+            self.refuse("global-with-memory", lhs.a[0])
+        return super().target(lhs)
+
+    def effect(self, e: E, out: list) -> None:
+        if e.k not in ("assign", "incr") or e.a[1].k != "member":
+            if e.k in ("assign", "incr") and e.a[1].k == "var":
+                var = self.lookup(e.a[1].a[0])
+                if var is not None and isinstance(var.type, Ref):
+                    if e.a[0] != "=":
+                        self.refuse("pointer-arithmetic", ctext(e))
+                    self.unit.follows = True
+            return super().effect(e, out)
+        self.line = e.line or self.line
+        if e.k == "assign":
+            o, lhs, rhs = e.a
+        else:
+            o, lhs, rhs = e.a[0][0] + "=", e.a[1], E("int", (1,), e.line)
+        pointer, names = self.path(lhs)
+        address, rt = self.address(pointer, out)
+        key, name, t = self.table(rt.tag, names)
+        if rt.const or self.field(rt.tag, names)[2]:
+            self.refuse("const-write", ctext(lhs))
+        self.owe(True, rt.tag, address, e, out)
+        if o == "=":
+            v, src = self.value(rhs, out, True)
+            v = self.convert(v, src, t, rhs)
+        else:
+            o = o[:-1]
+            if isinstance(t, Ref):
+                self.refuse("pointer-arithmetic", ctext(e))
+            old = self.typed(op("at", V(name), address), t)
+            if o in SHIFTS_AND_BITS:
+                b, tb = self.operand(rhs, out)
+                v, src = self.bits(o, old, t, b, tb, e, out)
+            else:
+                b, tb = self.value(rhs, out)
+                src = common(t, tb)
+                v = self.arithmetic(o, self.convert(old, t, src, lhs), self.convert(b, tb, src, rhs), src, e, out)
+            v = self.convert(v, src, t, e)
+        out.append({"aset": [name, address, v]})
+        self.written.add(key)
+        self.writes.add(name)
+
+    def variable(self, cname: str, type_: IT, kind: str) -> Var:
+        if isinstance(type_, Ref) and cname not in {p for _, p in self.func.params}:
+            self.unit.follows = True               # a pointer held in a local
+        return super().variable(cname, type_, kind)
+
+    def result_value(self, x, out: list):
+        if self.ret is None:
+            if x is not None:
+                self.refuse("return-value", "return with a value in a void function")
+            return self.pack([I(0)])
+        return super().result_value(x, out)
+
+    def at_entry(self, assumes: dict) -> dict:
+        """The tables it reads are those at entry: at exit they may have changed."""
+        def reads(x):
+            if isinstance(x, dict):
+                return x.get("op") == "at" or any(map(reads, x.values()))
+            return isinstance(x, list) and any(map(reads, x))
+        return {"old": assumes} if reads(assumes) else assumes
+
+    # -- loops
+    def loop(self, c, body, step, annot, out: list) -> bool:
+        ended = super().loop(c, body, step, annot, out)
+        self.loops_made.append(next(s["while"] for s in reversed(out) if "while" in s))
+        return ended
+
+    def loop_assigns(self, annot) -> set:
+        """A loop's `assigns` of locals is checked as ever. What it says of fields is not: the loop keeps the
+        function's own frame as an invariant, which the provers check."""
+        kept = [[x for x in clause if x.k != "member"] for clause in annot.assigns]
+        return super().loop_assigns(replace(annot, assigns=kept))
+
+    # -- calls
+    def invoke(self, e: E, out: list, whole: bool):
+        name, _, args = e.a
+        self.line = e.line or self.line
+        if name == self.fname or name in self.unit.stack:
+            self.refuse("recursion", name)
+        if self.lookup(name) is not None or not self.may_call(name):
+            self.refuse("call", name)
+        if self.conditional:
+            self.refuse("call-position", f"{name} is not always evaluated here, or is in a loop condition")
+        for d in self.prog.found[name]:              # a pointer that is followed or held, and passed on
+            if any(struct_pointer(ty) and x.k == "member" for (ty, _), x in zip(d.parts[1] or [], args)):
+                self.unit.follows = True
+        callee = self.summary(name)
+        if not any(d.item < self.at and (d.parts[1] is not None or not args) for d in self.prog.found[name]):
+            self.refuse("call", f"{name} is not declared with its parameters before the call")
+        if len(args) != len(callee.params):
+            self.refuse("call", f"{name} takes {len(callee.params)} arguments")
+        values = []
+        for (_, type_), x in zip(callee.params, args):
+            v, t = self.value(x, out)
+            values.append(self.convert(v, t, type_, x))
+        for key in callee.keys:                      # the same tables: the callee only reads them
+            self.taking[key] = True
+            values.append(V(self.unit.tables[key][0]))
+        temp = self.fresh(callee.method)
+        type_ = ttype(callee.ret or INT)
+        out.append(declare(temp, type_, {"call": {"fun": callee.method, "args": values}}))
+        self.site("callee-requires", e, callee.method)
+        return (None, None) if callee.ret is None else (V(temp), callee.ret)
+
+    # -- contract
+    def rtype(self, e: E, mode: str, bound=(), old: bool = False):
+        """The Ref of a contract term that is a pointer, else None."""
+        k, a = e.k, e.a
+        t = None
+        if k == "var" and a[0] not in bound:
+            var = self.lookup(a[0]) if mode == "invariant" and not old else self.params.get(a[0])
+            t = var.type if var is not None else None
+        elif k == "member":
+            pointer, names = self.path(e)
+            base = self.rtype(pointer, mode, bound, old)
+            if base is not None and base.tag is not None:
+                m = self.field(base.tag, names)[1]
+                t = self.itype(m.type) if m.type.kind == "ptr" and m.type.elem.kind == "struct" else None
+        elif k == "result" and mode == "ensures":
+            t = self.ret
+        elif k == "old":
+            return self.rtype(a[0], mode, bound, True)
+        elif k == "at":
+            return self.rtype(a[0], mode, bound, a[1] != "Here")
+        elif k == "ite":
+            t = self.rtype(a[1], mode, bound, old) or self.rtype(a[2], mode, bound, old)
+        elif k == "cast" and a[0].kind == "ptr" and not is_null(e):
+            t = self.itype(a[0])
+        return t if isinstance(t, Ref) else None
+
+    def refterm(self, e: E, mode: str, bound=(), old: bool = False) -> tuple:
+        if is_null(e):
+            return NULL, Ref(None, False)
+        t = self.rtype(e, mode, bound, old)
+        if t is None:
+            self.refuse("pointer-value", ctext(e))
+        return self.spec(e, mode, bound or None, old), t
+
+    def ftype(self, e: E, mode: str, bound=(), old: bool = False):
+        return None if e.k == "member" else super().ftype(e, mode, bound, old)      # no table holds a float
+
+    def predicate(self, x: E, mode: str):
+        if self.rtype(x, mode):
+            self.refuse("pointer-value", f"{ctext(x)} is a pointer, not a predicate")
+        return super().predicate(x, mode)
+
+    def logic(self, e: E) -> E:
+        if any(self.rtype(x, "ensures") for x in e.a[2]):
+            self.refuse("logic-function", f"{e.a[0]} is over integers and is given a pointer")
+        return super().logic(e)
+
+    def spec(self, e: E, mode: str, bound: dict | None = None, old: bool = False):
+        bound = bound or {}
+        k, a = e.k, e.a
+        self.line = e.line or self.line
+        if k == "member":
+            pointer, names = self.path(e)
+            address, base = self.refterm(pointer, mode, bound, old)
+            if base.tag is None:
+                self.refuse("pointer", ctext(e))
+            _, name, t = self.table(base.tag, names)
+            self.unit.follows = self.unit.follows or isinstance(t, Ref)
+            term = op("at", V(name), address)
+            if old:                                  # the table at entry, read at the address as it was then
+                term = {"old": without_old(term)}
+            return self.typed(term, t)
+        if k == "var" and a[0] not in bound and self.lookup(a[0]) is None and a[0] not in self.params \
+                and a[0] in self.prog.data:
+            self.refuse("global-with-memory", a[0])
+        if k == "valid":
+            kind, x = a
+            if x.k in ("index", "bin", "range"):
+                self.refuse("valid-shape", ctext(x))
+            address, t = self.refterm(x, mode, bound, old)
+            if t.tag is None:
+                self.refuse("valid-shape", ctext(x))
+            live = op("at", V(self.live_table(t.tag)), address)
+            return op("and", op("!=", address, NULL),
+                      op("==", live, I(1)) if kind == "valid" else op("!=", live, I(0)))
+        if k == "sep":
+            places = [self.refterm(x, mode, bound, old) for x in a]
+            apart = [op("!=", p, q) for i, (p, s) in enumerate(places) for q, t in places[i + 1:] if s.tag == t.tag]
+            return {"bool": True} if not apart else apart[0] if len(apart) == 1 else op("and", *apart)
+        if k == "bin" and (self.rtype(a[1], mode, bound, old) or self.rtype(a[2], mode, bound, old)):
+            if a[0] not in ("==", "!="):
+                self.refuse("pointer-comparison", ctext(e))
+            (x, s), (y, t) = self.refterm(a[1], mode, bound, old), self.refterm(a[2], mode, bound, old)
+            if s.tag and t.tag and s.tag != t.tag:
+                self.refuse("pointer-type", ctext(e))
+            self.unit.follows = True
+            return op(a[0], x, y)
+        if k == "chain" and any(self.rtype(x, mode, bound, old) for x in a[1]):
+            self.refuse("pointer-comparison", ctext(e))
+        if k == "un" and a[0] == "!" and self.rtype(a[1], mode, bound, old):
+            return op("==", self.spec(a[1], mode, bound, old), NULL)
+        if k == "un" and a[0] == "*":
+            self.refuse("whole-struct", ctext(e))
+        return super().spec(e, mode, bound, old)
+
+    # -- the frame
+    def locations(self, clauses: list) -> list:
+        """(struct tag, place, address at entry) of each location an assigns clause set lists."""
+        out = []
+        for x in [x for clause in clauses for x in clause]:
+            if x.k == "var" and x.a[0] == "\\nothing":
+                continue
+            if x.k == "member":
+                pointer, names = self.path(x)
+            elif x.k == "un" and x.a[0] == "*":
+                pointer, names = x.a[1], []
+            else:
+                self.refuse("assigns", f"{ctext(x)} cannot be checked")
+            address, t = self.refterm(pointer, "requires")
+            if t.tag is None:
+                self.refuse("assigns", ctext(x))
+            out.append((t.tag, self.field(t.tag, names)[0] if names else (), address))
+        return out
+
+    def frame(self, contract, assumed: dict) -> tuple:
+        """(the tables written, the ensures clauses that keep every other address of theirs): each assigns clause set
+        must cover each table written."""
+        written = [key for key in self.unit.tables if key in self.written]
+        sets = [("assigns", contract.assigns if contract else [], None)] \
+            + [(f"behavior {b.name} assigns", b.assigns, b.name) for b in (contract.behaviors if contract else [])]
+        if written and not sets[0][1]:
+            self.refuse("assigns-missing", f"{self.unit.tables[written[0]][0]} is written")
+        clauses = []
+        for what, listed, behavior in sets:
+            if not listed:
+                continue
+            locations = self.locations(listed)
+            for tag_, place in written:
+                name = self.unit.tables[tag_, place][0]
+                kept = [a for t, p, a in locations if t == tag_ and place[:len(p)] == p]
+                if not kept:
+                    self.refuse("assigns", f"{name} is written but {what} does not list it")
+                kept = [a for i, a in enumerate(kept) if a not in kept[:i]]
+                clause = {"unchanged": {"table": name, "except": kept}}
+                clauses.append(clause if behavior is None else op("implies", assumed[behavior], clause))
+        return [self.unit.tables[key][0] for key in written], clauses
+
+    # -- the whole function
+    def run(self):
+        f = self.func
+        if ends(f.body) and not has_return(f.body):
+            self.refuse("never-returns", self.fname)
+        self.scopes = [{}]
+        name = self.keep(self.fname)
+        self.unit.follows = self.unit.follows or follows_in_text(f)
+        self.ret = None if f.ret.kind == "void" else self.itype(f.ret, "return type")
+        contract = f.contract
+        requires, ensures, behaviors = (contract.requires, contract.ensures, contract.behaviors) \
+            if contract else ([], [], [])
+        sets = []
+        for word, payload in (contract.other if contract else []):
+            if word not in ("complete behaviors", "disjoint behaviors"):
+                self.refuse("contract-clause", word)
+            sets.append((word, [n for n in payload if n != ","]))
+        self.local_names = {p for _, p in f.params} | declared_locals(f.body)
+        self.params, self.outs, task_params = {}, [], []
+        for ty, p in f.params:
+            if ty.kind == "struct":
+                self.refuse("by-value-struct", p)
+            var = self.variable(p, self.itype(ty, f"parameter {p}"), "local")
+            self.da.add(var.name)
+            self.params[p] = self.scopes[0][p] = var
+            task_params.append({"name": var.name, "type": ttype(var.type)})
+        self.outputs, self.results = [self.ret or INT], []
+        self.result = self.keep("r")
+        ranges = [in_range(V(v.name), v.type) for v in self.params.values() if isinstance(v.type, IT)]
+        plain = [y for r in requires for y in conjuncts(r)]
+        pre = [self.predicate(x, "requires") for x in plain]
+        self.not_finite(task_params, plain, pre)
+        post, assumed = self.postconditions(ensures, behaviors, sets, pre)
+
+        self.line = 0
+        body: list = []
+        self.parameter_copies(body)
+        self.whole_body(body)
+        modifies, kept = self.frame(contract, assumed)
+        for loop in self.loops_made:
+            loop["invariants"] = kept + loop["invariants"]
+        if not self.inner:
+            self.one_memory()
+        keys = [key for key in self.unit.tables if key in self.taking]
+        task_params += [{"name": self.unit.tables[key][0], "type": self.unit.tables[key][1]} for key in keys]
+        if keys:
+            self.note("memory: a field f of struct S is the table S_f, and S_live is 1 for a writable object; "
+                      "nothing but this function writes these objects while it runs")
+        type_ = ttype(self.ret or INT)
+        if self.inner:
+            return self.as_method(task_params, keys, ranges + pre, post, body, modifies)
+        task = {"t": 1, "name": name, "params": task_params, "returns": [{"name": self.result, "type": type_}],
+                "requires": ranges + pre, "ensures": kept + [c for c, _ in post], "body": body}
+        if modifies:
+            task["modifies"] = modifies
+        return self.emit(task)
+
+    def as_method(self, task_params, keys, requires, post, body, modifies) -> MemoryCallee:
+        """The one method of a callee, which reads tables and writes none: t has no method that writes one."""
+        if modifies:
+            self.refuse("callee-writes", f"{self.fname} stores to {modifies[0]}")
+        name = self.method_name(f"{self.fname}_value")
+        ensures = [in_range(V(self.result), self.ret)] if isinstance(self.ret, IT) else []
+        ensures += [without_old(self.substitute(clause, {"?0": V(self.result)})) for clause, _ in post]
+        self.methods[self.fname, 0] = {
+            "name": name, "params": task_params, "returns": [{"name": self.result, "type": ttype(self.ret or INT)}],
+            "requires": requires, "ensures": ensures or [{"bool": True}], "body": pick(body, 0)}
+        return MemoryCallee([(p, var.type) for p, var in self.params.items()], keys, name, self.ret)
+
+
+def struct_pointer(ty: CType) -> bool:
+    return ty.kind == "ptr" and ty.elem.kind == "struct"
+
+
+def follows_in_text(f: Func) -> bool:
+    """Whether the text of a function shows that it follows, compares, holds or returns a pointer to a struct: its
+    result or a local is one, something is read through a field reached by `->`, or a pointer parameter is compared."""
+    params = {p for ty, p in f.params if struct_pointer(ty)}
+    found = [struct_pointer(f.ret)]
+
+    def through(x):
+        return isinstance(x, E) and x.k == "member" and x.a[2]
+
+    def visit(x):
+        if isinstance(x, E):
+            k, a = x.k, x.a
+            found[0] = found[0] or k in ("member", "index") and through(a[0]) or k == "un" and through(a[1]) \
+                and a[0] == "*" or k == "member" and a[0].k == "un" and through(a[0].a[1]) \
+                or k == "bin" and a[0] in ("==", "!=") and any(y.k == "var" and y.a[0] in params for y in a[1:]) \
+                or k == "un" and a[0] == "!" and a[1].k == "var" and a[1].a[0] in params
+            for y in a:
+                visit(y)
+        elif isinstance(x, tuple) and x and x[0] == "decl" and struct_pointer(x[1]):
+            found[0] = True
+        elif isinstance(x, (list, tuple)):
+            for y in x:
+                visit(y)
+    visit(f.body)
+    if f.contract:
+        visit(f.contract.requires + f.contract.ensures)
+    return found[0]
+
+
+def points(prog: CProgram, function: str) -> bool:
+    """Whether the function, or one it can call, takes or returns a pointer to a struct."""
+    return any(struct_pointer(d.parts[0]) or any(struct_pointer(t) for t, _ in d.parts[1] or [])
+               for n in Unit(prog).bodies | {function} for d in prog.found.get(n, []))
 
 
 def declared_locals(body) -> set:
@@ -4453,10 +5105,8 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
     answers whether the compiler gives enumerations the rule (enum_rule above); without it no enumeration type is
     accepted. `literals` answers whether the compiler gives floating constants the values read here (literal_values);
     without it no floating constant in the code is accepted."""
-    try:
-        toks, predefined = read_preprocessed(plain, commented, sources)
-        prog = CProgram(toks, predefined, function)
-        machine = Machine(prog, knows=knows, enum_ask=enum_rule)
+    def form(kind):
+        machines.append(machine := kind(prog, knows=knows, enum_ask=enum_rule))
         out = machine.run()
         if machine.unit.literals and (literals is None or literals(machine.unit.literals) is not True):
             raise Refused("literal", "the compiler's value of a floating constant is not shown to be the one read")
@@ -4468,7 +5118,30 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
                 mentions(prog.items, name, prog.typedefs, own)
             except Refused as r:
                 raise Refused("callee", f"{name}: {r.reason}: {r.detail}", r.where) from None
-        return out
+        return out, machine.unit.follows
+
+    machines: list = []
+    try:
+        toks, predefined = read_preprocessed(plain, commented, sources)
+        prog = CProgram(toks, predefined, function)
+        try:
+            return form(Machine)[0]
+        except Refused as first:
+            # the memory form is for a function that follows, compares, holds or returns a pointer to a struct. Its
+            # refusal is reported where it does one of these and today's form stopped at a pointer; else today's.
+            if not points(prog, function):
+                raise
+            prog.memory = True
+            count = len(machines)
+            try:
+                out, follows = form(Memory)
+            except Refused as second:
+                reasons = {first.reason, *(first.detail.split(": ") if first.reason == "callee" else [])}
+                seen = len(machines) > count and machines[count].unit.follows
+                raise second if seen and reasons & POINTER_REASONS else first
+            if not follows:
+                raise first
+            return out
     except Refused as r:
         if r.reason == "real":
             raise Refused("float", r.detail, r.where) from None
