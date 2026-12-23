@@ -311,10 +311,12 @@ def _e(errs: "_Errs", node, msg: str, rule: str) -> None:
     module-level `_e(errs, msg, rule)` always appended -- `node` is looked
     at only inside the `errs.positions is not None` branch, so it is dead
     weight in that mode and callers need not have marked their tasks."""
-    if errs.positions is None:
+    # A plain list (metamorphic.py's typer passes one) has no positions map, so it reads as None here.
+    positions = getattr(errs, "positions", None)
+    if positions is None:
         errs.append(f"{msg} [SPEC: {RULES[rule]}]")
         return
-    pos = errs.positions.get(id(node))
+    pos = positions.get(id(node))
     line, col = pos if pos is not None else (None, None)
     errs.append(WfError(msg, rule, errs.file, line, col))
 
@@ -613,7 +615,8 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
         return _ty(e["old"], env, funs, dtypes, ver, errs, bound, expect)   # SPEC.md "Heap (v1)": where is old-position
     if "null" in e or "unchanged" in e:
         return _ty_memory(e, env, funs, dtypes, ver, errs, bound)
-    if "frame" in e and errs.lowered:
+    # A plain list has no `lowered` flag and reads as False, the same as an _Errs built by check_wf.
+    if "frame" in e and getattr(errs, "lowered", False):
         return "bool"
     if ("ite" in e or "forall" in e or "exists" in e or "call" in e
             or "ctor" in e or "match" in e):
@@ -796,7 +799,7 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
         _e(errs, e, "a lambda outside the function argument of fold, sort_by, max_by or min_by", "lambda-position")
         return None
     op = e["op"]
-    if errs.lowered and op in ("t_rd", "t_wr"):
+    if getattr(errs, "lowered", False) and op in ("t_rd", "t_wr"):
         ts = [_ty(a, env, funs, dtypes, ver, errs, bound) for a in e["args"]]
         return "int" if op == "t_rd" else ts[0]
     ok = V0_OPS if ver == 0 else V1_OPS
