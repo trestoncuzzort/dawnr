@@ -184,3 +184,123 @@ def test_large_witness_integer_does_not_overflow_python_stack():
                '_callee_measure': 10**13}
     text = m._measure_certificate({'decreases': {'var': 'n'}}, [], witness, {}, {}, set())   # a task with a measure
     assert isinstance(text, str)
+
+
+# PROJECTIONS OF A WRITTEN PAIR. `fst`/`snd` applied directly to a pair node is
+# the component it selects, wherever an ACSL term, predicate or sequence can
+# occur, so a contract such as `ensures r == (a, b)` lowers instead of raising
+# on the pair node. Each test reaches one renderer that takes the projection:
+# term(), pred(), and the sequence renderers (seq_var, _seq_len_render,
+# _seq_at_render).
+
+
+def _framac_contract(src):
+    import lower_framac as m
+    import surface
+    task = surface.parse(src)
+    return m.lower(task, task["body"])
+
+
+def test_written_pair_equality_in_ensures_lowers_componentwise():
+    text = _framac_contract("""t 0
+task fc_pair_eq(a: int, b: int) returns (r: (int, int))
+  ensures r == (a, b)
+{
+  r := (a, b);
+}
+""")
+    assert ".a == a" in text and ".b == b" in text, text
+
+
+def test_fst_of_a_written_pair_in_term_position_is_its_first_component():
+    text = _framac_contract("""t 0
+task fc_pair_fst(a: int, b: int) returns (r: int)
+  ensures r == (a, b).0
+{
+  r := a;
+}
+""")
+    assert "(\\result == a)" in text, text
+
+
+def test_snd_of_a_written_pair_in_term_position_is_its_second_component():
+    text = _framac_contract("""t 0
+task fc_pair_snd(a: int, b: int) returns (r: int)
+  ensures r == (a, b).1
+{
+  r := b;
+}
+""")
+    assert "(\\result == b)" in text, text
+
+
+def test_projection_of_a_written_pair_in_predicate_position_is_the_component():
+    text = _framac_contract("""t 0
+task fc_pair_pred(a: int, b: int) returns (r: bool)
+  ensures (a > 0, b).0
+{
+  r := a > 0;
+}
+""")
+    assert any("ensures" in ln and "a > 0" in ln for ln in text.splitlines()), text
+
+
+def test_nested_written_pairs_project_to_their_leaves():
+    text = _framac_contract("""t 0
+task fc_pair_nested(a: int, b: int) returns (r: (int, int))
+  ensures r == ((a, b).0, (a, b).1)
+{
+  r := (a, b);
+}
+""")
+    assert ".a == a" in text and ".b == b" in text, text
+
+
+def test_length_of_a_written_pair_sequence_component():
+    text = _framac_contract("""t 0
+task fc_pair_len(s: seq, u: seq) returns (r: int)
+  ensures r == len((s, u).0) + len((s, u).1)
+{
+  r := len(s) + len(u);
+}
+""")
+    assert any("ensures" in ln and "s_n" in ln and "u_n" in ln
+               for ln in text.splitlines()), text
+
+
+def test_length_of_a_written_pair_literal_component():
+    # A literal component is measured by the literal's own length, which
+    # _seq_len_render reads from the node itself; the projection has to be
+    # reduced to that node before the check, or it falls through to a
+    # variable lookup.
+    text = _framac_contract("""t 0
+task fc_pair_len_lit(s: seq) returns (r: int)
+  ensures r == len((s, [1, 2]).1)
+{
+  r := 2;
+}
+""")
+    assert "(\\result == 2)" in text, text
+
+
+def test_index_of_a_written_pair_sequence_component():
+    text = _framac_contract("""t 0
+task fc_pair_at(s: seq, u: seq) returns (r: int)
+  requires len(s) > 0
+  ensures r == (s, u).0[0]
+{
+  r := s[0];
+}
+""")
+    assert any("ensures" in ln and "s[" in ln for ln in text.splitlines()), text
+
+
+def test_equality_of_a_written_pair_sequence_component_with_a_sequence():
+    text = _framac_contract("""t 0
+task fc_pair_seq_eq(s: seq, u: seq) returns (r: int)
+  ensures (s, u).0 == s
+{
+  r := 0;
+}
+""")
+    assert any("ensures" in ln and "s_n" in ln for ln in text.splitlines()), text

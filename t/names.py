@@ -237,6 +237,20 @@ def _declared_in(node) -> set[str]:
             q = node.get(kind)
             if isinstance(q, dict) and "var" in q:
                 out.add(q["var"])
+        # A comprehension's binder, a parallel loop's index, a for loop's
+        # variables and a lambda's parameters are binders too.
+        c = node.get("comp")
+        if isinstance(c, dict) and isinstance(c.get("var"), str):
+            out.add(c["var"])
+        p = node.get("par")
+        if isinstance(p, dict) and isinstance(p.get("var"), str):
+            out.add(p["var"])
+        f = node.get("for")
+        if isinstance(f, dict):
+            out |= set(f.get("names") or [])
+        lam = node.get("lam")
+        if isinstance(lam, dict):
+            out |= set(lam.get("vars") or [])
         m = node.get("match")
         if isinstance(m, dict):
             # SPEC.md "Datatypes (v2): fields": an arm's binders name its fields
@@ -313,14 +327,18 @@ def _rename_walk(node, mapping: dict[str, str]):
     if not isinstance(node, dict):
         return node
     if "var" in node:
+        # Every other key of the node is walked too: a comprehension or a
+        # parallel loop is a `var` node with its own seq/lo/hi/cond/body.
+        # The node keeps its own key order: surface.py reads the first key to tell the kind of node.
         v = node["var"]
         if isinstance(v, dict):
             new_v = dict(v)
             new_v["name"] = mapping.get(v["name"], v["name"])
             if "init" in new_v:
                 new_v["init"] = _rename_walk(new_v["init"], mapping)
-            return {**node, "var": new_v}
-        return {**node, "var": mapping.get(v, v)}
+        else:
+            new_v = mapping.get(v, v)
+        return {k: (new_v if k == "var" else _rename_walk(x, mapping)) for k, x in node.items()}
     if "assign" in node:
         tgt, expr = node["assign"]
         return {**node, "assign": [mapping.get(tgt, tgt),
@@ -329,6 +347,24 @@ def _rename_walk(node, mapping: dict[str, str]):
         tgt, expr = node["return"]
         return {**node, "return": [mapping.get(tgt, tgt),
                                    _rename_walk(expr, mapping)]}
+    if "aset" in node and isinstance(node["aset"], list):
+        # SPEC.md "Heap (v1)": `a[i] := e` names the array `a` first
+        tgt, *rest = node["aset"]
+        return {**node, "aset": [mapping.get(tgt, tgt) if isinstance(tgt, str) else tgt,
+                                 *(_rename_walk(x, mapping) for x in rest)]}
+    if "for" in node and isinstance(node["for"], dict):
+        # a for loop's own variables, then its range, sequence and body
+        f = node["for"]
+        return {**node, "for": {**{k: _rename_walk(x, mapping) for k, x in f.items()
+                                   if k != "names"},
+                                **({"names": [mapping.get(n, n) for n in f["names"]]}
+                                   if "names" in f else {})}}
+    if "lam" in node and isinstance(node["lam"], dict):
+        # a lambda's parameters, then its body
+        lam = node["lam"]
+        return {**node, "lam": {**{k: _rename_walk(x, mapping) for k, x in lam.items()
+                                   if k != "vars"},
+                                "vars": [mapping.get(x, x) for x in lam["vars"]]}}
     if "forall" in node or "exists" in node:
         kind = "forall" if "forall" in node else "exists"
         q = dict(node[kind])
@@ -456,6 +492,8 @@ def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
     if "decreases" in task:
         new_task["decreases"] = _rename_walk(task["decreases"], mapping)
     new_task["body"] = _rename_walk(body, mapping)
+    if "modifies" in task:                 # the arrays the task may write (SPEC.md "Heap (v1)")
+        new_task["modifies"] = [mapping.get(x, x) for x in task["modifies"]]
     return new_task, mapping
 
 
@@ -497,7 +535,12 @@ def remap_witness(witness: dict | None, mapping: dict[str, str]) -> dict | None:
     Ctx/Lower/env at all."""
     if not witness or not mapping:
         return witness
-    return {(mapping[k] if k in mapping else k): v for k, v in witness.items()}
+    out = {(mapping[k] if k in mapping else k): v for k, v in witness.items()}
+    # The expression an undefined-ensures witness names (`_expr`) is read
+    # against the renamed task too, so its variables are renamed as well.
+    if isinstance(out.get("_expr"), dict):
+        out["_expr"] = _rename_walk(out["_expr"], mapping)
+    return out
 
 
 def rename_comment(mapping: dict[str, str]) -> str:

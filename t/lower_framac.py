@@ -4064,6 +4064,7 @@ def seq_var(e: dict, env: dict) -> str:
     note below `assigned_names`), which every caller of `seq_var` renders
     by checking the variable's OWN type, not by this function returning
     anything different."""
+    e = _written_pair_part(e)
     if "var" in e:
         t = env.get(e["var"])
         if t == "seq" or is_nested_seq_type(t):
@@ -4168,6 +4169,7 @@ def _seq_len_render(e: dict, ctx) -> str:
     rendering since ACSL terms are logic, not memory, unlike a slice
     materialized into an OUTPUT buffer (`seq_assign_lines`'s `slice`
     case), which is real pointer arithmetic over real memory."""
+    e = _written_pair_part(e)
     if e.get("op") == "seq":
         # SEQ VALUE, executable position, item 1 (literal), 2026-09-11
         # (framac-seq): `len([e0, ..., en-1])` in ACSL TERM position
@@ -4519,6 +4521,7 @@ def term(e: dict, ctx: Ctx) -> str:
     """ACSL term. int-typed terms are `integer`-valued; bool-typed terms are
     ACSL boolean terms (comparisons / && / || / ! coerce in term position,
     measured on the count spec_fun's guard)."""
+    e = _written_pair_part(e)
     if "int" in e:
         return str(e["int"])
     if "bool" in e:
@@ -4947,6 +4950,7 @@ def _dt_eq_acsl(x: str, e: dict, d: str, ctx) -> str:
 
 def pred(e: dict, ctx: Ctx) -> str:
     """ACSL predicate (for requires/ensures/invariants/asserts/lemmas)."""
+    e = _written_pair_part(e)
     if "field" in e or "_dtf" in e:
         return term(e, ctx)                              # a bool field, `!= 0`
     if "match" in e:
@@ -5209,6 +5213,23 @@ def _pair_seq_type(t) -> bool:
     the shape `_pair_field_c` refuses a struct field for and
     `_pair_flat` below encodes by FLATTENING instead."""
     return isinstance(t, dict) and "pair" in t and "seq" in t["pair"]
+
+
+def _written_pair_part(e):
+    """`e` with each projection of a written pair replaced by the component
+    it selects: `fst(pair(x, y))` is `x` and `snd(pair(x, y))` is `y`. A pair
+    node has no ACSL term of its own, but its projections are ordinary terms,
+    predicates and sequences, so the projection stands for its component
+    wherever one of those can occur. The loop reduces a pair nested in a
+    component too. Any other node is returned unchanged."""
+    while isinstance(e, dict) and e.get("op") in ("fst", "snd"):
+        args = e.get("args") or []
+        if len(args) == 1 and isinstance(args[0], dict) \
+                and args[0].get("op") == "pair" and len(args[0].get("args") or []) == 2:
+            e = args[0]["args"][0 if e["op"] == "fst" else 1]
+        else:
+            break
+    return e
 
 
 def _pair_flat(e: dict, env: dict):
@@ -11620,12 +11641,12 @@ def _comp_refusal(task: dict, body: list) -> None:
     stmts(body)
 
 
-def lower(task: dict, body: list, witness: dict | None = None,
-          _unit: dict | None = None) -> str:
-    # the task's datatype declarations, for the module-level helpers, for exactly this call
-    if _unit is not None:
-        return _lower(task, body, witness, _unit)
-    prev, prev_flat, prev_ro = dict(_DTS), dict(_DT_FLAT), set(_RO_SEQ)
+def _register_tables(task: dict) -> None:
+    """Load the module-level tables the Frama-C helpers read for one task:
+    `_DTS` (datatype declarations by name), `_RO_SEQ` (the inputs no code
+    writes) and `_DT_FLAT` (the datatype parameters that flatten). All three
+    are keyed by the task's own spelling, so they are loaded again after a
+    rename."""
     _DTS.clear()
     _DTS.update({d["name"]: d for d in task.get("datatypes", [])})
     # the inputs no code writes (a seq parameter is a value; an array outside `modifies`)
@@ -11635,6 +11656,18 @@ def lower(task: dict, body: list, witness: dict | None = None,
     _DT_FLAT.clear()
     _DT_FLAT.update({p["name"]: _dt_of(p["type"]) for p in task["params"]
                      if _dt_of(p["type"]) is not None and _dt_flattens(_dt_of(p["type"]))})   # the landing
+
+
+def lower(task: dict, body: list, witness: dict | None = None,
+          _unit: dict | None = None) -> str:
+    # the task's datatype declarations, for the module-level helpers, for exactly this call
+    if _unit is not None:
+        return _lower(task, body, witness, _unit)
+    # the `\let` counter starts again for every task, so a task lowers to the
+    # same text whatever was lowered before it in this process
+    _OLD_N[0] = 0
+    prev, prev_flat, prev_ro = dict(_DTS), dict(_DT_FLAT), set(_RO_SEQ)
+    _register_tables(task)
     try:
         return _lower(task, body, witness, _unit)
     finally:
@@ -11716,6 +11749,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
     witness = t_names.remap_witness(witness, renames)
+    if renames:
+        _register_tables(task)   # the tables were loaded under the spelling before the rename
     name, ret = task["name"], task["returns"][0]["name"]
     rett = task["returns"][0]["type"]
     # FRAMAC-CAPACITY, 2026-09-15: fold a plain seq-typed local whose only
