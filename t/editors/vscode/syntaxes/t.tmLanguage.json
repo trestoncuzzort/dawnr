@@ -62,7 +62,7 @@
         },
         {
           "name": "storage.type.t",
-          "match": "\\b(int|bool|seq|set|map|real)\\b"
+          "match": "\\b(int|bool|seq|set|map|real|ref|table)\\b"
         }
       ]
     },
@@ -100,6 +100,10 @@
         {
           "name": "constant.language.boolean.t",
           "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "constant.language.null.t",
+          "match": "\\b(null)\\b"
         }
       ]
     },

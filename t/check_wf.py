@@ -89,6 +89,19 @@ RULES: dict[str, str] = {
     "call-arity": "a call's arity must match the callee's params (Gate 3)",
     "call-unknown": "call names a declared spec_fun or the task's own name (Gate 3)",
     "cmp-int": "< <= > >= compare two ints or two reals (Gate 1; Exact rationals)",
+    "ref-place": "ref is a type of a parameter, a return, a local or a spec_fun result, alone or as seq<ref>, and "
+                 "part of no other type (Memory (v1))",
+    "ref-read": "f[p] on a table wants p to be a ref (Memory (v1))",
+    "ref-quant": "no quantifier ranges over refs; one over a seq of them does, by index (Memory (v1))",
+    "table-place": "a table is a parameter of the task, a method, a spec_fun or a lemma, nothing else (Memory (v1))",
+    "table-value": "a table is read (f[p]), read at entry (old(f)[p]) or passed to a parameter of its type; it is "
+                   "not compared, stored or assigned whole (Memory (v1))",
+    "table-write": "f[p] := e writes a table parameter of the task named in modifies, at a ref, a value of the "
+                   "table's row type (Memory (v1))",
+    "table-method": "a method that modifies a table is not supported yet (Memory (v1))",
+    "table-call": "a task that modifies a table does not call itself (Memory (v1))",
+    "unchanged": "unchanged f except p, q and unchanged f except in s name a table parameter, refs or a seq<ref>, in "
+                 "an ensures or a loop invariant of the task (Memory (v1))",
     "comp-seq": "a comprehension ranges over a seq or an int range [lo, hi) (Comprehensions)",
     "comp-cond": "a comprehension's condition is bool (Comprehensions)",
     "rat-literal": "a real literal is n/d in lowest terms with a finite decimal expansion (Exact rationals)",
@@ -275,12 +288,14 @@ class _Errs(list):
     None, `_e` appends plain strings (today's behaviour, unchanged); when
     it is a dict, `_e` appends WfError objects."""
 
-    __slots__ = ("positions", "file")
+    __slots__ = ("positions", "file", "lowered")
 
     def __init__(self, positions=None, file="<string>"):
         super().__init__()
         self.positions = positions
         self.file = file
+        # True while typing an expression a lowering has rewritten, which may hold t_rd, t_wr and frame nodes
+        self.lowered = False
 
 
 def _e(errs: "_Errs", node, msg: str, rule: str) -> None:
@@ -296,10 +311,12 @@ def _e(errs: "_Errs", node, msg: str, rule: str) -> None:
     module-level `_e(errs, msg, rule)` always appended -- `node` is looked
     at only inside the `errs.positions is not None` branch, so it is dead
     weight in that mode and callers need not have marked their tasks."""
-    if errs.positions is None:
+    # A plain list (metamorphic.py's typer passes one) has no positions map, so it reads as None here.
+    positions = getattr(errs, "positions", None)
+    if positions is None:
         errs.append(f"{msg} [SPEC: {RULES[rule]}]")
         return
-    pos = errs.positions.get(id(node))
+    pos = positions.get(id(node))
     line, col = pos if pos is not None else (None, None)
     errs.append(WfError(msg, rule, errs.file, line, col))
 
@@ -374,6 +391,8 @@ def _valid_type(t, dtypes=frozenset()) -> bool:
     else (an unknown string, a malformed dict), here rather than as a KeyError three checks later."""
     if t in BASE_TYPES or t == "set":
         return True
+    if t in ("ref", "table") or t == {"table": "ref"}:
+        return True        # SPEC.md "Memory (v1)": where they may appear is `ref-place` and `table-place`'s question
     if t == "array":
         return True        # SPEC.md "Heap (v1)": where it may appear is `array-param-only`'s question, asked once
     if not (isinstance(t, dict) and len(t) == 1):
@@ -389,6 +408,30 @@ def _valid_type(t, dtypes=frozenset()) -> bool:
     if kind == "tuple":
         return isinstance(inner, list) and len(inner) >= 3 and all(_valid_type(c, dtypes) for c in inner)
     return kind == "datatype" and isinstance(inner, str) and inner in dtypes
+
+
+def is_table(t) -> bool:
+    """A table type, `table` or `table<ref>` (SPEC.md "Memory (v1)")."""
+    return t == "table" or t == {"table": "ref"}
+
+
+def table_row(t) -> str:
+    """What one entry of a table of type t holds."""
+    return "int" if t == "table" else "ref"
+
+
+def _mentions_memory(t, word: str) -> bool:
+    """Whether the type t has `word` ("ref" or "table") anywhere in it."""
+    if t == word:
+        return True
+    if isinstance(t, dict):
+        return word in t or any(_mentions_memory(v, word) for k, v in t.items() if k != "datatype")
+    return isinstance(t, list) and any(_mentions_memory(v, word) for v in t)
+
+
+def _ref_well_placed(t) -> bool:
+    """ref alone or as seq<ref>, or a table type, whose ref rows are its own; no other type holds a ref."""
+    return t in ("ref", {"seq": "ref"}) or is_table(t) or not _mentions_memory(t, "ref")
 
 
 def _is_seq(t) -> bool:
@@ -489,6 +532,43 @@ def _ty_hof(e, op, args, env, funs, dtypes, ver, errs, bound):
 
 
 def _ty(e, env, funs, dtypes, ver, errs, bound, expect=None):
+    """The type of e (`_ty_node`), refusing a ref built into a set, a map, a tuple or another seq."""
+    t = _ty_node(e, env, funs, dtypes, ver, errs, bound, expect)
+    if isinstance(t, dict) and not _ref_well_placed(t):
+        _e(errs, e, f"a value of type {t!r} holds a ref", "ref-place")
+        return None
+    return t
+
+
+def _ty_memory(e, env, funs, dtypes, ver, errs, bound):
+    """`null`, `unchanged`, and the three forms a lowering rewrites reads, writes and `unchanged` into."""
+    if "null" in e:
+        if ver == 0:
+            _e(errs, e, "null in a v0 task", "v0-frozen")
+        return "ref"
+    if "unchanged" in e:
+        u = e["unchanged"]
+        if not (isinstance(u, dict) and set(u) in ({"table", "except"}, {"table", "in"})):
+            _e(errs, e, "unchanged is {table, except} or {table, in}", "unchanged")
+            return "bool"
+        if not is_table(env.get(u["table"])):
+            _e(errs, e, f"unchanged {u['table']}: not a table in scope", "unchanged")
+        if "in" in u:
+            st = _ty(u["in"], env, funs, dtypes, ver, errs, bound, {"seq": "ref"})
+            if st != {"seq": "ref"}:
+                _e(errs, e, f"unchanged ... except in s wants a seq<ref>, found {st!r}", "unchanged")
+        else:
+            if not u["except"]:
+                _e(errs, e, "unchanged ... except names at least one ref", "unchanged")
+            for x in u["except"]:
+                xt = _ty(x, env, funs, dtypes, ver, errs, bound)
+                if xt != "ref":
+                    _e(errs, e, f"unchanged ... except wants refs, found {xt!r}", "unchanged")
+        return "bool"
+    return None
+
+
+def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
     """Type of e in env, or None; appends to errs. env maps name -> type.
 
     `expect`, added for SPEC.md "Nested sequences" (2026-09-10): the
@@ -533,6 +613,11 @@ def _ty(e, env, funs, dtypes, ver, errs, bound, expect=None):
         return t
     if "old" in e:
         return _ty(e["old"], env, funs, dtypes, ver, errs, bound, expect)   # SPEC.md "Heap (v1)": where is old-position
+    if "null" in e or "unchanged" in e:
+        return _ty_memory(e, env, funs, dtypes, ver, errs, bound)
+    # A plain list has no `lowered` flag and reads as False, the same as an _Errs built by check_wf.
+    if "frame" in e and getattr(errs, "lowered", False):
+        return "bool"
     if ("ite" in e or "forall" in e or "exists" in e or "call" in e
             or "ctor" in e or "match" in e):
         if ver == 0:
@@ -687,6 +772,8 @@ def _ty(e, env, funs, dtypes, ver, errs, bound, expect=None):
                 el = rt.get("set", rt.get("seq"))
             else:
                 _e(errs, e, f"quantifier range is not a set or a seq: {rt!r}", "quant-range")
+            if el == "ref":
+                _e(errs, e, "a quantifier over the elements of a seq<ref>; quantify over its indices", "ref-quant")
         else:
             for side in ("lo", "hi"):
                 if _ty(q[side], env, funs, dtypes, ver, errs, bound) != "int":
@@ -712,6 +799,9 @@ def _ty(e, env, funs, dtypes, ver, errs, bound, expect=None):
         _e(errs, e, "a lambda outside the function argument of fold, sort_by, max_by or min_by", "lambda-position")
         return None
     op = e["op"]
+    if getattr(errs, "lowered", False) and op in ("t_rd", "t_wr"):
+        ts = [_ty(a, env, funs, dtypes, ver, errs, bound) for a in e["args"]]
+        return "int" if op == "t_rd" else ts[0]
     ok = V0_OPS if ver == 0 else V1_OPS
     if op not in ok:
         _e(errs, e, f"operator {op!r} not in v{ver}", "op-unknown")
@@ -799,6 +889,11 @@ def _ty(e, env, funs, dtypes, ver, errs, bound, expect=None):
         if ts[2] != vt and not _empty_display(args[2], ts[2], vt):
             _e(errs, e, f"m[k := v] wants a value of the map's value type {vt!r}, found {ts[2]!r}", "map-types")
         return ts[0]
+    if op == "at" and is_table(ts[0]):
+        # SPEC.md "Memory (v1)": f[p], a read; `p != null` is the lowerings' and the interpreter's obligation
+        if ts[1] != "ref":
+            _e(errs, e, f"f[p] on a table wants a ref, found {ts[1]!r}", "ref-read")
+        return table_row(ts[0])
     if op == "at":
         # SPEC.md "Compositional types (v1)": at(s, i) on a seq<T> gives a T (an int on a plain seq, a row on a
         # seq<seq>, a pair on a seq of pairs).
@@ -1154,6 +1249,7 @@ def expression_type(expr: dict, variables: dict, functions: dict | None = None,
     name) rather than silently typed against some other task's declarations.
     """
     errors = _Errs(positions, file)
+    errors.lowered = True
     result = _ty(expr, variables, functions or {}, datatypes or {}, 1, errors, set(), expected)
     return result, errors
 
@@ -1269,6 +1365,7 @@ def check_wf(task: dict, positions: dict | None = None,
     # SPEC.md "Heap (v1)" (PREDICT T46): an array parameter reads as a seq, its contents; writes are `aset`
     penv = {p["name"]: ("seq" if p["type"] == "array" else p["type"]) for p in task["params"]}
     _check_heap(task, errs)
+    _check_memory(task, errs)
     # v0 is int only (SPEC.md v0; `bool` and `seq` are v1 types), for the return as for the parameters: a `t 0`
     # task returning bool passed this check and the Verus and Rocq v0 lowerings emitted it as int (2026-10-03)
     if ver == 0 and any(t != "int" for t in list(penv.values()) + [r["type"] for r in task["returns"]]):
@@ -1368,6 +1465,9 @@ def check_wf(task: dict, positions: dict | None = None,
     benv = dict(eenv)
     if any(p["type"] == "array" for p in task["params"]):
         benv[HEAP_KEY] = ({p["name"] for p in task["params"] if p["type"] == "array"}, set(task.get("modifies", [])))
+    if any(is_table(p["type"]) for p in task["params"]):
+        benv[TABLE_KEY] = ({p["name"]: table_row(p["type"]) for p in task["params"] if is_table(p["type"])},
+                           set(task.get("modifies", [])))
     _check_stmts(task["body"], benv, bfuns, dtypes, ver, errs, {ret["name"]},
                  lemmas=lsigs)
     _check_returns(task["body"], ret["name"], errs)
@@ -1442,7 +1542,11 @@ def _check_method(m, i, task, funs, earlier_sigs, mnames, dtypes, ver, errs,
         bfuns[name] = {"params": m["params"], "result": r["type"],
                        "body": None, "decreases": None, "_method": True}
     _check_call_positions(m["body"], here, errs)
-    _check_stmts(m["body"], dict(eenv), bfuns, dtypes, ver, errs, {r["name"]},
+    menv = dict(eenv)
+    if any(is_table(p["type"]) for p in m["params"]):
+        # a method only reads its tables: no names it may write
+        menv[TABLE_KEY] = ({p["name"]: table_row(p["type"]) for p in m["params"] if is_table(p["type"])}, None)
+    _check_stmts(m["body"], menv, bfuns, dtypes, ver, errs, {r["name"]},
                  lemmas=lemmas)
     _check_returns(m["body"], r["name"], errs)
 
@@ -1689,6 +1793,8 @@ def _returns_somewhere(body: list) -> bool:
 
 
 HEAP_KEY = "\x00heap"     # SPEC.md "Heap (v1)": (array parameters, modifies), carried in a body's env
+# SPEC.md "Memory (v1)": (table name -> row type, modifies or None in a method), carried in a body's env
+TABLE_KEY = "\x00tables"
 
 
 def _has_array(t) -> bool:
@@ -1702,9 +1808,11 @@ def _has_array(t) -> bool:
 
 
 def _olds(x, inside=False):
-    """(old nodes, an old nested inside another) in x."""
+    """(old nodes, an old nested inside another) in x. `unchanged` reads the entry state too, so it counts as one."""
     n, nested = 0, False
     if isinstance(x, dict):
+        if "unchanged" in x:
+            return 1, inside or _olds(list(x["unchanged"].values()), True)[1]
         if "old" in x:
             n, nested = 1, inside
             m, nn = _olds(x["old"], True)
@@ -1827,12 +1935,13 @@ def _check_heap(task, errs) -> None:
         if _has_array(t):
             _e(errs, node, f"an array as a {what}: an array is a task parameter only", "array-param-only")
     arrays = {p["name"] for p in task["params"] if p["type"] == "array"}
+    tables = {p["name"] for p in task["params"] if is_table(p["type"])}
     mods = task.get("modifies")
     if mods is not None:
         seen = set()
         for n in mods:
-            if n not in arrays or n in seen:
-                _e(errs, task, f"modifies {n}: not an array parameter, or named twice", "modifies-array")
+            if (n not in arrays and n not in tables) or n in seen:
+                _e(errs, task, f"modifies {n}: not an array or table parameter, or named twice", "modifies-array")
             seen.add(n)
     # old: in an ensures and a loop invariant, never nested
     bad = _olds([task.get("requires", []), task.get("spec_funs", []), task.get("methods", []),
@@ -1856,15 +1965,112 @@ def _check_heap(task, errs) -> None:
                 k += _olds(st)[0]
         return k
     if bad or body_olds(task.get("body")):
-        _e(errs, task, "old(...) outside an ensures or a loop invariant", "old-position")
+        _e(errs, task, "old(...) or unchanged outside an ensures or a loop invariant", "old-position")
     if _olds([task.get("ensures", []), task.get("body", [])])[1]:
         _e(errs, task, "old(...) nested inside another old", "old-position")
+
+
+def _table_values(x, tables: set, allowed: bool, errs) -> None:
+    """Every place a table's name stands as a value: only the base of a read, an argument of a call, or either of
+    those through old(...)."""
+    if isinstance(x, list):
+        for v in x:
+            _table_values(v, tables, False, errs)
+        return
+    if not isinstance(x, dict):
+        return
+    if set(x) == {"var"} and isinstance(x["var"], str):
+        if x["var"] in tables and not allowed:
+            _e(errs, x, f"the table {x['var']} used as a value", "table-value")
+        return
+    if "old" in x:
+        _table_values(x["old"], tables, allowed, errs)
+    elif x.get("op") == "at" and len(x.get("args", [])) == 2:
+        _table_values(x["args"][0], tables, True, errs)
+        _table_values(x["args"][1], tables, False, errs)
+    elif isinstance(x.get("call"), dict) or isinstance(x.get("lemma"), dict):
+        for a in (x.get("call") or x.get("lemma")).get("args", []):
+            _table_values(a, tables, True, errs)
+    else:
+        for v in x.values():
+            _table_values(v, tables, False, errs)
+
+
+def _check_memory(task, errs) -> None:
+    """SPEC.md "Memory (v1)": where `ref` and the table types may stand, and that a table is never a value."""
+    params, others = [], [("return", r["type"], r) for r in task["returns"]]
+    units = [task] + [u for k in ("spec_funs", "methods", "lemmas") for u in task.get(k, [])]
+    for u in units:
+        params += [(q["type"], q) for q in u.get("params", [])]
+    for f in task.get("spec_funs", []):
+        others.append(("spec_fun result", f["result"], f))
+    for m in task.get("methods", []):
+        others += [("method return", q["type"], q) for q in m.get("returns", [])]
+    for d in task.get("datatypes", []):
+        for c in (d.get("ctors") or []) if isinstance(d, dict) else []:
+            for f in (c.get("fields") or []) if isinstance(c, dict) else []:
+                if isinstance(f, dict):
+                    ft = f.get("type")
+                    if _mentions_memory(ft, "ref") or _mentions_memory(ft, "table"):
+                        _e(errs, d, f"a datatype field of type {ft!r}", "ref-place")
+
+    def locals_(x):
+        if isinstance(x, dict):
+            if "var" in x and isinstance(x["var"], dict):
+                others.append(("local", x["var"].get("type"), x))
+            for v in x.values():
+                locals_(v)
+        elif isinstance(x, list):
+            for v in x:
+                locals_(v)
+    locals_([task.get("body", [])] + [u.get("body", []) for u in units[1:] if "returns" in u or "ensures" in u])
+    for t, node in params:
+        if _mentions_memory(t, "table") and not is_table(t):
+            _e(errs, node, f"a parameter of type {t!r}: a table is a parameter's whole type", "table-place")
+        elif not _ref_well_placed(t):
+            _e(errs, node, f"a parameter of type {t!r}", "ref-place")
+    for what, t, node in others:
+        if _mentions_memory(t, "table"):
+            _e(errs, node, f"a table as a {what}", "table-place")
+        elif not _ref_well_placed(t):
+            _e(errs, node, f"a {what} of type {t!r}", "ref-place")
+    for u in units:
+        tables = {p["name"] for p in u.get("params", []) if is_table(p["type"])}
+        if not tables:
+            continue
+        for part in (u.get(k) for k in ("requires", "ensures", "decreases", "body")):
+            if part is not None:
+                _table_values(part, tables, False, errs)
+    if any("modifies" in m for m in task.get("methods", [])):
+        _e(errs, task, "a method states modifies", "table-method")
+    written = [n for n in task.get("modifies", []) if any(p["name"] == n and is_table(p["type"])
+                                                          for p in task["params"])]
+    if written and _self_calls(task.get("body", []), task["name"]):
+        _e(errs, task, f"the task modifies {written[0]} and calls itself", "table-call")
 
 
 def _check_stmts(body, env, funs, dtypes, ver, errs, assignable, lemmas=None,
                  in_lemma=False, loop_depth=0):
     lemmas = {} if lemmas is None else lemmas
     for s in body:
+        tables, written = env.get(TABLE_KEY, ({}, set()))
+        if "aset" in s and s["aset"][0] in tables:
+            # SPEC.md "Memory (v1)": f[p] := e
+            n, i, e = s["aset"]
+            if written is None:
+                _e(errs, s, f"{n}[...] := in a method: a method that modifies a table", "table-method")
+            elif n not in written:
+                _e(errs, s, f"{n}[...] := writes the table {n}, which modifies does not name", "table-write")
+            it = _ty(i, env, funs, dtypes, ver, errs, set())
+            if it != "ref":
+                _e(errs, s, f"{n}[...] := wants a ref, found {it!r}", "table-write")
+            vt = _ty(e, env, funs, dtypes, ver, errs, set(), tables[n])
+            if vt != tables[n]:
+                _e(errs, s, f"{n}[...] := writes a {vt!r} into a table of {tables[n]}", "table-write")
+            continue
+        if "assign" in s and s["assign"][0] in tables:
+            _e(errs, s, f"assign to the table {s['assign'][0]} whole", "table-value")
+            continue
         if "aset" in s:
             # SPEC.md "Heap (v1)" (PREDICT T46)
             n, i, e = s["aset"]

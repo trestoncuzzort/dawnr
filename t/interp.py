@@ -132,14 +132,62 @@ class LamV:
 OLD_KEY = "\x00old"     # SPEC.md "Heap (v1)": the entry contents of the arrays, for old(e)
 
 
+def is_table_type(t) -> bool:
+    """`table` or `table<ref>` (SPEC.md "Memory (v1)")."""
+    return t == "table" or t == {"table": "ref"}
+
+
 def heap_arrays(task: dict) -> list:
-    """The array parameters (SPEC.md "Heap (v1)"), in declaration order."""
-    return [p["name"] for p in task["params"] if p["type"] == "array"]
+    """The parameters passed by reference, arrays (SPEC.md "Heap (v1)") and tables (SPEC.md "Memory (v1)"), in
+    declaration order."""
+    return [p["name"] for p in task["params"] if p["type"] == "array" or is_table_type(p["type"])]
 
 
 def heap_mods(task: dict) -> list:
-    """The arrays a run's observable result includes: those named in `modifies`."""
+    """The arrays and tables a run's observable result includes: those named in `modifies`."""
     return list(task.get("modifies", []))
+
+
+@dataclass(frozen=True)
+class Ref:
+    """A reference (SPEC.md "Memory (v1)"). Its number is never visible to a task: refs only compare for equality
+    and address tables. It is not an int, so nothing can mix the two up."""
+    n: int
+
+
+NULL = Ref(0)
+
+
+@dataclass(frozen=True)
+class Table:
+    """A total map from refs, as a default and the finitely many refs that hold something else. `items` is sorted
+    by ref and never holds the default, so equal maps are equal values."""
+    default: object
+    items: tuple = ()
+
+    @staticmethod
+    def of(default, entries: dict) -> "Table":
+        return Table(default, tuple(sorted(((k, v) for k, v in entries.items() if v != default),
+                                           key=lambda kv: kv[0].n)))
+
+    def get(self, k):
+        for key, v in self.items:
+            if key == k:
+                return v
+        return self.default
+
+    def put(self, k, v) -> "Table":
+        entries = dict(self.items)
+        entries[k] = v
+        return Table.of(self.default, entries)
+
+    def same_outside(self, other: "Table", excluded) -> bool:
+        """Whether the two hold the same at every ref outside `excluded`. There are unboundedly many refs, so two
+        defaults that differ make them differ."""
+        if self.default != other.default:
+            return False
+        keys = {k for k, _ in self.items} | {k for k, _ in other.items}
+        return all(self.get(k) == other.get(k) for k in keys if k not in excluded)
 
 
 class LoopExit(Exception):
@@ -811,6 +859,21 @@ def ev(e: dict, env: dict, funs: dict, st: St):
         if o is None:
             raise Budget("old(...) outside a task run that recorded its entry state")
         return ev(e["old"], {**env, **o}, funs, st)
+    if "null" in e:
+        return NULL
+    if "unchanged" in e:
+        # SPEC.md "Memory (v1)": the table equals its entry contents outside the exceptions, which read every table
+        # at entry and every other name as it is now
+        u = e["unchanged"]
+        o = env.get(OLD_KEY)
+        if o is None:
+            raise Budget("unchanged outside a task run that recorded its entry state")
+        entry = {**env, **o}
+        if "in" in u:
+            excluded = set(ev(u["in"], entry, funs, st))
+        else:
+            excluded = {ev(x, entry, funs, st) for x in u["except"]}
+        return env[u["table"]].same_outside(o[u["table"]], excluded)
     if "ite" in e:
         c = e["ite"]
         return ev(c["then" if ev(c["cond"], env, funs, st) else "else"],
@@ -998,6 +1061,11 @@ def ev(e: dict, env: dict, funs: dict, st: St):
         return len(a[0])
     if op == "at":
         s, i = a
+        if isinstance(s, Table):
+            # SPEC.md "Memory (v1)": f[p], DEFINED IFF p != null
+            if i == NULL:
+                raise Undef("read through null", expr=e)
+            return s.get(i)
         if isinstance(s, MapV):
             # SPEC.md "Maps (v1)" (2026-10-06): m[k], DEFINED IFF k in m
             if not s.has(i):
@@ -1324,6 +1392,13 @@ def exec_body(body: list, env: dict, funs: dict, st: St, hook=None,
             cur = env[name]
             i = ev(ie, env, funs, st)
             v = ev(ve, env, funs, st)
+            if isinstance(cur, Table):
+                # SPEC.md "Memory (v1)": f[p] := v, DEFINED IFF p != null
+                if i == NULL:
+                    raise Undef("write through null", expr=s)
+                env[name] = cur.put(i, v)
+                emit("exit", location, returned=False)
+                continue
             if not 0 <= i < len(cur):
                 raise Undef(f"{name}[{i}] := outside [0,{len(cur)})", expr=s)
             env[name] = tuple(cur[:i]) + (v,) + tuple(cur[i + 1:])
@@ -1662,7 +1737,12 @@ def ladders(task: dict) -> dict:
           # SPEC.md "Finite sets" (2026-09-27): the seq ladder's tuples
           # read as sets, duplicates collapsed, so the near corner (the
           # empty set, then the singletons) comes first as it does for seqs.
-          "set": tuple(_dedup([frozenset(t) for t in seqs]))}
+          "set": tuple(_dedup([frozenset(t) for t in seqs])),
+          # SPEC.md "Memory (v1)": null and a few refs; a few tables of each row type, for a name that no built
+          # world covers
+          "ref": (NULL, Ref(1), Ref(2), Ref(3)),
+          "table": (Table(0), Table(1), Table.of(0, {Ref(1): 1, Ref(2): 2})),
+          "table<ref>": (Table(NULL), Table.of(NULL, {Ref(1): Ref(2)}), Table.of(NULL, {Ref(1): Ref(1)}))}
     # SPEC.md "Datatypes (v1)" (2026-09-27): a datatype's domain is finite
     # and small by construction (it is exactly its declared constructors,
     # v1's enum shape carrying no fields), so, unlike int/seq/set, the
@@ -1891,6 +1971,8 @@ def _ladder(lad: dict, ty) -> tuple:
     nested-seq type in v1, so one ladder serves every param, return and
     local of it in a task."""
     if isinstance(ty, dict):
+        if "table" in ty:
+            return lad["table<ref>"]
         if "pair" in ty:
             t1, t2 = ty["pair"]
             return tuple(_dedup([Pair(a, b) for a, b in
@@ -1952,10 +2034,75 @@ def _shell(lists: list, limit: int):
                 return
 
 
+# The paths the worlds of a task with tables are built from: distinct refs, shortest first.
+WORLD_PATHS = ((Ref(1), Ref(2)), (Ref(1), Ref(2), Ref(3)), (Ref(1),), (), (Ref(3), Ref(1), Ref(2)),
+               (Ref(1), Ref(2), Ref(3), Ref(4)))
+FRESH_REF = Ref(9)           # on none of the paths
+
+
+def _links(path: tuple, end) -> Table:
+    """The table<ref> that chains `path` and ends in `end`."""
+    return Table.of(NULL, {p: q for p, q in zip(path, path[1:] + (end,))})
+
+
+def _world_column(lad: dict, ty, path: tuple) -> tuple:
+    """The values a name of type ty takes in the world built on `path`. The first is the one a contract about a
+    linked path expects; the rest hold aliasing, null and cycles."""
+    head = path[0] if path else NULL
+    if ty == {"table": "ref"}:
+        tables = [_links(path, NULL), Table(NULL)]
+        if path:
+            tables += [_links(path, head), _links(path, path[-1]), _links(path, FRESH_REF),
+                       _links(tuple(reversed(path)), NULL), Table(head)]
+        return tuple(_dedup(tables))
+    if ty == "table":
+        lits = [v for v in lad["int"][:6]]
+        return tuple(_dedup([Table.of(0, {p: k + 1 for k, p in enumerate(path)}), Table(0),
+                             Table.of(-9, {p: -40 - k for k, p in enumerate(path)}),
+                             Table.of(0, {p: -(k + 1) for k, p in enumerate(path)}), Table(1),
+                             Table.of(7, {p: 3 * k - 4 for k, p in enumerate(path)})]
+                            + [Table.of(0, {p: v for p in path}) for v in lits]))
+    if ty == "ref":
+        return tuple(_dedup([head, NULL] + list(path[1:]) + [FRESH_REF, Ref(1)]))
+    if ty == {"seq": "ref"}:
+        return tuple(_dedup([path, (), path[:1] + (NULL,) + path[1:], path[1:], path[:-1], tuple(reversed(path)),
+                             path + path[:1]]))
+    return tuple(_ladder(lad, ty)[:8])
+
+
+def _worlds(task: dict, names: list, limit: int):
+    """Points for names among which there are tables: a path first, the tables, refs and ref sequences built from
+    it, one point of each world in turn. `requires` is checked by the caller, as written."""
+    lad = ladders(task)
+
+    def one(path):
+        yield from _shell([_world_column(lad, ty, path) for _, ty in names], limit)
+    worlds = [one(path) for path in WORLD_PATHS]
+    seen: set = set()
+    given = 0
+    while worlds and given < limit:
+        for w in list(worlds):
+            combo = next(w, None)
+            if combo is None:
+                worlds.remove(w)
+                continue
+            key = tuple(_tv(v) for v in combo)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield {n: v for (n, _), v in zip(names, combo)}
+            given += 1
+            if given >= limit:
+                return
+
+
 def domain(task: dict, names: list[tuple[str, str]],
            limit: int = MAX_POINTS):
     """All assignments to `names` (a list of (name, type)) from `task`'s
     ladders, capped at `limit` points in shell order."""
+    if any(is_table_type(ty) for _, ty in names):
+        yield from _worlds(task, names, limit)
+        return
     lad = ladders(task)
     lists = [_ladder(lad, ty) for _, ty in names]
     for combo in _shell(lists, limit):
@@ -1976,6 +2123,11 @@ def _t_text(x) -> str:
 
 
 def _j(v):
+    if isinstance(v, Ref):
+        return "null" if v == NULL else f"ref{v.n}"
+    if isinstance(v, Table):
+        # the default, then each ref that holds something else
+        return [["default", _j(v.default)]] + [[_j(k), _j(x)] for k, x in v.items]
     if isinstance(v, Fraction):
         # SPEC.md "Exact rationals (v1)": shown as n/d in lowest terms.
         return f"{v.numerator}/{v.denominator}"

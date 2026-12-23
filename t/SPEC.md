@@ -2892,6 +2892,56 @@ so a certificate can ground `a` and `old(a)`.
   - A task writing two arrays, or whose result type has no default value, refuses by name.
 - **The hand-back:** writes a Python list mutated in place.
 
+### Memory (v1): refs and tables
+
+One field of all objects of one kind is a map from references to values. A program that reads and writes objects
+through references is stated over such maps: the form of the Why3 gallery's in-place list reversal, with `modifies`
+and `old` as in "Heap (v1)" and Dafny.
+
+```
+ref                      // a reference: null, ==, !=, and use as an address; no int is one and none is an int
+table, table<ref>        // a total map from ref to int, or to ref
+seq<ref>                 // a sequence of refs
+null                     // {"null": true}
+f[p]                     // {"op": "at", "args": [f, p]}, a read;  DEFINED IFF p != null
+f[p] := e;               // {"aset": ["f", p, e]}, a write;        DEFINED IFF p != null and e defined
+old(f[p])   old(f)[p]    // the table at the task's entry
+unchanged f except p, q  // {"unchanged": {"table": "f", "except": [p, q]}}
+unchanged f except in s  // {"unchanged": {"table": "f", "in": s}}
+```
+
+- **A table is a parameter** of the task, a method, a spec_fun or a lemma, and nothing else (`table-place`). It is
+  read, read at entry, or passed on to a parameter of its type; it is never compared, stored or assigned whole
+  (`table-value`).
+- **`ref`** is a parameter, a local, a return, a spec_fun result, or the element of a `seq<ref>` (`ref-place`).
+- **Aliasing is equality of addresses.** After `f[p] := e`, `f[q]` is `e` for `q == p` and what it was for every other
+  `q`. Two table parameters are always two different maps: nothing relates them.
+- **Every address has a value,** so a read owes no more than `p != null`. The obligation stands wherever a divisor's
+  `!= 0` stands: in code, contracts, invariants, spec_funs, lemmas and methods.
+- **`modifies f`** says the task may write `f`. What stays the same is stated by `unchanged`, in an `ensures` or a loop
+  invariant: for every address outside the exceptions, `f[a] == old(f)[a]`. Table reads inside the exceptions are
+  taken at entry; other names have their current value. It binds as loosely as a quantifier. The exceptions are
+  evaluated whether or not any address needs them: `except in s[lo..hi]` owes `s` defined and
+  `0 <= lo <= hi <= len(s)` also over an empty range (`t_rng` in Dafny and F*, beside the frame).
+- **Quantifiers** range over ints. One over the refs of a sequence does it by index.
+- **Not yet:** allocation, free, a reference to a field, an element or a local, tables of sequences or floats, a
+  method that writes a table (`table-method`), a task that writes a table and calls itself (`table-call`), and a table
+  read inside a comprehension or a higher-order call.
+
+**The interpreter** keeps a table as a default and the finitely many refs that hold something else. The inputs of a
+task with tables are built around a path of distinct refs, the tables and ref sequences from it, with aliasing, null
+and cycles among them; `requires` is then checked as written. The twin ladder adds a dropped write and a write moved
+to another table; a wrong ref or a read of another table come from WRONG-VAR.
+
+**The lowerings** (`tshape.desugar_tables`). A ref is an int and null is 0, which no task can observe. A task that
+writes tables returns its result and their final contents; no certificate is written for a task with refs or tables.
+- **Dafny:** `int -> int`; `t_rd` and `t_wr` carry `requires p != 0`. Outputs as a tuple.
+- **Verus:** `spec_fn(int) -> int`; `p != 0` is owed through the definedness conditions, as a divisor's `!= 0` is.
+- **F\*:** `int -> int`; `t_rd` and `t_wr` take `p: int{p <> 0}`. Outputs as nested pairs.
+- **Lean:** `Int → Int`; `p ≠ 0` in the well-formedness theorems. A `seq<ref>` variable is read by the total function
+  `t_at`, its index owed. Outputs as nested pairs.
+- **SPARK, Frama-C, Rocq and the Python hand-back** refuse by name.
+
 ### Concurrency (v1): parallel loops
 
 Stated 2026-10-07 (PREDICT T47), NORTH-STAR.md's target 1, built on "Heap (v1)". A sensor pass (scale, clamp,

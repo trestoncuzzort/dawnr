@@ -259,6 +259,7 @@ KEYWORDS = {
     "break", "continue",   # SPEC.md "Early exits (v1)" (2026-10-06): the two loop exits
     "map",         # SPEC.md "Maps (v1)" (2026-10-06): the type map<K, V> and the display map[k := v, ...]
     "forall", "exists", "in", "len", "true", "false", "and", "or", "not",
+    "null",        # SPEC.md "Memory (v1)": the ref that addresses nothing
     "int", "bool", "seq",
     "real", "floor", "ceil",   # SPEC.md "Exact rationals (v1)" (2026-10-06): the type, and two
                                 # functions like len(x); real(x) is the conversion, by the type's name
@@ -585,6 +586,19 @@ class Parser:
             # only ever accepts a KEYWORD, so the name is read here first.
             name = self.eat("id", production="Type").text
             return self.mark(start, {"datatype": name})
+        if self.tok.kind == "id" and self.tok.text == "ref" and "ref" not in self.datatypes:
+            # SPEC.md "Memory (v1)": a reference. Contextual, as `array` is, and so is `table`
+            self.eat("id", production="Type")
+            return "ref"
+        if self.tok.kind == "id" and self.tok.text == "table" and "table" not in self.datatypes:
+            self.eat("id", production="Type")
+            if not self.opt("sym", "<"):
+                return "table"
+            inner = self.ptype()
+            self.eat("sym", ">", "Type")
+            if inner != "ref":
+                self.err(start, "a table holds ints, written table, or refs, written table<ref>", "Type")
+            return self.mark(start, {"table": "ref"})
         if self.tok.kind == "id" and self.tok.text in ("float", "float32") and self.tok.text not in self.datatypes:
             # SPEC.md "Floats (v1)" (2026-10-07, PREDICT T48): IEEE-754 binary64; "Floats (v1): binary32": binary32.
             # Contextual, as `array` is
@@ -803,6 +817,8 @@ class Parser:
                 if dec is not None:
                     self.err(wtok, "a method has at most one decreases")
                 dec = e
+        if self.at("id", "modifies"):
+            self.err(self.tok, "a method that modifies a table or an array is not supported yet")
         m["requires"] = requires
         m["ensures"] = ensures
         if dec is not None:
@@ -1178,6 +1194,23 @@ class Parser:
             self.production = "Expr"
             return self.mark(start, {"ite": {"cond": cond, "then": then,
                                              "else": els}})
+        if self.at_unchanged():
+            # SPEC.md "Memory (v1)": `unchanged f except p, q` and `unchanged f except in s`, a whole clause or a
+            # parenthesised part of one (contextual words)
+            self.eat("id")
+            table = self.name("Expr")
+            word = self.eat("id", production="Expr")
+            if word.text != "except":
+                self.err(word, "expected 'except', found %r" % word.text, "Expr")
+            if self.opt("kw", "in"):
+                rest = {"table": table, "in": self.p_add()}
+            else:
+                excluded = [self.p_add()]
+                while self.opt("sym", ","):
+                    excluded.append(self.p_add())
+                rest = {"table": table, "except": excluded}
+            self.production = "Expr"
+            return self.mark(start, {"unchanged": rest})
         if self.opt("kw", "case"):
             # SPEC.md "Datatypes (v1)" (2026-09-27): `match e { C1 => e1,
             # C2 => e2, ... }`, total over the scrutinee's datatype
@@ -1211,13 +1244,18 @@ class Parser:
             return self.mark(start, {"match": {"scrutinee": scrut, "arms": arms}})
         return self.p_implies()
 
+    def at_unchanged(self) -> bool:
+        """`unchanged` followed by a name starts the frame clause; two names never stand side by side otherwise."""
+        return (self.tok.kind == "id" and self.tok.text == "unchanged" and self.i + 1 < len(self.toks)
+                and self.toks[self.i + 1].kind == "id")
+
     def p_implies(self) -> dict:
         start = self.tok
         left = self.p_or()
         if self.opt("sym", "==>"):
             right = self.expr() if (self.at("kw", "forall")
                                     or self.at("kw", "exists")
-                                    or self.at("kw", "if")) else self.p_implies()
+                                    or self.at("kw", "if") or self.at_unchanged()) else self.p_implies()
             self.production = "Expr"
             return self.mark(start, {"op": "implies", "args": [left, right]})
         return left
@@ -1690,6 +1728,9 @@ class Parser:
             self.production = "Expr"
             self.eat("sym", ")")
             return self.mark(t, {"old": inner})
+        if self.at("kw", "null"):
+            self.eat("kw")
+            return self.mark(t, {"null": True})
         if self.at("kw", "true"):
             self.eat("kw")
             return self.mark(t, {"bool": True})
@@ -2169,6 +2210,13 @@ def pexpr(e, floor: int = P_QUANT) -> str:
         return _wrap(str(n), P_UNARY if n < 0 else P_POSTFIX, floor)
     if kind == "old":
         return "old(%s)" % pexpr(e["old"])           # SPEC.md "Heap (v1)": a call-like atom, so no floor
+    if kind == "null":
+        return "null"
+    if kind == "unchanged":
+        # SPEC.md "Memory (v1)": it binds as loosely as a quantifier; the exceptions are sums or tighter
+        u = e["unchanged"]
+        tail = "in %s" % pexpr(u["in"], P_ADD) if "in" in u else ", ".join(pexpr(x, P_ADD) for x in u["except"])
+        return _wrap("unchanged %s except %s" % (_ident(u["table"]), tail), P_QUANT, floor)
     if kind == "lam":
         # SPEC.md "Higher-order calls (v1)" (2026-10-06): `x => e`, `(a, x) => e`; only ever an argument, so no floor
         lv = e["lam"]["vars"]
@@ -2456,9 +2504,11 @@ def _print_type(t) -> str:
             return "map<%s, %s>" % (_print_type(inner[0]), _print_type(inner[1]))   # SPEC.md "Maps (v1)"
         if kind == "datatype" and isinstance(inner, str):
             return inner
+        if kind == "table" and inner == "ref":
+            return "table<ref>"                    # SPEC.md "Memory (v1)"
         raise SurfaceError("not a t type: %r" % (t,))
-    if t in ("array", "float", "float32"):
-        return t                       # SPEC.md "Heap (v1)": a parameter's mode; "Floats (v1)": binary64; binary32
+    if t in ("array", "float", "float32", "ref", "table"):
+        return t                       # SPEC.md "Heap (v1)": a parameter's mode; "Floats (v1)"; "Memory (v1)"
     if t not in VAL_TYPES:
         raise SurfaceError("not a t type: %r" % (t,))
     return t

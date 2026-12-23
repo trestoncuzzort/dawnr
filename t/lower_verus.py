@@ -1312,7 +1312,18 @@ TYPES = {"int": "int", "bool": "bool", "seq": "Seq<int>",
          # `Set::finite` is deprecated with the note "Every Set is always
          # finite"), so a t set needs no finiteness side condition; see
          # SET_PRELUDE below for the one lemma vstd's broadcast groups lack.
-         "set": "Set<int>"}
+         "set": "Set<int>",
+         # SPEC.md "Memory (v1)": a table is a total map from addresses
+         "table": "spec_fn(int) -> int"}
+
+# SPEC.md "Memory (v1)": the read and the write. A spec fn has no checked precondition in Verus, so `p != 0` is owed
+# through `defined()`, where a divisor's `!= 0` is.
+TABLE_PRELUDE = """pub open spec fn t_rd(f: spec_fn(int) -> int, p: int) -> int { f(p) }
+
+pub open spec fn t_wr(f: spec_fn(int) -> int, p: int, v: int) -> spec_fn(int) -> int {
+    |x: int| if x == p { v } else { t_rd(f, x) }
+}
+"""
 
 # THE STRING LIBRARY (v1), 2026-09-11 (SPEC.md "The string library (v1)").
 # Every member is total (SPEC.md's own word), so `defined()` needed no new
@@ -2805,6 +2816,15 @@ def expr(e: dict, vty: str | None = None) -> str:
         return e["var"]
     if "bool" in e:
         return "true" if e["bool"] else "false"
+    if "frame" in e:
+        # SPEC.md "Memory (v1)": `unchanged`, over every address, triggered by a read of either table
+        f = e["frame"]
+        a, cur, orig = f["addr"], expr(f["cur"]), expr(f["orig"])
+        triggers = "".join(f"#![trigger t_rd({t}, {a})] " for t in dict.fromkeys((cur, orig)))
+        return (f"(forall|{a}: int| {triggers}{expr(f['guard'])} ==> "
+                f"t_rd({cur}, {a}) == t_rd({orig}, {a}))")
+    if e.get("op") in ("t_rd", "t_wr"):
+        return f"{e['op']}({', '.join(expr(x) for x in e['args'])})"
     if "ite" in e:
         c = e["ite"]
         return (f"(if {expr(c['cond'])} {{ {expr(c['then'], vty)} }}"
@@ -3404,7 +3424,13 @@ def defined(e: dict, is_real=None) -> dict:
         if e["op"] in ("max_by", "min_by"):
             obs.append({"op": ">", "args": [{"op": "len", "args": [seq]}, {"int": 0}]})
         return _conj(obs)
+    if "frame" in e:
+        # SPEC.md "Memory (v1)": the addresses the exceptions read must not be null; nothing else in it is partial
+        return _conj([defined(x, is_real) for x in e["frame"]["deps"]])
     op, args = e["op"], e.get("args", [])
+    if op in ("t_rd", "t_wr"):
+        nonnull = {"op": "!=", "args": [args[1], {"int": 0}]}
+        return _conj([defined(a, is_real) for a in args] + [nonnull])
     if op == "at" and _is_map_ty(_ty_of(args[0])):
         # SPEC.md "Maps (v1)" (2026-10-06): m[k] is defined iff k in m
         s, k = args
@@ -3726,6 +3752,12 @@ def subst(e: dict, m: dict) -> dict:
                          "args": [subst(a, m) for a in c.get("args", [])]}}
     if "field" in e:
         return {"field": {"of": subst(e["field"]["of"], m), "name": e["field"]["name"]}}
+    if "frame" in e:
+        f = e["frame"]                      # SPEC.md "Memory (v1)": the address is bound in the guard
+        inner = {k: v for k, v in m.items() if k != f["addr"]}
+        return {"frame": {"addr": f["addr"], "guard": subst(f["guard"], inner),
+                          "deps": [subst(x, m) for x in f["deps"]],
+                          "cur": subst(f["cur"], m), "orig": subst(f["orig"], m)}}
     if "match" in e:
         mm = e["match"]
         return {"match": {
@@ -4202,6 +4234,8 @@ def _dummy(ty) -> str:
         return expr({"_seq": []})
     if ty == "set":
         return expr({"_set": []})   # SPEC.md "Finite sets" (2026-09-27)
+    if ty == "table":
+        return "(|t_x: int| 0int)"  # SPEC.md "Memory (v1)": a table that holds 0 everywhere
     raise ValueError(f"verus: no dummy literal for type {ty!r}")
 
 
@@ -5499,7 +5533,9 @@ class _V1:
             seqf = any(f["type"] == "seq" for c in d["ctors"] for f in c.get("fields") or [])
             datatype_blocks.append(
                 ("" if seqf else "#[derive(PartialEq, Eq)]\n") + f"enum {d['name']} {{ {ctors} }}\n" + use)
-        blocks = (datatype_blocks + strlib_blocks + lib_blocks + rotate_blocks
+        import tshape
+        table_blocks = [TABLE_PRELUDE] if tshape.uses_memory(task, body) else []   # after the rewrite: a table
+        blocks = (datatype_blocks + table_blocks + strlib_blocks + lib_blocks + rotate_blocks
                   + spec_blocks + lemma_blocks
                   + method_blocks + self.wf + self.helpers + [main])
         uses_sets = _uses_sets(task)
@@ -7543,6 +7579,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     require_assigned_return(task, body, "verus")
     task, body = tshape.desugar_exits(task, body)
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
+    task, body, witness = tshape.desugar_tables(task, body, witness)   # SPEC.md "Memory (v1)"
     tshape.abstain_on_floats(task, body, "verus")        # SPEC.md "Floats (v1)" (PREDICT T48)
     # NAMES (2026-09-11, ROADMAP 13.2): sanitize away any identifier that
     # collides with a Verus/Rust reserved word, before either lowering
