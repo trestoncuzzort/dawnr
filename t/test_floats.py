@@ -322,6 +322,23 @@ def test_float32_framac():
         ok("not lowered yet" in str(e), f"a float32 of a non-literal refuses by name: {e}")
 
 
+def test_framac_no_cast_stands_on_a_literal():
+    """Frama-C takes a cast written directly on a literal as the literal's own value, with no rounding, so a
+    conversion of a literal, or of such a conversion, is worked out by t."""
+    for text, value in (("float32(float(16777217)) != float32(16777216)", "1.6777216e7"),
+                        ("float32(float(0.1)) != float32(0.1)", "1.00000001490116119384765625e-1"),
+                        ("float32(float(float32(float(16777217)))) != float32(16777216)", "1.6777216e7")):
+        for t in (surface.parse(f"t 1\ntask f(x: int) returns (r: bool)\n  ensures {text}\n{{\n  r := true;\n}}\n"),
+                  task_of("x: int", "bool", f"r := {text};")):
+            src = tlib.lower(t, "framac")
+            ok(value in src and "(float)" not in src and "(double)" not in src, f"{text}: folded, no cast: {src}")
+    try:
+        tlib.lower(task_of("x: int", "bool", "r := float32(float(1" + "0" * 39 + ")) > float32(0);"), "framac")
+        ok(False, "a conversion of a literal past the largest binary32 refuses")
+    except NotImplementedError as e:
+        ok("largest finite" in str(e), f"a conversion of a literal past the largest binary32 refuses: {e}")
+
+
 def lower_framac_float_lit_ok() -> bool:
     import lower_framac
     return lower_framac.float_lit(X01, "float32").startswith("1.0000000149")

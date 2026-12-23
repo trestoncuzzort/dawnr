@@ -4067,11 +4067,22 @@ def args_float(e: dict, env: dict, funs: dict) -> bool:
     return fsize(e, env, funs) is not None
 
 
+def _is_float_const(e: dict) -> bool:
+    """Whether e is float() or float32() of a literal, or of another such constant."""
+    while e.get("op") in ("float", "float32") and e.get("args"):
+        e = e["args"][0]
+        if "int" in e or "rat" in e:
+            return True
+    return False
+
+
 def _size_conversion(e: dict, env: dict, funs: dict) -> bool:
     """SPEC.md "Floats (v1): binary32": a conversion between the two sizes at run time, float(f) of a float32 (exact)
-    or float32(d) of a float (one rounding). Any other conversion of a variable stays refused by name."""
+    or float32(d) of a float (one rounding). Any other conversion of a variable stays refused by name. A conversion of
+    a literal is none: Frama-C reads a cast written directly on a literal as the literal's own value, unrounded, so
+    `_float_const` works it out."""
     op, a = e.get("op"), e.get("args") or []
-    if op not in ("float", "float32") or not a or "rat" in a[0] or "int" in a[0]:
+    if op not in ("float", "float32") or not a or _is_float_const(e):
         return False
     try:
         t = typ(a[0], env, funs)
@@ -4092,12 +4103,12 @@ def float_lit(v: float, ty: str = "float") -> str:
 
 
 def _float_const(e: dict, ty: str = "float") -> float:
-    """float(literal) or float32(literal) rounded as t rounds it to the size `ty` (an F32 for binary32, so the replay
-    keeps its size); a non-literal argument is refused by name."""
+    """float(literal) or float32(literal), or a conversion of one, rounded as t rounds it to the size `ty` (an F32 for
+    binary32, so the replay keeps its size); a non-literal argument is refused by name."""
     a0 = e["args"][0]
     from fractions import Fraction
-    if "int" in a0 or "rat" in a0:
-        q = a0["int"] if "int" in a0 else Fraction(*a0["rat"])
+    if _is_float_const(e):
+        q = a0["int"] if "int" in a0 else Fraction(*a0["rat"]) if "rat" in a0 else Fraction(_float_const(a0, a0["op"]))
         try:
             return interp.round_fraction(q, ty)
         except OverflowError:
