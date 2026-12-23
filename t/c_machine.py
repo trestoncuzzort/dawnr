@@ -199,6 +199,8 @@ def preprocess(c_file, includes=(), defines=(), std=None, options=()) -> tuple:
     """(plain, commented, sources, about): the file as the compiler preprocesses it; again keeping comments and the
     #define and #undef lines; the text of each file read; and which compiler and language mode did it. `options`
     may only be -D, -U, -I, -std= and -isystem."""
+    if Path(c_file).suffix != ".c":
+        raise Refused("not-c", Path(c_file).name, Path(c_file).name)
     path = Path(c_file).resolve()
     cwd = path.parent
 
@@ -209,6 +211,9 @@ def preprocess(c_file, includes=(), defines=(), std=None, options=()) -> tuple:
     command = compiler()
     for o in command[1:]:
         if o.startswith(("-f", "-m")):
+            raise Refused("compiler-option", o)
+        # a mode option would switch the compile check off, or change what the -E runs print
+        if o in ("-E", "-S", "-c", "-fsyntax-only") or o.startswith(("-x", "-M")):
             raise Refused("compiler-option", o)
     args = []
     for o in options:
@@ -229,7 +234,13 @@ def preprocess(c_file, includes=(), defines=(), std=None, options=()) -> tuple:
             lines = done.stderr.decode("utf-8", "replace").splitlines()
             raise Refused(reason, next((x for x in lines if "error" in x), lines[0] if lines else "failed"))
         return done.stdout.decode("utf-8", "replace")
-    plain, commented = run(["-E", *args, path.name]), run(["-E", "-C", "-dD", *args, path.name])
+    # gcc prints a `pch_preprocess` pragma when it takes a header from a precompiled one, wherever on the search path
+    # that one was found; the check on the pragma (read_preprocessed) refuses it
+    gcc = any(Path(w).name == "gcc" or Path(w).name.endswith("-gcc") for w in command)
+    pch = ["-fpch-preprocess"] if gcc else []
+    plain, commented = run(["-E", *pch, *args, path.name]), run(["-E", "-C", "-dD", *pch, *args, path.name])
+    if re.search(r"#\s*pragma\s+GCC\s+pch_preprocess\b", plain):
+        raise Refused("precompiled-header", "the compiler used a precompiled header", path.name)
     # the compiler's own checks: a file it rejects is not a program t can say anything about; warnings pass
     run(["-fsyntax-only", *args, path.name], "does-not-compile")
     sources = {}
@@ -237,7 +248,13 @@ def preprocess(c_file, includes=(), defines=(), std=None, options=()) -> tuple:
         m = LINEMARKER.match(line)
         if m and (cwd / m.group(2)).is_file():
             sources[m.group(2)] = (cwd / m.group(2)).read_text(encoding="utf-8", errors="replace")
-    mode = " ".join(a for a in args if a.startswith("-std=")) or "the compiler's default -std"
+    for name in sources:                                    # a `<file>.gch` beside any file read is a precompiled one
+        p = cwd / name
+        if (p.parent / (p.name + ".gch")).exists():
+            raise Refused("precompiled-header", f"{p.name}.gch", name)
+    cc_std = " ".join(w for w in command[1:] if w.startswith("-std"))
+    mode = " ".join(a for a in args if a.startswith("-std=")) \
+        or (f"{cc_std} from the compiler command" if cc_std else "the compiler's default -std")
     about = f"preprocessed by {run(['--version']).splitlines()[0]} with {mode}"
     return plain, commented, sources, about
 
@@ -315,6 +332,8 @@ def read_preprocessed(plain: str, commented: str, sources: dict) -> tuple:
     for t in toks:
         if t.kind == "pragma":
             words = tuple(t.text.split()[1:3])
+            if words == ("GCC", "pch_preprocess"):
+                raise Refused("precompiled-header", t.text, t.at())
             if words[:1] not in PRAGMAS and words not in PRAGMAS:
                 raise Refused("pragma", t.text, t.at())
     check_sources(files, sources)
@@ -806,7 +825,8 @@ class CProgram(Program):
         self.tags: dict = {}               # struct and union tags -> Record
         self.declarations: list = []       # of the target function
         pending = None
-        for item in split(toks):
+        self.items = list(split(toks))         # every top-level item, kept for the mentions of the function
+        for item in self.items:
             if isinstance(item, Tok):
                 pending = self._annotation(item, pending)
             else:
@@ -1158,6 +1178,77 @@ def attribute_names(toks: list, k: int) -> None:
             else name.text
         if core not in ATTRIBUTES:
             raise Refused("attribute", name.text, name.at())
+
+
+# Assembly can redefine the instructions the compiler emits for the function, so it is refused wherever it is.
+ASSEMBLY = {"asm", "__asm", "__asm__"}
+# The words that add an annotation to a declaration: the reader's annotating words, `_Noreturn`, and the `noreturn`
+# of an attribute list. typeof can carry a function type with such a word, and `[[...]]` is an attribute list.
+ANNOTATING_WORDS = set(ANNOTATING) | {"_Noreturn", "noreturn"}
+TYPEOF_WORDS = {"typeof", "__typeof__", "__typeof"}
+# Words of the language, which are never the name a typedef declares.
+RESERVED_WORDS = TYPE_WORDS | set(QUALIFIERS) | ANNOTATING_WORDS | TYPEOF_WORDS | {"struct", "union", "enum", "typedef"}
+
+
+def carries(toks: list) -> bool:
+    """Whether tokens add an annotation to a declaration: an annotating word, typeof, or `[[` (also `<:<:`)."""
+    if any(t.kind == "id" and t.text in ANNOTATING_WORDS | TYPEOF_WORDS for t in toks):
+        return True
+    spelled = " " + " ".join(t.text for t in toks) + " "
+    return " [ [ " in spelled or " < : < : " in spelled
+
+
+def carrier_names(items: list) -> set:
+    """The typedef names that can carry an annotation. Which word of a typedef statement is the name it declares takes
+    a full reading of C declarators, so every word of a statement that carries an annotation counts, and every word of
+    one that uses such a word, followed to a fixed point. The members of a struct, union or enum written in the
+    statement are left out. Typedefs of system headers count too."""
+    stmts = []
+    for item in items:
+        if isinstance(item, Tok) or not any(t.text == "typedef" for t in item):
+            continue
+        part, opened, inner = [], False, 0
+        for t in [t for t in item if t.kind != "annot"] + [Tok("op", ";")]:
+            if opened and t.text in ("{", "}"):
+                inner += 1 if t.text == "{" else -1
+            elif inner:
+                continue
+            elif t.text in (";", "{", "}"):
+                if opened:
+                    stmts.append((carries(part), {w.text for w in part if w.kind == "id"} - RESERVED_WORDS))
+                part, opened = [], False
+            else:
+                part.append(t)
+                opened = opened or t.text == "typedef"
+    names, grown = set(), True
+    while grown:
+        grown = False
+        for carrying, words in stmts:
+            if (carrying or words & names) and words - names:
+                names |= words
+                grown = True
+    return names
+
+
+def mentions(items: list, name: str, typedefs: dict, own: list) -> None:
+    """The name of the function may be mentioned anywhere, but a declaration the reader did not read may add an
+    annotation to it. So an item outside the reader's own declarations that mentions the name is refused when the
+    same item carries an annotation, or a typedef name that can carry one, and a mention is harmless otherwise. The
+    assembler is refused anywhere in the file. The caller runs this after the function's own checks."""
+    carriers = carrier_names(items)
+    for item in items:
+        if isinstance(item, Tok):
+            continue
+        for t in item:
+            if t.kind == "id" and t.text in ASSEMBLY and not getattr(t, "system", False):
+                raise Refused("inline-assembly", t.text, t.at())
+        if any(item is o for o in own):
+            continue
+        toks = [t for t in item if t.kind != "annot"]
+        site = next((t for i, t in enumerate(toks) if t.kind == "id" and t.text == name and not getattr(t, "system", False)
+                     and not (i and toks[i - 1].text in (".", "->", "struct", "union", "enum"))), None)
+        if site is not None and (carries(toks) or any(t.kind == "id" and t.text in carriers for t in toks)):
+            raise Refused("declaration-mismatch", f"{name} is declared with an annotation", site.at())
 
 
 BANNED = {"goto": "goto", "switch": "switch", "union": "union", "struct": "struct", "enum": "enum",
@@ -2397,7 +2488,11 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
     they name (system headers aside), or Refused."""
     try:
         toks, predefined = read_preprocessed(plain, commented, sources)
-        return Machine(CProgram(toks, predefined, function)).run()
+        prog = CProgram(toks, predefined, function)
+        out = Machine(prog).run()
+        # after the function's own checks, so their reasons stand; a function that translates is checked here
+        mentions(prog.items, function, prog.typedefs, [d.toks for d in prog.declarations])
+        return out
     except Refused as r:
         if r.reason == "real":
             raise Refused("float", r.detail, r.where) from None
