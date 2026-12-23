@@ -430,6 +430,15 @@ def test_three_shapes():
     early = surface.parse(task("v: table, p: ref", body="  return v[p];\n", clauses="  requires p != null\n"
                                                                                   "  ensures true\n"))
     ok("return r;" not in tlib.lower(early, "framac"), "Frama-C: no dead return after a body that returns")
+    # C types a constant that does not fit an int as long and narrows it when it is stored; the lowest int is minus
+    # a constant that does not fit either
+    for params, sign in (("v: table, p: ref, x: int", "v"), ("x: int", "")):
+        for n in (5000000000, -5000000000, 2147483648, -2147483648):
+            src = tlib.lower(surface.parse(task(params, body=f"  return x + {n};\n", clauses="  ensures true\n")),
+                             "framac")
+            code = re.sub(r"(?s)/\*.*?\*/", "", src)
+            ok(all(int(d) <= 2147483647 for d in re.findall(r"\b\d+\b", code)),
+               f"Frama-C{sign and ' with a table'}: {n} is written in constants that fit an int")
     src = tlib.lower(load("mem_reverse"), "spark")
     ok("Key_Type => Big_Integer" in src and "Ptr" not in src and "array" not in src,
        "SPARK: no bound on the number of refs")

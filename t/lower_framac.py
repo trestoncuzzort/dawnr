@@ -11223,7 +11223,7 @@ def _int_lit(n: int) -> str:
     typing restriction, and WP's own arithmetic on it is exactly the
     mathematical rule THE SEMANTIC LINE already documents. Recursive so
     no single step's magnitude ever needs to exceed `INT32_MAX`."""
-    if _INT32_MIN <= n <= _INT32_MAX:
+    if _INT32_MIN < n <= _INT32_MAX:      # -2147483648 is minus 2147483648, which does not fit an int
         return str(n)
     if n > _INT32_MAX:
         q, r = divmod(n, _INT32_MAX)      # n = q * MAX + r, each factor itself in range or decomposed again
@@ -12038,7 +12038,7 @@ class _Tables:
                 _tb_no(f"{e['var']!r} used as a value")
             return e["var"]
         if "int" in e:
-            return f"({e['int']})"
+            return f"({_int_lit(e['int'])})"
         if "bool" in e:
             return "1" if e["bool"] else "0"
         if "null" in e:
