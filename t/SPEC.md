@@ -2940,7 +2940,18 @@ writes tables returns its result and their final contents; no certificate is wri
 - **F\*:** `int -> int`; `t_rd` and `t_wr` take `p: int{p <> 0}`. Outputs as nested pairs.
 - **Lean:** `Int → Int`; `p ≠ 0` in the well-formedness theorems. A `seq<ref>` variable is read by the total function
   `t_at`, its index owed. Outputs as nested pairs.
-- **SPARK, Frama-C, Rocq and the Python hand-back** refuse by name.
+- **SPARK:** a table is a finite map over `Big_Integer` beside the value of every other address, so nothing bounds the
+  number of refs; `T_Rd` and `T_Wr` have the precondition `P /= 0`. `unchanged` ranges over an iterable of every
+  integer. Every measure is also a function of its own.
+- **Frama-C:** a table is a C array with no length, written in place; tables and sequences are different blocks
+  (`\base_addr`); no `\valid`. A read of the entry state is `t_get{Old}` or `t_get{Pre}`. Obligations are asserts in
+  the body, loop invariants, and the postconditions of an empty function `t_wf` for the contract and spec functions.
+  Refused by name: methods, lemmas, a self-call, a sequence that is not a parameter or a slice of one, a spec function
+  whose result is not an int, `div`, `mod` and the library, and names the C text reserves (`t_...`, `<seq>_n`).
+- **Rocq:** `Z -> Z`, `p <> 0` as definedness lemmas. A loop is proved only if it walks a path, or walks it and writes
+  each cell it passes, by one fixed script and one fact about paths that the file proves; another shape, list reversal
+  included, stays unproved. Lemmas and methods with a table are refused by name.
+- **The Python hand-back** refuses tables by name.
 
 ### Concurrency (v1): parallel loops
 

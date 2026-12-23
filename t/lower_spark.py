@@ -1510,7 +1510,8 @@ TYPE = {"int": "Big_Integer", "bool": "Boolean", "seq": "Seq",
         # SPEC.md "Floats (v1): binary32": Ada's Float, the 32-bit IEEE type (IEEE 754 single on GNAT's targets, the
         # same rounding, overflow and definedness rules as Long_Float at its own size). Float, not
         # Interfaces.IEEE_Float_32, because it is in Standard and needs no with-clause, as Long_Float is not
-        "float32": "Float"}
+        "float32": "Float",
+        "table": "T_Table"}                  # SPEC.md "Memory (v1)", TABLE_PREAMBLE
 _RAT_TEXT = __import__("re").compile(r"^-?\d+/\d+$")   # interp._j's rendering of a real witness value
 # the two sizes' Ada types, by t's type name: one lowering path serves both
 _FLOAT_ADA = {"float": "Long_Float", "float32": "Float"}
@@ -2563,8 +2564,8 @@ def _pair_ada_name(ty: dict) -> str:
     component exactly the way TYPE's own values are spelled (Big_Integer,
     Boolean, Seq all start capitalized), giving T_Pair_Int_Int,
     T_Pair_Bool_Seq, and so on."""
-    t1, t2 = ty["pair"]
-    return f"T_Pair_{t1.capitalize()}_{t2.capitalize()}"
+    part = [t.capitalize() if isinstance(t, str) else _pair_ada_name(t).removeprefix("T_") for t in ty["pair"]]
+    return f"T_Pair_{part[0]}_{part[1]}"
 
 
 def _is_nested_seq(ty) -> bool:
@@ -2699,6 +2700,55 @@ def _dt_aggregate(e: dict) -> str:
     return f"{_adt(c['dtype'])}'({', '.join(assoc)})"
 
 
+# SPEC.md "Memory (v1)": a table is a total map. The library's maps are finite, so a table is one of them beside the
+# value of every address it does not hold. Keys are Big_Integer, so nothing bounds the number of refs, which a task
+# could reach through a sequence of distinct ones. A read or a write through null (0) fails its Pre wherever it stands;
+# T_Get, with no Pre, is for `unchanged`, which speaks of every address. T_Addresses is an iterable that has every
+# integer, so a quantifier over it ranges over all of them.
+TABLE_PREAMBLE = """   package T_Maps is new SPARK.Containers.Functional.Maps
+     (Key_Type => Big_Integer, Element_Type => Big_Integer);
+   type T_Table is record
+      Other : Big_Integer;
+      Cells : T_Maps.Map;
+   end record;
+   function T_Get (F : T_Table; P : Big_Integer) return Big_Integer is
+     (if T_Maps.Has_Key (F.Cells, P) then T_Maps.Get (F.Cells, P) else F.Other);
+   function T_Rd (F : T_Table; P : Big_Integer) return Big_Integer is
+     (T_Get (F, P))
+   with Pre => P /= Big_Integer'(0);
+
+   type T_Addresses is record Lo : Big_Integer; end record
+     with Iterable => (First => T_A_First, Has_Element => T_A_Has, Next => T_A_Next);
+   function T_A_First (V : T_Addresses) return Big_Integer is (V.Lo);
+   function T_A_Has (V : T_Addresses; C : Big_Integer) return Boolean is (True);
+   function T_A_Next (V : T_Addresses; C : Big_Integer) return Big_Integer is
+     (C + Big_Integer'(1));
+   T_Every : constant T_Addresses := (Lo => Big_Integer'(0));
+
+   function T_Wr (F : T_Table; P, V : Big_Integer) return T_Table is
+     (Other => F.Other,
+      Cells => (if T_Maps.Has_Key (F.Cells, P) then T_Maps.Set (F.Cells, P, V)
+                else T_Maps.Add (F.Cells, P, V)))
+   with Pre => P /= Big_Integer'(0),
+     Post => T_Get (T_Wr'Result, P) = V
+       and then (for all J in T_Every =>
+                   (if J /= P then T_Get (T_Wr'Result, J) = T_Get (F, J)));
+   function T_Same (F, G : T_Table) return Boolean is
+     (for all J in T_Every => T_Get (F, J) = T_Get (G, J));
+"""
+# the bounds of a slice an `unchanged` takes apart, owed also over an empty range
+TABLE_RANGE_PREAMBLE = """   function T_Rng (Lo, Hi, N : Big_Integer) return Boolean is (True)
+   with Pre => Big_Integer'(0) <= Lo and then Lo <= Hi and then Hi <= N;
+"""
+# a placeholder for a table not yet written, emitted only where one is used
+TABLE_NONE_PREAMBLE = """   T_No_Table : constant T_Table :=
+     (Other => Big_Integer'(0), Cells => T_Maps.Empty_Map);
+"""
+TABLE_NAMES = frozenset((
+    "T_Maps", "T_Table", "T_Get", "T_Rd", "T_Wr", "T_Same", "T_Rng", "T_No_Table", "T_Addresses", "T_A_First",
+    "T_A_Has", "T_A_Next", "T_Every"))
+
+
 def ada_type(ty) -> str:
     """The Ada type a t type maps to. TYPE[...] on its own only ever saw a
     base type; every call site that might now see a pair type ({"pair":
@@ -2736,6 +2786,8 @@ def _pair_types(task: dict, body: list) -> list:
         # also a dict and needs no record declaration of its own here, only
         # NESTED_SEQ_PREAMBLE's fixed Rows/Seq2 (_is_nested_seq).
         if isinstance(ty, dict) and "pair" in ty and ty not in out:
+            for part in ty["pair"]:
+                add(part)
             out.append(ty)
 
     for p in task["params"]:
@@ -2985,7 +3037,7 @@ def _pair_preamble(pair_types: list, needs_eq_for: set) -> str:
             f"      P_A : {ada_type(t1)};\n"
             f"      P_B : {ada_type(t2)};\n"
             f"   end record;\n")
-        if (t1, t2) in needs_eq_for:
+        if isinstance(t1, str) and isinstance(t2, str) and (t1, t2) in needs_eq_for:
             cmp_a = "T_Eq (P.P_A, Q.P_A)" if t1 == "seq" else "P.P_A = Q.P_A"
             cmp_b = "T_Eq (P.P_B, Q.P_B)" if t2 == "seq" else "P.P_B = Q.P_B"
             parts.append(
@@ -3686,6 +3738,8 @@ def bound_names(task: dict, body: list) -> set:
                     out.add(v)
                 elif k in ("forall", "exists") and isinstance(v, dict):
                     out.add(v.get("var"))
+                elif k == "frame" and isinstance(v, dict):
+                    out.add(v["addr"])
                 go(v)
         elif isinstance(x, list):
             for v in x:
@@ -3768,7 +3822,7 @@ def _dead_lit(t) -> str:
                f"P_B => {_dead_lit(t2)})")
     return {"int": "Big_Integer'(0)", "bool": "False",
            "seq": "Seqs.Empty_Sequence", "real": _real_lit(0, 1), "float": _float_lit(0.0, "float"),
-           "float32": _float_lit(0.0, "float32")}[t]
+           "float32": _float_lit(0.0, "float32"), "table": "T_No_Table"}[t]
 
 
 def locals_seq(body: list) -> bool:
@@ -4537,6 +4591,10 @@ class Lower:
         own params; certificate()/_undef_obligation read it off the
         witness's own ground values instead, since there is no AST-level
         `types` dict at a witness."""
+        if "frame" in e:
+            return "bool"                                    # SPEC.md "Memory (v1)"
+        if e.get("op") in ("t_rd", "t_wr"):
+            return "int" if e["op"] == "t_rd" else "table"
         if "ctor" in e:
             return {"datatype": e["ctor"]["dtype"]}          # PREDICT T36
         if "field" in e:
@@ -4754,6 +4812,17 @@ class Lower:
                              {**types, q["var"]: "int"})
             kind = "for all" if "forall" in e else "for some"
             return f"({kind} {v} in T_Range'({lo}, {hi}) => {body})"
+        if "frame" in e:
+            # SPEC.md "Memory (v1)": every address the guard keeps holds what it held
+            f = e["frame"]
+            a = cap(f["addr"])
+            guard = self.expr(f["guard"], {**sub, f["addr"]: a}, {**types, f["addr"]: "int"})
+            cur, orig = (self.expr(f[k], sub, types) for k in ("cur", "orig"))
+            text = f"(for all {a} in T_Every => (if {guard} then T_Get ({cur}, {a}) = T_Get ({orig}, {a})))"
+            if "rng" in f:
+                bounds = ", ".join(self.expr(x, sub, types) for x in f["rng"])
+                text = f"(T_Rng ({bounds}) and then {text})"
+            return text
         if "ite" in e:
             c = e["ite"]
             return (f"(if {self.expr(c['cond'], sub, types)} "
@@ -4801,6 +4870,8 @@ class Lower:
             return f"{fun} ({', '.join(args)})" if args else fun
         op = e["op"]
         args = [self.expr(a, sub, types) for a in e.get("args", [])]
+        if op in ("t_rd", "t_wr"):
+            return f"T_{'Rd' if op == 't_rd' else 'Wr'} ({', '.join(args)})"
         if op == "len":
             return f"Len ({args[0]})"
         if op == "at":
@@ -5707,7 +5778,9 @@ class Lower:
             # gnatprove refused the whole file (AlgoVeri's string_search_naive and solve_longest_common_subsequence,
             # PREDICT T13's read). The qualified spelling is the same function, already used for the Rows instance.
             vt = types.get(v)
-            if vt == "seq":
+            if vt == "table":
+                carried_pre.append(f"T_Same ({cap(v)}, ({env[v]}))")
+            elif vt == "seq":
                 carried_pre.append(f'Seqs."=" ({cap(v)}, ({env[v]}))')
             elif isinstance(vt, dict) and "seq" in vt:
                 carried_pre.append(f'Rows."=" ({cap(v)}, ({env[v]}))')
@@ -6073,6 +6146,8 @@ def _carrier(text: str, ty) -> str | None:
     selected from (Ada 2012 made a qualified expression a name, RM 4.1)."""
     if ty in ("int", "bool", "real", "float", "float32"):
         return f"{text} = {text}"
+    if ty == "table":
+        return f"T_Get ({text}, Big_Integer'(0)) = T_Get ({text}, Big_Integer'(0))"
     if ty == "seq" or _is_nested_seq(ty):
         return f"Len ({text}) = Len ({text})"
     if _dt_of(ty) is not None:
@@ -6090,7 +6165,9 @@ def _may_fail(e: dict) -> bool:
     evaluates every such value where its statement runs; a total one needs nothing (lower-spark-F1)."""
     def has_call(x) -> bool:
         if isinstance(x, dict):
-            return "call" in x or any(has_call(v) for v in x.values())
+            # a table read or write and a frame carry Pre checks too (SPEC.md "Memory (v1)")
+            return ("call" in x or "frame" in x or x.get("op") in ("t_rd", "t_wr")
+                    or any(has_call(v) for v in x.values()))
         if isinstance(x, list):
             return any(has_call(v) for v in x)
         return False
@@ -7098,9 +7175,13 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     from return_flow import require_assigned_return
     require_assigned_return(task, body, "spark")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
+    memory = tshape.uses_memory(task, body)
+    task, body, witness = tshape.desugar_tables(task, body, witness, tuples=False)   # SPEC.md "Memory (v1)"
+    tables = tshape.uses_memory(task, body)              # after the rewrite: a table is left, not only refs
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
     tshape.refuse_float_elements(task, body, "spark")      # SPEC.md "Floats (v1): binary32": no float in a sequence
-    tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float", "float32"}), lib=SPARK_LIB)
+    tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float", "float32",
+                                                                        "tables"}), lib=SPARK_LIB)
     _comp_refusal(task, body)                              # PREDICT T18: maps carried, the rest refused by name
     if tshape.uses_ops(body, task, {"floor", "ceil"}):
         # SPEC.md "Exact rationals (v1)" (2026-10-06): Big_Reals (Ada 2022 A.5.7) has no floor or ceiling
@@ -7351,6 +7432,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         pair_ada_names = {_pair_ada_name(pt) for pt in pair_types_used}
         reserved |= (pair_ada_names | {"P_A", "P_B"}
                     | {f"{n}_Eq" for n in pair_ada_names})
+    if tables:
+        reserved |= TABLE_NAMES
     reserved_lc = {r.lower() for r in reserved}
     # The task's own name is left out: the package is always `T_<cap(name)>`,
     # so the bare name never reaches the emitted text (sanitize's
@@ -7358,6 +7441,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # carrying that name is still checked, as before.
     clash = sorted(n for n in bound_names({k: v for k, v in task.items() if k != "name"}, body)
                    if n.lower() in reserved_lc)
+    if tables:
+        clash += sorted(n for n in bound_names(task, body) if n.lower().startswith("t_measure_of_"))
     if clash:
         raise NotImplementedError(
             f"spark: t name(s) {clash} collide with the emitted package's own "
@@ -7523,8 +7608,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # witness before/after, is how the witness=None half of that claim
     # is actually checked).
     w_use = witness
-    if witness is None or (witness.get("_kind") == "value"
-                           and witness.get("_ens") is True):
+    if not memory and (witness is None or (witness.get("_kind") == "value"
+                                           and witness.get("_ens") is True)):
         w2 = _ensures_undef_witness(orig_task, orig_body)
         if w2 is not None:
             w_use = w2
@@ -7539,6 +7624,18 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     cert = certificate(task, body, t_names.remap_witness(w_use, renames), L,
                        final=final)
 
+    measures: list[str] = []
+    for u in [task, *(u for k in ("spec_funs", "lemmas", "methods") for u in task.get(k, []))] if tables else []:
+        if "decreases" not in u:
+            continue
+        sub = {p["name"]: cap(p["name"]) for p in u["params"]}
+        types = {p["name"]: p["type"] for p in u["params"]}
+        args = "; ".join(f"{cap(p['name'])} : {ada_type(p['type'])}" for p in u["params"])
+        pre = " and then ".join(L.expr(e, sub, types) for e in u.get("requires", []))
+        measures.append(f"   function T_Measure_Of_{cap(u['name'])}{f' ({args})' if args else ''} "
+                        f"return {ada_type(L._ty(u['decreases'], types))} is\n"
+                        f"     ({L.expr(u['decreases'], sub, types)})"
+                        + (f"\n   with Pre => {pre}" if pre else "") + ";\n")
     plist = "; ".join(f"{cap(p['name'])} : {ada_type(p['type'])}"
                       for p in task["params"])
     fsig = f"function F ({plist}) return {ada_type(ret['type'])}" if plist \
@@ -7555,6 +7652,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
                   "use  Ada.Numerics.Big_Numbers.Big_Reals;"]
     if needs_seq:
         parts += ["with SPARK.Containers.Functional.Infinite_Sequences;"]
+    if tables:
+        parts += ["with SPARK.Containers.Functional.Maps;"]
     parts += [f"package {pkg} with SPARK_Mode is", ""]
     if needs_seq:
         parts += [SEQ_PREAMBLE]
@@ -7636,6 +7735,10 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts += [STRSPLITW_PREAMBLE]
     if L.needs_str_join:
         parts += [STRJOIN_PREAMBLE]
+    if tables:
+        parts += [TABLE_PREAMBLE]
+    if tshape.has_ranged_frame(task, body):
+        parts += [TABLE_RANGE_PREAMBLE]
     if pair_types_used:
         parts += [_pair_preamble(pair_types_used, L.needs_pair_eq)]
     if task.get("datatypes"):
@@ -7644,6 +7747,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts += [sf]
     parts += lemma_parts
     parts += method_parts
+    parts += measures
     if any("T_Ix (" in txt for _k, txt in L.comps.values()):
         parts += ["   function T_Ix (K : Big_Integer) return Big_Integer is (K);\n"]
     for _k, txt in sorted(L.comps.values()):
@@ -7658,7 +7762,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         f"     ({final});",
         "",
     ]
-    inst = ce_instance(task, body)
+    inst = "" if memory else ce_instance(task, body)     # no refutation instance over refs
     if inst:
         parts += [inst]
     if cert:
@@ -7675,6 +7779,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
                      f"\"Expression_Function_Body\", {cap(m['name'])});\n")
         parts += [cert]
     parts += [f"end {pkg};"]
+    if any("T_No_Table" in part for part in parts):
+        parts.insert(parts.index(TABLE_PREAMBLE) + 1, TABLE_NONE_PREAMBLE)
     rc = t_names.rename_comment(renames)
     return _with_float_helpers("\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else ""))
 

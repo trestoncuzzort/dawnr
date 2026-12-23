@@ -5523,6 +5523,8 @@ class Ctx:
 
     def __init__(self, task: dict, concrete: bool = False):
         self.task = task
+        import tshape
+        self.tables = tshape.uses_memory(task, task.get("body", []))   # after the rewrite: a table is left
         self.tys: dict[str, str] = {}
         for p in task["params"]:
             self.tys[_ck(p["name"])] = p["type"]
@@ -5589,6 +5591,10 @@ class Ctx:
             m = e["match"]
             arm = m["arms"][0]
             return self.ty(arm["body"], dict(local, **self._arm_types(_dt_of(self.ty(m["scrutinee"], local)), arm)))
+        if "frame" in e:
+            return "bool"                                  # SPEC.md "Memory (v1)"
+        if e.get("op") in ("t_rd", "t_wr"):
+            return "int" if e["op"] == "t_rd" else "table"
         if "int" in e:
             return "int"
         if "bool" in e:
@@ -6211,6 +6217,10 @@ class Ctx:
         if "match" in e:
             return self._match_txt(e, env, local, self.zx)
         op = e.get("op")
+        if op == "t_rd":
+            return "({} {})".format(*(self.zx(a, env, local) for a in e["args"]))
+        if op == "t_wr":
+            return "(t_upd {} {} {})".format(*(self.zx(a, env, local) for a in e["args"]))
         if op == "len":
             return self.outer_fn(e["args"][0], env, local)[1]
         if op == "at":
@@ -6446,8 +6456,18 @@ class Ctx:
             return f"({fname} (t_list {fn_s} {ln_s}))"
         raise ValueError(f"t v1 -> rocq: not a bool expression: {op!r}")
 
+    def frame_prop(self, f: dict, env: dict, local: dict) -> str:
+        """SPEC.md "Memory (v1)", `unchanged`: every address the guard keeps holds what it held."""
+        a = f["addr"]
+        inner = {k: v for k, v in env.items() if k != a}
+        lo = dict(local, **{a: "int"})
+        cur, orig = (self.zx(f[k], env, local) for k in ("cur", "orig"))
+        return f"(forall {a} : Z, {self.prop(f['guard'], inner, lo)} -> {cur} {a} = {orig} {a})"
+
     def prop(self, e: dict, env: dict, local: dict | None = None) -> str:
         local = local or {}
+        if "frame" in e:
+            return self.frame_prop(e["frame"], env, local)
         if "field" in e:
             return f"({self._field_txt(e, env, local)} = true)"   # PREDICT T34: a bool field
         if "match" in e:
@@ -6641,6 +6661,26 @@ class Ctx:
         and `mod` (SPEC.md: "at y == 0 both are UNDEFINED, a definedness
         obligation exactly like `at` outside [0, len)")."""
         if "int" in e or "bool" in e or "var" in e:
+            return
+        if "frame" in e:
+            # the exceptions are evaluated whether or not an address needs them; a slice taken apart owes its bounds
+            f = e["frame"]
+            for d in f["deps"]:
+                if not (isinstance(d, dict) and d.get("op") == "slice"):
+                    self.defs(d, ctx, binders, acc, env, local)
+            if "rng" in f:
+                for x in f["rng"]:
+                    self.defs(x, ctx, binders, acc, env, local)
+                lo, hi, n = (self.zx(x, env, local) for x in f["rng"])
+                acc.append((list(binders), list(ctx), f"(0 <= {lo} /\\ {lo} <= {hi} /\\ {hi} <= {n})"))
+            a = f["addr"]
+            self.defs(f["guard"], ctx, binders + [f"({a} : Z)"], acc, {k: v for k, v in env.items() if k != a},
+                      dict(local, **{a: "int"}))
+            return
+        if e.get("op") in ("t_rd", "t_wr"):
+            for x in e["args"]:
+                self.defs(x, ctx, binders, acc, env, local)
+            acc.append((list(binders), list(ctx), f"({self.zx(e['args'][1], env, local)} <> 0)"))
             return
         if "forall" in e or "exists" in e:
             q = e.get("forall") or e.get("exists")
@@ -7201,6 +7241,9 @@ def param_binders(cx: Ctx) -> tuple[str, str]:
         elif isinstance(p["type"], dict):
             bs.append(f"({v} : {pair_ty(p['type'])})")
             args.append(v)
+        elif p["type"] == "table":
+            bs.append(f"({v} : Z -> Z)")
+            args.append(v)
         elif p["type"] == "set":
             bs.append(f"({v} : S.t)")   # SPEC.md "Finite sets" (2026-09-27)
             args.append(v)
@@ -7259,6 +7302,10 @@ def pair_comp_ty(t: str) -> str:
         return "Z"
     if t == "bool":
         return "bool"
+    if t == "table":
+        return "(Z -> Z)"
+    if isinstance(t, dict) and "pair" in t and "table" in str(t):
+        return pair_ty(t)                                  # the final tables of a task that writes two
     if t == "seq":
         return "((Z -> Z) * Z)"
     raise NotImplementedError(
@@ -7482,6 +7529,8 @@ def default_term(t) -> str:
         return f"({default_term(t1)}, {default_term(t2)})"
     if t == "set":
         return "S.empty"   # SPEC.md "Finite sets" (2026-09-27)
+    if t == "table":
+        return "(fun _ : Z => 0)"
     if t == "seq":
         # PREDICT T53: a seq INSIDE a pair is one ((Z -> Z) * Z) value (the heap rewrite's (result, array) return); a
         # top-level seq never reaches here (its callers build their own two slots)
@@ -7511,7 +7560,7 @@ def rty(t) -> str:
         return pair_ty(t)
     if t == "bool":
         return "bool"
-    if t == "seq":
+    if t in ("seq", "table"):                             # a table (SPEC.md "Memory (v1)") has no length
         return "Z -> Z"
     if t == "set":
         return "S.t"   # SPEC.md "Finite sets" (2026-09-27): MSetList over Z, one slot
@@ -7938,6 +7987,8 @@ def emit_def_lemmas(cx: Ctx, name: str, obls: list, extra_binders: str = "",
         # byte-identical to before).
         fa = f"forall {allb},\n" if allb else ""
         close = "t_dt_cases; t_dis" if cx.task.get("datatypes") else "t_dis"   # PREDICT T34
+        if cx.tables:
+            close = "first [ solve [ t_plain ] | t_dis ]"
         if isinstance(concl, _SelfReq) and cx.task.get("datatypes"):
             # a self-call inside an arm owes what the requires says of the arm's fields: put the constructor in
             # place of the scrutinee and let the spec functions of the requires take their step
@@ -8444,6 +8495,8 @@ def emit_sf_def_lemmas(cx: Ctx, counter: list) -> str:
         # reason regardless.
         fa = f"forall {allb},\n" if allb else ""
         close = "first [ solve [ t_dis ] | repeat t_dm1; lia ]" if isinstance(concl, _SelfReq) else "t_dis"
+        if cx.tables:
+            close = "first [ solve [ t_plain ] | t_dis ]"
         out.append(
             f"Lemma {cx.task['name']}_def_{k} : {fa}{hyp_txt}"
             f"  {concl}.\n"
@@ -9335,6 +9388,74 @@ def _lemma_loop_lines(cx: Ctx, sites: list, k: list) -> tuple[str, str]:
 
 
 
+# SPEC.md "Memory (v1)": what a task with tables adds. Tactics that only apply hypotheses already in the context, and
+# for a loop one fact about a path, proved here. They cover a walk and a walk that writes each cell it passes; a loop of
+# another shape is left unproved.
+TABLE_PLAIN = r"""
+Ltac t_split := repeat match goal with H : _ /\ _ |- _ => destruct H end.
+Ltac t_app := match goal with H : _ |- _ => solve [ apply H; (lia || assumption) ] end.
+Ltac t_bools := repeat match goal with
+  | H : negb _ = true |- _ => apply negb_true_iff in H
+  | H : negb _ = false |- _ => apply negb_false_iff in H
+  | H : (_ =? _) = false |- _ => apply Z.eqb_neq in H
+  | H : (_ =? _) = true |- _ => apply Z.eqb_eq in H
+  end.
+Ltac t_plain := intros; t_split; t_bools; repeat split;
+  first [ assumption | lia | reflexivity | congruence | t_app ].
+"""
+TABLE_FACTS = r"""
+Lemma t_path_next : forall (nx path : Z -> Z) (n i : Z),
+  (forall k : Z, 0 <= k < (n - 1) -> nx (path k) = path (k + 1)) ->
+  (n = 0 \/ nx (path (n - 1)) = 0) -> 0 <= i < n ->
+  nx (path i) = (if (i + 1) <? n then path (i + 1) else 0).
+Proof.
+  intros nx path n i L E R. destruct (Z.ltb_spec (i + 1) n).
+  - apply L; lia.
+  - replace i with (n - 1) by lia. destruct E; [ lia | assumption ].
+Qed.
+
+(* a cursor that is not null stands on the path *)
+Ltac t_walk_facts := t_split; t_bools; try match goal with
+  | H : ?p = (if ?i <? ?n then ?f ?i else 0), N : ?p <> 0 |- _ =>
+      let A := fresh "t_in" in let B := fresh "t_at" in
+      assert (i < n /\ p = f i) as [A B] by
+        (destruct (Z.ltb_spec i n); [ split; (assumption || lia) | congruence ])
+  end.
+Ltac t_walk_goal := first
+  [ lia | assumption | reflexivity
+  | match goal with H : ?p = ?f ?i |- ?nx ?p = (if _ then _ else _) =>
+      rewrite H; apply t_path_next; (assumption || lia) end
+  | match goal with H : ?p = ?f ?i |- forall _, _ -> t_upd _ ?p _ (?f _) = _ =>
+      let j := fresh "t_x" in let Hj := fresh "t_Hx" in let E := fresh "t_E" in
+      intros j Hj; unfold t_upd; destruct (Z.eqb_spec (f j) p) as [E|E];
+      [ reflexivity | assert (j <> i) by (intro; subst j; congruence); t_app ] end
+  | match goal with H : ?p = ?f ?i |- forall _, _ -> t_upd ?c ?p _ _ = _ =>
+      let a := fresh "t_x" in let Ha := fresh "t_Hx" in
+      intros a Ha; unfold t_upd; destruct (Z.eqb_spec a p);
+      [ exfalso; apply (Ha i); [ lia | congruence ]
+      | match goal with K : _ |- c a = _ => solve [ apply K; intros; apply Ha; lia ] end ] end
+  | solve [ t_eqs;
+      repeat match goal with |- context [?a + 1 - 1] => replace (a + 1 - 1) with a by lia end;
+      repeat match goal with
+             | |- context [Z.eqb ?x ?y] => destruct (Z.eqb_spec x y)
+             | |- context [Z.ltb ?x ?y] => destruct (Z.ltb_spec x y)
+             | |- context [Z.leb ?x ?y] => destruct (Z.leb_spec x y)
+             end; cbn [andb orb negb]; first [ congruence | lia ] ] ].
+Ltac t_walk_init := intros; t_split; repeat split; first
+  [ assumption | reflexivity | lia
+  | match goal with |- context [?i <? ?n] => destruct (Z.ltb_spec i n); first [ t_app | lia ] end
+  | solve [ t_dis ] ].
+(* the loop has left: its cursor is null, so it stands at the end of the path *)
+Ltac t_walk_end := cbn [fst snd]; t_split; try match goal with
+  | H : ?p = (if ?i <? ?n then ?f ?i else 0), N : ~ (?p <> 0) |- _ =>
+      let A := fresh "t_end" in
+      assert (i = n) as A by
+        (destruct (Z.ltb_spec i n); [ exfalso; apply N; rewrite H; t_app | lia ]);
+      rewrite A in *
+  end; cbn [fst snd]; repeat split; first [ assumption | reflexivity | lia | congruence | t_app | solve [ t_dis ] ].
+"""
+
+
 def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
     # SPEC.md "Pairs (v1)": validate every pair type in the task FIRST,
     # unconditionally, before `_try_cert_v1`'s own try/except (which would
@@ -9399,6 +9520,10 @@ def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
             parts.append(emit_lemmas(cx))
 
     counter = [0]
+    if cx.tables:
+        parts.append(TABLE_PLAIN)
+        if w is not None:
+            parts.append(TABLE_FACTS)                     # the path fact and the walk tactics
     parts.append(emit_sf_def_lemmas(cx, counter))
     req_obls, ens_obls = spec_def_obls(cx)
     parts.append(emit_def_lemmas(cx, name, req_obls, counter=counter))
@@ -9897,6 +10022,10 @@ def gen_loop(cx: Ctx, prefix: list, w: dict, suffix: list,
     # kernels verified that task, rocq refuted it). Whitelisted delta keeps
     # the arithmetic in the form the induction hypothesis is stated in.
 
+    if step_done == "false" and cx.tables:
+        ini_asserts_t = "".join(
+            f"  assert (Hini{k+1} : {cx.prop(e, {v: env_pre[v] for v in svars_x}, local)}) by (t_walk_init).\n"
+            for k, e in enumerate(invariants_ast))
     if step_done == "false":
         # No `return` in this loop's body: identical to the lowering before
         # SPEC.md's early exit landed (2026-09-08).
@@ -9990,7 +10119,26 @@ def gen_loop(cx: Ctx, prefix: list, w: dict, suffix: list,
                 f"  destruct ({name}_loop (S (Z.to_nat {dec0})) {pargs} "
                 f"{init_terms})\n    as {pat_p} eqn:Heq.\n")
 
-        return f"""{def_txt}
+        step_proof = f"""Proof.
+  induction fuel as [|fu IH];
+  intros {param_names} {state_names} {primed_names} {' '.join(hyp_names)};
+{body_pose}  cbn [{name}_loop];{bool_destruct} t_sweep;
+{body_feed}"""
+        step_close = None
+        if cx.tables:
+            # a walk, or a walk that writes each cell it passes: one fixed script, no search over the quantified facts
+            step_proof = f"""Proof.
+  induction fuel as [|fu IH];
+  intros {param_names} {state_names} {primed_names} {' '.join(hyp_names)};
+  [ exfalso; cbn in Hfuel; lia | ].
+  intro t_H. cbn [{name}_loop] in t_H.
+  lazymatch type of t_H with (if ?c then _ else _) = _ => destruct c eqn:t_C end.
+  - t_walk_facts.
+    apply (IH {param_names} {step_terms} {primed_names}); try assumption; try lia; t_walk_goal.
+  - inversion t_H; subst; t_walk_facts; repeat split; t_walk_goal.
+Qed.
+"""
+        head = f"""{def_txt}
 {fixpoint_txt}
 {def_lines}
 Lemma {name}_loop_spec :
@@ -9998,11 +10146,24 @@ Lemma {name}_loop_spec :
 {lemma_hyps}  {dec} < Z.of_nat fuel ->
 {inv_hyps}  {name}_loop fuel {pargs} {state_names} = {tup_p} ->
   ({concl}).
+"""
+        theorem = f"""
+Theorem {name}_t_spec :
+  forall {pb},
+{lens_arrows(cx)}{requires_arrows(cx)}  {ens}.
 Proof.
-  induction fuel as [|fu IH];
-  intros {param_names} {state_names} {primed_names} {' '.join(hyp_names)};
-{body_pose}  cbn [{name}_loop];{bool_destruct} t_sweep;
-{body_feed}  (* `try clear Heq`, not a bare `clear Heq` (2026-09-10, upWhileLess: a
+  intros {param_names} {lens_intro} {reqs_intro}.
+{pre_txt}{pdestr}  {unfold_line}
+{destruct1_txt}  cbn beta iota.
+{pair_line}  assert (Hfb : {dec0} < Z.of_nat (S (Z.to_nat {dec0}))) by lia.
+{ini_asserts_t if cx.tables else ini_asserts}  pose proof ({name}_loop_spec {pose_args}) as Hout.
+  clear Hfb Heq {ini_intro}.
+{post_txt}  {'t_walk_end' if cx.tables else bool_destruct_p + 't_dis'}.
+Qed.
+"""
+        if cx.tables:
+            return head + step_proof + theorem
+        return head + f"""{step_proof}  (* `try clear Heq`, not a bare `clear Heq` (2026-09-10, upWhileLess: a
      ONE-Z-variable loop state, the only committed/lifted shape so far
      small enough to expose this): when the non-recursing branch's own
      equation is between two bare Z variables (no tuple/pair to inject),
@@ -10020,20 +10181,7 @@ Proof.
            intro Heq; inversion Heq; subst; try clear Heq; t_dis)
         | fail 1 "unsolved t verification condition" ].
 Qed.
-
-Theorem {name}_t_spec :
-  forall {pb},
-{lens_arrows(cx)}{requires_arrows(cx)}  {ens}.
-Proof.
-  intros {param_names} {lens_intro} {reqs_intro}.
-{pre_txt}{pdestr}  {unfold_line}
-{destruct1_txt}  cbn beta iota.
-{pair_line}  assert (Hfb : {dec0} < Z.of_nat (S (Z.to_nat {dec0}))) by lia.
-{ini_asserts}  pose proof ({name}_loop_spec {pose_args}) as Hout.
-  clear Hfb Heq {ini_intro}.
-{post_txt}  {bool_destruct_p}t_dis.
-Qed.
-"""
+""" + theorem
 
     # Early exit (SPEC.md, 2026-09-08): w["body"] contains a `return`, so
     # the loop can end two ways, and the Fixpoint's result carries which
@@ -13445,9 +13593,15 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
     require_assigned_return(task, body, "rocq")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
+    memory = tshape.uses_memory(task, body)
+    task, body, witness = tshape.desugar_tables(task, body, witness, tuples=False)   # SPEC.md "Memory (v1)"
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
+    if memory and task.get("lemmas"):
+        # no lemma over tables is stated by this lowering yet
+        raise NotImplementedError("rocq lowering: lemmas in a task with refs or tables are not lowered yet "
+                                  "(SPEC.md 'Memory (v1)')")
     tshape.abstain_on_floats(task, body, "rocq")           # SPEC.md "Floats (v1)" (PREDICT T48)
-    tshape.abstain_unless_carried(task, body, "rocq", carried={"comp-reduction", "comp", "exit"},
+    tshape.abstain_unless_carried(task, body, "rocq", carried={"comp-reduction", "comp", "exit", "tables"},
                                   lib=rocq_lib.ROCQ_LIB)   # PREDICT T10: the library in Rocq
     _comp_refusal(task, body)                              # PREDICT T14: maps carried, the rest refused by name
     _dt_check(task)                                        # PREDICT T34: datatypes lowered; the rest by name
@@ -13579,7 +13733,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # pass of its own. None for every other task (measured: all eight
     # byte-identity tasks below), so this changes nothing for them beyond
     # one extra, harmless domain scan.
-    if twin_body is None:
+    if twin_body is None and not memory:                 # no certificate is written over refs or tables
         ew = _real_ensures_undef_witness(task_s)
         if ew is not None:
             cert = (_try_cert_v1(task_s, body_s, ew)
