@@ -3980,7 +3980,10 @@ def typ(e: dict, env: dict, funs: dict):
         # add. The first operand's type decides which (ill-typed mixes are
         # not this lowering's job to reject; t's own well-formedness check
         # is).
-        return "seq" if typ(e["args"][0], env, funs) == "seq" else "int"
+        if typ(e["args"][0], env, funs) == "seq":
+            return "seq"
+        # SPEC.md "Floats (v1): binary32": a sum over floats is a float of their size, never an int
+        return fsize(e, env, funs) or "int"
     if op == "pair":
         return {"pair": [typ(e["args"][0], env, funs),
                          typ(e["args"][1], env, funs)]}
@@ -4004,8 +4007,32 @@ def typ(e: dict, env: dict, funs: dict):
     if op in ("len", "neg") or op in ARITH or op in DIVMOD:
         return "int"
     if op in ("min", "max", "abs", "gcd", "pow", "isqrt", "sum"):
-        return "int"                             # SPEC.md "The library (v1)" 
-    return "bool"                                # cmp, and, or, not, implies, in
+        return "int"                             # SPEC.md "The library (v1)"
+    if op in _BOOL_RESULT_OPS:
+        return "bool"                            # cmp, and, or, not, implies, in
+    if _float_inside(e, env):
+        # SPEC.md "Floats (v1): binary32": a node whose type this typer does not read, with a float inside it, is
+        # refused by name; its answer would otherwise be the default bool or int and lose the float's rounding
+        raise NotImplementedError(f"framac: {op} over a float is not lowered yet (SPEC.md 'Floats (v1): binary32')")
+    return "bool"                                # the other nodes with no float inside, as before
+
+
+# The operators whose answer is a bool whatever their operands (SPEC.md "Floats (v1): binary32": the other bool
+# answers are the ones typ returns explicitly above).
+_BOOL_RESULT_OPS = frozenset(CMP) | {"and", "or", "not", "implies", "in"}
+
+
+def _float_inside(e, env: dict) -> bool:
+    """Whether a node contains a float operation or a variable the environment types as a float of either size."""
+    if isinstance(e, dict):
+        if e.get("op") in ("float", "float32", "sqrt"):
+            return True
+        if "var" in e and isinstance(env.get(e["var"]), str) and env.get(e["var"]) in FLOAT_C:
+            return True
+        return any(_float_inside(v, env) for v in e.values())
+    if isinstance(e, list):
+        return any(_float_inside(v, env) for v in e)
+    return False
 
 
 # SPEC.md "Floats (v1)" and "Floats (v1): binary32": the two sizes, by t's type name, with their C types
@@ -4021,7 +4048,12 @@ def fsize(e: dict, env: dict, funs: dict):
     try:
         t = typ(a[0], env, funs)
     except (KeyError, TypeError, ValueError):
-        return None                           # a call `code_ats` cannot type here (no funs) is not a float one
+        # a call `code_ats` cannot type here (no funs) is not a float one, unless the operand holds a float: then
+        # its size is unknown, and the operation refuses by name
+        if _float_inside(a[0], env):
+            raise NotImplementedError("framac: an operation whose operand's float size cannot be read here is not "
+                                      "lowered yet (SPEC.md 'Floats (v1): binary32')") from None
+        return None
     return t if isinstance(t, str) and t in FLOAT_C else None
 
 
@@ -8822,6 +8854,9 @@ def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
     for p in f["params"]:
         if p["type"] == "seq":
             sig += [f"int *{p['name']}", f"integer {p['name']}_n"]
+        elif float_ctype(p["type"]):
+            # SPEC.md "Floats (v1): binary32": a float parameter keeps its C type, so its operations round as t's do
+            sig.append(f"{float_ctype(p['type'])} {p['name']}")
         else:
             sig.append(f"integer {p['name']}")
     if f["result"] not in ("int", "bool", "seq"):
@@ -8924,7 +8959,8 @@ def _spec_fun_c(f: dict, funs: dict) -> list:
     # proves the frame clause from that body, and without it a caller's
     # own `assigns \nothing` was unprovable (multiply's `last_digit_c`
     # call: every assigns goal of the caller ended in Stepout, 2026-09-26).
-    params_c = ", ".join(f"int {p['name']}" for p in f["params"])
+    # SPEC.md "Floats (v1): binary32": a float parameter of the executable form keeps its C type, as in the logic form
+    params_c = ", ".join(f"{float_ctype(p['type']) or 'int'} {p['name']}" for p in f["params"])
     env = {p["name"]: p["type"] for p in f["params"]}
     body_c = cexpr(f["body"], env, funs, None)
     args_acsl = ", ".join(p["name"] for p in f["params"])
@@ -11771,6 +11807,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     require_assigned_return(task, body, "framac")
     task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
     # SPEC.md "Heap (v1)": carried natively since 2026-10-07 (C pointers)
+    tshape.refuse_float_elements(task, body, "framac")     # SPEC.md "Floats (v1): binary32": no float in a sequence
     tshape.abstain_unless_carried(task, body, "framac", carried={"comp", "exit", "array", "float", "float32"},
                                   lib=framac_lib.FRAMAC_LIB)   # the library in Frama-C
     _comp_refusal(task, body)                              # maps assigned to a buffer, the rest by name

@@ -526,6 +526,76 @@ def has_float(task: dict, body: list) -> bool:
                  task.get("spec_funs"), task.get("methods"), task.get("lemmas"), body or []])
 
 
+def _float_declared(t) -> bool:
+    """Whether a declared type holds a float: a float itself, or one inside a seq, a set or a map. A pair or a tuple
+    of floats is not refused here."""
+    if t in ("float", "float32"):
+        return True
+    if isinstance(t, dict):
+        return any(_float_declared(t[k]) for k in ("seq", "set") if k in t) or (
+            "map" in t and any(_float_declared(x) for x in t["map"]))
+    return False
+
+
+def _float_names(node, out: set) -> set:
+    """The names the task declares as a float or a float32, parameter, return or local, at any depth."""
+    if isinstance(node, dict):
+        if node.get("type") in ("float", "float32") and isinstance(node.get("name"), str):
+            out.add(node["name"])
+        for v in node.values():
+            _float_names(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            _float_names(v, out)
+    return out
+
+
+def _mentions_float(node, names: set) -> bool:
+    """Whether an expression contains a float operation or a name the task declares as a float."""
+    if isinstance(node, dict):
+        if node.get("op") in ("float", "float32", "sqrt") or (isinstance(node.get("var"), str) and node["var"] in names):
+            return True
+        return any(_mentions_float(v, names) for v in node.values())
+    if isinstance(node, list):
+        return any(_mentions_float(v, names) for v in node)
+    return False
+
+
+# SPEC.md "Floats (v1): binary32": the argument positions of a sequence, set or fill node that hold its elements
+_ELEMENT_ARGS = {"seq": None, "set": None, "fill": (1,), "update": (2,)}
+
+
+def refuse_float_elements(task: dict, body: list, kernel: str) -> None:
+    """Refuse by name a task whose sequences, sets or maps hold floats: a sequence literal, a fill, an update or a
+    comprehension with a float element, and a declared type that holds one. The kernels have no float element type,
+    and the literal's text would type as int there."""
+    names = _float_names(task, set())
+    for p in task.get("params", []):
+        if isinstance(p.get("type"), dict) and _float_declared(p.get("type")):
+            raise NotImplementedError(f"{kernel}: a sequence of floats is not lowered yet (SPEC.md 'Floats (v1): binary32')")
+
+    def walk(x) -> None:
+        if isinstance(x, dict):
+            op = x.get("op")
+            if op in _ELEMENT_ARGS:
+                args = x.get("args", [])
+                pos = range(len(args)) if _ELEMENT_ARGS[op] is None else _ELEMENT_ARGS[op]
+                for i in pos:
+                    if i < len(args) and _mentions_float(args[i], names):
+                        raise NotImplementedError(f"{kernel}: a float element of a {op} is not lowered yet "
+                                                  f"(SPEC.md 'Floats (v1): binary32')")
+            if "comp" in x and _mentions_float(x["comp"].get("body", {}), names):
+                raise NotImplementedError(f"{kernel}: a float element of a comprehension is not lowered yet "
+                                          f"(SPEC.md 'Floats (v1): binary32')")
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk([task.get("requires", []), task.get("ensures", []), task.get("spec_funs", []),
+          task.get("methods", []), task.get("lemmas", []), body or []])
+
+
 def abstain_on_floats(task: dict, body: list, kernel: str) -> None:
     if has_float(task, body):
         raise NotImplementedError(f"{kernel}: floats are not lowered yet (SPEC.md 'Floats (v1)')")

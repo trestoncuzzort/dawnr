@@ -100,25 +100,72 @@ class _Writer:
         self.fun_names = {f["name"] for f in task.get("spec_funs", [])} | {m["name"] for m in task.get("methods", [])}
         self.floats = "float" in json.dumps(task)     # SPEC.md "Floats (v1)": a task naming the type or float()
         # SPEC.md "Floats (v1): binary32": the names declared float32 (params, returns, locals). A float32 operation is
-        # emitted with its own rounding; a call's size is not read here, so a task with a call and a float32 refuses.
+        # emitted with its own rounding, and an operation whose size cannot be read refuses (_unreadable).
         self.f32_names = _float32_names(task)
-        if self.f32_names and '"call"' in json.dumps(task):
-            raise Unsupported("float32 in a task with a call: the size of a call's result is not read here")
         if self.f32_names:
             self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction", "round_sqrt"])
+        self.types = _declared_types(task)
+        self.results = {f["name"]: _norm_type(f.get("result")) for f in task.get("spec_funs", [])}
         self.self_name = task["name"]
+        if len(task["returns"]) == 1:                # a call of the task by itself has its result's type
+            self.results[self.self_name] = _norm_type(task["returns"][0]["type"])
+
+    def _ty(self, e: dict):
+        """The type of an expression, as check_wf types it: "int", "bool", "real", "float", "float32", ("seq", T),
+        ("tuple", [T...]), or None where the type cannot be read here (a name the task does not declare, a lambda's
+        parameter, a call whose result is not declared). An operation takes the size of its operands, which share it."""
+        if "int" in e:
+            return "int"
+        if "bool" in e:
+            return "bool"
+        if "rat" in e:
+            return "real"
+        if "var" in e:
+            return self.types.get(e["var"])
+        if "ite" in e:
+            return self._ty(e["ite"]["then"])
+        if "call" in e:
+            return self.results.get(e["call"]["fun"])
+        op = e.get("op")
+        a = e.get("args", [])
+        if op == "float32":
+            return "float32"
+        if op == "float":
+            return "float"
+        if op in ("+", "-", "*", "div", "neg", "abs", "min", "max", "sqrt"):
+            t0 = self._ty(a[0]) if a else None
+            if op in ("min", "max", "abs") and isinstance(t0, tuple) and t0[0] == "seq":
+                return t0[1]
+            return t0
+        if op == "at" and a:
+            t0 = self._ty(a[0])
+            return t0[1] if isinstance(t0, tuple) and t0[0] == "seq" else None
+        if op in ("update", "slice") and a:
+            return self._ty(a[0])
+        if op == "fill" and len(a) == 2:
+            return ("seq", self._ty(a[1]))
+        if op == "seq":
+            return ("seq", self._ty(a[0]) if a else None)
+        if op in ("tuple", "pair"):
+            return ("tuple", [self._ty(x) for x in a])
+        if op == "proj" and len(a) == 2 and "int" in a[1]:
+            t0 = self._ty(a[0])
+            return t0[1][a[1]["int"]] if isinstance(t0, tuple) and t0[0] == "tuple" and a[1]["int"] < len(t0[1]) else None
+        if op in ("fst", "snd") and a:
+            t0 = self._ty(a[0])
+            return t0[1][0 if op == "fst" else 1] if isinstance(t0, tuple) and t0[0] == "tuple" else None
+        if op in ("<", "<=", ">", ">=", "==", "!=", "and", "or", "not", "implies", "in"):
+            return "bool"
+        return None
 
     def _is32(self, e: dict) -> bool:
-        """Whether the float expression e has type float32, read from its names and its operators (check_wf types it
-        the same way: an arithmetic or library operation takes the size of its operands, all of which share it)."""
-        if "var" in e:
-            return e["var"] in self.f32_names
-        op = e.get("op")
-        if op == "float32":
-            return True
-        if op in ("+", "-", "*", "div", "neg", "abs", "min", "max", "sqrt"):
-            return any(self._is32(a) for a in e.get("args", []))
-        return False
+        """Whether the float expression e has type float32 (SPEC.md "Floats (v1): binary32")."""
+        return self._ty(e) == "float32"
+
+    def _unreadable(self, e: dict) -> bool:
+        """Whether an operation that may be a float one has no readable type, with a float in it or in a task that has a
+        float32, whose rounding it could need: refused."""
+        return self._ty(e) is None and (bool(self.f32_names) or _mentions_float_name(e, self.types))
 
     def _need(self, names: list[str]) -> None:
         for n in names:
@@ -299,6 +346,9 @@ class _Writer:
             return f"({x[0]} & {x[1]})"
         if op == "diff":
             return f"({x[0]} - {x[1]})"
+        if self.floats and op in ("+", "-", "*", "div") and self._unreadable(e):
+            # SPEC.md "Floats (v1): binary32": an operation whose size cannot be read, over a float, is refused
+            raise Unsupported(f"{op} over a float whose size cannot be read here (SPEC.md 'Floats (v1): binary32')")
         if op == "div" and self.floats and self._is32(e):
             self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction"])
             return f"_t_r32div({x[0]}, {x[1]})"    # SPEC.md "Floats (v1): binary32": one rounding, to binary32
@@ -843,6 +893,58 @@ def _float32_names(node) -> set:
         for v in node:
             out |= _float32_names(v)
     return out
+
+
+def _norm_type(t):
+    """A declared type in the shape _ty reads: a scalar name, ("seq", T), ("tuple", [T...]), or None for a type this
+    reading does not give a size to (a set, a map, a datatype)."""
+    if t in ("int", "bool", "real", "float", "float32"):
+        return t
+    if t in ("seq", "array"):
+        return ("seq", "int")
+    if isinstance(t, dict):
+        if "seq" in t:
+            return ("seq", _norm_type(t["seq"]))
+        if "pair" in t:
+            return ("tuple", [_norm_type(x) for x in t["pair"]])
+        if "tuple" in t:
+            return ("tuple", [_norm_type(x) for x in t["tuple"]])
+    return None
+
+
+def _declared_types(task: dict) -> dict:
+    """Every name the task declares (a parameter, a return, a local, a spec function's parameter) with its type, in the
+    shape _norm_type gives; a name declared at two different types reads as untyped."""
+    seen: dict = {}
+
+    def walk(x) -> None:
+        if isinstance(x, dict):
+            if isinstance(x.get("name"), str) and "type" in x:
+                n, t = x["name"], _norm_type(x["type"])
+                if n not in seen:
+                    seen[n] = t
+                elif seen[n] != t:
+                    seen[n] = None
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(task)
+    return seen
+
+
+def _mentions_float_name(e, types: dict) -> bool:
+    """Whether an expression contains a float operation or a name the task declares as a float of either size."""
+    if isinstance(e, dict):
+        if e.get("op") in ("float", "float32", "sqrt"):
+            return True
+        if isinstance(e.get("var"), str) and types.get(e["var"]) in ("float", "float32"):
+            return True
+        return any(_mentions_float_name(v, types) for v in e.values())
+    if isinstance(e, list):
+        return any(_mentions_float_name(v, types) for v in e)
+    return False
 
 
 def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None) -> tuple[str, str]:

@@ -1516,32 +1516,42 @@ _RAT_TEXT = __import__("re").compile(r"^-?\d+/\d+$")   # interp._j's rendering o
 _FLOAT_ADA = {"float": "Long_Float", "float32": "Float"}
 
 
+# SPEC.md "Floats (v1): binary32": the identity functions that every float literal is written through. SPARK computes a
+# static expression exactly, with no overflow check, so a literal written bare would let the compiler fold an operation
+# on literals with no rounding. A call to one of these functions is not static, so the operation is proved as t
+# computes it. Each is declared only in a text that uses it (_with_float_helpers).
+FLOAT_HELPERS = {
+    "T_F32": "   function T_F32 (T_Arg : Float) return Float is (T_Arg);\n",
+    "T_F64": "   function T_F64 (T_Arg : Long_Float) return Long_Float is (T_Arg);\n",
+}
+
+
 def _float_lit(v: float, ty: str = "float") -> str:
     """SPEC.md "Floats (v1)" and "Floats (v1): binary32": a float of the size `ty` as an Ada real literal of its
     EXACT decimal value (every binary64 and binary32 value has one), so the literal names that value with no rounding
-    left to the compiler; Ada wants a digit on both sides of the point and takes an exponent."""
+    left to the compiler, written through the size's identity function; Ada wants a digit on both sides of the point
+    and takes an exponent. Every float literal in the output is written by this function."""
     from decimal import Decimal
     sign, digits, exp = Decimal(v).as_tuple()
     ds = "".join(str(d) for d in digits) or "0"
     mant = ds[0] + "." + (ds[1:] or "0")
     e10 = exp + len(ds) - 1
-    return f"{_FLOAT_ADA[ty]}'({'-' if sign else ''}{mant}E{e10})"
+    helper = "T_F32" if ty == "float32" else "T_F64"
+    return f"{helper} ({_FLOAT_ADA[ty]}'({'-' if sign else ''}{mant}E{e10}))"
+
+
+def _with_float_helpers(text: str) -> str:
+    """The identity functions a text calls, declared right after its package header, before any use."""
+    decls = [decl for name, decl in FLOAT_HELPERS.items() if f"{name} (" in text]
+    if not decls:
+        return text
+    m = re.search(r"^package [^\n]*\n", text, re.M)
+    return text[:m.end()] + "".join(decls) + text[m.end():]
 
 
 def _is_float_ty(t) -> bool:
     """Whether a static type is one of the two float sizes (a pair or seq type is a dict, never one)."""
     return isinstance(t, str) and t in _FLOAT_ADA
-
-
-def _literal_float32(e: dict) -> bool:
-    """Whether a float32 expression is made of literals alone. SPARK computes such a static expression exactly, so
-    the lowering works it out itself, rounded once as t rounds it, and writes the result as a literal."""
-    if e.get("op") == "float32":
-        a0 = e["args"][0]
-        return "rat" in a0 or "int" in a0
-    if e.get("op") in ("+", "-", "*", "div", "neg"):
-        return all(_literal_float32(a) for a in e["args"])
-    return False
 
 
 def _real_lit(n: int, d: int) -> str:
@@ -1593,7 +1603,15 @@ RESERVED = frozenset((
     "T_IsDigit", "T_IsAlpha", "T_IsUpper", "T_IsLower",
     "T_StartsWith", "T_EndsWith", "T_Digits", "T_ToStr",
     "T_Split_State", "T_Sc", "T_Split_C", "T_Sw", "T_Split", "T_Join",
-    "Last"))
+    "Last",
+    # SPEC.md "Floats (v1)" and "(v1): binary32": the two sizes' Ada types and their identity functions, so that a
+    # task's own name (a spec function named Float, say) is renamed rather than replacing the lowering's type.
+    "Float", "Long_Float", "T_F32", "T_F64", "T_Arg",
+    # the Ada library and the SPARK aspect names the lowering writes (its with-clauses, its pragmas and its types)
+    "Ada", "Numerics", "Big_Numbers", "Big_Integers", "Ada_2022", "SPARK_Mode",
+    "Containers", "Functional", "Iterable", "Element_Type", "Has_Element", "Infinite_Sequences", "Get",
+    "Big_Reals", "Big_Real", "To_Big_Real", "Long_Long_Long_Integer", "SPARK", "Decreases",
+    "Ce_Int", "Ce_Num", "F_Ce"))
 
 # The counterexample instance (header). The window is above 2^31 so that a
 # lowering which had silently kept a 32-bit model would be caught by the
@@ -3739,8 +3757,8 @@ def _dead_lit(t) -> str:
         return (f"{_pair_ada_name(t)}'(P_A => {_dead_lit(t1)}, "
                f"P_B => {_dead_lit(t2)})")
     return {"int": "Big_Integer'(0)", "bool": "False",
-           "seq": "Seqs.Empty_Sequence", "real": _real_lit(0, 1), "float": "Long_Float'(0.0)",
-           "float32": "Float'(0.0)"}[t]
+           "seq": "Seqs.Empty_Sequence", "real": _real_lit(0, 1), "float": _float_lit(0.0, "float"),
+           "float32": _float_lit(0.0, "float32")}[t]
 
 
 def locals_seq(body: list) -> bool:
@@ -4671,10 +4689,6 @@ class Lower:
             # SPEC.md "Exact rationals (v1)" (2026-10-06): a real literal, the quotient of two Big_Reals
             self.needs_reals = True
             return _real_lit(*e["rat"])
-        if e.get("op") in ("+", "-", "*", "div", "neg") and _literal_float32(e):
-            # SPEC.md "Floats (v1): binary32": a static binary32 expression, worked out here as t works it out (one
-            # rounding of the exact result) and written as its literal, so that no compiler folds it exactly
-            return _float_lit(float(interp.ev(e, {}, {}, interp.St())), "float32")
         if e.get("op") == "float32":
             # SPEC.md "Floats (v1): binary32": float32(literal), rounded here once as t rounds it, written as the exact
             # binary32 value; a run-time conversion is not lowered yet, as float()'s is not
@@ -7075,6 +7089,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     require_assigned_return(task, body, "spark")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
+    tshape.refuse_float_elements(task, body, "spark")      # SPEC.md "Floats (v1): binary32": no float in a sequence
     tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float", "float32"}), lib=SPARK_LIB)
     _comp_refusal(task, body)                              # PREDICT T18: maps carried, the rest refused by name
     if tshape.uses_ops(body, task, {"floor", "ceil"}):
@@ -7651,7 +7666,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts += [cert]
     parts += [f"end {pkg};"]
     rc = t_names.rename_comment(renames)
-    return "\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else "")
+    return _with_float_helpers("\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else ""))
 
 
 def ce_instance(task: dict, body: list) -> str:
