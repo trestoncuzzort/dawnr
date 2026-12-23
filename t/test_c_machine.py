@@ -3815,3 +3815,146 @@ def test_refused_in_memory(reason, source):
     got = why(source)
     assert got[0] == reason or got[0] == "callee" and reason in got[1], got
 
+
+# ------------------------------------------------ the memory form: restrict, overlap, labels, separation
+
+PAIR_AB = "struct A { int x; struct A *n; }; struct B { int y; struct B *n; };\n"
+READS_PQ = r"/*@ requires \valid_read(p) && \valid_read(q); ensures \result == 0; */ "
+READS_P = r"/*@ requires \valid_read(p); ensures \result == 0; */ "
+
+
+@pytest.mark.parametrize("source", [
+    NODE + r"/*@ requires \valid_read(p); ensures \result == 0; */ int f(struct node *restrict p) { return p->next == p; }",
+    NODE + r"/*@ requires \valid_read(p); ensures \result == 0; */ int f(struct node *__restrict p) { return p->next == p; }",
+    NODE + r"/*@ requires \valid_read(p); ensures \result == 0; */ int f(struct node *__restrict__ p) { return p->next == p; }",
+    NODE + r"/*@ requires \valid_read(p); ensures \result == 0; */ int f(struct node *const restrict p) { return p->next == p; }",
+    NODE + r"/*@ requires \valid_read(p); ensures \result == 0; */ int f(struct node *p) { struct node *restrict q = p; return q->val - q->val; }",
+    "struct s { int v; struct s *restrict n; };\n" + r"/*@ requires \valid_read(p); ensures \result == 0; */ int f(struct s *p) { return p->n->v - p->n->v; }",
+    "typedef struct node *restrict rnode;\n" + NODE + r"/*@ requires \valid_read(p); ensures \result == 0; */ int f(rnode p) { return p->next == p; }",
+])
+def test_a_restrict_pointer_is_refused_in_the_memory_form(source):
+    assert why(source)[0] == "restrict"
+
+
+def test_a_restrict_pointer_of_a_callee_is_refused(c):
+    source = NODE + r"""/*@ requires \valid_read(n); ensures \result == n->val; */
+        static int value(struct node *restrict n) { return n->val; }
+        /*@ requires \valid_read(p); ensures \result == p->val; */
+        int f(struct node *p) { return value(p) + (p->next == p); }"""
+    got = why(source)
+    assert got[0] == "restrict" or got[0] == "callee" and "restrict" in got[1], got
+
+
+def test_a_cast_to_a_restrict_pointer_and_a_restrict_return_type_have_no_effect(c):
+    assert c(NODE + r"/*@ requires \valid_read(p); ensures \result == p->val; */ "
+                    r"int f(struct node *p) { struct node *q = (struct node *restrict) p; return q->val; }").task
+    assert c(NODE + r"/*@ requires \valid_read(p); ensures \result == p->next; */ "
+                    r"struct node *restrict f(struct node *p) { return p->next; }").task
+
+
+@pytest.mark.parametrize("reason, source", [
+    # (a) a member declaration that names nothing is an unknown member of its record
+    ("embedded-unknown", "struct W { int (v); struct W *n; int k; };\n" + PAIR_AB + READS_PQ +
+     "int f(struct A *p, struct B *q, struct W *w) { struct A *z = p; return z->x + q->y + w->n->k; }"),
+    # (b) a by-value struct that is only declared is an unknown member
+    ("embedded-unknown", "struct H; struct Z { struct H h; struct Z *n; int k; };\n" + PAIR_AB + READS_PQ +
+     "int f(struct A *p, struct B *q, struct Z *z) { struct A *y = p; return y->x + q->y + z->n->k; }"),
+    # (c) an unknown member of a union is refused with two types that have tables, and no known member holds one
+    ("union", "struct H; union U { struct H h; int i; };\n" + PAIR_AB + READS_PQ +
+     "int f(struct A *p, struct B *q) { struct A *z = p; return z->x + q->y; }"),
+    # (c) one type with tables held by a known member, with an unknown member
+    ("union", "struct H; union U { struct A a; struct H h; };\n" + PAIR_AB + READS_P +
+     "int f(struct A *p) { struct A *z = p; return z->x; }"),
+    # (d) one type with tables held by two members, at different places
+    ("union", PAIR_AB + "union U { struct A a; struct { int pad; struct A b; } c; };\n" + READS_P +
+     "int f(struct A *p) { struct A *z = p; return z->x; }"),
+    ("union", PAIR_AB + "union U { struct A a; struct A b[2]; };\n" + READS_P +
+     "int f(struct A *p) { struct A *z = p; return z->x; }"),
+    # (e) and one type may meet itself in a union body that is not read
+    ("union", PAIR_AB + "union [[deprecated]] U { struct A a; struct { int pad; struct A b; } c; };\n" + READS_P +
+     "int f(struct A *p) { struct A *z = p; return z->x; }"),
+    # (d) one type with tables held twice inside one member
+    ("union", "struct W { struct A x; struct A y; }; union U { struct W w; int i; };\n" + PAIR_AB + READS_P +
+     "int f(struct A *p) { struct A *z = p; return z->x; }"),
+    # (e) a union body that is not a read record
+    ("union", "union [[deprecated]] U { struct A a; struct B b; };\n" + PAIR_AB + READS_PQ +
+     "int f(struct A *p, struct B *q) { struct A *z = p; return z->x + q->y; }"),
+    ("union", PAIR_AB + "int g(void) { union U { struct A a; struct B b; } u; return sizeof u; }\n" + READS_PQ +
+     "int f(struct A *p, struct B *q) { struct A *z = p; return z->x + q->y; }"),
+    ("union", "void h(union V { struct A a; } *v);\n" + PAIR_AB + READS_PQ +
+     "int f(struct A *p, struct B *q) { struct A *z = p; return z->x + q->y; }"),
+])
+def test_an_overlap_that_is_not_read_is_refused(reason, source):
+    assert why(source)[0] == reason
+
+
+def test_a_union_read_in_full_with_one_table_type_or_no_table_type_is_accepted(c):
+    assert c("union V { struct A a; int i; long l; };\n" + PAIR_AB + READS_P +
+             "int f(struct A *p) { return p->x; }").task
+    assert c("union sig { int i; long l; void *p; };\n" + PAIR_AB + READS_PQ +
+             "int f(struct A *p, struct B *q) { return p->x + q->y; }").task
+
+
+def test_two_members_of_a_union_at_its_first_byte_are_one_place(c):
+    assert c(PAIR_AB + "union U { struct A a; struct A b; };\n" + READS_P +
+             "int f(struct A *p) { struct A *z = p; return z->x - z->x; }").task
+
+
+def test_a_restrict_local_named_cast_is_refused():
+    assert why(NODE + r"/*@ requires \valid_read(p); ensures \result == 0; */ "
+                      "int f(struct node *p) { struct node *restrict cast = p; return cast->val - cast->val; }")[0] \
+        == "restrict"
+
+
+def test_a_scalar_union_in_another_function_holds_no_struct_and_is_accepted(c):
+    source = PAIR_AB + "int g(long v) { union { unsigned long u; long i; } conv; conv.i = v; return conv.u != 0; }\n" \
+        + READS_PQ + "int f(struct A *p, struct B *q) { struct A *z = p; return z->x + q->y; }"
+    assert c(source).task
+
+
+@pytest.mark.parametrize("clause", [
+    r"ensures \at(\at(p->next, Here)->val, Pre) == 0;",
+    r"ensures \at(\at(p->next, Here)->val, Pre) == \old(p->val);",
+])
+def test_an_address_read_now_under_a_label_at_entry_is_refused(clause):
+    source = NODE + r"/*@ requires \valid(p) && \valid(q) && p->next == p; assigns p->next; " + clause + \
+        " */ void f(struct node *p, struct node *q) { p->next = q; }"
+    assert why(source)[0] == "label"
+
+
+def test_a_loop_invariant_under_a_label_at_entry_is_refused():
+    source = NODE + r"""/*@ requires \valid(p); assigns p->val; */
+        void f(struct node *p, int n) { struct node *z = p; /*@ loop invariant \at(\at(p->next, Here)->val, Pre) == 0;
+        loop assigns p->val; loop variant n - i; */ for (int i = 0; i < n; i++) { p->val = 1; } }"""
+    assert why(source)[0] == "label"
+
+
+def test_an_old_term_through_a_pointer_is_accepted(c):
+    out = c(NODE + r"""/*@ requires \valid(p) && \valid_read(p->next); assigns p->val;
+        ensures p->val == \old(p->next->val); */ void f(struct node *p) { p->val = p->next->val; }""")
+    assert out.task
+
+
+@pytest.mark.parametrize("source", [
+    NODE + r"/*@ ensures \separated(p, (struct node *)0); */ int f(struct node *p) { return p == p; }",
+    PAIR_AB + r"/*@ requires \valid(p) && \valid(q) && \separated(p, q); assigns p->x; ensures \separated(p, q); */ "
+              r"void f(struct A *p, struct B *q) { struct A *z = p; z->x = 1; }",
+    PAIR_AB + r"/*@ requires \valid(p) && \valid(q) && \separated(p, q); assigns p->x; ensures !\separated(p, q); */ "
+              r"void f(struct A *p, struct B *q) { struct A *z = p; z->x = 1; }",
+    PAIR_AB + r"/*@ requires \valid(p) && \valid(q) && \separated(p, q); assigns p->x; "
+              r"ensures \separated(p, q) || p == p; */ void f(struct A *p, struct B *q) { struct A *z = p; z->x = 1; }",
+    PAIR_AB + r"/*@ requires \valid(p) && \valid(q) && \separated(p, q); assigns p->x; "
+              r"behavior b: assumes \separated(p, q); ensures p->x == 1; */ "
+              r"void f(struct A *p, struct B *q) { struct A *z = p; z->x = 1; }",
+])
+def test_a_separation_of_different_types_or_null_outside_requires_is_refused(source):
+    assert why(source)[0] == "separated"
+
+
+def test_a_separation_as_a_requires_conjunct_is_an_assumption(c):
+    assert c(PAIR_AB + r"/*@ requires \valid(p) && \valid(q) && \separated(p, q); assigns p->x; "
+                       r"ensures p->x == 1; */ void f(struct A *p, struct B *q) { struct A *z = p; z->x = 1; }").task
+    assert c(NODE + r"/*@ requires \valid(p) && \valid(q) && \separated(p, q); assigns p->val; "
+                    r"ensures \separated(p, q); */ void f(struct node *p, struct node *q) "
+                    r"{ if (p->next == q) p->val = 1; }").task
+

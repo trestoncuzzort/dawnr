@@ -546,8 +546,8 @@ def expand(toks: list, macros: dict, active: frozenset = frozenset()) -> list:
 # ------------------------------------------------------------------- parser --
 
 QUALIFIERS = {"const": "const", "__const": "const", "__const__": "const", "volatile": "volatile",
-              "__volatile": "volatile", "__volatile__": "volatile", "restrict": "", "__restrict": "",
-              "__restrict__": "", "static": "static", "extern": "extern", "inline": "inline", "__inline": "inline",
+              "__volatile": "volatile", "__volatile__": "volatile", "restrict": "restrict", "__restrict": "restrict",
+              "__restrict__": "restrict", "static": "static", "extern": "extern", "inline": "inline", "__inline": "inline",
               "__inline__": "inline", "register": "", "auto": "", "_Noreturn": "noreturn", "__extension__": "",
               "_Atomic": "atomic", "__thread": "thread", "_Thread_local": "thread"}
 ANNOTATING = {"__attribute__": "attribute", "__attribute": "attribute", "_Alignas": "attribute",
@@ -562,6 +562,11 @@ INT_WORDS = {(): "int", ("int",): "int", ("char",): "char", ("short",): "short",
 
 def opaque(why: str) -> CType:
     return CType("opaque", name=why)
+
+
+class RestrictPtr(CType):
+    """A pointer declared restrict. CType is frozen and has no such field, so the flag is its class; the copies
+    that replace() makes keep it."""
 
 
 @dataclass
@@ -741,6 +746,8 @@ class CParser(Parser):
             self.group()
             return CType("struct", name=key)
         rec = self.tags.setdefault(key, Record(union))
+        if union and self.owner is not None:
+            self.owner.read_unions.add(id(self.peek()))      # this body is read as a record
         rec.members = []                        # the tag exists inside its own members
         rec.members = self.members()
         return CType("struct", name=key)
@@ -830,7 +837,10 @@ class CParser(Parser):
             except Refused as r:
                 self.i = start
                 at = r.where if r.reason.startswith("enum") else None   # an enumeration's own place, for its use
-                out.extend(Member(n, opaque(r.reason), None, r.reason, at=at) for n in self.skip_member())
+                names = self.skip_member()
+                out.extend(Member(n, opaque(r.reason), None, r.reason, at=at) for n in names)
+                if not names:                          # a declaration that names nothing may hold anything
+                    out.append(Member(f"(unread member at {start})", opaque("unread-member"), None, "unread-member"))
         self.expect("}")
         self.file_scope = saved
         return out
@@ -947,7 +957,7 @@ class CParser(Parser):
             own = set()
             self.annotations(own)
             flags |= own
-            ty = CType("ptr", elem=ty, const="const" in own)
+            ty = (RestrictPtr if "restrict" in own else CType)("ptr", elem=ty, const="const" in own)
         return ty
 
     def parameters(self):
@@ -1111,6 +1121,7 @@ class CProgram(Program):
         self.poison: dict = {}             # a constant of an enumeration that cannot be taken -> its Refused
         self.poison_types: dict = {}       # such an enumeration's tag, or a name its item declares -> its Refused
         self.tags: dict = {}               # struct and union tags -> Record
+        self.read_unions: set = set()      # the `{` token of each union body that a record was read from
         self.data: dict = {}               # file-scope variable that is no constant and no array -> its type
         self.system_data: set = set()      # the file-scope variables a system header declares
         self.declarations: list = []       # of the target function
@@ -1126,11 +1137,40 @@ class CProgram(Program):
             else:
                 pending = self._declaration(item, pending)
         self._orphan(pending)
+        self.unread_unions = self.unread_union_bodies(toks)
 
     def parser(self, code: list) -> CParser:
         p = CParser(code, self.typedefs, c23=self.c23, tags=self.tags)
         p.owner, p.file_scope = self, True
         return p
+
+    def unread_union_bodies(self, toks: list) -> int:
+        """How many union bodies of the tokens no record was read from and that may hold a struct. A body that names
+        no struct, union or enumeration and whose members all read as scalars holds no struct and is not counted."""
+        count = 0
+        for i, t in enumerate(toks):
+            if t.kind != "id" or t.text != "union":
+                continue
+            j = i + 1
+            while j < len(toks) and (toks[j].kind == "annot" or toks[j].text in ("[", "]", "(", ")")
+                                     or toks[j].kind == "id" and toks[j].text != "union"):
+                j += 1
+            if j >= len(toks) or toks[j].text != "{" or id(toks[j]) in self.read_unions:
+                continue
+            end, depth = j, 0
+            while end < len(toks) and (depth := depth + (toks[end].text == "{") - (toks[end].text == "}")) > 0:
+                end += 1
+            body = [x for x in toks[j:end + 1] if x.kind != "annot"]
+            if any(x.text in ("struct", "union", "enum") for x in body):
+                count += 1
+                continue
+            try:
+                members = self.parser(body + [Tok("eof", "")]).members()
+            except Refused:
+                count += 1
+                continue
+            count += not all(m.why is None and m.type.kind in ("int", "bool", "float", "ptr") for m in members)
+        return count
 
     def define_enum(self, tag: str, items: list, at: str) -> CType:
         """The constants of an enumeration defined at file scope. Each value is the written constant expression, or one
@@ -4464,11 +4504,13 @@ class Memory(Machine):
         self.written: set = set()             # and of those it stores to
         self.loops_made: list = []            # its t loops, which keep the frame as an invariant
 
-    def itype(self, ty: CType, what: str = "") -> IT:
+    def itype(self, ty: CType, what: str = "", cast: bool = False) -> IT:
         if ty.kind != "ptr":
             return super().itype(ty, what)
         if ty.elem.kind != "struct":
             self.refuse("pointer-to-pointer" if ty.elem.kind == "ptr" else "scalar-pointer", what)
+        if isinstance(ty, RestrictPtr) and not cast and what != "return type":
+            self.refuse("restrict", what)              # a parameter, a local or a field; a cast or a result has no effect
         record = self.prog.tags.get(ty.elem.name)
         if record is not None and record.union:
             self.refuse("union", what)
@@ -4559,29 +4601,55 @@ class Memory(Machine):
             record = self.prog.tags.get(todo.pop())
             for m in (record.members or []) if record else []:
                 ty = m.type
-                if ty.kind == "struct" and ty.name not in out:
-                    out.add(ty.name)
-                    todo.append(ty.name)
+                if ty.kind == "struct":
+                    inner = self.prog.tags.get(ty.name)
+                    if inner is None or inner.members is None or inner.bad:
+                        unknown = f"struct {ty.name}"          # declared and not read: what it holds is not known
+                    if ty.name not in out:
+                        out.add(ty.name)
+                        todo.append(ty.name)
                 elif ty.kind == "opaque" and ty.name not in ("float", "long-double", "enum") \
                         and not (ty.name == "function-or-array-typedef" and ty.width != "array"):
-                    unknown = m.name
+                    unknown = m.name or "unnamed member"
         return out, unknown
+
+    def copies(self, tag_: str, seen: tuple = ()) -> Counter:
+        """How many places each struct has by value in the bytes of the struct or union tag_: a member is one place,
+        an array member two, and the places inside each struct count too. The members of a union all start at its
+        first byte, so those of one struct type are one place."""
+        out, record, first = Counter(), self.prog.tags.get(tag_), set()
+        for m in (record.members or []) if record and tag_ not in seen else []:
+            if m.type.kind == "struct":
+                n = 2 if m.why == "array-field" else 1
+                if record.union and m.why is None:
+                    if m.type.name in first:
+                        continue
+                    first.add(m.type.name)
+                out[m.type.name] += n
+                for k, v in self.copies(m.type.name, seen + (tag_,)).items():
+                    out[k] += n * v
+        return out
 
     def one_memory(self) -> None:
         """Two tables are two memories in t, so nothing may make them one in C. A struct held by value in another, or
-        two sharing a union, is such a way when both have tables. The other ways are refused where they appear: a
-        cast between pointers, a scalar pointer, a file-scope variable and the address of anything."""
+        two sharing a union, is such a way when both have tables. A union that is not fully read, or whose members
+        may hold one of the tables more than once or at a place not read, is refused too. The other ways are refused
+        where they appear: a cast between pointers, a scalar pointer, a file-scope variable and the address of
+        anything."""
         kinds = {tag_ for tag_, _ in self.unit.tables}
+        if kinds and self.prog.unread_unions > 0:
+            self.refuse("union", f"{self.prog.unread_unions} union body in this file is not read as a record")
         for tag_, record in self.prog.tags.items():
-            if record.members is None or not (tag_ in kinds or record.union):
+            if record.members is None:
                 continue
             held, unknown = self.held(tag_)
             both = held & kinds
             if tag_ in kinds and both:
                 self.refuse("embedded-object", f"struct {tag_} holds a struct {sorted(both)[0]}, and both have tables")
-            if record.union and (len(both) > 1 or both and unknown):
+            if record.union and (len(both) > 1 or unknown and (len(kinds) > 1 or both)
+                                 or any(self.copies(tag_)[k] > 1 for k in kinds)):
                 self.refuse("union", f"union {tag_} shares the bytes of structs that have tables")
-            if tag_ in kinds and unknown and len(kinds) > 1:
+            if unknown and len(kinds) > 1 and (tag_ in kinds or both):
                 self.refuse("embedded-unknown", f"struct {tag_}: what its member {unknown} holds is not known")
 
     # -- dereferences
@@ -4618,7 +4686,7 @@ class Memory(Machine):
         if k == "cast" and e.a[0].kind == "ptr" and literal_of(e) is None:
             if is_null(e):
                 return NULL, Ref(None, False)
-            t = self.itype(e.a[0], ctext(e))
+            t = self.itype(e.a[0], ctext(e), cast=True)
             v, src = self.value(e.a[1], out, whole)
             if not isinstance(src, Ref) or src.tag not in (None, t.tag):
                 self.refuse("pointer-cast", ctext(e))
@@ -4706,6 +4774,15 @@ class Memory(Machine):
             return self.pack([I(0)])
         return super().result_value(x, out)
 
+    @staticmethod
+    def reads_now(x) -> bool:
+        """Whether a term reads a table outside every \\old around it."""
+        if isinstance(x, dict):
+            if set(x) == {"old"}:
+                return False
+            return x.get("op") == "at" or any(Memory.reads_now(v) for v in x.values())
+        return isinstance(x, list) and any(Memory.reads_now(v) for v in x)
+
     def at_entry(self, assumes: dict) -> dict:
         """The tables it reads are those at entry: at exit they may have changed."""
         def reads(x):
@@ -4780,7 +4857,7 @@ class Memory(Machine):
         elif k == "ite":
             t = self.rtype(a[1], mode, bound, old) or self.rtype(a[2], mode, bound, old)
         elif k == "cast" and a[0].kind == "ptr" and not is_null(e):
-            t = self.itype(a[0])
+            t = self.itype(a[0], cast=True)
         return t if isinstance(t, Ref) else None
 
     def refterm(self, e: E, mode: str, bound=(), old: bool = False) -> tuple:
@@ -4798,6 +4875,21 @@ class Memory(Machine):
         if self.rtype(x, mode):
             self.refuse("pointer-value", f"{ctext(x)} is a pointer, not a predicate")
         return super().predicate(x, mode)
+
+    def separated(self, e: E, mode: str, bound, old: bool, conjunct: bool = False):
+        """\\separated of pointers to structs. Two of one struct type are apart; of different types, or with the null
+        pointer, nothing is claimed about them, so as a conjunct of a requires they are taken as true and anywhere
+        else they are refused."""
+        places = [self.refterm(x, mode, bound or {}, old) for x in e.a]
+        apart = []
+        for i, (p, s) in enumerate(places):
+            for q, t in places[i + 1:]:
+                if s.tag is None or t.tag is None or s.tag != t.tag:
+                    if not conjunct:
+                        self.refuse("separated", ctext(e))
+                    continue
+                apart.append(op("!=", p, q))
+        return {"bool": True} if not apart else apart[0] if len(apart) == 1 else op("and", *apart)
 
     def logic(self, e: E) -> E:
         if any(self.rtype(x, "ensures") for x in e.a[2]):
@@ -4817,6 +4909,8 @@ class Memory(Machine):
             self.unit.follows = self.unit.follows or isinstance(t, Ref)
             term = op("at", V(name), address)
             if old:                                  # the table at entry, read at the address as it was then
+                if self.reads_now(address):          # an address read now, under \at(.., Here), is not an entry value
+                    self.refuse("label", ctext(e))
                 term = {"old": without_old(term)}
             return self.typed(term, t)
         if k == "var" and a[0] not in bound and self.lookup(a[0]) is None and a[0] not in self.params \
@@ -4833,9 +4927,7 @@ class Memory(Machine):
             return op("and", op("!=", address, NULL),
                       op("==", live, I(1)) if kind == "valid" else op("!=", live, I(0)))
         if k == "sep":
-            places = [self.refterm(x, mode, bound, old) for x in a]
-            apart = [op("!=", p, q) for i, (p, s) in enumerate(places) for q, t in places[i + 1:] if s.tag == t.tag]
-            return {"bool": True} if not apart else apart[0] if len(apart) == 1 else op("and", *apart)
+            return self.separated(e, mode, bound, old)
         if k == "bin" and (self.rtype(a[1], mode, bound, old) or self.rtype(a[2], mode, bound, old)):
             if a[0] not in ("==", "!="):
                 self.refuse("pointer-comparison", ctext(e))
@@ -4924,7 +5016,9 @@ class Memory(Machine):
         self.result = self.keep("r")
         ranges = [in_range(V(v.name), v.type) for v in self.params.values() if isinstance(v.type, IT)]
         plain = [y for r in requires for y in conjuncts(r)]
-        pre = [self.predicate(x, "requires") for x in plain]
+        # a whole conjunct of a requires that separates two different types or the null pointer is an assumption
+        pre = [as_bool(self.separated(x, "requires", {}, False, conjunct=True)) if x.k == "sep"
+               else self.predicate(x, "requires") for x in plain]
         self.not_finite(task_params, plain, pre)
         post, assumed = self.postconditions(ensures, behaviors, sets, pre)
 
@@ -4941,7 +5035,10 @@ class Memory(Machine):
         task_params += [{"name": self.unit.tables[key][0], "type": self.unit.tables[key][1]} for key in keys]
         if keys:
             self.note("memory: a field f of struct S is the table S_f, and S_live is 1 for a writable object; "
-                      "nothing but this function writes these objects while it runs")
+                      "nothing but this function writes these objects while it runs; assumed: two pointers to one "
+                      "struct type are to the same object or to objects that do not overlap, pointers that are "
+                      "compared are null or point to objects that exist, and a field's stored bytes are a value of "
+                      "its type")
         type_ = ttype(self.ret or INT)
         if self.inner:
             return self.as_method(task_params, keys, ranges + pre, post, body, modifies)
@@ -5138,7 +5235,7 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
             except Refused as second:
                 reasons = {first.reason, *(first.detail.split(": ") if first.reason == "callee" else [])}
                 seen = len(machines) > count and machines[count].unit.follows
-                raise second if seen and reasons & POINTER_REASONS else first
+                raise second if seen and reasons & POINTER_REASONS or second.reason == "separated" else first
             if not follows:
                 raise first
             return out
