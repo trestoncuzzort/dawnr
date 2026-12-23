@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """test_tables.py: SPEC.md "Memory (v1)", refs and tables: the notation, the checker, the interpreter, the input
-worlds, the twins, where each of the four lowerings owes `p != null`, and the other three's refusal by name.
+worlds, the twins, where each lowering owes `p != null`, and what each refuses by name.
 Standard library only, no kernel runs."""
 from __future__ import annotations
 
@@ -388,15 +388,91 @@ def test_worlds_hold_null_and_low_ints():
     ok(any(x < -10 for e in points for _, x in e["v"].items), "a table entry far below zero is among the inputs")
 
 
+# what Frama-C and Rocq refuse by name among the positions above: they would drop a contract nothing states
+REFUSED = {"framac": ("lemma", "method"), "rocq": ("lemma", "method")}
+
+
+def test_three_obligations():
+    for where, (rest, *_) in POSITIONS.items():
+        t = surface.parse(HEAD + rest)
+        src = tlib.lower(t, "spark")
+        ok("function T_Rd (F : T_Table; P : Big_Integer) return Big_Integer is\n     (T_Get (F, P))\n"
+           "   with Pre => P /= Big_Integer'(0);" in src
+           and "   with Pre => P /= Big_Integer'(0),\n     Post => T_Get (T_Wr'Result, P) = V" in src,
+           f"{where}: SPARK's preconditions")
+        if where != "lemma body":                  # an assert SPARK cannot place is left out (SPEC.md "Lemmas (v1)")
+            ok(re.search(r"T_(Rd|Wr) \((?!F)", src), f"{where}: SPARK reads or writes through them:\n{src}")
+        for k, owes in (("framac", r"\(?p != 0\)"), ("rocq", r"\(p <> 0\)\.")):
+            if where.startswith(REFUSED[k]):
+                try:
+                    tlib.lower(t, k)
+                    ok(False, f"{where}: {k} refuses")
+                except NotImplementedError as e:
+                    ok("not lowered yet" in str(e), f"{where}: {k} refuses by name: {e}")
+                continue
+            src = tlib.lower(t, k)
+            ok(re.search(owes, src), f"{where}: {k} owes p != null:\n{src}")
+
+
+def test_three_shapes():
+    for name in TASKS:
+        t = load(name)
+        tw, _op, _w = harness.twin_for(t)
+        for k in ("spark", "framac", "rocq"):
+            ok(tlib.lower(t, k) and tlib.lower(t, k, twin_body=True), f"{name}: {k} lowers it and its twin")
+    src = tlib.lower(load("mem_list_set_all"), "framac")
+    ok("\\valid" not in src and "requires \\base_addr(vals) != \\base_addr(nexts);" in src,
+       "Frama-C: tables are different blocks, with no validity claim")
+    ok("vals[p] = (0);" in src and "loop assigns p, steps, { vals[t_k] | integer t_k; \\true };" in src,
+       "Frama-C writes in place and names the written table's cells")
+    ok("vals[t_a] == t_get{Pre}(vals, t_a)" in src and "vals[t_a] == t_get{Old}(vals, t_a)" in src,
+       "Frama-C: `unchanged` reads the entry state, inside the loop too")
+    early = surface.parse(task("v: table, p: ref", body="  return v[p];\n", clauses="  requires p != null\n"
+                                                                                  "  ensures true\n"))
+    ok("return r;" not in tlib.lower(early, "framac"), "Frama-C: no dead return after a body that returns")
+    # C types a constant that does not fit an int as long and narrows it when it is stored; the lowest int is minus
+    # a constant that does not fit either
+    for params, sign in (("v: table, p: ref, x: int", "v"), ("x: int", "")):
+        for n in (5000000000, -5000000000, 2147483648, -2147483648):
+            src = tlib.lower(surface.parse(task(params, body=f"  return x + {n};\n", clauses="  ensures true\n")),
+                             "framac")
+            code = re.sub(r"(?s)/\*.*?\*/", "", src)
+            ok(all(int(d) <= 2147483647 for d in re.findall(r"\b\d+\b", code)),
+               f"Frama-C{sign and ' with a table'}: {n} is written in constants that fit an int")
+    src = tlib.lower(load("mem_reverse"), "spark")
+    ok("Key_Type => Big_Integer" in src and "Ptr" not in src and "array" not in src,
+       "SPARK: no bound on the number of refs")
+    for name in TASKS[:5]:
+        ok("t_path_next" not in tlib.lower(load(name), "rocq"), f"{name}: no path fact without a loop")
+    ok("Lemma t_path_next" in tlib.lower(load("mem_list_sum"), "rocq"), "Rocq proves the fact it uses")
+    for k in ("spark", "framac", "rocq"):
+        plain = tlib.lower(load("swap_at"), k)
+        ok("T_Table" not in plain and "t_get" not in plain and "t_path_next" not in plain, f"{k}: no refs, no prelude")
+
+
+def test_three_frames_and_measures():
+    for exc, bounds in (("[w[p]][0..m]", None), ("s[0..m]", "m"), ("s[n..m]", "m")):
+        t = surface.parse(framed(exc))
+        ok("T_Rng (" in tlib.lower(t, "spark"), f"{exc}: SPARK's bounds")
+        if bounds is None:
+            try:
+                tlib.lower(t, "framac")
+                ok(False, "Frama-C refuses a sequence that is not named")
+            except NotImplementedError as e:
+                ok("not a parameter" in str(e), f"refused by name: {e}")
+        else:
+            ok(re.search(r"ensures \(\(0 <= .* <= m <= s_n\)\)", tlib.lower(t, "framac")), f"{exc}: Frama-C's bounds")
+        ok(re.search(r"<= m /\\ m <= ", tlib.lower(t, "rocq")), f"{exc}: Rocq's bounds")
+    head = "t 1\ntask f(v: table, p: ref, n: int) returns (r: int)\n  ensures r == g(v, p, n)\n"
+    t = surface.parse(head + "spec fun g(v: table, a: ref, k: int): int\n  decreases v[a]\n= 1\n{\n  r := 1;\n}\n")
+    ok("function T_Measure_Of_G " in tlib.lower(t, "spark"), "SPARK checks an unused measure")
+    ok("(a != 0)" in tlib.lower(t, "framac"), "Frama-C checks an unused measure")
+    ok("(a <> 0)." in tlib.lower(t, "rocq"), "Rocq checks an unused measure")
+
+
 def test_refusals():
     for name in ("mem_swap_val", "mem_reverse"):
         t = load(name)
-        for k in ("spark", "framac", "rocq"):
-            try:
-                tlib.lower(t, k)
-                ok(False, f"{k} refuses {name}")
-            except NotImplementedError as e:
-                ok("refs and tables are not lowered yet" in str(e), f"{k} refuses by name: {e}")
         try:
             to_python.translate(t)
             ok(False, "the hand-back refuses tables")

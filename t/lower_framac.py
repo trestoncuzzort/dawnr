@@ -11223,7 +11223,7 @@ def _int_lit(n: int) -> str:
     typing restriction, and WP's own arithmetic on it is exactly the
     mathematical rule THE SEMANTIC LINE already documents. Recursive so
     no single step's magnitude ever needs to exceed `INT32_MAX`."""
-    if _INT32_MIN <= n <= _INT32_MAX:
+    if _INT32_MIN < n <= _INT32_MAX:      # -2147483648 is minus 2147483648, which does not fit an int
         return str(n)
     if n > _INT32_MAX:
         q, r = divmod(n, _INT32_MAX)      # n = q * MAX + r, each factor itself in range or decomposed again
@@ -11787,6 +11787,519 @@ def _register_tables(task: dict) -> None:
                      if _dt_of(p["type"]) is not None and _dt_flattens(_dt_of(p["type"]))})   # the landing
 
 
+# --- SPEC.md "Memory (v1)": refs and tables -----------------------------------------------------------------------
+# A table is a C array with no length, written in place, and a ref is its index, null being 0. Every table and every
+# sequence is a different block (`\base_addr`), so a write to one is no write to another; the smoke tests WP runs show
+# the hypotheses are not contradictory. Nothing in C or ACSL raises a read through null, so each is owed by name: an
+# assert where code evaluates it, a loop invariant for what a loop head evaluates, and for the contract and the spec
+# functions a function `t_wf` with no body, whose postconditions are those obligations. A shape not written here is
+# refused.
+
+_TB_CONNECTIVES = {"and": "&&", "or": "||", "implies": "==>"}
+
+
+def _tb_no(what: str):
+    raise NotImplementedError(f"framac: {what} is not lowered yet in a task with refs or tables "
+                              f"(SPEC.md 'Memory (v1)')")
+
+
+def _tb_kind(t) -> str:
+    if t in ("int", "ref"):
+        return "int"
+    if t == "bool":
+        return "bool"
+    if t in ("table", {"table": "ref"}):
+        return "table"
+    if t in ("seq", {"seq": "ref"}):
+        return "seq"
+    _tb_no(f"the type {t!r}")
+
+
+def _tb_all(parts: list):
+    """The conjunction of the obligations that are not trivial, or None."""
+    parts = [p for p in parts if p]
+    return " && ".join(f"({p})" for p in parts) if parts else None
+
+
+def _tb_under(cond: str, ob):
+    return f"({cond}) ==> ({ob})" if ob else None
+
+
+class _Tables:
+    def __init__(self, funs: dict, env: dict, result: str | None = None):
+        self.funs, self.env, self.result = funs, env, result    # name -> "int" | "bool" | "table" | "seq"
+
+    def inner(self, name: str, kind: str) -> "_Tables":
+        return _Tables(self.funs, {**self.env, name: kind}, self.result)
+
+    def kind(self, e: dict) -> str:
+        if "var" in e:
+            return self.env[e["var"]]
+        if "bool" in e or "forall" in e or "exists" in e or "unchanged" in e:
+            return "bool"
+        if "int" in e or "null" in e:
+            return "int"
+        if "old" in e:
+            return self.kind(e["old"])
+        if "ite" in e:
+            return self.kind(e["ite"]["then"])
+        if "call" in e:
+            return "int"
+        return "bool" if e.get("op") in ("==", "!=", "<", "<=", ">", ">=", "not", "and", "or", "implies") else "int"
+
+    def table(self, e: dict) -> str:
+        """The table a read names, `old(f)` included."""
+        while "old" in e:
+            e = e["old"]
+        if self.env.get(e.get("var")) != "table":
+            _tb_no("a table that is not named")
+        return e["var"]
+
+    def seq(self, e: dict) -> str:
+        if "old" in e:
+            return self.seq(e["old"])
+        if self.env.get(e.get("var")) != "seq":
+            _tb_no("a sequence that is not a parameter")
+        return e["var"]
+
+    def is_table_read(self, e: dict) -> bool:
+        base = e["args"][0]
+        while "old" in base:
+            base = base["old"]
+        return self.env.get(base.get("var")) == "table"
+
+    # `entry` is None for a read of the state the clause stands in, or the label of the entry state: Old in a
+    # contract, Pre in a loop annotation. Only table reads differ between the two.
+    def term(self, e: dict, label: str, entry: str | None = None) -> str:
+        if "var" in e:
+            v = e["var"]
+            kind = self.env[v]
+            if kind in ("table", "seq"):
+                _tb_no(f"the {kind} {v!r} used as a value")
+            return "\\result" if v == self.result else v
+        if "int" in e:
+            return f"({e['int']})"
+        if "null" in e:
+            return "0"
+        if "old" in e:
+            return self.term(e["old"], label, label)
+        if self.kind(e) == "bool":
+            return f"(({self.pred(e, label, entry)}) ? 1 : 0)"
+        if "ite" in e:
+            c = e["ite"]
+            return (f"(({self.pred(c['cond'], label, entry)}) ? {self.term(c['then'], label, entry)} : "
+                    f"{self.term(c['else'], label, entry)})")
+        if "call" in e:
+            name, args = e["call"]["fun"], []
+            if name not in self.funs:
+                _tb_no(f"the call to {name!r}")
+            for p, a in zip(self.funs[name]["params"], e["call"]["args"]):
+                kind = _tb_kind(p["type"])
+                if kind == "table":
+                    args.append(self.table(a))
+                    if ("old" in a) != bool(entry):
+                        _tb_no("a call that reads some tables at entry and some now")
+                elif kind == "seq":
+                    args += [self.seq(a), f"{self.seq(a)}_n"]
+                else:
+                    args.append(self.term(a, label, entry))
+            return f"{name}{{{entry or 'Here'}}}({', '.join(args)})"
+        op, a = e.get("op"), e.get("args", [])
+        if op == "at":
+            index = self.term(a[1], label, entry)
+            if not self.is_table_read(e):
+                return f"{self.seq(a[0])}[{index}]"
+            f = self.table(a[0])
+            at = entry or (label if "old" in a[0] else None)
+            return f"t_get{{{at}}}({f}, {index})" if at else f"{f}[{index}]"
+        if op == "len":
+            return f"{self.seq(a[0])}_n"
+        if op == "neg":
+            return f"(-{self.term(a[0], label, entry)})"
+        if op in ("+", "-", "*"):
+            return "(" + f" {op} ".join(self.term(x, label, entry) for x in a) + ")"
+        _tb_no(f"the operator {op!r}")
+
+    def pred(self, e: dict, label: str, entry: str | None = None) -> str:
+        if "bool" in e:
+            return "\\true" if e["bool"] else "\\false"
+        if "old" in e:
+            return self.pred(e["old"], label, label)
+        if "forall" in e or "exists" in e:
+            q = e.get("forall") or e.get("exists")
+            if "lo" not in q:
+                _tb_no("a quantifier over a collection")
+            v, inner = q["var"], self.inner(q["var"], "int")
+            rng = f"{self.term(q['lo'], label, entry)} <= {v} < {self.term(q['hi'], label, entry)}"
+            body = inner.pred(q["body"], label, entry)
+            join, word = ("==>", "forall") if "forall" in e else ("&&", "exists")
+            return f"(\\{word} integer {v}; {rng} {join} {body})"
+        if "unchanged" in e:
+            return self.frame(e["unchanged"], label)
+        if "ite" in e:
+            c = e["ite"]
+            return (f"(({self.pred(c['cond'], label, entry)}) ? ({self.pred(c['then'], label, entry)}) : "
+                    f"({self.pred(c['else'], label, entry)}))")
+        op, a = e.get("op"), e.get("args", [])
+        if op == "not":
+            return f"(!{self.pred(a[0], label, entry)})"
+        if op in _TB_CONNECTIVES:
+            return "(" + f" {_TB_CONNECTIVES[op]} ".join(self.pred(x, label, entry) for x in a) + ")"
+        if op in ("==", "!=") and self.kind(a[0]) == "bool":
+            text = f"(({self.pred(a[0], label, entry)}) <==> ({self.pred(a[1], label, entry)}))"
+            return text if op == "==" else f"(!{text})"
+        if op in ("==", "!=", "<", "<=", ">", ">="):
+            return f"({self.term(a[0], label, entry)} {op} {self.term(a[1], label, entry)})"
+        return f"({self.term(e, label, entry)} != 0)"
+
+    def parts(self, u: dict, label: str, entry: str) -> tuple:
+        """(seq, lo, hi) of `unchanged .. except in`, the bounds read at entry."""
+        s = u["in"]
+        if s.get("op") == "slice":
+            base, lo, hi = s["args"]
+            return self.seq(base), self.term(lo, label, entry), self.term(hi, label, entry)
+        return self.seq(s), "0", f"{self.seq(s)}_n"
+
+    def frame(self, u: dict, label: str) -> str:
+        """Every address outside the exceptions holds what it held at entry; the exceptions are read at entry."""
+        f = u["table"]
+        if "in" in u:
+            s, lo, hi = self.parts(u, label, label)
+            guard = f"(\\forall integer t_j; {lo} <= t_j < {hi} ==> t_a != {s}[t_j])"
+        else:
+            guard = " && ".join(f"t_a != {self.term(x, label, label)}" for x in u["except"]) or "\\true"
+        return f"(\\forall integer t_a; ({guard}) ==> {f}[t_a] == t_get{{{label}}}({f}, t_a))"
+
+    def owed(self, e: dict, label: str, entry: str | None = None):
+        """What t owes for `e` to have a value, as a predicate, or None when it always has one."""
+        def go(x, when=entry):
+            return self.owed(x, label, when)
+        if "var" in e or "int" in e or "bool" in e or "null" in e:
+            return None
+        if "old" in e:
+            return go(e["old"], label)
+        if "forall" in e or "exists" in e:
+            q = e.get("forall") or e.get("exists")
+            if "lo" not in q:
+                _tb_no("a quantifier over a collection")
+            body = self.inner(q["var"], "int").owed(q["body"], label, entry)
+            if body:
+                rng = f"{self.term(q['lo'], label, entry)} <= {q['var']} < {self.term(q['hi'], label, entry)}"
+                body = f"\\forall integer {q['var']}; {rng} ==> ({body})"
+            return _tb_all([go(q["lo"]), go(q["hi"]), body])
+        if "unchanged" in e:
+            u = e["unchanged"]
+            if "in" not in u:
+                return _tb_all([self.owed(x, label, label) for x in u["except"]])
+            s = u["in"]
+            _, lo, hi = self.parts(u, label, label)
+            if s.get("op") != "slice":
+                return None
+            n = f"{self.seq(s['args'][0])}_n"
+            return _tb_all([self.owed(s["args"][1], label, label), self.owed(s["args"][2], label, label),
+                            f"0 <= {lo} <= {hi} <= {n}"])
+        if "ite" in e:
+            c = e["ite"]
+            then, els = go(c["then"]), go(c["else"])
+            out = [go(c["cond"])]
+            if then or els:
+                p = self.pred(c["cond"], label, entry)
+                out += [_tb_under(p, then), _tb_under(f"!{p}", els)]
+            return _tb_all(out)
+        if "call" in e:
+            return _tb_all([go(a) for p, a in zip(self.funs[e["call"]["fun"]]["params"], e["call"]["args"])
+                            if _tb_kind(p["type"]) not in ("table", "seq")])
+        op, a = e.get("op"), e.get("args", [])
+        if op in _TB_CONNECTIVES:
+            out, seen = [], []
+            for i, x in enumerate(a):
+                ob = go(x)
+                out.append(_tb_under(" && ".join(seen), ob) if seen else ob)
+                if i + 1 < len(a):
+                    p = self.pred(x, label, entry)
+                    seen.append(f"!{p}" if op == "or" else p)
+            return _tb_all(out)
+        if op == "at":
+            index = self.term(a[1], label, entry)
+            if self.is_table_read(e):
+                return _tb_all([go(a[1]), f"{index} != 0"])
+            return _tb_all([go(a[1]), f"0 <= {index} < {self.seq(a[0])}_n"])
+        if op == "len":
+            self.seq(a[0])
+            return None
+        if op in ("neg", "not", "+", "-", "*", "==", "!=", "<", "<=", ">", ">="):
+            return _tb_all([go(x) for x in a])
+        _tb_no(f"the operator {op!r}")
+
+    def code(self, e: dict) -> str:
+        """The C expression; t's reads are C's reads, and `&&`, `||`, `?:` evaluate what t's and, or, ite do."""
+        if "var" in e:
+            if self.env[e["var"]] in ("table", "seq"):
+                _tb_no(f"{e['var']!r} used as a value")
+            return e["var"]
+        if "int" in e:
+            return f"({_int_lit(e['int'])})"
+        if "bool" in e:
+            return "1" if e["bool"] else "0"
+        if "null" in e:
+            return "0"
+        if "ite" in e:
+            c = e["ite"]
+            return f"({self.code(c['cond'])} ? {self.code(c['then'])} : {self.code(c['else'])})"
+        op, a = e.get("op"), e.get("args", [])
+        if op == "at":
+            name = self.table(a[0]) if self.is_table_read(e) else self.seq(a[0])
+            return f"{name}[{self.code(a[1])}]"
+        if op == "len":
+            return f"{self.seq(a[0])}_n"
+        if op in ("neg", "not"):
+            return f"({'-' if op == 'neg' else '!'}{self.code(a[0])})"
+        if op == "implies":
+            return f"(!{self.code(a[0])} || {self.code(a[1])})"
+        if op in ("and", "or", "+", "-", "*", "==", "!=", "<", "<=", ">", ">="):
+            sym = {"and": "&&", "or": "||"}.get(op, op)
+            return "(" + f" {sym} ".join(self.code(x) for x in a) + ")"
+        _tb_no(f"{sorted(e)[0]!r} in code")
+
+
+def _tb_recursive_calls(e, name: str, path: list, tx: _Tables, out: list):
+    """(path condition, arguments, context) of every call of `name` in a spec function's body."""
+    if isinstance(e, list):
+        for x in e:
+            _tb_recursive_calls(x, name, path, tx, out)
+    if not isinstance(e, dict):
+        return
+    if "call" in e and e["call"]["fun"] == name:
+        out.append((list(path), e["call"]["args"], tx))
+    if "ite" in e:
+        c = e["ite"]
+        _tb_recursive_calls(c["cond"], name, path, tx, out)
+        p = tx.pred(c["cond"], "L")
+        _tb_recursive_calls(c["then"], name, path + [p], tx, out)
+        _tb_recursive_calls(c["else"], name, path + [f"!{p}"], tx, out)
+    elif "forall" in e or "exists" in e:
+        _tb_no("a quantifier in a spec function that calls itself" if _tb_has_call(e, name) else
+               "a quantifier in a spec function")
+    else:
+        for v in e.values():
+            _tb_recursive_calls(v, name, path, tx, out)
+
+
+def _tb_has_call(e, name: str) -> bool:
+    if isinstance(e, dict):
+        return ("call" in e and e["call"]["fun"] == name) or any(_tb_has_call(v, name) for v in e.values())
+    return isinstance(e, list) and any(_tb_has_call(v, name) for v in e)
+
+
+def _tb_params(params: list) -> tuple:
+    """(C parameters, ACSL binders) with a sequence as its array and length."""
+    c, logic = [], []
+    for p in params:
+        kind, v = _tb_kind(p["type"]), p["name"]
+        if kind in ("table", "seq"):
+            c.append(f"int *{v}")
+            logic.append(f"int *{v}")
+        else:
+            c.append(f"int {v}")
+            logic.append(f"integer {v}")
+        if kind == "seq":
+            c.append(f"int {v}_n")
+            logic.append(f"integer {v}_n")
+    return c, logic
+
+
+def _lower_tables(task: dict, body: list) -> str:
+    import names as t_names
+    import tshape
+    for k in ("methods", "lemmas", "datatypes"):
+        if task.get(k):
+            _tb_no(k)
+    if len(task["returns"]) != 1 or _tb_kind(task["returns"][0]["type"]) not in ("int", "bool"):
+        _tb_no("a result that is not one int, bool or ref")
+    declared = t_names._collect_names(task) | t_names._collect_names(body)
+    used = t_names._declared_names(task, body) | t_names._declared_names(task, task.get("body", []))
+    used |= {task["name"]} | {sf["name"] for sf in task.get("spec_funs", [])}
+    for n in sorted(used):
+        if n.startswith("t_") or n in t_names.KEYWORDS["framac"] or (n.endswith("_n") and n[:-2] in declared):
+            _tb_no(f"the name {n!r}, which the C text reserves,")
+    if _tb_has_call([body, task["ensures"]], task["name"]):
+        _tb_no("a task that calls itself")
+    funs = {sf["name"]: sf for sf in task.get("spec_funs", [])}
+    params = task["params"]
+    env = {p["name"]: _tb_kind(p["type"]) for p in params}
+    ret = task["returns"][0]["name"]
+    env_r = {**env, ret: _tb_kind(task["returns"][0]["type"])}
+    cparams, _ = _tb_params(params)
+    blocks = [p["name"] for p in params if _tb_kind(p["type"]) in ("table", "seq")]
+    base = [f"requires \\base_addr({a}) != \\base_addr({b});" for i, a in enumerate(blocks) for b in blocks[i + 1:]]
+    base += [f"requires {p['name']}_n >= 0;" for p in params if _tb_kind(p["type"]) == "seq"]
+    out = ["/*@ logic integer t_get{L}(int *f, integer p) = \\at(f[p], L); */\n"]
+    wf = []
+
+    seen: dict = {}
+    for sf in task.get("spec_funs", []):
+        name = sf["name"]
+        if sf["result"] not in ("int", "ref"):
+            _tb_no("a spec function whose result is not an int")
+        sx = _Tables({**seen, name: sf}, {p["name"]: _tb_kind(p["type"]) for p in sf["params"]})
+        _, logic = _tb_params(sf["params"])
+        fa = f"\\forall {', '.join(logic)}; " if logic else ""
+        lens = [f"{p['name']}_n >= 0" for p in sf["params"] if _tb_kind(p["type"]) == "seq"]
+        calls: list = []
+        _tb_recursive_calls(sf["body"], name, [], sx, calls)
+        out.append(f"/*@ logic integer {name}{{L}}({', '.join(logic)}) =\n      {sx.term(sf['body'], 'L')};\n*/\n"
+                   .replace("{Here}", "{L}"))
+        if calls and "decreases" not in sf:
+            _tb_no("a spec function that calls itself with no measure")
+        for i, (path, args, _) in enumerate(calls, 1):
+            here = sx.term(sf["decreases"], "L")
+            sub = {p["name"]: a for p, a in zip(sf["params"], args)}
+            there = sx.term(_tb_subst(sf["decreases"], sub), "L")
+            guard = " && ".join(path) or "\\true"
+            out.append(f"/*@ lemma {name}_terminates_{i}{{L}}: {fa}({guard}) ==> 0 <= {here} && {there} < {here}; */\n"
+                       .replace("{Here}", "{L}"))
+        for x in (sf["body"], sf.get("decreases")):
+            ob = sx.owed(x, "Here") if x is not None else None
+            if ob:
+                wf.append(f"{fa}{' && '.join(lens) + ' ==> ' if lens else ''}({ob})")
+        seen[name] = sf
+
+    pre = _Tables(funs, env)
+    reqs = []
+    for e in task.get("requires", []):
+        ob = pre.owed(e, "Here")
+        if ob:
+            wf.append(f"({' && '.join(reqs)}) ==> ({ob})" if reqs else ob)
+        reqs.append(pre.pred(e, "Here"))
+    if "decreases" in task:
+        ob = pre.owed(task["decreases"], "Here")
+        if ob:
+            wf.append(f"({' && '.join(reqs)}) ==> ({ob})" if reqs else ob)
+    if wf:
+        out.append("/*@\n" + "".join(f"  {r}\n" for r in base) + "  assigns \\nothing;\n"
+                   + "".join(f"  ensures {w};\n" for w in wf) + "*/\n"
+                   + f"void t_wf({', '.join(cparams) or 'void'}) {{ }}\n")
+
+    contract = base + [f"requires {r};" for r in reqs]
+    mods = [m for m in task.get("modifies", []) if env.get(m) == "table"]
+    cells = lambda names: ", ".join(f"{{ {m}[t_k] | integer t_k; \\true }}" for m in names)
+    contract.append(f"assigns {cells(mods) or chr(92) + 'nothing'};")
+    post = _Tables(funs, env_r, result=ret)
+    before: list = []
+    for e in task["ensures"]:
+        ob = post.owed(e, "Old")
+        if ob:
+            contract.append(f"ensures ({' && '.join(before)}) ==> ({ob});" if before else f"ensures {ob};")
+        before.append(post.pred(e, "Old"))
+        contract.append(f"ensures {before[-1]};")
+
+    lines: list = []
+
+    def check(tx, e, pad, extra=None):
+        ob = _tb_all([tx.owed(e, "Pre"), extra])
+        if ob:
+            lines.append(f"{pad}/*@ assert {ob}; */")
+
+    def stmts(ss, env_now, pad):
+        env_now = dict(env_now)
+        for s in ss:
+            tx = _Tables(funs, env_now)
+            if "var" in s:
+                d = s["var"]
+                if _tb_kind(d["type"]) not in ("int", "bool"):
+                    _tb_no("a local that is not an int, bool or ref")
+                check(tx, d["init"], pad)
+                lines.append(f"{pad}int {d['name']} = {tx.code(d['init'])};")
+                env_now[d["name"]] = _tb_kind(d["type"])
+            elif "assign" in s:
+                v, e = s["assign"]
+                check(tx, e, pad)
+                lines.append(f"{pad}{v} = {tx.code(e)};")
+            elif "aset" in s:
+                f, p, v = s["aset"]
+                if env_now.get(f) != "table":
+                    _tb_no("an array write")
+                check(tx, p, pad)
+                check(tx, v, pad, f"{tx.term(p, 'Pre')} != 0")
+                lines.append(f"{pad}{f}[{tx.code(p)}] = {tx.code(v)};")
+            elif "return" in s:
+                _, e = s["return"]
+                check(tx, e, pad)
+                lines.append(f"{pad}return {tx.code(e)};")
+            elif "if" in s:
+                c = s["if"]
+                check(tx, c["cond"], pad)
+                lines.append(f"{pad}if ({tx.code(c['cond'])}) {{")
+                stmts(c["then"], env_now, pad + "  ")
+                lines.append(f"{pad}}} else {{")
+                stmts(c.get("else", []), env_now, pad + "  ")
+                lines.append(f"{pad}}}")
+            elif "while" in s:
+                w = s["while"]
+                ann, invs = [], []
+                for i in w.get("invariants", []):
+                    ob = tx.owed(i, "Pre")
+                    if ob:
+                        ann.append(f"loop invariant ({' && '.join(invs)}) ==> ({ob});" if invs
+                                   else f"loop invariant {ob};")
+                    invs.append(tx.pred(i, "Pre"))
+                    ann.append(f"loop invariant {invs[-1]};")
+                for x in (w["cond"], w.get("decreases")):
+                    ob = tx.owed(x, "Pre") if x is not None else None
+                    if ob:
+                        ann.append(f"loop invariant ({' && '.join(invs) or chr(92) + 'true'}) ==> ({ob});")
+                written = loop_tables(w["body"])
+                locs = sorted(n for n in loop_locals(w["body"]) if n in env_now)
+                ann.append(f"loop assigns {', '.join(locs + ([cells(written)] if written else [])) or chr(92) + 'nothing'};")
+                if "decreases" in w:
+                    ann.append(f"loop variant {tx.term(w['decreases'], 'Pre')};")
+                else:
+                    _tb_no("a loop with no measure")
+                lines.append(f"{pad}/*@\n" + "".join(f"{pad}  {a}\n" for a in ann) + f"{pad}*/")
+                lines.append(f"{pad}while ({tx.code(w['cond'])}) {{")
+                stmts(w["body"], env_now, pad + "  ")
+                lines.append(f"{pad}}}")
+            else:
+                _tb_no(f"the statement {sorted(s)[0]!r}")
+
+    def loop_tables(ss) -> list:
+        found: list = []
+        for s in ss:
+            if "aset" in s:
+                found.append(s["aset"][0])
+            for k in ("if", "while"):
+                if k in s:
+                    found += loop_tables(s[k].get("then", s[k].get("body", []))) + loop_tables(s[k].get("else", []))
+        return list(dict.fromkeys(found))
+
+    def loop_locals(ss) -> set:
+        found: set = set()
+        for s in ss:
+            if "assign" in s:
+                found.add(s["assign"][0])
+            if "if" in s:
+                found |= loop_locals(s["if"]["then"]) | loop_locals(s["if"].get("else", []))
+            if "while" in s:
+                found |= loop_locals(s["while"]["body"])
+        return found
+
+    stmts(body, env_r, "  ")
+    out.append("/*@\n" + "".join(f"  {c}\n" for c in contract) + "*/\n"
+               + f"int {task['name']}({', '.join(cparams) or 'void'}) {{\n  int {ret};\n"
+               + "\n".join(lines) + ("" if tshape._ends(body) else f"\n  return {ret};") + "\n}\n")
+    return "\n".join(out)
+
+
+def _tb_subst(e, sub: dict):
+    if isinstance(e, list):
+        return [_tb_subst(x, sub) for x in e]
+    if not isinstance(e, dict):
+        return e
+    if set(e) == {"var"} and e["var"] in sub:
+        return sub[e["var"]]
+    return {k: _tb_subst(v, sub) for k, v in e.items()}
+
+
 def lower(task: dict, body: list, witness: dict | None = None,
           _unit: dict | None = None) -> str:
     # the task's datatype declarations, for the module-level helpers, for exactly this call
@@ -11817,6 +12330,10 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     from return_flow import require_assigned_return
     require_assigned_return(task, body, "framac")
     task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
+    if _unit is None and tshape.uses_memory(task, body):
+        if tshape.has_heap(task):
+            _tb_no("an array parameter beside refs or tables")
+        return _lower_tables(task, body)                 # SPEC.md "Memory (v1)": no certificate is written
     # SPEC.md "Heap (v1)": carried natively since 2026-10-07 (C pointers)
     tshape.refuse_float_elements(task, body, "framac")     # SPEC.md "Floats (v1): binary32": no float in a sequence
     tshape.abstain_unless_carried(task, body, "framac", carried={"comp", "exit", "array", "float", "float32"},

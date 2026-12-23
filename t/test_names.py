@@ -20,6 +20,7 @@ import names
 
 import surface
 import tasks_io
+import tshape
 
 
 def _task(name="foo", param="function", local="match", ret="r"):
@@ -143,10 +144,13 @@ class OldTasksByteIdenticalTest(unittest.TestCase):
                     if "t renames:" in line:
                         olds = {pair.split("->")[0].strip()
                                 for pair in line.split("t renames:", 1)[1].strip(" */)").split(",")}
-                        # Rocq reserves the whole `t_` prefix (lower_rocq's own namespace), so the
-                        # heap rewrite's fresh `t_cur_<m>`/`t_out` are renamed there by design
+                        # Rocq reserves the whole `t_` prefix (lower_rocq's own namespace), so the fresh
+                        # names of the two rewrites (`t_cur_<m>`, `t_out`, a frame's `t_j`) are renamed
+                        # there by design: exactly the names a rewrite wrote and the task file does not have
                         if kernel == "rocq":
-                            olds = {o for o in olds if not (o == "t_out" or o.startswith("t_cur_"))}
+                            t2, b2, _ = tshape.desugar_tables(task, task["body"], tuples=False)
+                            t2, b2, _ = tshape.desugar_heap(t2, b2)
+                            olds -= names._collect_names([t2, b2]) - names._collect_names(task)
                         self.assertTrue(olds <= names.KEYWORDS[kernel],
                                         f"{path} renamed {sorted(olds)} in {kernel}, not all its keywords")
                 identical += 1
