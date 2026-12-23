@@ -1121,6 +1121,14 @@ function t_wr(f: int -> int, p: int, v: int): int -> int
 }
 """
 
+# SPEC.md "Memory (v1)": the bounds of a slice of length-n sequence, owed where `unchanged` takes the slice apart
+RANGE_PRELUDE = """predicate t_rng(lo: int, hi: int, n: int)
+  requires 0 <= lo <= hi <= n
+{
+  true
+}
+"""
+
 
 # SPEC.md "The string library (v1)" (2026-09-11): the 17 members, each the
 # member's own notation name mapped to its prelude function. `split` and
@@ -1404,8 +1412,12 @@ def expr(e: dict, self_name: str | None = None) -> str:
         # precondition, since the statement is about every address
         f = e["frame"]
         a = f["addr"]
-        return (f"(forall {a}: int :: {expr(f['guard'], self_name)} ==> "
+        text = (f"(forall {a}: int :: {expr(f['guard'], self_name)} ==> "
                 f"{expr(f['cur'], self_name)}({a}) == {expr(f['orig'], self_name)}({a}))")
+        if "rng" in f:
+            # always true; its precondition owes the slice's bounds and, through len, the sequence itself
+            text = f"(t_rng({', '.join(expr(x, self_name) for x in f['rng'])}) && {text})"
+        return text
     if ("forall" in e or "exists" in e) and "in" in (e.get("forall") or e.get("exists")):
         # SPEC.md "Quantifiers over a collection" (2026-10-07): Dafny's own membership range (reference manual,
         # quantifier expressions: `forall x :: x in S ==> P(x)`), whose `x in S` Dafny takes as the trigger
@@ -4340,6 +4352,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
     if tshape.uses_ops(body, task, {"t_rd", "t_wr"}):
         lines += [TABLE_PRELUDE]
+    if tshape.has_ranged_frame(task, body):
+        lines += [RANGE_PRELUDE]
     for d in task.get("datatypes", []):
         # SPEC.md "Datatypes (v1)" (2026-09-27): t's datatype IS Dafny's
         # own `datatype` declaration (reference manual 5.14), one

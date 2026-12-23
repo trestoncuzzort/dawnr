@@ -19,6 +19,7 @@ task mem_reverse(nexts: table<ref>, h: ref, path: seq<ref>) returns (head: ref)
     invariant 0 <= i and i <= len(path)
     invariant cur == (if i < len(path) then path[i] else null)
     invariant prev == (if i == 0 then null else path[i - 1])
+    invariant i > 0 ==> nexts[path[0]] == null
     invariant forall j in [0, i) . nexts[path[j]] == (if j == 0 then null else path[j - 1])
     invariant unchanged nexts except in path[0..i]
     decreases len(path) - i

@@ -704,7 +704,7 @@ def abstain_on_heap(task: dict, kernel: str) -> None:
 # `desugar_heap` does for one array; two table parameters stay two unrelated maps.
 
 # the names of the definitions the lowerings emit for reads and writes
-EMITTED = {"t_rd", "t_rd_applies", "t_wr", "t_upd", "t_at"}
+EMITTED = {"t_rd", "t_rd_applies", "t_wr", "t_upd", "t_at", "t_rng"}
 
 
 def _is_table_type(t) -> bool:
@@ -727,6 +727,15 @@ def uses_memory(task: dict, body: list) -> bool:
     def walk(x) -> bool:
         if isinstance(x, dict):
             return "null" in x or "unchanged" in x or any(walk(v) for v in x.values())
+        return isinstance(x, list) and any(walk(v) for v in x)
+    return walk(body or []) or walk(task)
+
+
+def has_ranged_frame(task: dict, body: list) -> bool:
+    """Whether the rewritten task or body has a frame over a slice, whose bounds are owed by a definition."""
+    def walk(x) -> bool:
+        if isinstance(x, dict):
+            return ("frame" in x and "rng" in x["frame"]) or any(walk(v) for v in x.values())
         return isinstance(x, list) and any(walk(v) for v in x)
     return walk(body or []) or walk(task)
 
@@ -824,6 +833,7 @@ def desugar_tables(task: dict, body: list, witness: dict | None = None, tuples: 
         if "unchanged" in x:
             u = x["unchanged"]
             me = {"var": addr}
+            rng = None
             if "in" in u:
                 # the elements of a slice s[lo..hi] are read on s itself, over [lo, hi): the terms a prover already
                 # has from the loop's other invariants
@@ -831,20 +841,29 @@ def desugar_tables(task: dict, body: list, witness: dict | None = None, tuples: 
                 if seq.get("op") == "slice":
                     seq, lo, hi = seq["args"]
                 named = isinstance(seq, dict) and seq.get("var") in ref_seqs
-                if lo is None:
+                sliced = lo is not None
+                if not sliced:
                     lo, hi = {"int": 0}, {"op": "len", "args": [seq]}
                 lo, hi = (rewrite(x, tables, current, True) for x in (lo, hi))
                 s = rewrite(seq, tables, current, True)
                 at = {"op": "t_at" if named else "at", "args": [s, {"var": index}]}
                 guard = {"forall": {"var": index, "lo": lo, "hi": hi, "body": {"op": "!=", "args": [me, at]}}}
-                deps = [rewrite(u["in"], tables, current, True)]   # owes the slice's own bounds
+                # taking the slice apart must not lose what it owes: s defined and 0 <= lo <= hi <= len(s), even
+                # over an empty range, where nothing in the guard reads s. The kernels that owe definedness through
+                # `deps` take the whole slice; those that check by typing take `rng`
+                deps = [rewrite(u["in"], tables, current, True)]
+                if sliced:
+                    rng = [lo, hi, {"op": "len", "args": [s]}]
             else:
                 deps = [rewrite(e, tables, current, True) for e in u["except"]]
                 differ = [{"op": "!=", "args": [me, d]} for d in deps]
                 guard = differ[0] if len(differ) == 1 else {"op": "and", "args": differ}
             table = {"var": u["table"]}
-            return {"frame": {"addr": addr, "guard": guard, "deps": deps,
-                              "cur": rewrite(table, tables, current, False), "orig": table}}
+            frame = {"addr": addr, "guard": guard, "deps": deps,
+                     "cur": rewrite(table, tables, current, False), "orig": table}
+            if rng is not None:
+                frame["rng"] = rng
+            return {"frame": frame}
         if x.get("op") == "at":
             base = x["args"][0]
             while isinstance(base, dict) and "old" in base:

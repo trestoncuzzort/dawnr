@@ -2920,7 +2920,9 @@ unchanged f except in s  // {"unchanged": {"table": "f", "in": s}}
   `!= 0` stands: in code, contracts, invariants, spec_funs, lemmas and methods.
 - **`modifies f`** says the task may write `f`. What stays the same is stated by `unchanged`, in an `ensures` or a loop
   invariant: for every address outside the exceptions, `f[a] == old(f)[a]`. Table reads inside the exceptions are
-  taken at entry; other names have their current value. It binds as loosely as a quantifier.
+  taken at entry; other names have their current value. It binds as loosely as a quantifier. The exceptions are
+  evaluated whether or not any address needs them: `except in s[lo..hi]` owes `s` defined and
+  `0 <= lo <= hi <= len(s)` also over an empty range (`t_rng` in Dafny and F*, beside the frame).
 - **Quantifiers** range over ints. One over the refs of a sequence does it by index.
 - **Not yet:** allocation, free, a reference to a field, an element or a local, tables of sequences or floats, a
   method that writes a table (`table-method`), a task that writes a table and calls itself (`table-call`), and a table

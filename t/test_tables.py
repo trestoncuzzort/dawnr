@@ -339,6 +339,55 @@ def test_lowering_shapes():
         ok("t_u_t_rd" in tlib.lower(clash, k), f"{k}: a name of the task does not capture an emitted one")
 
 
+def framed(exc: str) -> str:
+    """A task whose ensures holds by its second half unless the frame's exceptions are undefined."""
+    return ("t 1\ntask f(v: table, w: table<ref>, p: ref, q: ref, s: seq<ref>, n: int, m: int) returns (r: int)\n"
+            "  modifies v\n  requires q != null\n  requires 0 <= m\n"
+            f"  ensures (unchanged v except in {exc}) or v[q] == 1\n{{\n  v[q] := 1;\n  r := 0;\n}}\n")
+
+
+def test_sliced_frame_owes_its_slice():
+    for exc in ("[w[p]][0..m]", "s[0..m]", "s[n..m]", "s[0..n][0..m]"):
+        t = surface.parse(framed(exc))
+        src = tlib.lower(t, "dafny")
+        ok("predicate t_rng(lo: int, hi: int, n: int)\n  requires 0 <= lo <= hi <= n" in src, f"{exc}: Dafny's bounds")
+        ok(re.search(r"\(t_rng\(.*\) && \(forall t_a", src), f"{exc}: Dafny, beside the frame:\n{src}")
+        src = tlib.lower(t, "fstar")
+        ok("let t_rng (lo: int{0 <= lo}) (hi: int{lo <= hi}) (n: int{hi <= n})" in src, f"{exc}: F*'s bounds")
+        ok(re.search(r"\(\(t_rng .*\) ==> \(forall \(t_a:int\)", src), f"{exc}: F*, beside the frame:\n{src}")
+    # the length is of the slice's own sequence as written, so what it reads is read
+    src = tlib.lower(surface.parse(framed("[w[p]][0..m]")), "dafny")
+    ok(re.search(r"t_rng\(0, m, \|\[t_rd\(w, p\)\]\|\)", src), f"the sequence is evaluated:\n{src}")
+    # an exception that is not a slice needs no such conjunct
+    ok("t_rng" not in tlib.lower(load("mem_two_steps"), "dafny"), "no slice, no bounds definition")
+    ok("t_rng" not in tlib.lower(surface.parse(framed("s")), "fstar"), "a whole sequence")
+
+
+def test_unused_measure_is_checked():
+    head = "t 1\ntask f(v: table, p: ref, n: int) returns (r: int)\n  ensures r == g(v, p, n)\n"
+    for dec, kind in (("v[a]", "int"), ("k / n", "int")):
+        src = tlib.lower(surface.parse(head + "spec fun g(v: table, a: ref, k: int): int\n  decreases "
+                                       + dec.replace("/ n", "/ k") + "\n= 1\n{\n  r := 1;\n}\n"), "fstar")
+        ok(re.search(r"^let t_measure_of_g \(v:int -> int\) \(a:int\) \(k:int\) : Tot %s = " % kind, src, re.M),
+           f"F* checks the measure {dec} of a function that never calls itself:\n{src}")
+
+
+def test_exit_from_a_loop_that_writes():
+    src = tlib.lower(surface.parse(
+        "t 1\ntask f(v: table, p: ref, n: int) returns (r: int)\n  modifies v\n  requires p != null\n"
+        "  requires n >= 0\n  ensures r >= 0\n{\n  r := 0;\n  while r < n\n    invariant 0 <= r and r <= n\n"
+        "    decreases n - r\n  {\n    v[p] := r;\n    if r == 3 {\n      return r;\n    } else {\n    }\n"
+        "    r := r + 1;\n  }\n}\n"), "verus")
+    ok("(|t_x: int| 0int)" in src, "Verus has a placeholder table for a return inside a loop")
+
+
+def test_worlds_hold_null_and_low_ints():
+    t = surface.parse(task("v: table, p: ref, s: seq<ref>", clauses="  ensures r == 0\n"))
+    points = list(interp.domain(t, interp._names(t)))
+    ok(any(interp.NULL in e["s"] for e in points), "a null inside a sequence of refs is among the inputs")
+    ok(any(x < -10 for e in points for _, x in e["v"].items), "a table entry far below zero is among the inputs")
+
+
 def test_refusals():
     for name in ("mem_swap_val", "mem_reverse"):
         t = load(name)

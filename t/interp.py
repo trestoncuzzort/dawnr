@@ -1955,13 +1955,15 @@ def _world_column(lad: dict, ty, path: tuple) -> tuple:
     if ty == "table":
         lits = [v for v in lad["int"][:6]]
         return tuple(_dedup([Table.of(0, {p: k + 1 for k, p in enumerate(path)}), Table(0),
+                             Table.of(-9, {p: -40 - k for k, p in enumerate(path)}),
                              Table.of(0, {p: -(k + 1) for k, p in enumerate(path)}), Table(1),
                              Table.of(7, {p: 3 * k - 4 for k, p in enumerate(path)})]
                             + [Table.of(0, {p: v for p in path}) for v in lits]))
     if ty == "ref":
         return tuple(_dedup([head, NULL] + list(path[1:]) + [FRESH_REF, Ref(1)]))
     if ty == {"seq": "ref"}:
-        return tuple(_dedup([path, (), path[1:], path[:-1], tuple(reversed(path)), path + path[:1]]))
+        return tuple(_dedup([path, (), path[:1] + (NULL,) + path[1:], path[1:], path[:-1], tuple(reversed(path)),
+                             path + path[:1]]))
     return tuple(_ladder(lad, ty)[:8])
 
 

@@ -3596,8 +3596,14 @@ class Ctx:
             a = f["addr"]
             env2 = {k: t for k, t in env.items() if k != a}
             local2 = dict(local, **{a: "int"})
-            return (f"(forall ({a}:int). {self.prop(f['guard'], env2, local2)} ==> "
+            text = (f"(forall ({a}:int). {self.prop(f['guard'], env2, local2)} ==> "
                     f"(({self.tx(f['cur'], env, local)} {a}) == ({self.tx(f['orig'], env, local)} {a})))")
+            if "rng" in f:
+                # Always true, so the implication means the frame itself, also under `not`. Its refinements owe the
+                # slice's bounds and, through the length, the sequence itself. As an implication and not a
+                # conjunction: with the conjunct F* no longer proves a loop that keeps such a frame.
+                text = f"((t_rng {' '.join(self.zx(x, env, local) for x in f['rng'])}) ==> {text})"
+            return text
         if "forall" in e or "exists" in e:
             kind = "forall" if "forall" in e else "exists"
             q = e[kind]
@@ -4557,7 +4563,17 @@ def emit_spec_fun(cx: Ctx, sf: dict) -> str:
         return (f"let rec {sf['name']} {binders}\n"
                 f"  : Tot {rty} (decreases {dec})\n"
                 f"= {body}\n")
-    return f"let {sf['name']} {binders} : Tot {rty} = {body}\n"
+    plain = f"let {sf['name']} {binders} : Tot {rty} = {body}\n"
+    if "decreases" not in sf:
+        return plain
+    # A measure on a function that never calls itself orders nothing, but it is still part of the program and must
+    # be defined: emitted as a definition nothing uses, so F* checks its divisors and indices.
+    measure = sf["decreases"]
+    mt = cx.ty(measure, local)
+    mname = f"t_measure_of_{sf['name']}"
+    while mname in cx._used:
+        mname += "_"
+    return plain + f"let {mname} {binders} : Tot {_pty(mt)} = {_render(cx, measure, mt, {}, local)}\n"
 
 
 def _call_terms(e, out: list) -> list:
@@ -6836,6 +6852,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts.append("open FStar.Real\n")
     if tshape.uses_memory(task, body):                     # after the rewrite: a table (SPEC.md "Memory (v1)")
         parts.append(TABLE_PRELUDE)
+    if tshape.has_ranged_frame(task, body):
+        parts.append("let t_rng (lo: int{0 <= lo}) (hi: int{lo <= hi}) (n: int{hi <= n}) : bool = true\n")
     strlib_prelude = _strlib_prelude_for(r_task, r_body)
     if strlib_prelude:
         parts.append(strlib_prelude)

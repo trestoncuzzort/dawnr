@@ -4234,6 +4234,8 @@ def _dummy(ty) -> str:
         return expr({"_seq": []})
     if ty == "set":
         return expr({"_set": []})   # SPEC.md "Finite sets" (2026-09-27)
+    if ty == "table":
+        return "(|t_x: int| 0int)"  # SPEC.md "Memory (v1)": a table that holds 0 everywhere
     raise ValueError(f"verus: no dummy literal for type {ty!r}")
 
 
