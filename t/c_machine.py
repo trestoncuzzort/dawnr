@@ -12,6 +12,11 @@ are read over mathematical integers; only the body is machine arithmetic. The ta
 says and what a parameter's type guarantees. A construct this file does not handle is refused by name, never
 guessed.
 
+A call that never returns (`__builtin_unreachable`, `__builtin_trap`, or a function every declaration of which says
+noreturn) ends its path. The path becomes a call of the method `unreachable`, whose requires is false there, so the
+provers must show the path impossible. Such a call is accepted only as a statement that ends a path: alone, after
+calls, in an assert's expansion, or in an if branch. Anywhere else it is refused, as any other call is.
+
 A translated task must go through `tlib.verify`. A contradictory `requires` makes every `ensures` provable;
 `tlib.verify` refuses such a task (`harness.twin_for`: `no-input`), lowering and verifying it alone does not.
 
@@ -826,6 +831,7 @@ class CProgram(Program):
         self.declarations: list = []       # of the target function
         pending = None
         self.items = list(split(toks))         # every top-level item, kept for the mentions of the function
+        self.noreturn = noreturn_names(self.items)     # the functions every declaration of which says noreturn
         for item in self.items:
             if isinstance(item, Tok):
                 pending = self._annotation(item, pending)
@@ -1024,6 +1030,141 @@ class CProgram(Program):
     def _orphan(self, pending) -> None:
         if pending is not None:
             raise Refused("contract-placement", "a contract is not followed by a function", pending.where)
+
+    # -- statements that end a path in a call that never returns; the rest is lift_acsl's reader
+    def _never_returns(self, name: str) -> bool:
+        return name in NEVER_RETURNS or name in self.noreturn
+
+    def _block(self, p: CParser) -> list:
+        """A block, where calls before a call that never returns make up one path with it."""
+        p.expect("{")
+        out = []
+        while not p.is_("}"):
+            if p.peek().kind == "eof":
+                raise Refused("source-unparseable", "unterminated block", p.peek().at())
+            path = self._calls_then_end(p)
+            out.extend([path] if path is not None else self._stmt(p))
+        p.expect("}")
+        return out
+
+    def _stmt(self, p: CParser, annot=None) -> list:
+        t = p.peek()
+        if annot is None and (is_op(t, "(") or t.kind == "id" and p.is_("(", 1)):
+            path = self._ends_here(p)
+            if path is not None:
+                return [path]
+        return super()._stmt(p, annot)
+
+    def _calls_then_end(self, p: CParser):
+        """The statements at p as one path, when calls come before a call that never returns (then consumed); else
+        None. The calls before it are not translated, so none of their arguments may change anything."""
+        toks, i = p.toks, p.i
+        while True:
+            call = call_statement(toks, i)
+            if call is None or not clean(call[1]):
+                return None
+            if self._never_returns(call[0].text):
+                p.i = call[2] + 1
+                return terminal_path(call[0])
+            i = call[2] + 1
+
+    def _ends_here(self, p: CParser):
+        """The statement at p as a path that ends in a call that never returns (then consumed); else None."""
+        toks, i = p.toks, p.i
+        if is_op(toks[i], "("):
+            close = matching(toks, i)
+            if close < 0 or close + 1 >= len(toks) or not is_op(toks[close + 1], ";") \
+                    or any(x.kind == "annot" for x in toks[i:close + 2]):
+                return None
+            inner, line = toks[i + 1:close], toks[i].line
+            q = find_top(inner, "?")
+            if q >= 0:
+                path = self._conditional(inner, q, line)
+            elif [x.text for x in inner[:4]] == ["(", "void", ")", "sizeof"]:
+                path = self._sized(inner, line)
+            else:
+                name = self._sequence(toks[i:close + 1])
+                path = terminal_path(name) if name is not None else None
+            end = close + 2
+        else:
+            call = call_statement(toks, i)
+            if call is None or not clean(call[1]) or not self._never_returns(call[0].text):
+                return None
+            path, end = terminal_path(call[0]), call[2] + 1
+        if path is not None:
+            p.i = end
+        return path
+
+    def _sequence(self, toks: list):
+        """The name of the last call when toks are calls, separated by commas and maybe in parentheses, that end in a
+        call that never returns and whose arguments change nothing; else None."""
+        if len(toks) > 1 and is_op(toks[0], "(") and matching(toks, 0) == len(toks) - 1:
+            toks = toks[1:-1]
+        calls = []
+        for part in split_commas(toks):
+            if len(part) < 3 or part[0].kind != "id" or part[0].text in NOT_CALLEES or not is_op(part[1], "(") \
+                    or matching(part, 1) != len(part) - 1:
+                return None
+            calls.append((part[0], part[2:-1]))
+        last = calls[-1][0]
+        if not self._never_returns(last.text) or not all(clean(args) for _, args in calls):
+            return None
+        return last
+
+    def _conditional(self, inner: list, q: int, line: int):
+        """`(cond) ? (void)0 : PATH`, the expansion of assert: the same as `if (cond) ; else PATH`."""
+        c = find_top(inner, ":", q + 1)
+        if c < 0 or [x.text for x in inner[q + 1:c]] not in VOID_ARMS:
+            return None
+        name = self._sequence(inner[c + 1:])
+        cond = self._condition(inner[:q]) if name is not None else None
+        if cond is None:
+            return None
+        return ("if", cond, [("skip",)], [terminal_path(name)], line)
+
+    def _sized(self, inner: list, line: int):
+        """`(void) sizeof (X), __extension__ ({ if (cond) ; else PATH; })`: the operand of sizeof does not run."""
+        parts = split_commas(inner)
+        if len(parts) != 2:
+            return None
+        first, second = parts
+        if [x.text for x in first[:4]] != ["(", "void", ")", "sizeof"] or len(first) < 5 \
+                or not is_op(first[4], "(") or matching(first, 4) != len(first) - 1:
+            return None
+        if second and second[0].kind == "id" and second[0].text == "__extension__":
+            second = second[1:]
+        if len(second) < 4 or not is_op(second[0], "(") or matching(second, 0) != len(second) - 1:
+            return None
+        block = second[1:-1]
+        if len(block) < 3 or not is_op(block[0], "{") or matching(block, 0) != len(block) - 1:
+            return None
+        body = block[1:-1]
+        if len(body) < 6 or body[0].text != "if" or not is_op(body[1], "("):
+            return None
+        close = matching(body, 1)
+        if close < 0 or close + 3 >= len(body) or not is_op(body[close + 1], ";") \
+                or body[close + 2].text != "else" or not is_op(body[-1], ";"):
+            return None
+        name = self._sequence(body[close + 3:-1])
+        cond = self._condition(body[2:close]) if name is not None else None
+        if cond is None:
+            return None
+        return ("if", cond, [("skip",)], [terminal_path(name)], line)
+
+    def _condition(self, toks: list):
+        """The condition of an assert as an expression, with `__builtin_expect(x, constant)` read as x. None when it
+        holds a call: the statement then stays refused the way any other call is refused."""
+        if not toks:
+            return None
+        p = self.parser(list(toks))
+        e = p.expr()
+        if p.peek().kind != "eof":
+            return None
+        if e.k == "call" and e.a[0] == "__builtin_expect":
+            if len(e.a[2]) != 2 or literal_of(e.a[2][1]) is None:
+                return None
+            e = e.a[2][0]
+        return None if has_call(e) else e
 
 
 # -------------------------------------------------------------- translation --
@@ -1272,6 +1413,8 @@ def ctext(e) -> str:
     k, a = e.k, e.a
     if k == "var":
         return a[0]
+    if k == "call":
+        return f"{a[0]}(...)"
     if k == "bool":
         return "true" if a[0] else "false"
     if k == "un":
@@ -1300,6 +1443,189 @@ def ctext(e) -> str:
 
 def conjuncts(x: E) -> list:
     return conjuncts(x.a[1]) + conjuncts(x.a[2]) if x.k == "bin" and x.a[0] == "&&" else [x]
+
+
+# ----------------------------------------------- calls that never return --
+
+# The calls the compiler defines to never return. Any other callee must be declared noreturn in the file.
+NEVER_RETURNS = frozenset({"__builtin_unreachable", "__builtin_trap"})
+NORETURN_ATTRIBUTE = frozenset({"noreturn", "__noreturn__"})
+# Assignments, compound assignments, ++ and --. A call that never returns is not translated, so none may hold them.
+EFFECTS = frozenset({"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "++", "--"})
+STATEMENT_WORDS = frozenset({"if", "else", "while", "for", "do", "return", "switch", "case", "default", "goto",
+                             "break", "continue", "sizeof"})
+NOT_CALLEES = RESERVED_WORDS | STATEMENT_WORDS
+# The two spellings of `(void)0` that assert expands to.
+VOID_ARMS = (["(", "void", ")", "0"], ["(", "void", ")", "(", "0", ")"])
+OPENING, CLOSING = ("(", "[", "{"), (")", "]", "}")
+
+
+def is_op(t: Tok, text: str) -> bool:
+    return t.kind == "op" and t.text == text
+
+
+def matching(toks: list, k: int) -> int:
+    """The index of the bracket that closes the one at toks[k], or -1."""
+    depth = 0
+    for j in range(k, len(toks)):
+        t = toks[j]
+        if t.kind != "op":
+            continue
+        if t.text in OPENING:
+            depth += 1
+        elif t.text in CLOSING:
+            depth -= 1
+            if depth == 0:
+                return j
+    return -1
+
+
+def split_commas(toks: list) -> list:
+    """The parts of a list, split at its commas that are not inside brackets."""
+    parts, cur, depth = [], [], 0
+    for t in toks:
+        if t.kind == "op":
+            if t.text in OPENING:
+                depth += 1
+            elif t.text in CLOSING:
+                depth -= 1
+            elif t.text == "," and depth == 0:
+                parts.append(cur)
+                cur = []
+                continue
+        cur.append(t)
+    parts.append(cur)
+    return parts
+
+
+def find_top(toks: list, text: str, start: int = 0) -> int:
+    """The index of the first `text` at the top level of toks from start on, or -1."""
+    depth = 0
+    for j in range(start, len(toks)):
+        t = toks[j]
+        if t.kind != "op":
+            continue
+        if t.text in OPENING:
+            depth += 1
+        elif t.text in CLOSING:
+            depth -= 1
+        elif t.text == text and depth == 0:
+            return j
+    return -1
+
+
+def clean(args: list) -> bool:
+    """Whether no token of a call's arguments changes a variable."""
+    return not any(t.kind == "op" and t.text in EFFECTS for t in args)
+
+
+def has_call(x) -> bool:
+    if isinstance(x, E):
+        return x.k == "call" or any(has_call(y) for y in x.a)
+    if isinstance(x, (list, tuple)):
+        return any(has_call(y) for y in x)
+    return False
+
+
+def call_statement(toks: list, i: int):
+    """(name, arguments, index of the `;`) when toks[i:] starts with the statement `name(arguments);`, else None."""
+    if i + 1 >= len(toks) or toks[i].kind != "id" or toks[i].text in NOT_CALLEES or not is_op(toks[i + 1], "("):
+        return None
+    close = matching(toks, i + 1)
+    if close < 0 or close + 1 >= len(toks) or not is_op(toks[close + 1], ";") \
+            or any(t.kind == "annot" for t in toks[i:close + 2]):
+        return None
+    return toks[i], toks[i + 2:close], close + 1
+
+
+def terminal_path(name: Tok):
+    """The statement of a path that ends in the call of `name`, which never returns."""
+    return ("unreachable", E("call", (name.text, (), ()), name.line), name.line)
+
+
+def declares_noreturn(head: list) -> bool:
+    """Whether a declaration's head says noreturn: the keyword, or the attribute with or without underscores, in
+    `__attribute__((...))` or in `[[...]]`."""
+    names = set()
+    for k, t in enumerate(head):
+        if t.kind == "id" and t.text == "_Noreturn":
+            return True
+        if t.kind == "id" and t.text in ("__attribute__", "__attribute") and k + 1 < len(head) \
+                and is_op(head[k + 1], "("):
+            end = matching(head, k + 1)
+            if end > k + 3:
+                names |= {attribute_name(part) for part in split_commas(head[k + 3:end - 1])}
+        if is_op(t, "[") and k + 1 < len(head) and is_op(head[k + 1], "["):
+            end = matching(head, k)
+            if end > k + 2 and is_op(head[end - 1], "]"):
+                names |= {attribute_name(part) for part in split_commas(head[k + 2:end - 1])}
+    return bool(names & NORETURN_ATTRIBUTE)
+
+
+def attribute_name(part: list) -> str:
+    """The name of one attribute: `name`, or `gnu::name`."""
+    if len(part) >= 4 and is_op(part[1], ":") and is_op(part[2], ":"):
+        part = part[3:]
+    return part[0].text if part and part[0].kind == "id" else ""
+
+
+def noreturn_names(items: list) -> set:
+    """The functions some declaration in the file says noreturn. A declaration names a function when a name in its head
+    is followed by `(` at the top level, and it says noreturn when its head does. One such declaration is enough.
+
+    A wrong reading cannot make a wrong proof. A call read as never returning becomes an obligation that its path is
+    impossible: nothing after the call is relied on, and the obligation can only fail to verify, never pass."""
+    out = set()
+    for item in items:
+        if isinstance(item, Tok):
+            continue
+        code = [t for t in item if t.kind != "annot"]
+        cut = next((i for i, t in enumerate(code) if is_op(t, "{")), len(code))
+        head = code[:cut]
+        if not declares_noreturn(head):
+            continue
+        depth = 0
+        for i, t in enumerate(head):
+            if t.kind == "op":
+                depth += (t.text in OPENING) - (t.text in CLOSING)
+            elif depth == 0 and t.kind == "id" and t.text not in NOT_CALLEES and i + 1 < len(head) \
+                    and is_op(head[i + 1], "("):
+                out.add(t.text)
+    return out
+
+
+def falls(stmts: list) -> bool:
+    """Whether control can reach the end of a t statement list."""
+    for s in stmts:
+        if "return" in s:
+            return False
+        if "if" in s and not (falls(s["if"]["then"]) or falls(s["if"]["else"])):
+            return False
+    return True
+
+
+def ends(stmts: list) -> bool:
+    """Whether every path through these C statements ends, in a return or in a call that never returns."""
+    return any(ends_one(s) for s in stmts)
+
+
+def ends_one(s: tuple) -> bool:
+    kind = s[0]
+    if kind in ("return", "unreachable"):
+        return True
+    if kind in ("block", "do"):
+        return ends(s[1])
+    if kind == "if":
+        return ends(s[2]) and ends(s[3])
+    return False
+
+
+def has_return(x) -> bool:
+    if isinstance(x, tuple) and x and x[0] == "return":
+        return True
+    if isinstance(x, (list, tuple)):
+        return any(has_return(y) for y in x)
+    return False
 
 
 class Machine:
@@ -1849,6 +2175,8 @@ class Machine:
             return False
         if kind == "assert":
             self.refuse("assert-annotation", "")
+        if kind == "unreachable":
+            return self.terminal(s[1], out)
         self.line = s[-1]
         if kind == "decl":
             _, ty, name, init, _ = s
@@ -1871,10 +2199,14 @@ class Machine:
             cond = self.test(c, out)
             before = set(self.da)
             a, b = [], []
-            ra = self.block(then, a)
+            ra, wa = self.branch(then, a)
             da_a, self.da = self.da, set(before)
-            rb = self.block(else_, b)
+            rb, wb = self.branch(else_, b)
             self.da = self.da if ra else da_a if rb else da_a & self.da
+            if self.zero_return(a, ra, wa, b, rb, wb):
+                a.append({"return": [self.result, self.zero()]})
+            if self.zero_return(b, rb, wb, a, ra, wa):
+                b.append({"return": [self.result, self.zero()]})
             out.append(if_(cond, a, b))
             return ra and rb
         if kind == "while":
@@ -1899,6 +2231,39 @@ class Machine:
             out.append({"return": [self.result, self.result_value(s[1], out)]})
             return True
         self.refuse(kind, kind)
+
+    def branch(self, stmts: list, out: list):
+        """One branch of an if, into `out`: whether every path through it ends, and the C variables it assigns."""
+        saved, self.writes = self.writes, set()
+        ended = self.block(stmts, out)
+        wrote = self.writes
+        self.writes = saved | wrote
+        return ended, wrote
+
+    def zero_return(self, mine: list, ended: bool, wrote: set, other: list, other_ended: bool, other_wrote: set) -> bool:
+        """Whether a branch that ends in a call that never returns must end with zeros. It must when it can fall off
+        the end of its statements and the other branch does not fall through as well, or sets a variable this one
+        does not; else the path falls through, which is sound because the path is impossible."""
+        return ended and falls(mine) and (other_ended or not wrote <= other_wrote)
+
+    def terminal(self, e: E, out: list) -> bool:
+        """A call that never returns ends the path. It is a call of the method `unreachable`, whose requires is false,
+        so the provers must show the path impossible. Its arguments are not translated. A call wrongly read as never
+        returning cannot make a wrong proof: the obligation can only fail, and nothing after the call is relied on."""
+        self.line = e.line or self.line
+        key = "unreachable"
+        if key not in self.methods:
+            name = key if key not in self.cnames and key not in self.taken else self.fresh(key)
+            self.taken.add(name)
+            self.methods[key] = {
+                "name": name, "params": [{"name": "a", "type": "int"}], "returns": [{"name": "z", "type": "int"}],
+                "requires": [op("!=", V("a"), I(0))], "ensures": [op("==", V("z"), I(0))],
+                "body": [assign("z", I(0))]}
+        method = self.methods[key]
+        temp = self.fresh(key)
+        out.append(declare(temp, "int", {"call": {"fun": method["name"], "args": [I(0)]}}))
+        self.site("unreachable", e, method["name"])
+        return True
 
     def loop(self, c, body, step, annot, out: list) -> bool:
         line = self.line
@@ -2280,6 +2645,8 @@ class Machine:
     # -- the whole function
     def run(self) -> Translated:
         f = self.func
+        if ends(f.body) and not has_return(f.body):
+            self.refuse("never-returns", self.fname)
         self.scopes = [{}]
         for ty, p in f.params:
             record = ty.elem if ty.kind == "ptr" else ty
@@ -2445,6 +2812,9 @@ class Machine:
             if self.ret is not None:
                 self.refuse("missing-return", "a path reaches the end of the function")
             body.append({"return": [self.result, self.result_value(None, body)]})
+        elif falls(body):
+            # a path that ends in a call that never returns can fall off the end: it returns zeros there
+            body.append({"return": [self.result, self.zero()]})
         if "return" in body[-1]:
             body[-1] = assign(*body[-1]["return"])
 
