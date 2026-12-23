@@ -852,9 +852,26 @@ def _run(cmd: list, wall: int):
                           + p.stderr.decode("utf-8", errors="replace"))
 
 
+def _float_type_in_code(text: str) -> bool:
+    """Whether the C float type is used in the program: the word float outside comments and string literals, where
+    an ACSL annotation (/*@ ... */) counts as code, since its casts are real float operations."""
+    code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', text)
+    code = re.sub(r"/\*(?!@).*?\*/", " ", code, flags=re.S)
+    code = re.sub(r"//[^\n]*", " ", code)
+    return re.search(r"\bfloat\b", code) is not None
+
+
+def budget_for_text(text: str) -> int:
+    """The Frama-C budget for a program's text: the float budget for a double (as it always was) and for a program
+    over C's float type (SPEC.md "Floats (v1): binary32"), the default otherwise."""
+    if re.search(r"\bdouble\b", text) or _float_type_in_code(text):
+        return FLOAT_STEPS
+    return DEFAULT_STEPS
+
+
 def verify(path: Path, budget: int | None = None) -> Result:
     if budget is None:
-        budget = FLOAT_STEPS if re.search(r"\bdouble\b", safe_text(path)) else DEFAULT_STEPS
+        budget = budget_for_text(safe_text(path))
     src_hash = sha256_file(path)
     t0 = time.monotonic()
     if not FRAMAC:

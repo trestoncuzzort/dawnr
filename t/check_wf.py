@@ -77,7 +77,7 @@ RULES: dict[str, str] = {
     "old-position": "old(e) appears in an ensures or a loop invariant of the task, never inside another old (Heap (v1))",
     "par-race": "a parallel loop writes an array only at its own index i, reads a written array only there, assigns only its own locals, has fixed bounds and no parallel loop inside (Concurrency (v1))",
     "par-exit": "a parallel loop's body has no return, and no break or continue of its own (Concurrency (v1))",
-    "float-conv": "float(x) rounds an int or a real to a float, real(f) is a float's exact value, sqrt takes a float, and a float never mixes with an int or a real (Floats (v1))",
+    "float-conv": "float(x) rounds an int or a real to a float (a float32 converts exactly), float32(x) rounds an int, a real or a float to a float32, real(f) is a float's exact value, sqrt takes a float or a float32, and a float never mixes with an int, a real or a float32 (Floats (v1); Floats (v1): binary32)",
     "arith-int": "+ - * neg take all ints or all reals, / both, % ints only; real(x) converts (Division and modulo; Exact rationals)",
     "assign-target": "assign targets a return or a local in scope (Gate 2)",
     "assign-type": "assign's expression type must match the target's declared type",
@@ -340,7 +340,7 @@ LIB_OPS = frozenset({"min", "max", "abs", "sum", "gcd", "pow", "isqrt", "rev",  
                      "any", "all", "toset",                                         # SPEC.md "Reductions (v1)" (2026-10-06)
                      "isint", "toint",                                              # SPEC.md "The string library (v2)" (2026-10-06)
                      "fold", "sort_by", "max_by", "min_by",                         # SPEC.md "Higher-order calls (v1)"
-                     "float", "sqrt"})                                              # SPEC.md "Floats (v1)" (2026-10-07)
+                     "float", "sqrt", "float32"})                                   # SPEC.md "Floats (v1)" (2026-10-07); "Floats (v1): binary32"
 HOF_OPS = frozenset({"fold", "sort_by", "max_by", "min_by"})
 V1_OPS = (V0_OPS | {"len", "at", "div", "mod", "update", "fill", "seq", "slice"}
          | {"pair", "fst", "snd", "tuple", "proj"} | {"toreal", "floor", "ceil"} | STRLIB_OPS | SET_OPS | LIB_OPS
@@ -352,12 +352,14 @@ UNARY = {"neg", "not", "len", "fst", "snd", "tostr",
          "islower", "card", "toreal", "floor", "ceil", "abs", "sum", "isqrt", "rev", "sort", "keys",
          "any", "all", "toset",
          "capitalize", "swapcase", "title", "isspace", "isalnum", "splitlines", "isint", "toint",
-         "float", "sqrt"}
+         "float", "sqrt", "float32"}
 NARY = {"and", "or"}
 BOOLR = {"==", "!=", "<", "<=", ">", ">=", "and", "or", "not", "implies"}
 INTR = {"+", "-", "*", "neg", "len"}
-# the scalars and the string; "real": SPEC.md "Exact rationals (v1)" (2026-10-06); "float": "Floats (v1)" (2026-10-07)
-BASE_TYPES = ("int", "bool", "seq", "real", "float")
+# the scalars and the string; "real": SPEC.md "Exact rationals (v1)" (2026-10-06); "float": "Floats (v1)" (2026-10-07);
+# "float32": "Floats (v1): binary32"
+BASE_TYPES = ("int", "bool", "seq", "real", "float", "float32")
+FLOATS = ("float", "float32")   # the two sizes: one rule each, the same rule in its own size
 # SPEC.md "Seq-valued spec_funs (v1)" (2026-09-27) listed three result types; since SPEC.md "Compositional types
 # (v1)" (2026-10-06) a spec_fun takes and returns any type, so `_valid_type` decides and the list is gone.
 
@@ -992,12 +994,12 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
         return _set_of(_elem(ts[0]))
     if op in ("min", "max"):
         # SPEC.md "The library (v1)" (2026-10-06): two ints or two reals, never mixed
-        if not (ts[0] == ts[1] and ts[0] in ("int", "real", "float")):
-            _e(errs, e, f"{op} wants two ints, two reals or two floats, found {ts!r}", "lib-types")
-            return ts[0] if ts[0] in ("int", "real", "float") else "int"
+        if not (ts[0] == ts[1] and (ts[0] in ("int", "real") or ts[0] in FLOATS)):
+            _e(errs, e, f"{op} wants two ints, two reals or two floats of one size, found {ts!r}", "lib-types")
+            return ts[0] if (ts[0] in ("int", "real") or ts[0] in FLOATS) else "int"
         return ts[0]
     if op == "abs":
-        if ts[0] not in ("int", "real", "float"):
+        if not (ts[0] in ("int", "real") or ts[0] in FLOATS):
             _e(errs, e, f"abs wants an int or a real, found {ts[0]!r}", "lib-types")
             return "int"
         return ts[0]
@@ -1168,21 +1170,28 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
         # division (the op stays "div"; the type decides), `%` is int-only.
         if ts and all(t == "real" for t in ts) and op != "mod":
             return "real"
-        if ts and all(t == "float" for t in ts) and op != "mod":
-            return "float"                 # SPEC.md "Floats (v1)": IEEE binary64, rounded to nearest even
+        if ts and all(t in FLOATS for t in ts) and len(set(ts)) == 1 and op != "mod":
+            return ts[0]                   # SPEC.md "Floats (v1)": binary64, rounded once; "Floats (v1): binary32": 32
         if any(t != "int" for t in ts):
-            _e(errs, e, f"{op} wants all ints or all reals (not {ts!r}); write real(x) to convert", "arith-int")
+            _e(errs, e, f"{op} wants all ints, all reals or all floats of one size (not {ts!r}); write real(x) or "
+                        f"float(x) or float32(x) to convert", "arith-int")
             return "real" if "real" in ts and op != "mod" else "int"
         return "int"
     if op == "float":
-        if ts[0] not in ("int", "real"):
-            _e(errs, e, f"float wants an int or a real, found {ts[0]!r}", "float-conv")
+        # binary64 of an int, a real, or a float32 (exact); a binary64 is already one
+        if ts[0] not in ("int", "real", "float32"):
+            _e(errs, e, f"float wants an int, a real or a float32, found {ts[0]!r}", "float-conv")
         return "float"
+    if op == "float32":
+        # binary32 of an int, a real, or a binary64 (rounded once); a float32 is already one
+        if ts[0] not in ("int", "real", "float"):
+            _e(errs, e, f"float32 wants an int, a real or a float, found {ts[0]!r}", "float-conv")
+        return "float32"
     if op == "sqrt":
-        if ts[0] != "float":
-            _e(errs, e, f"sqrt wants a float, found {ts[0]!r}", "float-conv")
-        return "float"
-    if op == "toreal" and ts[0] == "float":
+        if ts[0] not in FLOATS:
+            _e(errs, e, f"sqrt wants a float or a float32, found {ts[0]!r}", "float-conv")
+        return ts[0] if ts[0] in FLOATS else "float"
+    if op == "toreal" and ts[0] in FLOATS:
         return "real"                      # SPEC.md "Floats (v1)": a float's exact value
     if op in ("toreal", "floor", "ceil"):
         want = "int" if op == "toreal" else "real"
@@ -1190,8 +1199,8 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
             _e(errs, e, f"{op} wants a {want}, found {ts[0]!r}", "real-conv")
         return "real" if op == "toreal" else "int"
     if op in ("<", "<=", ">", ">="):
-        if not (all(t == "int" for t in ts) or all(t == "real" for t in ts) or all(t == "float" for t in ts)):
-            _e(errs, e, f"{op} compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats)",
+        if not (all(t == "int" for t in ts) or all(t == "real" for t in ts) or (ts[0] in FLOATS and len(set(ts)) == 1)):
+            _e(errs, e, f"{op} compares two ints, two reals or two floats of one size (SPEC.md gate 1; Exact rationals; Floats)",
                "cmp-int")
         return "bool"
     if op in ("==", "!="):

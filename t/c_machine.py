@@ -28,6 +28,11 @@ with constants. A file-scope integer, or a field of a file-scope struct, is one 
 written; a pointer parameter must be declared apart from it when either is written. Of a union, one member only may be
 named.
 
+C's double and float are t's "float" and "float32": each operation rounds once and owes a finite result. They are
+taken only where the compiler rounds each operation to its own size and fuses none. A float read from outside must be
+shown finite by the requires. In a contract, whose numbers are real, floats are compared, and an operation on them is
+taken only under the cast that rounds it.
+
 A translated task must go through `tlib.verify`. A contradictory `requires` makes every `ensures` provable;
 `tlib.verify` refuses such a task (`harness.twin_for`: `no-input`), lowering and verifying it alone does not.
 
@@ -46,8 +51,10 @@ import subprocess
 import sys
 from collections import Counter, namedtuple
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from pathlib import Path
 
+import interp
 import surface
 import tlib
 from lift_acsl import (BOOLEAN, CONTRACT_WORDS, GLOBAL_WORDS, INTEGER, NUM_RE, AcslRefusal, CType, E, Func, LoopAnnot,
@@ -63,6 +70,16 @@ Refused = AcslRefusal
 IT = namedtuple("IT", "signed bits bit", defaults=(False,))
 BOOL, INT, SIZE_T = IT(False, 1), IT(True, 32), IT(False, 64)
 BITS = {"char": 8, "short": 16, "int": 32, "long": 64}
+
+# C's double and float, t's "float" and "float32".
+FT = namedtuple("FT", "bits")
+F64, F32 = FT(64), FT(32)
+FLOAT_NAMES = {F64: "float", F32: "float32"}
+
+
+def ttype(t) -> str:
+    """The t type of a variable of the C type t."""
+    return FLOAT_NAMES[t] if isinstance(t, FT) else "int"
 
 
 def low(t: IT) -> int:
@@ -84,6 +101,8 @@ def promote(t: IT) -> IT:
 def common(a: IT, b: IT) -> IT:
     """The usual arithmetic conversions (ISO C 6.3.1.8). long and long long have one representation, so merging
     their ranks changes no value."""
+    if isinstance(a, FT) or isinstance(b, FT):
+        return F64 if F64 in (a, b) else F32
     a, b = promote(a), promote(b)
     if a.signed == b.signed:
         return max(a, b, key=lambda t: t.bits)
@@ -137,6 +156,36 @@ def if_(cond, then, else_):
 
 def in_range(x, t: IT):
     return op("and", op("<=", I(low(t)), x), op("<=", x, I(high(t))))
+
+
+def flit(t: FT, q):
+    """The float of size t that has exactly the value q."""
+    return op(FLOAT_NAMES[t], {"rat": list(Fraction(q).as_integer_ratio())})
+
+
+def zero_of(t):
+    return flit(t, 0) if isinstance(t, FT) else I(0)
+
+
+def rounded(t: FT, q):
+    """The rational q rounded once to the nearest value of the size t, ties to even; Refused past the largest."""
+    try:
+        return Fraction(interp.round_fraction(q, FLOAT_NAMES[t]))
+    except OverflowError:
+        raise Refused("literal", "a value past the largest finite " + FLOAT_NAMES[t]) from None
+
+
+def float_value(text: str) -> tuple:
+    """(exact value, suffix) of a floating constant as written, decimal or hexadecimal."""
+    suffix = text[-1].lower() if text[-1] in "fFlL" else ""
+    body = text[:len(text) - len(suffix)].lower()
+    exponent = re.search(r"[p]([+-]?\d+)$" if body.startswith("0x") else r"e([+-]?\d+)$", body)
+    if exponent and abs(int(exponent.group(1))) > 20000:
+        raise Refused("literal", text)
+    if not body.startswith("0x"):
+        return Fraction(body), suffix
+    whole, _, part = body[2:exponent.start()].partition(".")
+    return Fraction(int(whole + part, 16), 16 ** len(part)) * Fraction(2) ** int(exponent.group(1)), suffix
 
 
 def is_bool(x) -> bool:
@@ -231,7 +280,7 @@ TARGET = {"__x86_64__": "1", "__LP64__": "1", "__CHAR_BIT__": "8", "__SIZEOF_SHO
           "__SIZEOF_LONG__": "8", "__SIZEOF_LONG_LONG__": "8", "__SIZEOF_POINTER__": "8", "__SIZEOF_SIZE_T__": "8"}
 OPTIONS = ("-D", "-U", "-I", "-std=", "-isystem")
 # Pragmas that change neither what the code means nor the macro table: include guards, diagnostics, visibility of
-# symbols, and the floating-point STDC pragmas (floats are refused).
+# symbols, and the floating-point STDC pragmas, which refuse floats alone (float_ban).
 PRAGMAS = {("once",), ("message",), ("STDC",), ("GCC", "diagnostic"), ("GCC", "system_header"),
            ("GCC", "visibility"), ("GCC", "poison"), ("GCC", "warning"), ("GCC", "error"), ("GCC", "dependency")}
 LINEMARKER = re.compile(r'#\s*(\d+)\s+"((?:[^"\\]|\\.)*)"([\s\d]*)$')
@@ -335,13 +384,71 @@ def pragma_words(text: str) -> str:
     return " ".join(text.lstrip("# ").split())
 
 
+# lift_acsl's scanner knows integer constants only, so a floating one is hidden in a name while it scans. Comments,
+# strings, directive lines and other words are passed over; `0..n` is a range.
+HIDDEN = "__tfloat__"
+NUMBER = re.compile(r"""(?P<skip>//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
+                    r"""|^[ \t]*\#(?:\\\n|[^\n])*|[A-Za-z_]\w*)"""
+                    r"""|(?P<number>(?:(?<!\.)\.)?\d(?:[eEpP][+-]|\w|\.(?!\.))*)""", re.S | re.M)
+FLOATING = re.compile(r"(?:(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+"
+                      r"|0[xX](?:[0-9a-fA-F]+\.?[0-9a-fA-F]*|\.[0-9a-fA-F]+)[pP][+-]?\d+)[fFlL]?")
+ESCAPES = ((".", "_D"), ("+", "_P"), ("-", "_M"))
+
+
+def hide(m) -> str:
+    text = m.group("number")
+    if text is None or not FLOATING.fullmatch(text):
+        return m.group()
+    for plain, escape in ESCAPES:
+        text = text.replace(plain, escape)
+    return HIDDEN + text
+
+
+def c_scan(text: str, *args, **kwargs) -> list:
+    """lift_acsl's tokens, a floating constant being one `fnum` token."""
+    toks = scan(NUMBER.sub(hide, text), *args, **kwargs)
+    for t in toks:
+        if t.kind == "id" and t.text.startswith(HIDDEN):
+            t.kind, t.text = "fnum", t.text[len(HIDDEN):]
+            for plain, escape in ESCAPES:
+                t.text = t.text.replace(escape, plain)
+    return toks
+
+
+# What a build must be for t's floats to be its floats: each operation in its own size, rounded once, no two fused.
+FLOAT_TARGET = {"__FLT_EVAL_METHOD__": "0", "__FINITE_MATH_ONLY__": "0", "__DBL_MANT_DIG__": "53",
+                "__FLT_MANT_DIG__": "24"}
+FLOAT_UNWANTED = ("__FMA__", "__FP_FAST_FMA", "__FP_FAST_FMAF", "__FAST_MATH__")
+# The names of <fenv.h>, and of the other ways to change how the machine rounds.
+FLOAT_ENVIRONMENT = {"fesetround", "fegetround", "fesetenv", "fegetenv", "feholdexcept", "feupdateenv", "fenv_t",
+                     "fexcept_t", "feclearexcept", "feraiseexcept", "fetestexcept", "fegetexceptflag",
+                     "fesetexceptflag", "feenableexcept", "fedisableexcept", "_mm_setcsr", "__builtin_ia32_ldmxcsr",
+                     "__builtin_set_flt_rounds"}
+FLOAT_NOTE = "floating point: the result holds for round to nearest and a build with the same options and no " \
+             "fused operations; a range that requires gives a float is read as excluding NaN"
+
+
+def float_ban(toks: list, predefined: dict):
+    """Why this file's floats are not t's, or None."""
+    for name, value in FLOAT_TARGET.items():
+        if predefined.get(name) != value:
+            return f"{name} is {predefined.get(name, 'not defined')}, not {value}"
+    for name in FLOAT_UNWANTED:
+        if name in predefined:
+            return f"{name} is defined"
+    named = next((t.text for t in toks if t.kind == "id" and t.text in FLOAT_ENVIRONMENT), None)
+    return f"the file names {named}" if named else predefined.get("#pragma")
+
+
 def stream(text: str) -> tuple:
     """(tokens, predefined macros, files that are not system headers) of preprocessor output. Each token gets its
     source file, line and system-header flag from the linemarkers; each annotation also the macro table live at its
     place."""
     out, table, predefined, files = [], {}, {}, set()
     file, offset, system = "", 0, False
-    for t in scan(text):
+    if HIDDEN in text:
+        raise Refused("literal", f"the file holds the name {HIDDEN}")
+    for t in c_scan(text):
         if t.kind == "dir":
             m = LINEMARKER.match(t.text)
             if m:
@@ -395,6 +502,8 @@ def read_preprocessed(plain: str, commented: str, sources: dict) -> tuple:
                 raise Refused("precompiled-header", t.text, t.at())
             if words[:1] not in PRAGMAS and words not in PRAGMAS:
                 raise Refused("pragma", t.text, t.at())
+            if words[:1] == ("STDC",) and t.text.split()[-1] != "OFF":      # FP_CONTRACT, FENV_ACCESS, FENV_ROUND
+                predefined["#pragma"] = t.text       # refuses floats, not the file (float_ban)
     check_sources(files, sources)
     return [t for t in toks if t.kind != "pragma"], predefined
 
@@ -414,7 +523,7 @@ def expand(toks: list, macros: dict, active: frozenset = frozenset()) -> list:
             elif not re.fullmatch(r"__U?INT(8|16|32|64|MAX)_C", t.text):
                 raise Refused("macro-function", t.text, t.at())
             continue
-        out.extend(expand([Tok(b.kind, b.text, t.file, t.line) for b in scan(body)], macros, active | {t.text}))
+        out.extend(expand([Tok(b.kind, b.text, t.file, t.line) for b in c_scan(body)], macros, active | {t.text}))
     return out
 
 
@@ -430,6 +539,7 @@ ANNOTATING = {"__attribute__": "attribute", "__attribute": "attribute", "_Aligna
 TYPE_WORDS = {"void", "char", "short", "int", "long", "signed", "__signed__", "__signed", "unsigned", "_Bool",
               "float", "double"}
 POISON = ("volatile", "atomic", "attribute", "asm", "thread")     # what makes a type unusable
+OTHER_FLOATS = re.compile(r"_Float\d+x?|_Decimal\d+|__float128|__float80|__fp16|__bf16")     # not t's two sizes
 INT_WORDS = {(): "int", ("int",): "int", ("char",): "char", ("short",): "short", ("int", "short"): "short",
              ("long",): "long", ("int", "long"): "long", ("long", "long"): "long", ("int", "long", "long"): "long"}
 
@@ -520,7 +630,7 @@ class CParser(Parser):
             return False
         return t.text in TYPE_WORDS or t.text in QUALIFIERS or t.text in ANNOTATING and t.text != "asm" \
             or t.text in ("struct", "union", "enum") or t.text in self.typedefs \
-            or self.logic_mode and t.text in ("integer", "boolean", "real")
+            or OTHER_FLOATS.fullmatch(t.text) is not None or self.logic_mode and t.text in ("integer", "boolean", "real")
 
     def group(self) -> None:
         """Past one balanced (), [] or {}."""
@@ -552,6 +662,10 @@ class CParser(Parser):
             t = self.peek()
             if t.kind != "id":
                 break
+            if t.text in ("_Complex", "__complex__", "_Imaginary"):
+                raise Refused("complex", t.text, t.at())
+            if t.text not in self.typedefs and OTHER_FLOATS.fullmatch(t.text):
+                raise Refused("float-type", t.text, t.at())
             if t.text in TYPE_WORDS:
                 words.append(self.next().text.replace("__signed__", "signed").replace("__signed", "signed"))
             elif t.text in ("struct", "union", "enum") and not words and named is None:
@@ -782,8 +896,10 @@ class CParser(Parser):
 
     def from_words(self, words: list) -> CType:
         count = Counter(words)
+        if words in (["float"], ["double"]):
+            return CType("float", width=words[0], name=words[0])
         if count["float"] or count["double"]:
-            return opaque("float")
+            return opaque("long-double")
         if words == ["void"]:
             return CType("void")
         if words == ["_Bool"]:
@@ -864,6 +980,17 @@ class CParser(Parser):
         if self.logic_mode and first.text == "\\null":
             self.next()
             return E("int", (0,), first.line)
+        if first.kind == "fnum":
+            self.next()
+            if self.is_(".") or self.peek().kind in ("id", "fnum"):
+                raise Refused("literal", first.text + self.peek().text, first.at())
+            return E("float", (first.text,), first.line)
+        if self.logic_mode and first.text == "\\is_finite":
+            self.next()
+            self.expect("(")
+            x = self.expr()
+            self.expect(")")
+            return E("finite", (x,), first.line)
         if first.kind == "str" and first.text.startswith("'"):
             raise Refused("character-constant", first.text, first.at())
         x = super().primary()
@@ -973,6 +1100,7 @@ class CProgram(Program):
         self.declarations: list = []       # of the target function
         self.found: dict = {}              # function name -> Found, of every declaration read
         pending = None
+        self.float_ban = float_ban(toks, predefined)
         self.items = list(split(toks))         # every top-level item, kept for the mentions of the function
         self.noreturn = noreturn_names(self.items)     # the functions that some declaration says noreturn
         for self.item, item in enumerate(self.items):
@@ -1052,7 +1180,7 @@ class CProgram(Program):
         return (self.enum_values[name], INT) if name in self.enum_values else None
 
     def _annot_parser(self, tok: Tok) -> CParser:
-        toks = scan(tok.text, tok.file, tok.line, annot_mode=True)
+        toks = c_scan(tok.text, tok.file, tok.line, annot_mode=True)
         return CParser(expand(toks, tok.macros), self.typedefs, {}, logic_mode=True)
 
     def _annotation(self, t: Tok, pending):
@@ -1208,7 +1336,7 @@ class CProgram(Program):
         poison = next((f for f in POISON if f in flags or ty.kind == "opaque" and ty.name == f), refused)
         if poison:
             self.globals[name] = poison
-        elif (not array or "static" in flags) and ty.const and ty.kind in ("int", "bool") and init is not None:
+        elif (not array or "static" in flags) and ty.const and ty.kind in ("int", "bool", "float") and init is not None:
             self.globals[name] = (ty, array, size, init)
         elif not array:
             self.data[name] = ty
@@ -1726,8 +1854,8 @@ def mentions(items: list, name: str, typedefs: dict, own: list) -> None:
 
 
 BANNED = {"goto": "goto", "union": "union", "struct": "struct",
-          "typedef": "local-typedef", "volatile": "volatile", "__volatile__": "volatile", "float": "float",
-          "double": "float", "asm": "inline-assembly", "__asm__": "inline-assembly", "__asm": "inline-assembly",
+          "typedef": "local-typedef", "volatile": "volatile", "__volatile__": "volatile",
+          "asm": "inline-assembly", "__asm__": "inline-assembly", "__asm": "inline-assembly",
           "extern": "extern", "_Atomic": "atomic", "_Noreturn": "noreturn"}
 RESERVED = surface.KEYWORDS | {"old", "assert", "method", "inline", "lemma"}
 ARITH = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem"}
@@ -1750,6 +1878,10 @@ def ctext(e) -> str:
         return f"{a[0]}(...)"
     if k == "bool":
         return "true" if a[0] else "false"
+    if k == "float":
+        return a[0]
+    if k == "finite":
+        return f"\\is_finite({ctext(a[0])})"
     if k == "result":
         return "\\result"
     if k == "old":
@@ -2047,6 +2179,7 @@ class Unit:
         self.named: set = set()               # method names
         self.stack: list = []                 # the functions whose callees are being translated
         self.done: dict = {}                  # function name -> Callee
+        self.literals: set = set()            # (floating constant of the code, its value in hexadecimal)
         # every name the C of the function and of the functions it can reach uses; no method may take one
         self.cnames, todo, seen = set(), [prog.function], set()
         while todo:
@@ -2083,6 +2216,7 @@ class Callee:
     fields: dict          # struct parameter -> [(member names, whether the body may write it)]
     inputs: list          # per method parameter: (C parameter, member names, or None for the parameter itself)
     outputs: list         # ("value", None, None), ("out", parameter, None) or ("field", parameter, member names)
+    types: list           # the t type of each output
     methods: list         # the method of each output, in the same order
     ret: IT               # None for a void function
     valid: dict           # pointer parameter -> (\valid or \valid_read, extent), from its requires
@@ -2216,6 +2350,9 @@ class Machine:
             return BOOL
         if ty.kind == "enum":
             return self.enum_type(ty, what)
+        if ty.kind == "float":
+            self.floats()
+            return F32 if ty.width == "float" else F64
         self.refuse(ty.name if ty.kind == "opaque" else {"ptr": "pointer"}.get(ty.kind, ty.kind), what)
 
     def enum_type(self, ty: CType, what: str) -> IT:
@@ -2240,7 +2377,39 @@ class Machine:
         self.sites.append({"kind": kind, "file": self.file, "line": e.line or self.line, "expr": ctext(e),
                            "method": method})
 
+    # -- floats
+    def floats(self) -> None:
+        """Called wherever a float is met: the build must be one whose floats are t's."""
+        if self.prog.float_ban:
+            self.refuse("float-environment", self.prog.float_ban)
+        self.note(FLOAT_NOTE)
+
+    def literal(self, e: E) -> tuple:
+        """(value, size) of a floating constant of the code, which the compiler is later asked to confirm."""
+        self.floats()
+        value, suffix = float_value(e.a[0])
+        if suffix == "l":
+            self.refuse("long-double", e.a[0])
+        t = F32 if suffix else F64
+        value = rounded(t, value)
+        self.unit.literals.add((e.a[0], float(value).hex() + suffix))
+        return value, t
+
     def convert(self, x, src: IT, dst: IT, e: E):
+        """x, the value of the expression e, converted from src to dst."""
+        if isinstance(dst, FT):
+            if src == dst:
+                return x
+            if isinstance(src, FT):
+                if dst == F32:                        # one rounding; t owes a finite result
+                    self.site("float-finite", e, "")
+                return op(FLOAT_NAMES[dst], x)
+            constant = x["int"] if "int" in x else self.integer_constant(e)
+            if constant is None:
+                self.refuse("int-to-float", ctext(e))
+            return flit(dst, rounded(dst, constant))
+        if isinstance(src, FT):
+            self.refuse("float-to-int", ctext(e))
         out = convert_expr(x, src, dst)
         if out is not x and dst.signed and dst != BOOL and high(src) > high(dst):
             self.site("implementation-defined-conversion", e, "")
@@ -2343,8 +2512,8 @@ class Machine:
         if (param, names) not in self.leaves:
             leaf = Leaf(param, names, order, self.leaf_type(m, ctext(e)), const)
             self.one_member(leaf, ctext(e))
-            if leaf.type == BOOL:
-                self.no_union_above(leaf, ctext(e))
+            if leaf.type == BOOL or isinstance(leaf.type, FT):
+                self.no_union_above(leaf, ctext(e), "union-bool" if leaf.type == BOOL else "union-float")
             self.leaves[param, names] = leaf
         return self.leaves[param, names]
 
@@ -2360,14 +2529,14 @@ class Machine:
                     break
                 tag_ = self.prog.tags[tag_].members[a].type.name
 
-    def no_union_above(self, leaf: Leaf, what: str) -> None:
+    def no_union_above(self, leaf: Leaf, what: str, reason: str) -> None:
         """A _Bool in a union may hold a byte that was stored through another member, a value that is neither 0 nor
-        1, so its type gives no range."""
+        1, so its type gives no range. A float there may likewise hold another member's bytes, a NaN for one."""
         tag_ = self.structs[leaf.param].tag
         for i in leaf.order:
             record = self.prog.tags[tag_]
             if record.union:
-                self.refuse("union-bool", what)
+                self.refuse(reason, what)
             tag_ = record.members[i].type.name
 
     # -- file-scope variables
@@ -2504,7 +2673,8 @@ class Machine:
                 machine.linkage()
                 self.unit.done[name] = machine.run()
                 self.unit.notes += [n for n in machine.notes
-                                    if n.startswith(("implementation-defined", "dropped at calls", "external linkage"))]
+                                    if n.startswith(("implementation-defined", "dropped at calls", "external linkage",
+                                                     "floating point"))]
             except Refused as r:
                 if r.reason == "callee-contract" and r.detail == name:
                     raise
@@ -2569,9 +2739,9 @@ class Machine:
             else:
                 call_args.append(values[theirs])
         temps = []
-        for method in callee.methods:
+        for method, type_ in zip(callee.methods, callee.types):
             temps.append(self.fresh(method))
-            out.append(declare(temps[-1], "int", {"call": {"fun": method, "args": call_args}}))
+            out.append(declare(temps[-1], type_, {"call": {"fun": method, "args": call_args}}))
             self.site("callee-requires", e, method)
         result = None
         for temp, (kind, theirs, member_names) in zip(temps, callee.outputs):
@@ -2701,6 +2871,15 @@ class Machine:
             self.refuse("global" if name in self.prog.globals else "unknown-name", name)
         ctype, array, size, init = entry
         t = self.itype(ctype, name)
+        if isinstance(t, FT):
+            if array:
+                self.refuse("float-array", name)
+            sign, x = 1, init
+            while x.k == "un" and x.a[0] in ("-", "+"):
+                sign, x = sign * (-1 if x.a[0] == "-" else 1), x.a[1]
+            if x.k == "float":
+                return t, rounded(t, sign * self.literal(x)[0])
+            return t, rounded(t, self.const_value(init)[0])        # an integer is negated in its own type
 
         def value(x):
             v, vt = self.const_value(x)
@@ -2770,30 +2949,46 @@ class Machine:
         return self.substitute(x, self.pure)
 
     def arithmetic(self, o: str, a, b, t: IT, e: E, out: list):
+        if isinstance(t, FT):                        # t owes a finite result, and a divisor that is not zero
+            if o == "%":
+                self.refuse("float-remainder", ctext(e))
+            self.site("float-finite", e, "")
+            return op("div" if o == "/" else o, a, b)
         if t.signed or o in ("/", "%"):
             return self.call(ARITH[o], t, [a, b], e, out)
         return op("mod", op(o, a, b), I(1 << t.bits))
 
     # -- shifts and bit operations, with a constant count or mask
-    def operand(self, e: E, out: list):
-        """An operand of a shift or bit operation, a constant expression folded to its value."""
+    def folded(self, e: E):
+        """(value, type) of an integer constant expression, else None."""
         def named(name):
             if name in self.prog.enum_values:
                 return self.prog.enum_values[name], INT
             if self.lookup(name) is None and isinstance(self.prog.globals.get(name), tuple):
-                t, v = self.constant(name)
-                return None if isinstance(v, list) else (v, t)
+                if self.prog.globals[name][0].kind != "float":
+                    t, v = self.constant(name)
+                    return None if isinstance(v, list) else (v, t)
 
         def no():
             raise Refused("not-constant")
         try:
-            v, t = constant_value(e, no, named)
+            return constant_value(e, no, named)
         except Refused:
-            return self.value(e, out)
-        return I(v), t
+            return None
+
+    def integer_constant(self, e: E):
+        found = self.folded(e)
+        return None if found is None else found[0]
+
+    def operand(self, e: E, out: list):
+        """An operand of a shift or bit operation, a constant expression folded to its value."""
+        found = self.folded(e)
+        return self.value(e, out) if found is None else (I(found[0]), found[1])
 
     def bits(self, o: str, a, ta: IT, b, tb: IT, e: E, out: list):
         """`a o b` for <<, >>, &, | and ^ on evaluated operands: (value, type)."""
+        if isinstance(ta, FT) or isinstance(tb, FT):
+            self.refuse("float-bit-operation", ctext(e))
         if o in ("<<", ">>"):
             t = promote(ta)                              # the left operand alone (ISO C 6.5.7)
             if "int" not in b:
@@ -2834,6 +3029,9 @@ class Machine:
         k = e.k
         if k == "bool":
             return I(int(e.a[0])), INT
+        if k == "float":
+            v, t = self.literal(e)
+            return flit(t, v), t
         if k == "var":
             var = self.lookup(e.a[0])
             if var is not None:
@@ -2848,7 +3046,7 @@ class Machine:
             t, values = self.constant(e.a[0])
             if isinstance(values, list):
                 self.refuse("pointer", f"array {e.a[0]} used as a value")
-            return I(values), t
+            return (flit(t, values) if isinstance(t, FT) else I(values)), t
         if k == "un":
             o, x = e.a
             if o == "!":
@@ -2857,11 +3055,19 @@ class Machine:
                 return self.element(x, I(0), e, out)
             if o == "~":
                 v, t = self.operand(x, out)
+                if isinstance(t, FT):
+                    self.refuse("float-bit-operation", ctext(e))
                 p = promote(t)
                 v = self.convert(v, t, p, x)
                 return op("-", I(-1 if p.signed else high(p)), v), p
             if o in ("-", "+"):
                 v, t = self.value(x, out)
+                if isinstance(t, FT):                 # exact, so nothing is owed
+                    if o == "+":
+                        return v, t
+                    if v.get("op") == FLOAT_NAMES[t] and "rat" in v["args"][0]:
+                        return flit(t, -Fraction(*v["args"][0]["rat"])), t
+                    return op("neg", v), t
                 p = promote(t)
                 v = self.convert(v, t, p, x)
                 if o == "+":
@@ -2897,8 +3103,8 @@ class Machine:
             a, b = self.convert(a, ta, t, e.a[1]), self.convert(b, tb, t, e.a[2])
             if not pre_a and not pre_b:
                 return ite(c, a, b), t
-            temp = self.fresh(f"cond_{tag(t)}")
-            out.append(declare(temp, "int", I(0)))
+            temp = self.fresh(f"cond_{ttype(t) if isinstance(t, FT) else tag(t)}")
+            out.append(declare(temp, ttype(t), zero_of(t)))
             out.append(if_(c, pre_a + [assign(temp, a)], pre_b + [assign(temp, b)]))
             self.pure[temp] = ite(self.expand(c), self.expand(a), self.expand(b))
             return V(temp), t
@@ -2911,7 +3117,7 @@ class Machine:
                 self.refuse("pointer-cast", ctext(e))
             t = self.itype(ty, ctext(e))
             v, src = self.value(x, out, whole)
-            return self.convert(v, src, t, e), t
+            return self.convert(v, src, t, x if isinstance(t, FT) else e), t
         if k == "sizeof":
             return I(self.size_of(e)), SIZE_T
         if k in ("assign", "incr"):
@@ -2982,8 +3188,8 @@ class Machine:
         found = self.pointer(e) if e.k == "member" else None
         if found:
             return op("!=", found[1], I(0))
-        v, _ = self.value(e, out)
-        return op("!=", v, I(0))
+        v, t = self.value(e, out)
+        return op("!=", v, zero_of(t))
 
     # -- statements: True when every path through them returns
     def block(self, stmts: list, out: list) -> bool:
@@ -3040,6 +3246,9 @@ class Machine:
         else:
             self.refuse("expression-statement", ctext(e))
         var = self.target(lhs)
+        if e.k == "incr" and isinstance(var.type, FT):
+            self.refuse("float-increment", ctext(e))
+        source = rhs if o == "=" else e               # whose constant value a conversion to a float may take
         if isinstance(var.type, Ptr):
             if o != "=":
                 self.refuse("pointer-arithmetic", ctext(e))
@@ -3061,7 +3270,7 @@ class Machine:
                 v, tr = self.value(rhs, out)
                 t = common(var.type, tr)
                 v = self.arithmetic(o, self.convert(old, var.type, t, lhs), self.convert(v, tr, t, rhs), t, e, out)
-        out.append(assign(var.name, self.convert(v, t, var.type, e)))
+        out.append(assign(var.name, self.convert(v, t, var.type, source)))
         self.da.add(var.name)
         self.writes.add(var.name)
 
@@ -3083,10 +3292,10 @@ class Machine:
             self.scopes[-1][name] = var            # in scope in its own initializer (ISO C 6.2.1)
             self.da.discard(var.name)
             if init is None:
-                out.append(declare(var.name, "int", I(0)))       # never read before an assignment
+                out.append(declare(var.name, ttype(t), zero_of(t)))       # never read before an assignment
             else:
                 v, src = self.value(init, out, True)
-                out.append(declare(var.name, "int", self.convert(v, src, t, init)))
+                out.append(declare(var.name, ttype(t), self.convert(v, src, t, init)))
                 self.da.add(var.name)
             return False
         if kind == "expr":
@@ -3188,6 +3397,8 @@ class Machine:
         _, e, lists, line = s
         self.line = line
         v, t = self.value(e, out)
+        if isinstance(t, FT):
+            self.refuse("float-switch", ctext(e))
         pt = promote(t)
         temp = self.fresh("switch")
         out.append(declare(temp, "int", self.convert(v, t, pt, e)))
@@ -3260,7 +3471,9 @@ class Machine:
         line = self.line
         if annot is None or annot.variant is None:
             self.refuse("loop-variant-missing", "a loop needs an ACSL `loop variant`")
-        invariants = [as_bool(self.spec(x, "invariant")) for x in annot.invariants]
+        invariants = [self.predicate(x, "invariant") for x in annot.invariants]
+        if self.floating(annot.variant, "invariant"):
+            self.refuse("real-arithmetic", "a float loop variant")
         variant = as_int(self.spec(annot.variant, "invariant"))
         assigns = self.loop_assigns(annot) if annot.assigns else None
         known = {v.name: v for scope in self.scopes for v in scope.values()}
@@ -3374,7 +3587,7 @@ class Machine:
         return {"ctor": {"dtype": self.datatype, "name": self.datatype, "args": values}}
 
     def zero(self):
-        return self.pack([I(0)] * len(self.outputs))
+        return self.pack([zero_of(t) for t in self.outputs])
 
     def result_value(self, x, out: list):
         values = []
@@ -3423,10 +3636,21 @@ class Machine:
                 if (name, ()) not in self.leaves:
                     self.refuse("global", f"{name} in a contract")
                 return self.field_term(self.leaves[name, ()], mode, old)
-            value = self.constant(name)[1]
+            t, value = self.constant(name)
             if isinstance(value, list):
                 self.refuse("pointer", f"array {name} in a contract")
-            return I(value)
+            return flit(t, value) if isinstance(t, FT) else I(value)
+        if k == "float":
+            self.refuse("real-arithmetic", f"the decimal {a[0]} stands only beside a float in a comparison or a cast")
+        if k == "finite":
+            x = a[0]
+            while x.k in ("old", "at"):
+                x = x.a[0]
+            if not self.ftype(a[0], mode, bound, old) or x.k not in ("var", "member", "result", "un") \
+                    or x.k == "un" and x.a[0] != "*":
+                self.refuse("real-arithmetic", f"{ctext(e)}: \\is_finite of a float variable only")
+            go(a[0])
+            return {"bool": True}                         # every float of t is finite
         if k == "result":
             if mode != "ensures" or old or self.ret is None:
                 self.refuse("contract-result", "\\result")
@@ -3449,6 +3673,8 @@ class Machine:
                     return self.output(self.index[var.name])
             return self.spec_at(a[1], I(0), mode, old)
         if k == "un":
+            if self.floating(a[1], mode, bound, old):
+                self.refuse("real-arithmetic", ctext(e))
             if a[0] == "!":
                 return op("not", as_bool(go(a[1])))
             if a[0] in ("-", "+"):
@@ -3467,6 +3693,10 @@ class Machine:
                 if left[0] and right[0] and left[0] != right[0]:
                     self.refuse("pointer-type", ctext(e))
                 return op(o, left[1], right[1])
+            if self.floating(a[1], mode, bound, old) or self.floating(a[2], mode, bound, old):
+                if o not in COMPARE:
+                    self.refuse("real-arithmetic", ctext(e))
+                return self.float_compare(o, a[1], a[2], mode, bound, old)
             x, y = go(a[1]), go(a[2])
             logic = {"&&": "and", "||": "or", "==>": "implies", "<==>": "=="}
             if o in logic:
@@ -3496,9 +3726,16 @@ class Machine:
             self.refuse("contract-expression", o)
         if k == "chain":
             ops, xs = a
+            if any(self.floating(x, mode, bound, old) for x in xs):
+                return op("and", *[self.float_compare(o, p, q, mode, bound, old)
+                                   for o, p, q in zip(ops, xs, xs[1:])])
             parts = [as_int(go(x)) for x in xs]
             return op("and", *[op(o, p, q) for o, p, q in zip(ops, parts, parts[1:])])
         if k == "ite":
+            if self.floating(a[0], mode, bound, old) \
+                    or self.ftype(a[1], mode, bound, old) != self.ftype(a[2], mode, bound, old) \
+                    or any(self.floating(x, mode, bound, old) and not self.ftype(x, mode, bound, old) for x in a[1:]):
+                self.refuse("real-arithmetic", ctext(e))
             c, x, y = as_bool(go(a[0])), go(a[1]), go(a[2])
             if is_bool(x) != is_bool(y):
                 x, y = as_int(x), as_int(y)
@@ -3512,14 +3749,158 @@ class Machine:
         if k == "index":
             return self.spec_at(a[0], as_int(go(a[1])), mode, old, bound)
         if k == "cast":
-            if a[0].kind == "integer":
-                return as_int(go(a[1]))
-            return convert_expr(as_int(go(a[1])), None, self.itype(a[0], "cast"))
+            t = None if a[0].kind == "integer" else self.itype(a[0], "cast")
+            if isinstance(t, FT):
+                return self.float_cast(t, a[1], mode, bound, old)
+            if self.floating(a[1], mode, bound, old):
+                self.refuse("float-to-int", ctext(e))
+            return as_int(go(a[1])) if t is None else convert_expr(as_int(go(a[1])), None, t)
         if k == "quant":
             return self.quantifier(e, mode, bound, old)
         if k == "call":
             return go(self.logic(e))
         self.refuse("contract-expression", k)
+
+    # -- floats in a contract, which ACSL reads as real numbers
+    def ftype(self, e: E, mode: str, bound=(), old: bool = False):
+        """The size of a contract term that is a float, else None. A float there is a variable, a field, a result, a
+        constant or a cast, never an operation on floats."""
+        k, a = e.k, e.a
+        t = None
+        if k == "var" and a[0] not in bound:
+            var = self.lookup(a[0]) if mode == "invariant" and not old else self.params.get(a[0])
+            entry = self.prog.globals.get(a[0])
+            if var is not None:
+                t = var.type
+            elif (a[0], ()) in self.leaves:
+                t = self.leaves[a[0], ()].type
+            elif isinstance(entry, tuple) and entry[0].kind == "float":
+                t = self.itype(entry[0], a[0])
+            elif a[0] in self.prog.data:
+                self.shared(a[0])                      # not collected: refused for its own reason
+        elif k == "member":
+            t = self.leaf(e).type
+        elif k == "result" and mode == "ensures":
+            t = self.ret
+        elif k == "un" and a[0] == "*" and a[1].k == "var" and a[1].a[0] not in bound:
+            var = self.lookup(a[1].a[0]) if mode == "invariant" else self.params.get(a[1].a[0])
+            t = var.type if var is not None and var.kind == "out" else None
+        elif k == "cast" and a[0].kind == "float":
+            t = self.itype(a[0], "cast")
+        elif k == "old":
+            return self.ftype(a[0], mode, bound, True)
+        elif k == "at":
+            return self.ftype(a[0], mode, bound, a[1] != "Here")
+        elif k == "ite":
+            t = self.ftype(a[1], mode, bound, old) or self.ftype(a[2], mode, bound, old)
+        return t if isinstance(t, FT) else None
+
+    def floating(self, e: E, mode: str, bound=(), old: bool = False) -> bool:
+        """Whether a contract term is a float or a decimal, signed or not."""
+        while e.k == "un" and e.a[0] in ("-", "+"):
+            e = e.a[1]
+        return e.k == "float" or self.ftype(e, mode, bound, old) is not None
+
+    def real_constant(self, e: E, mode: str, bound, old: bool):
+        """The exact real a contract constant stands for, a decimal or an integer constant; else None."""
+        if e.k == "un" and e.a[0] in ("-", "+"):
+            value = self.real_constant(e.a[1], mode, bound, old)
+            return None if value is None else -value if e.a[0] == "-" else value
+        if e.k == "float":
+            value, suffix = float_value(e.a[0])
+            if suffix == "l" or suffix == "f" and rounded(F32, value) != value \
+                    or suffix == "d" and rounded(F64, value) != value:
+                self.refuse("inexact-constant", e.a[0])
+            return value
+        value = constant_term(as_int(self.spec(e, mode, bound, old)))
+        return None if value is None else Fraction(value)
+
+    def exact(self, t: FT, e: E, mode: str, bound, old: bool):
+        """The constant e as a float of size t, which must hold exactly its value."""
+        value = self.real_constant(e, mode, bound, old)
+        if value is None:
+            self.refuse("int-to-float", ctext(e))
+        if rounded(t, value) != value:
+            self.refuse("inexact-constant", f"{ctext(e)} is no {FLOAT_NAMES[t]}")
+        return flit(t, value)
+
+    def float_compare(self, o: str, x: E, y: E, mode: str, bound, old: bool):
+        """A comparison in a contract with a float on a side. The reals compared are the floats' own values, so the
+        narrower one is widened, which is exact."""
+        sizes = [self.ftype(z, mode, bound, old) for z in (x, y)]
+        if not any(sizes):
+            self.refuse("real-arithmetic", f"{ctext(x)} {o} {ctext(y)} compares no float")
+        t = F64 if F64 in sizes else F32
+        terms = []
+        for z, size in zip((x, y), sizes):
+            if size is None:
+                terms.append(self.exact(t, z, mode, bound, old))
+            else:
+                term = self.spec(z, mode, bound, old)
+                terms.append(term if size == t else op("float", term))
+        return op(o, *terms)
+
+    def float_cast(self, t: FT, x: E, mode: str, bound, old: bool):
+        """`(double)x` or `(float)x` in a contract: x rounded once. x is a float, a constant, or one operation on
+        floats of that size and exact constants, which is what t's own operation computes."""
+        size = self.ftype(x, mode, bound, old)
+        if size is not None:
+            term = self.spec(x, mode, bound, old)
+            return term if size == t else op(FLOAT_NAMES[t], term)
+        operands = list(x.a[1:]) if x.k == "bin" and x.a[0] in ("+", "-", "*", "/") or x.k == "un" and x.a[0] == "-" \
+            else []
+        sizes = [self.ftype(y, mode, bound, old) for y in operands]
+        if not any(sizes):
+            value = self.real_constant(x, mode, bound, old)
+            if value is None:
+                self.refuse("int-to-float", ctext(x))
+            return flit(t, rounded(t, value))
+        if any(s not in (None, t) for s in sizes):
+            self.refuse("real-arithmetic", f"{ctext(x)} is not an operation in the size of its cast")
+        terms = [self.exact(t, y, mode, bound, old) if s is None else self.spec(y, mode, bound, old)
+                 for y, s in zip(operands, sizes)]
+        if x.k == "un":
+            return op("neg", *terms)
+        return op("div" if x.a[0] == "/" else x.a[0], *terms)
+
+    def predicate(self, x: E, mode: str):
+        """A clause, or a part of one, that is a predicate: a float by itself is none."""
+        if self.floating(x, mode):
+            self.refuse("real-arithmetic", f"{ctext(x)} is a float, not a predicate")
+        return as_bool(self.spec(x, mode))
+
+    def not_finite(self, params: list, plain: list, pre: list) -> None:
+        """A float of t is finite, and one of C may be a NaN or an infinity. So each float that comes from outside must
+        be shown finite by the requires: `\\is_finite(x)`, or both ends of a range with finite constants."""
+        below, above = set(), set()
+
+        def constant(y):
+            return "rat" in y["args"][0] or constant(y["args"][0]) if y.get("op") in ("float", "float32") else False
+
+        def name(y):
+            return name(y["args"][0]) if y.get("op") == "float" else y.get("var")
+
+        def visit(x):
+            o = x.get("op")
+            if o == "and":
+                for y in x["args"]:
+                    visit(y)
+            elif o in ("<", "<=", ">", ">=", "=="):
+                a, b = x["args"]
+                for v, c, less in ((a, b, o in ("<", "<=")), (b, a, o in (">", ">="))):
+                    if name(v) and constant(c):
+                        (above if less or o == "==" else below).add(name(v))
+                        if o == "==":
+                            below.add(name(v))
+        for x, term in zip(plain, pre):
+            visit(term)
+            if x.k == "finite":
+                v = name(self.spec(x.a[0], "requires"))
+                below.add(v)
+                above.add(v)
+        for p in params:
+            if p["type"] in ("float", "float32") and p["name"] not in below & above:
+                self.refuse("float-may-be-nan", f"the requires does not show {p['name']} finite")
 
     def bit_operand(self, x, e: E):
         """A term under a bit operator. A truth value there is most often a missing bracket, `x & 1 == 1`, which ACSL
@@ -3595,6 +3976,8 @@ class Machine:
                 or any(t.kind != "integer" for t, _ in d.params) or len(d.params) != len(args) \
                 or not free_vars(d.body) <= {p for _, p in d.params}:
             self.refuse("logic-function", name)
+        if any(self.floating(x, "ensures") for x in args):
+            self.refuse("logic-function", f"{name} is over integers and is given a float")
         calls = []
         walk(d.body, lambda x: calls.append(x.a[0]) if x.k == "call" else None)
         if calls:
@@ -3779,6 +4162,8 @@ class Machine:
                     self.refuse("enum-pointer", f"parameter {p}")
                 t = self.itype(ty.elem, f"parameter {p}")
                 if ty.elem.const:                       # the data is const: a read-only sequence
+                    if isinstance(t, FT):
+                        self.refuse("float-array", f"parameter {p}")
                     if valid.get(p, (None, None))[1] in (None, 0):
                         self.refuse("pointer", f"const pointer {p} needs \\valid_read({p} + (0..n-1))")
                     var = self.variable(p, t, "seq")
@@ -3808,7 +4193,7 @@ class Machine:
                 for x in self.fields_of(p):
                     if x.written:
                         x.var = Var(self.fresh(x.entry.name), x.type, "local")
-                        copies.append(declare(x.var.name, "int", V(x.entry.name)))
+                        copies.append(declare(x.var.name, ttype(x.type), V(x.entry.name)))
                         self.da.add(x.var.name)
                         if self.structs[p].pointer:
                             self.results.append(x.var)
@@ -3816,6 +4201,8 @@ class Machine:
         self.outputs = ([self.ret] if self.ret else []) + [v.type for v in self.results]
         if not self.outputs or len(self.outputs) > 2 and not stored:
             self.refuse("result-count", f"{len(self.outputs)} results (return value and out-pointers); one or two")
+        if len(self.outputs) > 2 and not self.inner and any(isinstance(t, FT) for t in self.outputs):
+            self.refuse("float-results", "three or more results with a float among them: t has no such datatype")
         self.index = {v.name: i + (self.ret is not None) for i, v in enumerate(self.results)}
         self.result = self.keep("r")
         if len(self.outputs) > 2:
@@ -3830,11 +4217,12 @@ class Machine:
         for p, var in self.roots():
             if var.kind == "struct":
                 for x in self.fields_of(p):
-                    task_params.append({"name": x.entry.name, "type": "int"})
-                    ranges.append(in_range(V(x.entry.name), U64 if isinstance(x.type, Ptr) else x.type))
+                    task_params.append({"name": x.entry.name, "type": ttype(x.type)})
+                    if not isinstance(x.type, FT):
+                        ranges.append(in_range(V(x.entry.name), U64 if isinstance(x.type, Ptr) else x.type))
             elif var.kind != "out":
-                task_params.append({"name": var.name, "type": "seq" if var.kind == "seq" else "int"})
-                if var.kind == "local":
+                task_params.append({"name": var.name, "type": "seq" if var.kind == "seq" else ttype(var.type)})
+                if var.kind == "local" and not isinstance(var.type, FT):
                     ranges.append(in_range(V(var.name), var.type))
         for p, var in self.params.items():
             if var.kind == "seq":
@@ -3847,9 +4235,9 @@ class Machine:
                 ranges.append({"forall": {"var": i, "lo": I(0), "hi": op("len", V(var.name)),
                                           "body": in_range(op("at", V(var.name), V(i)), var.type)}})
 
-        def clause(x, mode):
-            return as_bool(self.spec(x, mode))
+        clause = self.predicate
         pre = [clause(x, "requires") for x in plain]
+        self.not_finite(task_params, plain, pre)
         post = [(clause(x, "ensures"), ctext(x)) for x in ensures]       # each clause with what the contract wrote
         assumed = {}
         for b in behaviors:
@@ -3872,7 +4260,8 @@ class Machine:
             else:
                 post += [(op("not", op("and", a, b)), text) for i, a in enumerate(cases) for b in cases[i + 1:]]
         if not post and not self.inner:
-            post = [(in_range(self.output(i), U64 if isinstance(t, Ptr) else t), "")
+            post = [({"bool": True} if isinstance(t, FT)
+                     else in_range(self.output(i), U64 if isinstance(t, Ptr) else t), "")
                     for i, t in enumerate(self.outputs)]
             self.note("no contract to prove: the task checks definedness only")
 
@@ -3884,11 +4273,11 @@ class Machine:
         for p, var in self.params.items():
             if var.kind == "local" and p in written:          # t parameters cannot be assigned
                 copy = Var(self.fresh(var.name), var.type, "local")
-                body.append(declare(copy.name, "int", V(var.name)))
+                body.append(declare(copy.name, ttype(var.type), V(var.name)))
                 self.scopes[0][p] = copy
                 self.da.add(copy.name)
         for var in self.outs:
-            body.append(declare(var.name, "int", I(0)))       # never read before a write
+            body.append(declare(var.name, ttype(var.type), zero_of(var.type)))       # never read before a write
         body += copies
         if stored or self.structs:
             self.note("assumed: every field read holds a value of its type (a bit-field its width), and nothing but "
@@ -3906,13 +4295,13 @@ class Machine:
         if self.inner:
             return self.as_callee(task_params, ranges + pre, post, body)
 
-        type_ = "int" if len(self.outputs) == 1 else {"pair": ["int", "int"]} if len(self.outputs) == 2 \
-            else {"datatype": self.datatype}
+        types = [ttype(t) for t in self.outputs]
+        type_ = types[0] if len(types) == 1 else {"pair": types} if len(types) == 2 else {"datatype": self.datatype}
         task = {"t": 1, "name": name, "params": task_params, "returns": [{"name": self.result, "type": type_}],
                 "requires": ranges + pre, "ensures": [c for c, _ in post], "body": body}
         if len(self.outputs) > 2:
             task["datatypes"] = [{"name": self.datatype, "ctors": [
-                {"name": self.datatype, "fields": [{"name": n, "type": "int"} for n in self.names]}]}]
+                {"name": self.datatype, "fields": [{"name": n, "type": t} for n, t in zip(self.names, types)]}]}]
         if self.methods:
             task["methods"] = list(self.methods.values())
         self.notes += [n for n in self.unit.notes if n not in self.notes]
@@ -3949,14 +4338,16 @@ class Machine:
             label = "value" if kind == "value" else p if kind == "out" else self.leaves[p, member_names].entry.name
             name = self.method_name(f"{self.fname}_{label}")
             type_ = U64 if isinstance(self.outputs[i], Ptr) else self.outputs[i]
-            ensures = [in_range(V(self.result), type_)]          # what the C type of the result guarantees
+            # what the C type of the result guarantees
+            ensures = [] if isinstance(type_, FT) else [in_range(V(self.result), type_)]
             ensures += [self.substitute(clause, {f"?{i}": V(self.result)})
                         for clause, _ in post if results_named(clause) <= {f"?{i}"}]
             self.methods[self.fname, i] = {
-                "name": name, "params": task_params, "returns": [{"name": self.result, "type": "int"}],
-                "requires": requires, "ensures": ensures, "body": pick(body, i)}
+                "name": name, "params": task_params,
+                "returns": [{"name": self.result, "type": ttype(self.outputs[i])}],
+                "requires": requires, "ensures": ensures or [{"bool": True}], "body": pick(body, i)}
             methods.append(name)
-        return Callee(params, fields, inputs, outputs, methods, self.ret, self.valid, self.apart, self.ctypes,
+        return Callee(params, fields, inputs, outputs, [ttype(t) for t in self.outputs], methods, self.ret, self.valid, self.apart, self.ctypes,
                       [p for p, _ in self.roots() if p in self.statics])
 
 
@@ -4041,18 +4432,34 @@ def enum_rule(std=None, options=(), includes=(), defines=()):
     return done.returncode == 0
 
 
+def literal_values(pairs, std=None, options=(), includes=(), defines=()):
+    """Whether the compiler gives each floating constant the value beside it; None when it cannot be asked."""
+    mode = [o for o in options if o.startswith("-std=")] + (["-std=" + std] if std else [])
+    args = list(options) + [f"-I{Path(d).resolve()}" for d in includes] + [f"-D{d}" for d in defines] + mode
+    source = "".join(f'_Static_assert({text} == {value}, "");\n' for text, value in sorted(pairs))
+    try:
+        done = subprocess.run(compiler() + args + ["-fsyntax-only", "-x", "c", "-"], input=source.encode(),
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.returncode == 0
+
+
 def translate_preprocessed(plain: str, commented: str, function: str, sources: dict, knows=None,
-                           enum_rule=None) -> Translated:
+                           enum_rule=None, literals=None) -> Translated:
     """The t task of one function from the compiler's two outputs, `-E` and `-E -C -dD`, and the text of each file
     they name (system headers aside), or Refused. `knows` answers, for a set of function names, which of them that
     compiler knows as built in (known_names); without it no callee with external linkage is accepted. `enum_rule`
     answers whether the compiler gives enumerations the rule (enum_rule above); without it no enumeration type is
-    accepted."""
+    accepted. `literals` answers whether the compiler gives floating constants the values read here (literal_values);
+    without it no floating constant in the code is accepted."""
     try:
         toks, predefined = read_preprocessed(plain, commented, sources)
         prog = CProgram(toks, predefined, function)
         machine = Machine(prog, knows=knows, enum_ask=enum_rule)
         out = machine.run()
+        if machine.unit.literals and (literals is None or literals(machine.unit.literals) is not True):
+            raise Refused("literal", "the compiler's value of a floating constant is not shown to be the one read")
         # after the function's own checks, so their reasons stand; a function that translates is checked here
         mentions(prog.items, function, prog.typedefs, [d.toks for d in prog.declarations])
         own = [d.parts[3] for name in (function, *machine.unit.done) for d in prog.found[name]]
@@ -4073,7 +4480,8 @@ def translate(c_file, function: str, includes=(), defines=(), std=None, options=
     plain, commented, sources, about = preprocess(c_file, includes, defines, std, options)
     out = translate_preprocessed(plain, commented, function, sources,
                                  knows=lambda names: known_names(names, std, options),
-                                 enum_rule=lambda: enum_rule(std, options, includes, defines))
+                                 enum_rule=lambda: enum_rule(std, options, includes, defines),
+                                 literals=lambda pairs: literal_values(pairs, std, options, includes, defines))
     out.notes.insert(0, about)
     return out
 

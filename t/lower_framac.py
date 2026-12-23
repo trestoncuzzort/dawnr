@@ -3980,7 +3980,10 @@ def typ(e: dict, env: dict, funs: dict):
         # add. The first operand's type decides which (ill-typed mixes are
         # not this lowering's job to reject; t's own well-formedness check
         # is).
-        return "seq" if typ(e["args"][0], env, funs) == "seq" else "int"
+        if typ(e["args"][0], env, funs) == "seq":
+            return "seq"
+        # SPEC.md "Floats (v1): binary32": a sum over floats is a float of their size, never an int
+        return fsize(e, env, funs) or "int"
     if op == "pair":
         return {"pair": [typ(e["args"][0], env, funs),
                          typ(e["args"][1], env, funs)]}
@@ -3995,49 +3998,123 @@ def typ(e: dict, env: dict, funs: dict):
         # again); `at` on a plain "seq" stays "int", unchanged.
         bt = typ(e["args"][0], env, funs)
         return "seq" if is_nested_seq_type(bt) else "int"
-    if op == "float":
-        return "float"                           # SPEC.md "Floats (v1)" 
+    if op in ("float", "float32"):
+        return op                                # SPEC.md "Floats (v1)"; "Floats (v1): binary32"
     if op in ("neg", "div", "min", "max", "abs") or op in ARITH:
-        if args_float(e, env, funs):
-            return "float"
+        size = fsize(e, env, funs)               # the operands' size, binary64 or binary32
+        if size is not None:
+            return size
     if op in ("len", "neg") or op in ARITH or op in DIVMOD:
         return "int"
     if op in ("min", "max", "abs", "gcd", "pow", "isqrt", "sum"):
-        return "int"                             # SPEC.md "The library (v1)" 
-    return "bool"                                # cmp, and, or, not, implies, in
+        return "int"                             # SPEC.md "The library (v1)"
+    if op in _BOOL_RESULT_OPS:
+        return "bool"                            # cmp, and, or, not, implies, in
+    if _float_inside(e, env):
+        # SPEC.md "Floats (v1): binary32": a node whose type this typer does not read, with a float inside it, is
+        # refused by name; its answer would otherwise be the default bool or int and lose the float's rounding
+        raise NotImplementedError(f"framac: {op} over a float is not lowered yet (SPEC.md 'Floats (v1): binary32')")
+    return "bool"                                # the other nodes with no float inside, as before
+
+
+# The operators whose answer is a bool whatever their operands (SPEC.md "Floats (v1): binary32": the other bool
+# answers are the ones typ returns explicitly above).
+_BOOL_RESULT_OPS = frozenset(CMP) | {"and", "or", "not", "implies", "in"}
+
+
+def _float_inside(e, env: dict) -> bool:
+    """Whether a node contains a float operation or a variable the environment types as a float of either size."""
+    if isinstance(e, dict):
+        if e.get("op") in ("float", "float32", "sqrt"):
+            return True
+        if "var" in e and isinstance(env.get(e["var"]), str) and env.get(e["var"]) in FLOAT_C:
+            return True
+        return any(_float_inside(v, env) for v in e.values())
+    if isinstance(e, list):
+        return any(_float_inside(v, env) for v in e)
+    return False
+
+
+# SPEC.md "Floats (v1)" and "Floats (v1): binary32": the two sizes, by t's type name, with their C types
+FLOAT_C = {"float": "double", "float32": "float"}
+
+
+def fsize(e: dict, env: dict, funs: dict):
+    """The size ("float" or "float32") of an arithmetic or library node over floats, or None when it is not over floats
+    (its first operand decides, as check_wf refuses a mix)."""
+    a = e.get("args") or []
+    if not a:
+        return None
+    try:
+        t = typ(a[0], env, funs)
+    except (KeyError, TypeError, ValueError):
+        # a call `code_ats` cannot type here (no funs) is not a float one, unless the operand holds a float: then
+        # its size is unknown, and the operation refuses by name
+        if _float_inside(a[0], env):
+            raise NotImplementedError("framac: an operation whose operand's float size cannot be read here is not "
+                                      "lowered yet (SPEC.md 'Floats (v1): binary32')") from None
+        return None
+    return t if isinstance(t, str) and t in FLOAT_C else None
+
+
+def float_ctype(t):
+    """The C type of a t float type, or None for any other type (a pair or seq type is a dict, never a float)."""
+    return FLOAT_C[t] if isinstance(t, str) and t in FLOAT_C else None
 
 
 def args_float(e: dict, env: dict, funs: dict) -> bool:
-    """SPEC.md "Floats (v1)": an arithmetic or library node over floats (its first operand decides, as check_wf
-    refuses a mix)."""
-    a = e.get("args") or []
-    if not a:
+    """SPEC.md "Floats (v1)": an arithmetic or library node over floats of either size."""
+    return fsize(e, env, funs) is not None
+
+
+def _is_float_const(e: dict) -> bool:
+    """Whether e is float() or float32() of a literal, or of another such constant."""
+    while e.get("op") in ("float", "float32") and e.get("args"):
+        e = e["args"][0]
+        if "int" in e or "rat" in e:
+            return True
+    return False
+
+
+def _size_conversion(e: dict, env: dict, funs: dict) -> bool:
+    """SPEC.md "Floats (v1): binary32": a conversion between the two sizes at run time, float(f) of a float32 (exact)
+    or float32(d) of a float (one rounding). Any other conversion of a variable stays refused by name. A conversion of
+    a literal is none: Frama-C reads a cast written directly on a literal as the literal's own value, unrounded, so
+    `_float_const` works it out."""
+    op, a = e.get("op"), e.get("args") or []
+    if op not in ("float", "float32") or not a or _is_float_const(e):
         return False
     try:
-        return typ(a[0], env, funs) == "float"
+        t = typ(a[0], env, funs)
     except (KeyError, TypeError, ValueError):
-        return False                          # a call `code_ats` cannot type here (no funs) is not a float one
+        return False
+    return (op == "float" and t == "float32") or (op == "float32" and t == "float")
 
 
-def float_lit(v: float) -> str:
-    """SPEC.md "Floats (v1)" : a double as the exact decimal value it has, `d.ddde±x`. C reads it back as
-    that same double (it is one), and ACSL reads it as that same real. A hexadecimal literal was the first choice,
-    but WP warned "Unexpected constant literal" on `0x0.0p+0` and could prove nothing about it (measured)."""
+def float_lit(v: float, ty: str = "float") -> str:
+    """SPEC.md "Floats (v1)" and "(v1): binary32": a value of the size `ty` as the exact decimal value it has,
+    `d.ddde±x`. C reads it back as that same value (it is one), and ACSL reads it as that same real. A hexadecimal
+    literal was the first choice, but WP warned "Unexpected constant literal" on `0x0.0p+0` and could prove nothing
+    about it (measured)."""
     from decimal import Decimal
     sign, digits, exp = Decimal(v).as_tuple()
     ds = "".join(str(d) for d in digits) or "0"
     return f"{'-' if sign else ''}{ds[0]}.{ds[1:] or '0'}e{exp + len(ds) - 1}"
 
 
-def _float_const(e: dict) -> float:
-    """float(literal) rounded as t rounds it; a non-literal argument is refused by name."""
+def _float_const(e: dict, ty: str = "float") -> float:
+    """float(literal) or float32(literal), or a conversion of one, rounded as t rounds it to the size `ty` (an F32 for
+    binary32, so the replay keeps its size); a non-literal argument is refused by name."""
     a0 = e["args"][0]
     from fractions import Fraction
-    if "int" in a0:
-        return float(a0["int"])
-    if "rat" in a0:
-        return float(Fraction(*a0["rat"]))
-    raise NotImplementedError("framac: float() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
+    if _is_float_const(e):
+        q = a0["int"] if "int" in a0 else Fraction(*a0["rat"]) if "rat" in a0 else Fraction(_float_const(a0, a0["op"]))
+        try:
+            return interp.round_fraction(q, ty)
+        except OverflowError:
+            raise NotImplementedError(f"framac: {e['op']}() of a literal past the largest finite value "
+                                      f"(SPEC.md 'Floats (v1)')") from None
+    raise NotImplementedError(f"framac: {e['op']}() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
 
 
 def is_nested_seq_type(t) -> bool:
@@ -4526,14 +4603,18 @@ def term(e: dict, ctx: Ctx) -> str:
         return str(e["int"])
     if "bool" in e:
         return "\\true" if e["bool"] else "\\false"
-    if e.get("op") == "float":
-        return float_lit(_float_const(e))         # SPEC.md "Floats (v1)" 
+    if e.get("op") in ("float", "float32") and _size_conversion(e, ctx.env, ctx.funs):
+        # SPEC.md "Floats (v1): binary32": the explicit cast, exact one way and one rounding the other
+        return f"(({FLOAT_C[e['op']]})({term(e['args'][0], ctx)}))"
+    if e.get("op") in ("float", "float32"):
+        return float_lit(float(_float_const(e, e["op"])), e["op"])    # SPEC.md "Floats (v1)"; "(v1): binary32"
     if e.get("op") in ("+", "-", "*", "div") and args_float(e, ctx.env, ctx.funs):
-        # ACSL computes on reals; t's float operation is the RNE-rounded double, made explicit by the cast
+        # ACSL computes on reals; t's float operation is the rounded value of its size, made explicit by the cast
         o = "/" if e["op"] == "div" else e["op"]
-        return f"((double)({term(e['args'][0], ctx)} {o} {term(e['args'][1], ctx)}))"
-    if e.get("op") in ("sqrt",) or (e.get("op") == "toreal" and e["args"] and typ(e["args"][0], ctx.env, ctx.funs)
-                                    == "float"):
+        ct = FLOAT_C[fsize(e, ctx.env, ctx.funs)]
+        return f"(({ct})({term(e['args'][0], ctx)} {o} {term(e['args'][1], ctx)}))"
+    if e.get("op") in ("sqrt",) or (e.get("op") == "toreal" and e["args"]
+                                    and fsize(e, ctx.env, ctx.funs) is not None):
         raise NotImplementedError(f"framac: {e['op']} on a float is not lowered yet (SPEC.md 'Floats (v1)')")
     old_read = _old_array_read(e)
     if old_read is not None:
@@ -4886,6 +4967,11 @@ def defs(e: dict, ctx: Ctx):
         n = term(args[0], ctx)
         return _conj([defs(args[0], ctx), defs(args[1], ctx),
                       f"(({n}) >= 0)"])
+    if op in ("float", "float32") and _size_conversion(e, ctx.env, ctx.funs):
+        # SPEC.md "Floats (v1): binary32": float(f) owes nothing (exact); float32(d) owes a finite result
+        if op == "float":
+            return defs(args[0], ctx)
+        return _conj([defs(args[0], ctx), f"\\is_finite({term(e, ctx)})"])
     if op in ("+", "-", "*", "div") and args_float(e, ctx.env, ctx.funs):
         # SPEC.md "Floats (v1)" : the rounded result finite, a divisor nonzero
         y = term(args[1], ctx)
@@ -5421,8 +5507,12 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
     (Q)`) inside an ACSL annotation, which Frama-C rejects as MALFORMED
     ("invalid operands to binary -; unexpected bool and bool") rather
     than a smoke or proof failure."""
-    if e.get("op") == "float":
-        return float_lit(_float_const(e))         # SPEC.md "Floats (v1)" : the exact double
+    if e.get("op") in ("float", "float32") and _size_conversion(e, env, funs):
+        return f"(({FLOAT_C[e['op']]})({cexpr(e['args'][0], env, funs, task_name, _div_style)}))"
+    if e.get("op") in ("float", "float32"):
+        # SPEC.md "Floats (v1)" : the exact double; "(v1): binary32": the exact float, with the f suffix so that C
+        # does not promote it to double before the operation it is in
+        return float_lit(float(_float_const(e, e["op"])), e["op"]) + ("f" if e["op"] == "float32" else "")
     if e.get("op") == "div" and args_float(e, env, funs):
         # C's own double division (RNE), its divisor and finiteness asserted first by code_ats ("fin")
         return (f"({cexpr(e['args'][0], env, funs, task_name, _div_style)} / "
@@ -6052,6 +6142,12 @@ def code_ats(e: dict, env: dict, guard: tuple = ()) -> list:
     if op in ("min", "max") and len(args) == 1:
         # SPEC.md "Reductions (v1)": max(s)/min(s) DEFINED IFF len(s) > 0
         out.append(("pos", seq_var(args[0], env), guard))
+        return out
+    if op in ("float", "float32") and _size_conversion(e, env, {}):
+        # SPEC.md "Floats (v1): binary32": the conversion's operand, then float32(d)'s finite result
+        out += code_ats(args[0], env, guard)
+        if op == "float32":
+            out.append(("fin", e, guard))
         return out
     if op in ("+", "-", "*", "div") and args_float(e, env, {}):
         # SPEC.md "Floats (v1)" : defined iff the rounded result is finite (and a divisor nonzero)
@@ -8407,7 +8503,7 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
                 out.append(f"{indent}struct {sname} {v['name']} = "
                            f"{cexpr(v['init'], ctx.env, ctx.funs, task_name)};")
             else:
-                out.append(f"{indent}{'double' if v['type'] == 'float' else 'int'} {v['name']} = "
+                out.append(f"{indent}{float_ctype(v['type']) or 'int'} {v['name']} = "
                            f"{cexpr(v['init'], ctx.env, ctx.funs, task_name)};")
                 # THE FRAME-FACT GAP (see this function's own docstring
                 # comment above): a scalar local's defining expression is
@@ -8769,6 +8865,9 @@ def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
     for p in f["params"]:
         if p["type"] == "seq":
             sig += [f"int *{p['name']}", f"integer {p['name']}_n"]
+        elif float_ctype(p["type"]):
+            # SPEC.md "Floats (v1): binary32": a float parameter keeps its C type, so its operations round as t's do
+            sig.append(f"{float_ctype(p['type'])} {p['name']}")
         else:
             sig.append(f"integer {p['name']}")
     if f["result"] not in ("int", "bool", "seq"):
@@ -8871,7 +8970,8 @@ def _spec_fun_c(f: dict, funs: dict) -> list:
     # proves the frame clause from that body, and without it a caller's
     # own `assigns \nothing` was unprovable (multiply's `last_digit_c`
     # call: every assigns goal of the caller ended in Stepout, 2026-09-26).
-    params_c = ", ".join(f"int {p['name']}" for p in f["params"])
+    # SPEC.md "Floats (v1): binary32": a float parameter of the executable form keeps its C type, as in the logic form
+    params_c = ", ".join(f"{float_ctype(p['type']) or 'int'} {p['name']}" for p in f["params"])
     env = {p["name"]: p["type"] for p in f["params"]}
     body_c = cexpr(f["body"], env, funs, None)
     args_acsl = ", ".join(p["name"] for p in f["params"])
@@ -9479,6 +9579,15 @@ def _dt_has_choice(e) -> bool:
     return "match" in e or "field" in e or any(_dt_has_choice(x) for x in e.values())
 
 
+def _cev_float_op(op: str, a, b):
+    """A float operation of the replay, as t computes it (SPEC.md "Floats (v1)" and "(v1): binary32"): the exact result
+    rounded once to the operands' size, and no value (the certificate is skipped) where t has none."""
+    try:
+        return interp._float_arith(op, a, b, None)
+    except interp.Undef:
+        raise _CertSkip(f"undefined float {op} in replay") from None
+
+
 def _cev(e: dict, st: dict):
     """Ground evaluation of an EXECUTABLE t expression at concrete state,
     used only to pick branches and count loop iterations. Every decision it
@@ -9562,15 +9671,19 @@ def _cev(e: dict, st: dict):
             raise _CertSkip(f"undefined {op} in replay")
         r = x % abs(y)
         return r if op == "mod" else (x - r) // y
-    if op == "float":
-        return _float_const(e)                      # SPEC.md "Floats (v1)": the double t rounds the literal to
+    if op in ("float", "float32"):
+        return _float_const(e, op)                  # SPEC.md "Floats (v1)": the double t rounds the literal to
     if op == "div" and isinstance(_cev(args[0], st), float):
         y = _cev(args[1], st)
         if y == 0.0:
             raise _CertSkip("float division by zero in replay")
-        return _cev(args[0], st) / y               # Python's float division is IEEE's (RNE), as C's
+        x = _cev(args[0], st)
+        if isinstance(x, interp.F32) or isinstance(y, interp.F32):
+            return _cev_float_op("div", x, y)     # binary32: one rounding to its size, as t's
+        return x / y                               # Python's float division is IEEE's (RNE), as C's
     if op == "neg":
-        return -_cev(args[0], st)
+        x = _cev(args[0], st)
+        return interp.F32(-x) if isinstance(x, interp.F32) else -x
     if op == "not":
         return not _cev(args[0], st)
     if op == "and":
@@ -9581,6 +9694,8 @@ def _cev(e: dict, st: dict):
         return (not _cev(args[0], st)) or _cev(args[1], st)
     if op in ARITH:
         a, b = _cev(args[0], st), _cev(args[1], st)
+        if isinstance(a, interp.F32) or isinstance(b, interp.F32):
+            return _cev_float_op(op, a, b)        # binary32: one rounding to its size, as t's
         return {"+": a + b, "-": a - b, "*": a * b}[op]
     if op in CMP:
         a, b = _cev(args[0], st), _cev(args[1], st)
@@ -10173,16 +10288,17 @@ def _tty(v):
     return ("int", v)
 
 
-def _float_local_names(body) -> set:
-    """SPEC.md "Floats (v1)": the float-typed locals a body declares, at any depth."""
-    out: set = set()
+def _float_local_names(body) -> dict:
+    """SPEC.md "Floats (v1)" and "(v1): binary32": the float-typed locals a body declares, at any depth, each with its
+    C type."""
+    out: dict = {}
     for s in body or []:
-        if "var" in s and isinstance(s["var"], dict) and s["var"]["type"] == "float":
-            out.add(s["var"]["name"])
+        if "var" in s and isinstance(s["var"], dict) and float_ctype(s["var"]["type"]):
+            out[s["var"]["name"]] = float_ctype(s["var"]["type"])
         for k in ("if", "while", "par"):
             if k in s and isinstance(s[k], dict):
                 for kk in ("then", "else", "body"):
-                    out |= _float_local_names(s[k].get(kk))
+                    out.update(_float_local_names(s[k].get(kk)))
     return out
 
 
@@ -10408,9 +10524,15 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
                 decls.append(f"  struct dt_{_dt_of(p['type'])} {p['name']} = "
                              f"{cexpr(ast, env, funs, task['name'])};")
                 st[p["name"]] = interp.ev(ast, {}, {}, interp.St())
-            elif p["type"] == "float":
-                decls.append(f"  double {p['name']} = {float_lit(float(v))};")   # SPEC.md "Floats (v1)", exact
-                st[p["name"]] = float(v)
+            elif float_ctype(p["type"]):
+                # SPEC.md "Floats (v1)", exact; "(v1): binary32": the witness rounded once to its size, a float32 kept
+                # as one in the replay, and its literal carries the f suffix
+                ty = p["type"]
+                from interp import round_fraction   # a local name: this function imports interp further down
+                val = round_fraction(v, ty)
+                decls.append(f"  {float_ctype(ty)} {p['name']} = {float_lit(float(val), ty)}"
+                             f"{'f' if ty == 'float32' else ''};")
+                st[p["name"]] = val
             else:
                 decls.append(f"  int {p['name']} = {_int_lit(int(v))};")
                 st[p["name"]] = v
@@ -10467,9 +10589,9 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
                 names = [ret] + [d for d in dec if d != ret and d not in seq_locals]
             dt_names = {ret: _dt_of(rett)} if _dt_of(rett) else {}
             dt_names.update(_dt_local_types(twin_body))                 # the landing
-            fl_names = {ret} if rett == "float" else set()
-            fl_names |= _float_local_names(twin_body)                   # SPEC.md "Floats (v1)"
-            decls += [f"  {'struct dt_' + dt_names[n] if n in dt_names else 'struct ' + struct_name if is_pair and n == ret else 'double' if n in fl_names else 'int'}"
+            fl_names = {ret: float_ctype(rett)} if float_ctype(rett) else {}
+            fl_names.update(_float_local_names(twin_body))              # SPEC.md "Floats (v1)": name -> C type
+            decls += [f"  {'struct dt_' + dt_names[n] if n in dt_names else 'struct ' + struct_name if is_pair and n == ret else fl_names[n] if n in fl_names else 'int'}"
                      f" {n};" for n in names]
             _cert_stmts(twin_body, Ctx(env, funs, ret=None, label="Here"),
                         st, task["name"], body_out, [0])
@@ -11696,7 +11818,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     require_assigned_return(task, body, "framac")
     task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
     # SPEC.md "Heap (v1)": carried natively since 2026-10-07 (C pointers)
-    tshape.abstain_unless_carried(task, body, "framac", carried={"comp", "exit", "array", "float"},
+    tshape.refuse_float_elements(task, body, "framac")     # SPEC.md "Floats (v1): binary32": no float in a sequence
+    tshape.abstain_unless_carried(task, body, "framac", carried={"comp", "exit", "array", "float", "float32"},
                                   lib=framac_lib.FRAMAC_LIB)   # the library in Frama-C
     _comp_refusal(task, body)                              # maps assigned to a buffer, the rest by name
     _dt_check(task, body)                                  # datatype parameters; the rest by name
@@ -12284,7 +12407,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
             # a t value is always built by one of its constructors (a flattened one has one, T43)
             clauses.append(f"  requires dt_{_dt_of(p['type'])}_ok({p['name']});")
     for p in task["params"]:
-        if p["type"] == "float":
+        if float_ctype(p["type"]):
             clauses.append(f"  requires \\is_finite({p['name']});")   # SPEC.md "Floats (v1)": a t float is finite
     all_seqs = list(seqs)
     mods = set(task.get("modifies", []))                   # SPEC.md "Heap (v1)": the arrays the function writes
@@ -12530,7 +12653,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
         elif _dt_of(p["type"]) is not None:
             cparams.append(f"struct dt_{_dt_of(p['type'])} {p['name']}")   # by value
         else:
-            cparams.append(f"{'double' if p['type'] == 'float' else 'int'} {p['name']}")   # Floats (v1)
+            cparams.append(f"{float_ctype(p['type']) or 'int'} {p['name']}")   # Floats (v1); binary32: float
     if rett == "seq":
         cparams += [f"int *{ret}", f"int {ret}_n"]
     elif nested_return_rows is not None:
@@ -12637,12 +12760,12 @@ def _lower(task: dict, body: list, witness: dict | None = None,
                if tracked_exact else
                f"  int {LEN};\n" if capacity_mode else
                "" if nested_return_rows is not None else
-               ("" if rett == "seq" else f"  {'double' if rett == 'float' else 'int'} {ret};\n"))
+               ("" if rett == "seq" else f"  {float_ctype(rett) or 'int'} {ret};\n"))
     cfun_ret_ty = (f"struct dt_{_dt_of(rett)}" if _dt_of(rett) is not None else   # the landing
                   f"struct {struct_name}" if pair_ty is not None else
                   "void" if rett == "seq" and not capacity_mode
                   else "void" if nested_return_rows is not None
-                  else "double" if rett == "float" else "int")
+                  else (float_ctype(rett) or "int"))
     fn_text = (_entry_definedness(task, spec_ctx, cparams, type_clauses)
                + "/*@\n" + "\n".join(clauses) + "\n*/\n"
                + f"{cfun_ret_ty} {name}_t({', '.join(cparams)}) {{\n"

@@ -599,10 +599,10 @@ class Parser:
             if inner != "ref":
                 self.err(start, "a table holds ints, written table, or refs, written table<ref>", "Type")
             return self.mark(start, {"table": "ref"})
-        if self.tok.kind == "id" and self.tok.text == "float" and "float" not in self.datatypes:
-            # SPEC.md "Floats (v1)" (2026-10-07, PREDICT T48): IEEE-754 binary64. Contextual, as `array` is
-            self.eat("id", production="Type")
-            return "float"
+        if self.tok.kind == "id" and self.tok.text in ("float", "float32") and self.tok.text not in self.datatypes:
+            # SPEC.md "Floats (v1)" (2026-10-07, PREDICT T48): IEEE-754 binary64; "Floats (v1): binary32": binary32.
+            # Contextual, as `array` is
+            return self.eat("id", production="Type").text
         if self.tok.kind == "id" and self.tok.text == "array" and "array" not in self.datatypes:
             # SPEC.md "Heap (v1)" (2026-10-07, PREDICT T46): a seq of ints passed by reference; check_wf keeps it to
             # task parameters (`array-param-only`). Contextual, so an existing name `array` still reads as a name
@@ -1988,7 +1988,7 @@ LIB_NAMES = frozenset({"min", "max", "abs", "sum", "gcd", "pow", "isqrt", "rev",
                        "any", "all", "toset",                                               # SPEC.md "Reductions (v1)" (2026-10-06)
                        "isint", "toint",                                                    # SPEC.md "The string library (v2)" (2026-10-06)
                        "fold", "sort_by", "max_by", "min_by",                               # SPEC.md "Higher-order calls (v1)"
-                       "float", "sqrt"})                                                    # SPEC.md "Floats (v1)" (2026-10-07)
+                       "float", "sqrt", "float32"})                                         # SPEC.md "Floats (v1)" (2026-10-07); "binary32"
 
 
 def _resolve_library(task: dict) -> None:
@@ -2507,8 +2507,8 @@ def _print_type(t) -> str:
         if kind == "table" and inner == "ref":
             return "table<ref>"                    # SPEC.md "Memory (v1)"
         raise SurfaceError("not a t type: %r" % (t,))
-    if t in ("array", "float", "ref", "table"):
-        return t                       # SPEC.md "Heap (v1)": a parameter's mode; "Floats (v1)": binary64
+    if t in ("array", "float", "float32", "ref", "table"):
+        return t                       # SPEC.md "Heap (v1)": a parameter's mode; "Floats (v1)"; "Memory (v1)"
     if t not in VAL_TYPES:
         raise SurfaceError("not a t type: %r" % (t,))
     return t
