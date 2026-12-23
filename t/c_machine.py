@@ -23,6 +23,11 @@ own calls too) becomes one method. The caller calls all of them on the values be
 `requires` there, and then assigns what was written. A call of anything else is refused. A callee that writes stands
 alone or is a whole right side; one that writes nothing may also stand anywhere it is always evaluated.
 
+Shifts take a constant count and `&`, `|`, `^` one constant operand; they become divisions, remainders and products
+with constants. A file-scope integer, or a field of a file-scope struct, is one more input, and a result where it is
+written; a pointer parameter must be declared apart from it when either is written. Of a union, one member only may be
+named.
+
 A translated task must go through `tlib.verify`. A contradictory `requires` makes every `ensures` provable;
 `tlib.verify` refuses such a task (`harness.twin_for`: `no-input`), lowering and verifying it alone does not.
 
@@ -158,6 +163,48 @@ def trunc_quotient(a, b):
 
 def trunc_remainder(a, b):
     return ite(op(">=", a, I(0)), op("mod", a, b), op("neg", op("mod", op("neg", a), b)))
+
+
+def masked(x, c: int):
+    """x & c for any integer x and constant c, both read as two's complement of unbounded width, which gives C's
+    result for every type once both are converted to it. Each run of set bits of c is cut out of x by a floor
+    division and a remainder; a negative c is all ones but the bits of ~c."""
+    if c < 0:
+        return op("-", x, masked(x, ~c))
+    total, first = None, 0
+    while c >> first:
+        if not c >> first & 1:
+            first += 1
+            continue
+        end = first
+        while c >> end & 1:
+            end += 1
+        part = op("mod", x if not first else op("div", x, I(1 << first)), I(1 << (end - first)))
+        if first:
+            part = op("*", part, I(1 << first))
+        total = part if total is None else op("+", total, part)
+        first = end
+    return I(0) if total is None else total
+
+
+def combined(o: str, x, c: int):
+    """x & c, x | c or x ^ c."""
+    both = masked(x, c)
+    if o == "&":
+        return both
+    return op("-", op("+", x, I(c)), both if o == "|" else op("*", I(2), both))
+
+
+def constant_term(x):
+    """The value of a t term made of constants only, else None."""
+    if "int" in x:
+        return x["int"]
+    values = [constant_term(y) for y in x.get("args", [])]
+    if not values or None in values:
+        return None
+    if x["op"] == "neg":
+        return -values[0]
+    return FOLD[x["op"]](*values) if x["op"] in ("+", "-", "*") else None
 
 
 def convert_expr(x, src, dst: IT):
@@ -375,8 +422,8 @@ def expand(toks: list, macros: dict, active: frozenset = frozenset()) -> list:
 
 QUALIFIERS = {"const": "const", "__const": "const", "__const__": "const", "volatile": "volatile",
               "__volatile": "volatile", "__volatile__": "volatile", "restrict": "", "__restrict": "",
-              "__restrict__": "", "static": "static", "extern": "extern", "inline": "", "__inline": "",
-              "__inline__": "", "register": "", "auto": "", "_Noreturn": "noreturn", "__extension__": "",
+              "__restrict__": "", "static": "static", "extern": "extern", "inline": "inline", "__inline": "inline",
+              "__inline__": "inline", "register": "", "auto": "", "_Noreturn": "noreturn", "__extension__": "",
               "_Atomic": "atomic", "__thread": "thread", "_Thread_local": "thread"}
 ANNOTATING = {"__attribute__": "attribute", "__attribute": "attribute", "_Alignas": "attribute",
               "__asm__": "asm", "__asm": "asm", "asm": "asm"}
@@ -409,8 +456,12 @@ class Record:
     bad: str = None
 
 
-def constant_value(e, refuse):
-    """(value, type) of an integer constant expression; `refuse()` for anything else."""
+FOLD = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "&": int.__and__, "|": int.__or__, "^": int.__xor__}
+
+
+def constant_value(e, refuse, named=None):
+    """(value, type) of an integer constant expression; `refuse()` for anything else. `named` gives the value and
+    type of a name that stands for a constant, or None."""
     lit = literal_of(e)
     if lit:
         return lit[1], literal_type(*lit)
@@ -418,15 +469,29 @@ def constant_value(e, refuse):
         return int(e.a[0]), INT
     if e.k == "sizeof" and e.a[0] is not None and e.a[0].kind == "int":
         return BITS[e.a[0].width] // 8, SIZE_T
-    if e.k == "un" and e.a[0] in ("-", "+"):
-        v, t = constant_value(e.a[1], refuse)
+    if e.k == "var" and named:
+        return named(e.a[0]) or refuse()
+    if e.k == "cast" and e.a[0].kind == "int":
+        v, src = constant_value(e.a[1], refuse, named)
+        t = IT(e.a[0].signed, BITS[e.a[0].width])
+        if t.signed and not low(t) <= v <= high(t):
+            refuse()
+        return convert_expr(I(v), src, t)["int"], t
+    if e.k == "un" and e.a[0] in ("-", "+", "~"):
+        v, t = constant_value(e.a[1], refuse, named)
         t = promote(t)
-        v = -v if e.a[0] == "-" else v
-    elif e.k == "bin" and e.a[0] in ("+", "-", "*"):
-        (a, ta), (b, tb) = constant_value(e.a[1], refuse), constant_value(e.a[2], refuse)
+        v = -v if e.a[0] == "-" else ~v if e.a[0] == "~" else v
+    elif e.k == "bin" and e.a[0] in ("<<", ">>"):
+        (a, ta), (b, _) = constant_value(e.a[1], refuse, named), constant_value(e.a[2], refuse, named)
+        t = promote(ta)
+        if a < 0 or not 0 <= b < t.bits:
+            refuse()
+        v = a << b if e.a[0] == "<<" else a >> b
+    elif e.k == "bin" and e.a[0] in FOLD:
+        (a, ta), (b, tb) = constant_value(e.a[1], refuse, named), constant_value(e.a[2], refuse, named)
         t = common(ta, tb)
         a, b = (convert_expr(I(x), None, t)["int"] for x in (a, b))
-        v = a + b if e.a[0] == "+" else a - b if e.a[0] == "-" else a * b
+        v = FOLD[e.a[0]](a, b)
     else:
         refuse()
     if not t.signed:
@@ -753,6 +818,7 @@ class CParser(Parser):
         """A declarator's parameter list: ([(type, name)], the names declared as arrays, whether it is variadic);
         the list is None for the unspecified `()`."""
         arrays, variadic, out = set(), False, []
+        self.promised = False
         self.expect("(")
         if self.accept(")"):
             return None, arrays, variadic
@@ -773,7 +839,10 @@ class CParser(Parser):
             ty = self.pointers(ty, flags)
             name = self.next().text if self.peek().kind == "id" else f"_{len(out)}"
             if self.is_("["):
+                first = self.i
                 self.group()
+                # between these brackets `static` can only be the promise of at least that many elements
+                self.promised = self.promised or any(t.text == "static" for t in self.toks[first:self.i])
                 arrays.add(name)
                 ty = CType("ptr", elem=ty)                  # the pointer is not const; its elements may be
             if self.is_("("):
@@ -846,6 +915,8 @@ class Declaration:
     body: int              # where the body starts in toks, or None for a prototype
     arrays: set
     variadic: bool
+    storage: frozenset = frozenset()   # static, extern and inline among its own specifiers
+    promises: bool = False             # a parameter says `[static n]`: the caller passes at least n elements
 
 
 # A declaration of any function of the file: the index of its top-level item, whether a system header declares it, and
@@ -893,6 +964,7 @@ class CProgram(Program):
         self.poison: dict = {}             # a constant of an enumeration that cannot be taken -> its Refused
         self.poison_types: dict = {}       # such an enumeration's tag, or a name its item declares -> its Refused
         self.tags: dict = {}               # struct and union tags -> Record
+        self.data: dict = {}               # file-scope variable that is no constant and no array -> its type
         self.declarations: list = []       # of the target function
         self.found: dict = {}              # function name -> Found, of every declaration read
         pending = None
@@ -1035,7 +1107,9 @@ class CProgram(Program):
                 name = word.text
                 if p.is_("("):
                     params, arrays, variadic = p.parameters()
+                    promises = p.promised
                     p.annotations(more)
+                    storage = frozenset(more & {"static", "extern", "inline"})
                     body = None
                     if p.is_("{"):
                         body = next(i for i, t in enumerate(toks) if t is code[p.i])
@@ -1043,12 +1117,14 @@ class CProgram(Program):
                         raise Refused("declarator", name, p.peek().at())
                     declared.append(name)
                     self.found.setdefault(name, []).append(Found(
-                        self.item, word.system, (ty, params, pending, toks, body, arrays, variadic)))
+                        self.item, word.system,
+                        (ty, params, pending, toks, body, arrays, variadic, storage, promises)))
                     if name == self.function:
                         # the name's own place: a system header's macro used in the body is flagged too
                         if word.system:
                             raise Refused("system-header", f"{name} is declared in a system header", word.at())
-                        self.declarations.append(Declaration(ty, params, pending, toks, body, arrays, variadic))
+                        self.declarations.append(Declaration(
+                            ty, params, pending, toks, body, arrays, variadic, storage, promises))
                     if body is not None:
                         break
                 else:
@@ -1103,7 +1179,10 @@ class CProgram(Program):
     def _global(self, p: CParser, name: str, ty: CType, flags: set) -> None:
         if name in self.enum_values:
             raise Refused("enum-constant", f"{name} is an enumeration constant", p.peek().at())
-        self.globals[name] = None
+        refused = self.globals.get(name)
+        refused = refused if isinstance(refused, str) else None     # one declaration's qualifier holds for all
+        self.globals[name] = refused
+        self.data.pop(name, None)
         array, size, init = p.accept("["), None, None
         if array:
             size = None if p.is_("]") else p.expr()
@@ -1118,13 +1197,17 @@ class CProgram(Program):
                     if not p.accept(","):
                         break
                 p.expect("}")
+            elif p.is_("{"):
+                p.group()                  # the initial value of a struct, which a function may not rely on
             else:
                 init = p.expr()
-        poison = next((f for f in POISON if f in flags or ty.kind == "opaque" and ty.name == f), None)
+        poison = next((f for f in POISON if f in flags or ty.kind == "opaque" and ty.name == f), refused)
         if poison:
             self.globals[name] = poison
-        elif "static" in flags and ty.const and ty.kind in ("int", "bool") and init is not None:
+        elif (not array or "static" in flags) and ty.const and ty.kind in ("int", "bool") and init is not None:
             self.globals[name] = (ty, array, size, init)
+        elif not array:
+            self.data[name] = ty
 
     def has_body(self, name: str) -> bool:
         return any(d.parts[4] is not None for d in self.found.get(name, []))
@@ -1163,6 +1246,9 @@ class CProgram(Program):
         d = definitions[0]
         if d.arrays:
             raise Refused("array-parameter", sorted(d.arrays)[0], d.toks[0].at())
+        for x in self.declarations:
+            if x.promises:         # every caller owes it, and nothing here would make a caller show it
+                raise Refused("array-static", f"a declaration of {name} says `[static n]`", x.toks[0].at())
         params = d.params or []
         if any(x.params is None and x.contract is not None for x in self.declarations):
             raise Refused("declaration-mismatch", f"a contract on `{name}()`, which names no parameter")
@@ -1429,10 +1515,24 @@ class Leaf:
 U64 = IT(False, 64)
 
 
+def c_type(ty: CType) -> tuple:
+    """Which C type this is, qualifiers aside, however it is spelled. long and long long are two types with one
+    representation, as are char and signed char, and each enum is a type of its own."""
+    if ty.kind == "ptr":
+        return ("ptr", c_type(ty.elem))
+    if ty.kind != "int":
+        return (ty.kind, ty.width, ty.name)          # width: an enum's tag
+    words = Counter(ty.name.split())
+    base = "char" if words["char"] else "short" if words["short"] else ("int", "long", "long long")[words["long"]]
+    sign = "unsigned " if words["unsigned"] else "signed " if words["signed"] and base == "char" else ""
+    return ("int", sign + base)
+
+
 def pointee_shape(ty: CType) -> tuple:
-    """A type as a copy between pointers must agree on it: its own const, at every level, and its shape. Copying a
-    pointer to const data into a pointer to data changes the type, so the const of the pointed-to type counts."""
-    base = ("ptr", pointee_shape(ty.elem)) if ty.kind == "ptr" else type_shape(ty)
+    """A type as a copy between pointers must agree on it: its own const, at every level, and which C type it is.
+    Copying a pointer to const data into a pointer to data changes the type, so the const of the pointed-to type
+    counts."""
+    base = ("ptr", pointee_shape(ty.elem)) if ty.kind == "ptr" else c_type(ty)
     return (ty.const, base)
 
 
@@ -1555,9 +1655,15 @@ RESERVED_WORDS = TYPE_WORDS | set(QUALIFIERS) | ANNOTATING_WORDS | TYPEOF_WORDS 
 
 
 def carries(toks: list) -> bool:
-    """Whether tokens add an annotation to a declaration: an annotating word, typeof, or `[[` (also `<:<:`)."""
+    """Whether tokens add something to a declaration that the reader must see: an annotating word, typeof, `[[` (also
+    `<:<:`), or `static` between brackets, a parameter's promise of at least that many elements."""
     if any(t.kind == "id" and t.text in ANNOTATING_WORDS | TYPEOF_WORDS for t in toks):
         return True
+    depth = 0
+    for t in toks:
+        depth += (t.text in ("[", "<:")) - (t.text in ("]", ":>"))
+        if depth and t.text == "static":
+            return True
     spelled = " " + " ".join(t.text for t in toks) + " "
     return " [ [ " in spelled or " < : < : " in spelled
 
@@ -1900,19 +2006,28 @@ def has_return(x) -> bool:
 
 # ----------------------------------------------- functions the file defines --
 
-# A function with external linkage that the compiler knows by name may be compiled from that knowledge, the body in the
-# file never running; a `static` function of the same name is not. The compiler is asked which names it knows. It does
-# not say all of them: clang's optimizer has a list of its own. clang 18 and 21 at -O2 did not run the external body
-# of each of these, and report none of them as built in:
+# A function that the compiler knows by name may be compiled from that knowledge, the body in the file never running,
+# whether it is `static` or not: clang computes a `static long labs(long)` itself. The compiler is asked which names it
+# knows. It does not say all of them: clang's optimizer has a list of its own. clang 18 and 21 did not run the external
+# body of each of these, and report none of them as built in:
 UNREPORTED_NAMES = frozenset({
+    "atoi",        # a call is rewritten as strtol, or computed from a constant string
+    "atol",        # as atoi
+    "atoll",       # as atoi
     "fputs",       # a call with a constant string is rewritten as fwrite
     "isascii",     # computed in place
+    "memrchr",     # computed in place from constants
+    "puts",        # puts("") is rewritten as putchar
     "toascii",     # computed in place
     "strnlen",     # computed in place from a constant string or bound
     "strlcpy",     # computed in place from a constant string
 })
 # No generated name may hold one of these words.
 BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
+# The names of the methods for C's operations (tag and operation) and for a path that never returns.
+OPERATION_METHODS = re.compile(r"[iu](32|64)_(add|sub|mul|div|rem|neg|shl)|unreachable")
+# Attributes that give one object a second name.
+ALIASES = {"alias", "__alias__", "weakref", "__weakref__"}
 
 
 class Unit:
@@ -1954,7 +2069,7 @@ class Unit:
         translation could call."""
         if not self.asked:
             self.asked, self.known = True, self.knows(self.bodies) if self.knows else None
-        return None if self.known is None else name in self.known
+        return None if self.known is None or name not in self.bodies else name in self.known
 
 
 @dataclass
@@ -1968,9 +2083,11 @@ class Callee:
     ret: IT               # None for a void function
     valid: dict           # pointer parameter -> (\valid or \valid_read, extent), from its requires
     apart: set            # the pairs its requires says are separated
+    ctypes: dict          # C parameter -> its C type
+    statics: list         # the file-scope variables it reads or writes
 
     def written(self) -> set:
-        """The pointer parameters whose objects the function may write."""
+        """The pointer parameters and file-scope variables whose objects the function may write."""
         return {p for kind, p, _ in self.outputs if kind != "value"}
 
 
@@ -2030,6 +2147,10 @@ class Machine:
         self.leaves: dict = {}                # (parameter, member names) -> Leaf
         self.fold = False                     # names must differ in more than letter case (SPARK, with fields)
         self.loops: list = []                 # the enclosing loops, innermost last: a for loop's step, or None
+        # the file-scope variables in use. Each is also in `structs`, as an object reached through a pointer: its
+        # value, or each of its fields, is a Leaf
+        self.statics: dict = {}               # name -> Var
+        self.local_names: set = set()         # the parameters and every local of the body
 
     # -- helpers
     def refuse(self, reason: str, detail: str = ""):
@@ -2058,7 +2179,8 @@ class Machine:
             base = "call"
         used = {x.casefold() for x in self.unit.named | self.unit.taken | self.taken | self.cnames}
         name, k = base, 0
-        while name.casefold() in used or name in RESERVED:
+        # an operation's method is made when first needed, maybe after this one, so all their names are taken
+        while name.casefold() in used or name in RESERVED or OPERATION_METHODS.fullmatch(name.casefold()):
             k += 1
             name = f"{base}_{k}"
         self.unit.named.add(name)
@@ -2135,8 +2257,6 @@ class Machine:
             self.refuse("incomplete-struct", tag_)
         if rec.bad:
             self.refuse(rec.bad, tag_)
-        if rec.union:
-            self.refuse("union", name)
         twice = [n for n, count in Counter(self.lent(tag_)).items() if count > 1]
         if twice:
             self.refuse("duplicate-member", twice[0])
@@ -2157,9 +2277,17 @@ class Machine:
         self.line = e.line or self.line
         base, name, arrow = e.a
         outer = base.a[1] if base.k == "un" else base
-        if outer.k == "var" and outer.a[0] not in self.structs and outer.a[0] in self.prog.globals:
-            self.refuse("global", outer.a[0])
-        if arrow:
+        shared = outer.k == "var" and outer.a[0] not in {p for _, p in self.func.params} \
+            and self.lookup(outer.a[0]) is None and outer.a[0] in self.prog.globals
+        if shared:                                      # only `g.f`: a variable that is itself the struct
+            if arrow or base is not outer or outer.a[0] not in self.prog.data:
+                self.refuse(self.prog.globals[outer.a[0]] if isinstance(self.prog.globals[outer.a[0]], str)
+                            else "global", outer.a[0])
+            if self.shared(outer.a[0]).kind != "struct":
+                self.refuse("struct", ctext(e))
+            struct = self.structs[outer.a[0]]
+            param, names, order, tag_, const = outer.a[0], (), (), struct.tag, struct.const
+        elif arrow:
             struct = self.structs.get(base.a[0]) if base.k == "var" else None
             if struct is None or not struct.pointer:
                 self.refuse("pointer-field-deref" if base.k in ("member", "un") else "pointer", ctext(e))
@@ -2209,8 +2337,55 @@ class Machine:
     def leaf(self, e: E) -> Leaf:
         param, names, order, m, const = self.place(e)
         if (param, names) not in self.leaves:
-            self.leaves[param, names] = Leaf(param, names, order, self.leaf_type(m, ctext(e)), const)
+            leaf = Leaf(param, names, order, self.leaf_type(m, ctext(e)), const)
+            self.one_member(leaf, ctext(e))
+            self.leaves[param, names] = leaf
         return self.leaves[param, names]
+
+    def one_member(self, leaf: Leaf, what: str) -> None:
+        """Of a union, one member only may be named: two share their bytes, which t does not have. The place where
+        two fields of one object part ways must therefore be a struct."""
+        for other in self.fields_of(leaf.param):
+            tag_ = self.structs[leaf.param].tag
+            for a, b in zip(leaf.order, other.order):
+                if a != b:
+                    if self.prog.tags[tag_].union:
+                        self.refuse("union", f"{what} and another member of the same union")
+                    break
+                tag_ = self.prog.tags[tag_].members[a].type.name
+
+    # -- file-scope variables
+    def shared(self, name: str) -> CType:
+        """Takes the file-scope variable `name` into the task; its type."""
+        if name in self.prog.unreadable:
+            raise self.prog.unreadable[name]
+        if name in self.local_names:
+            self.refuse("hidden-global", f"{name} is also a local or a parameter")
+        ty = self.prog.data[name]
+        if name not in self.statics:
+            for item in self.prog.items:
+                if not isinstance(item, Tok):
+                    for t, u in zip(item, item[1:]):
+                        if t.text in ALIASES and u.text == "(" and not getattr(t, "system", False):
+                            self.refuse("attribute", f"{t.text}: an object of the file has two names")
+            record = self.prog.tags.get(ty.name) if ty.kind == "struct" else None
+            if record is not None and record.union:
+                self.refuse("union", name)
+            self.statics[name] = Var(name, None, "struct")
+            self.structs[name] = Struct(True, ty.name if ty.kind == "struct" else None, ty.const)
+        return ty
+
+    def scalar(self, name: str) -> Leaf:
+        """The value of a file-scope integer."""
+        ty = self.shared(name)
+        if (name, ()) not in self.leaves:
+            self.leaves[name, ()] = Leaf(name, (), (), self.itype(ty, name), ty.const)
+        return self.leaves[name, ()]
+
+    def spelled(self, x: Leaf) -> str:
+        if x.param in self.statics:
+            return ".".join((x.param,) + x.names)
+        return x.param + ("->" if self.structs[x.param].pointer else ".") + ".".join(x.names)
 
     def collect(self, body, contract) -> None:
         """Every field the body or the contract names, or a callee reads through a struct passed to it, and which of
@@ -2222,10 +2397,15 @@ class Machine:
                 if x.k == "member":
                     self.leaf(x)
                     return
-                if x.k == "sizeof":
+                if x.k in ("sizeof", "sep"):
                     return
-                if x.k in ("assign", "incr") and x.a[1].k == "member":
-                    leaf = self.leaf(x.a[1])
+                if x.k == "var" and x.a[0] in self.prog.data and x.a[0] not in self.local_names:
+                    self.scalar(x.a[0])
+                    return
+                if x.k in ("assign", "incr") and (x.a[1].k == "member" or x.a[1].k == "var"
+                                                  and x.a[1].a[0] in self.prog.data
+                                                  and x.a[1].a[0] not in self.local_names):
+                    leaf = self.leaf(x.a[1]) if x.a[1].k == "member" else self.scalar(x.a[1].a[0])
                     if leaf.const:
                         self.refuse("const-write", ctext(x.a[1]))
                     leaf.written = True
@@ -2248,14 +2428,26 @@ class Machine:
         self.line = 0
 
     def through_call(self, e: E) -> None:
-        """A call that passes a struct parameter on: the fields the callee reads or writes through it are fields of
-        this function too."""
+        """What a callee reads or writes is read or written here too: the file-scope variables it uses, and the
+        fields it reaches through a struct parameter passed on to it."""
         name, _, args = e.a
-        passed = [(i, x.a[0]) for i, x in enumerate(args) if x.k == "var" and x.a[0] in self.structs]
-        if not passed or not self.may_call(name):
+        passed = [(i, x.a[0]) for i, x in enumerate(args)
+                  if x.k == "var" and x.a[0] in self.structs and x.a[0] not in self.statics]
+        if not (passed or self.prog.data) or not self.may_call(name):
             return
         self.line = e.line or self.line
         callee = self.summary(name)
+        for g in callee.statics:
+            self.shared(g)
+            for names, written in callee.fields[g]:
+                if names:
+                    at = E("var", (g,), e.line)
+                    for member in names:
+                        at = E("member", (at, member, False), e.line)
+                    leaf = self.leaf(at)
+                else:
+                    leaf = self.scalar(g)
+                leaf.written = leaf.written or written
         for i, mine in passed:
             if i >= len(callee.params):
                 continue                             # the call itself is refused
@@ -2303,15 +2495,12 @@ class Machine:
         return self.unit.done[name]
 
     def linkage(self) -> None:
-        """The body in the file is the one a call runs: a `static` function's, or an ordinary external definition's.
-        An inline definition with external linkage need not be, and weak, alias and gnu_inline are refused as
-        attributes."""
-        heads = {t.text for d in self.prog.declarations for t in d.toks[:len(d.toks) if d.body is None else d.body]
-                 if t.kind == "id"}
-        if "static" in heads:
-            return
+        """The body in the file is the one a call runs. Static or not, the compiler must not know the name; and the
+        definition is a `static` one or an ordinary external one, for an inline definition with external linkage need
+        not be what runs. weak, alias and gnu_inline are refused as attributes."""
+        storage = frozenset().union(*(d.storage for d in self.prog.declarations))
         name = self.fname
-        if heads & {"inline", "__inline", "__inline__"}:
+        if "static" not in storage and "inline" in storage:
             self.refuse("inline", f"{name} is inline and not static, so another body may run")
         # a reserved name is the implementation's: clang also replaces __strdup, __strndup and operator new's symbols
         if name in UNREPORTED_NAMES or name.startswith("__") or re.match(r"_[A-Z]", name):
@@ -2321,7 +2510,8 @@ class Machine:
             self.refuse("builtin-name", f"the compiler cannot be asked whether it knows {name}")
         if known:
             self.refuse("builtin-name", f"the compiler knows {name} and may not run its body")
-        self.note(f"external linkage: the body of {name} in this file is taken to be the one that runs")
+        if "static" not in storage:
+            self.note(f"external linkage: the body of {name} in this file is taken to be the one that runs")
 
     def invoke(self, e: E, out: list, whole: bool):
         """A call, as calls of the callee's methods on the values before it and then the writes: (value, type), both
@@ -2347,7 +2537,8 @@ class Machine:
                 v, t = self.value(x, out)
                 values[theirs] = self.convert(v, t, var.type, x)
             else:
-                passed[theirs] = self.object_argument(name, var, struct, x)
+                passed[theirs] = self.object_argument(name, var, struct, callee.ctypes[theirs], x)
+        passed.update((g, g) for g in callee.statics)
         self.check_objects(name, callee, args, passed)
 
         call_args = []
@@ -2374,15 +2565,16 @@ class Machine:
             self.writes.add(var.name)
         return result, callee.ret
 
-    def object_argument(self, name: str, var: Var, struct: Struct, x: E) -> str:
-        """The caller's parameter passed to a pointer parameter: whole, and of the same type apart from const."""
+    def object_argument(self, name: str, var: Var, struct: Struct, pointed: CType, x: E) -> str:
+        """The caller's parameter passed to a pointer parameter: whole, and pointing to the same C type, by name, apart
+        from const. Writing a long through a long long * is undefined though the two look alike."""
         mine = self.params.get(x.a[0]) if x.k == "var" else None
         same = mine is not None and self.lookup(x.a[0]) is mine and mine.kind == var.kind
         if same and var.kind == "struct":
             have = self.structs[x.a[0]]
             same = struct.pointer and have.pointer and have.tag == struct.tag
         elif same:
-            same = mine.type == var.type
+            same = c_type(pointed.elem) == c_type(self.ctypes[x.a[0]].elem)
         if not same:
             self.refuse("argument", f"{ctext(x)} is not a pointer parameter of this function that {name} can take")
         return x.a[0]
@@ -2391,7 +2583,7 @@ class Machine:
         """An object the callee writes is passed once and no argument reads it; and the validity and separation the
         callee requires follow from this function's requires."""
         objects = list(passed.values())
-        for theirs in sorted(callee.written()):
+        for theirs in sorted(callee.written() - set(callee.statics)):
             mine = passed[theirs]
             if objects.count(mine) > 1:
                 self.refuse("aliased-argument", f"{name} writes {theirs} and is passed {mine} twice")
@@ -2421,7 +2613,7 @@ class Machine:
             need = self.valid.get(mine, (None, None))[1]
             return extent == need or single(extent) and single(need)
         for (a, _), (b, _) in sorted(callee.apart, key=repr):
-            first, second = passed[a], passed[b]
+            first, second = passed.get(a, a), passed.get(b, b)         # `&g` is the same object for both
             if not any(p == first and q == second and covers(p, x) and covers(q, y)
                        for (p, x), (q, y) in self.apart):
                 self.refuse("separation-missing", f"{name} requires \\separated({a}, {b}), which needs "
@@ -2522,6 +2714,9 @@ class Machine:
             elif kind in ("add", "sub", "mul"):
                 pure = op({"add": "+", "sub": "-", "mul": "*"}[kind], a, b)
                 requires = [in_range(pure, t)]
+            elif kind == "shl":                      # b is the power of two: a signed left shift (ISO C 6.5.7)
+                pure = op("*", a, b)
+                requires = [op(">=", a, I(0)), in_range(pure, t)]
             elif t.signed:
                 quotient = trunc_quotient(a, b)
                 pure = quotient if kind == "div" else trunc_remainder(a, b)
@@ -2538,7 +2733,8 @@ class Machine:
         out.append(declare(temp, "int", {"call": {"fun": method["name"], "args": args}}))
         self.pure[temp] = self.substitute(method["ensures"][0]["args"][1],
                                           {p["name"]: self.expand(x) for p, x in zip(method["params"], args)})
-        self.site("division" if kind in ("div", "rem") else "signed-overflow", e, method["name"])
+        self.site({"div": "division", "rem": "division", "shl": "signed-shift"}.get(kind, "signed-overflow"), e,
+                  method["name"])
         return V(temp)
 
     def substitute(self, x, env: dict):
@@ -2559,6 +2755,57 @@ class Machine:
             return self.call(ARITH[o], t, [a, b], e, out)
         return op("mod", op(o, a, b), I(1 << t.bits))
 
+    # -- shifts and bit operations, with a constant count or mask
+    def operand(self, e: E, out: list):
+        """An operand of a shift or bit operation, a constant expression folded to its value."""
+        def named(name):
+            if name in self.prog.enum_values:
+                return self.prog.enum_values[name], INT
+            if self.lookup(name) is None and isinstance(self.prog.globals.get(name), tuple):
+                t, v = self.constant(name)
+                return None if isinstance(v, list) else (v, t)
+
+        def no():
+            raise Refused("not-constant")
+        try:
+            v, t = constant_value(e, no, named)
+        except Refused:
+            return self.value(e, out)
+        return I(v), t
+
+    def bits(self, o: str, a, ta: IT, b, tb: IT, e: E, out: list):
+        """`a o b` for <<, >>, &, | and ^ on evaluated operands: (value, type)."""
+        if o in ("<<", ">>"):
+            t = promote(ta)                              # the left operand alone (ISO C 6.5.7)
+            if "int" not in b:
+                self.refuse("shift", ctext(e))
+            n = b["int"]
+            if not 0 <= n < t.bits:
+                self.refuse("shift-count", ctext(e))
+            a = self.convert(a, ta, t, e)
+            if o == "<<":
+                if t.signed:
+                    return self.call("shl", t, [a, I(1 << n)], e, out), t
+                return op("mod", op("*", a, I(1 << n)), I(1 << t.bits)), t
+            if low(ta) < 0:
+                self.site("implementation-defined-shift", e, "")
+                self.note("implementation-defined: a right shift of a negative value is a floor division (GCC)")
+            return op("div", a, I(1 << n)), t
+        t = common(ta, tb)
+        a, b = self.convert(a, ta, t, e), self.convert(b, tb, t, e)
+        if "int" in a:
+            a, b = b, a
+        if "int" not in b:
+            self.refuse("bit-operation", ctext(e))
+        if "int" in a:
+            return I(FOLD[o](a["int"], b["int"])), t
+        if "var" not in a:                               # the operation names it several times
+            temp = self.fresh(f"bits_{tag(t)}")
+            out.append(declare(temp, "int", a))
+            self.pure[temp] = self.expand(a)
+            a = V(temp)
+        return combined(o, a, b["int"]), t
+
     # -- expressions: (t expression, C type), obligations appended to `out`
     def value(self, e: E, out: list, whole: bool = False):
         """`whole` is true when e is a whole right side, where a call that writes may stand, casts or not."""
@@ -2576,6 +2823,9 @@ class Machine:
                 if var.kind != "local":
                     self.refuse("pointer", f"{e.a[0]} used as a value")
                 return self.read(var), var.type
+            if e.a[0] in self.prog.data:
+                leaf = self.scalar(e.a[0])
+                return self.read(leaf.var), leaf.type
             t, values = self.constant(e.a[0])
             if isinstance(values, list):
                 self.refuse("pointer", f"array {e.a[0]} used as a value")
@@ -2586,6 +2836,11 @@ class Machine:
                 return ite(self.test(e, out), I(1), I(0)), INT
             if o == "*":
                 return self.element(x, I(0), e, out)
+            if o == "~":
+                v, t = self.operand(x, out)
+                p = promote(t)
+                v = self.convert(v, t, p, x)
+                return op("-", I(-1 if p.signed else high(p)), v), p
             if o in ("-", "+"):
                 v, t = self.value(x, out)
                 p = promote(t)
@@ -2595,17 +2850,19 @@ class Machine:
                 if p.signed:
                     return self.call("neg", p, [v], e, out), p
                 return op("mod", op("-", I(0), v), I(1 << p.bits)), p
-            self.refuse("address-of" if o == "&" else "bit-operation", ctext(e))
+            self.refuse("address-of" if o == "&" else "operator", ctext(e))
         if k == "bin":
             o, x, y = e.a
             if o in COMPARE or o in ("&&", "||"):
                 return ite(self.test(e, out), I(1), I(0)), INT
-            if o in SHIFTS_AND_BITS:
-                self.refuse(SHIFTS_AND_BITS[o], ctext(e))
-            if o not in ARITH:
+            if o not in ARITH and o not in SHIFTS_AND_BITS:
                 self.refuse("operator", o)
             if self.pointer(x) or self.pointer(y):
                 self.refuse("pointer-arithmetic", ctext(e))
+            if o in SHIFTS_AND_BITS:
+                a, ta = self.operand(x, out)
+                b, tb = self.operand(y, out)
+                return self.bits(o, a, ta, b, tb, e, out)
             a, ta = self.value(x, out)
             b, tb = self.value(y, out)
             t = common(ta, tb)
@@ -2725,6 +2982,8 @@ class Machine:
             return self.leaf(lhs).var
         if lhs.k == "var":
             var = self.lookup(lhs.a[0])
+            if var is None and lhs.a[0] in self.prog.data:
+                return self.scalar(lhs.a[0]).var
             if var is None:
                 self.refuse("global" if lhs.a[0] in self.prog.globals else "unknown-name", lhs.a[0])
             if var.kind == "struct" and not self.structs[lhs.a[0]].pointer:
@@ -2775,12 +3034,14 @@ class Machine:
             v, t = self.value(rhs, out, True)
         else:
             o = o[:-1]
-            if o in SHIFTS_AND_BITS:
-                self.refuse(SHIFTS_AND_BITS[o], ctext(e))
             old = self.read(var)
-            v, tr = self.value(rhs, out)
-            t = common(var.type, tr)
-            v = self.arithmetic(o, self.convert(old, var.type, t, lhs), self.convert(v, tr, t, rhs), t, e, out)
+            if o in SHIFTS_AND_BITS:
+                b, tb = self.operand(rhs, out)
+                v, t = self.bits(o, old, var.type, b, tb, e, out)
+            else:
+                v, tr = self.value(rhs, out)
+                t = common(var.type, tr)
+                v = self.arithmetic(o, self.convert(old, var.type, t, lhs), self.convert(v, tr, t, rhs), t, e, out)
         out.append(assign(var.name, self.convert(v, t, var.type, e)))
         self.da.add(var.name)
         self.writes.add(var.name)
@@ -3045,6 +3306,9 @@ class Machine:
             if base is None:
                 continue
             var = self.lookup(base)
+            if var is None and base in self.prog.data and what == "value":
+                names |= {leaf.var.name for leaf in self.fields_of(base)}
+                continue
             if var is None:
                 self.refuse("loop-assigns", ctext(x))
             if var.kind == "struct" and what == ("target" if self.structs[base].pointer else "value"):
@@ -3126,6 +3390,11 @@ class Machine:
                 if var.kind != "local":
                     self.refuse("pointer", f"{name} in a contract")
                 return V(var.name)
+            if name in self.prog.data:
+                self.shared(name)
+                if (name, ()) not in self.leaves:
+                    self.refuse("global", f"{name} in a contract")
+                return self.field_term(self.leaves[name, ()], mode, old)
             value = self.constant(name)[1]
             if isinstance(value, list):
                 self.refuse("pointer", f"array {name} in a contract")
@@ -3157,6 +3426,8 @@ class Machine:
             if a[0] in ("-", "+"):
                 x = as_int(go(a[1]))
                 return x if a[0] == "+" else op("neg", x)
+            if a[0] == "~":                               # over unbounded integers
+                return op("-", I(-1), as_int(go(a[1])))
             self.refuse("contract-expression", a[0])
         if k == "bin":
             o = a[0]
@@ -3179,6 +3450,19 @@ class Machine:
                 return trunc_quotient(x, y)
             if o == "%":
                 return trunc_remainder(x, y)
+            if o in SHIFTS_AND_BITS:
+                # ACSL's operators are over unbounded two's complement integers: a shift by n is a product with
+                # 2^n or a floor division by it
+                c, d = constant_term(x), constant_term(y)
+                if o in ("<<", ">>"):
+                    if d is None or not 0 <= d <= 64:
+                        self.refuse("shift", ctext(e))
+                    return op("*" if o == "<<" else "div", x, I(1 << d))
+                if d is None:
+                    x, c, d = y, d, c
+                if d is None:
+                    self.refuse("bit-operation", ctext(e))
+                return combined(o, x, d) if c is None else I(FOLD[o](c, d))
             self.refuse("contract-expression", o)
         if k == "chain":
             ops, xs = a
@@ -3294,6 +3578,8 @@ class Machine:
         of `p + (0..n-1)` or `p[0..n-1]`, 0 for `p + (0..0)`."""
         if x.k == "var":
             return x.a[0], None
+        if x.k == "un" and x.a[0] == "&" and x.a[1].k == "var" and x.a[1].a[0] in self.prog.globals:
+            return "&" + x.a[1].a[0], None
         if x.k == "index" and x.a[0].k == "var" and x.a[1].k == "range":
             x = E("bin", ("+", x.a[0], x.a[1]), x.line)
         shape = Translator._range_shape(None, x)
@@ -3329,9 +3615,15 @@ class Machine:
             return extent == need or {need, extent} == {None, 0}
         for pair in apart:
             for name, _ in pair:
-                if name not in names:
+                if name not in names and not name.startswith("&"):
                     self.refuse("separated-shape", f"{name} is not a pointer parameter")
         stored = {x.param for x in self.leaves.values() if x.written}
+        # a pointer parameter may point at a file-scope variable: apart from it when either is written
+        for p in names:
+            for g in self.statics:
+                if (self.params[p].kind == "out" or p in stored or g in stored) and not any(
+                        a == p and b == "&" + g and covers(a, x) for (a, x), (b, _) in apart):
+                    self.refuse("separation-missing", f"\\separated({p}, &{g}) is not required")
         for out in [n for n in names if self.params[n].kind == "out" or n in stored]:
             for other in names:
                 if other != out and not any(a == out and b == other and covers(a, x) and covers(b, y)
@@ -3345,7 +3637,7 @@ class Machine:
             + [(f"behavior {b.name} assigns", b.assigns) for b in (contract.behaviors if contract else [])]
         stored = [x for x in self.leaves.values() if x.written and self.structs[x.param].pointer]
         if stored and not sets[0][1]:
-            self.refuse("assigns-missing", f"{stored[0].param}->{'.'.join(stored[0].names)} is written")
+            self.refuse("assigns-missing", f"{self.spelled(stored[0])} is written")
         for what, clauses in sets:
             if not clauses:
                 continue
@@ -3356,6 +3648,10 @@ class Machine:
                     continue
                 base, part = self.location(x, "assigns")
                 if base is None:
+                    continue
+                if base in self.prog.data and base not in self.params:
+                    if part == "value":
+                        fields += self.fields_of(base)
                     continue
                 if base in self.structs:
                     if part == ("target" if self.structs[base].pointer else "value"):
@@ -3370,7 +3666,28 @@ class Machine:
                     self.refuse("assigns", f"*{name} is written but {what} does not list it")
             for x in stored:
                 if x not in fields:
-                    self.refuse("assigns", f"{x.param}->{'.'.join(x.names)} is written but {what} does not list it")
+                    self.refuse("assigns", f"{self.spelled(x)} is written but {what} does not list it")
+
+    def field_inputs(self, p: str) -> None:
+        """The t parameters for the fields of `p`, or for the value of the file-scope variable `p`."""
+        for x in self.fields_of(p):
+            if not x.names:
+                base = self.keep(p)
+            else:
+                base = "_".join((p,) + x.names)
+                if any(self.used(base, names) for names in (self.taken, self.cnames, self.unit.named)) \
+                        or base in RESERVED:
+                    base = self.fresh(base)
+                else:
+                    self.taken.add(base)
+                    self.unit.taken.add(base)
+            x.entry = x.var = Var(base, x.type, "local")
+            self.da.add(base)
+            self.note(f"{base} is {'the file-scope ' if p in self.statics else ''}{self.spelled(x)}")
+
+    def roots(self) -> list:
+        """(name, Var) of each parameter, then of each file-scope variable in the order declared."""
+        return [*self.params.items(), *((g, self.statics[g]) for g in self.prog.data if g in self.statics)]
 
     # -- the whole function
     def run(self) -> Translated:
@@ -3395,8 +3712,11 @@ class Machine:
             sets.append((word, [n for n in payload if n != ","]))
         valid, apart, plain = self.assumptions(requires)
         self.valid, self.apart = valid, apart                       # what a call here may rely on
-        if self.structs:
+        self.ctypes = {p: ty for ty, p in f.params}
+        self.local_names = {p for _, p in f.params} | declared_locals(f.body)
+        if self.structs or self.prog.data:
             self.collect(f.body, contract)
+            self.fold = bool(self.structs)
 
         ranges, pointers, self.params, self.outs = [], [], {}, []
         for ty, p in f.params:
@@ -3416,17 +3736,7 @@ class Machine:
                     if fields and have is None:
                         self.refuse("pointer", f"reading {p}-> needs \\valid_read({p})")
                     pointers.append(p)
-                for x in fields:
-                    base = f"{p}_" + "_".join(x.names)
-                    if any(self.used(base, names) for names in (self.taken, self.cnames, self.unit.named)) \
-                            or base in RESERVED:
-                        base = self.fresh(base)
-                    else:
-                        self.taken.add(base)
-                        self.unit.taken.add(base)
-                    x.entry = x.var = Var(base, x.type, "local")
-                    self.da.add(base)
-                    self.note(f"{base} is {p}{'->' if struct.pointer else '.'}{'.'.join(x.names)}")
+                self.field_inputs(p)
             elif ty.kind == "ptr":
                 if ty.elem.kind == "enum":
                     self.refuse("enum-pointer", f"parameter {p}")
@@ -3446,13 +3756,15 @@ class Machine:
                 self.da.add(var.name)
             self.params[p] = var
             self.scopes[0][p] = var
+        for g in [g for g in self.prog.data if g in self.statics]:
+            self.field_inputs(g)
         if set(valid) - set(pointers):
             self.refuse("valid-shape", "\\valid of something that is not a pointer parameter")
         self.separation(pointers, valid, apart)
         # results: the return value, then each out-pointer and each field stored through a pointer, in the order
         # declared. A stored field, of a by-value struct too, gets a local copy the body changes.
         self.results, copies = [], []
-        for p, var in self.params.items():
+        for p, var in self.roots():
             if var.kind == "out":
                 self.results.append(var)
             elif var.kind == "struct":
@@ -3478,7 +3790,7 @@ class Machine:
         self.assigns(contract)
 
         task_params = []
-        for p, var in self.params.items():
+        for p, var in self.roots():
             if var.kind == "struct":
                 for x in self.fields_of(p):
                     task_params.append({"name": x.entry.name, "type": "int"})
@@ -3501,8 +3813,7 @@ class Machine:
         def clause(x, mode):
             return as_bool(self.spec(x, mode))
         pre = [clause(x, "requires") for x in plain]
-        post = [clause(x, "ensures") for x in ensures]
-        said = [ctext(x) for x in ensures]                  # each ensures clause as the contract wrote it
+        post = [(clause(x, "ensures"), ctext(x)) for x in ensures]       # each clause with what the contract wrote
         assumed = {}
         for b in behaviors:
             assumes = None
@@ -3512,19 +3823,20 @@ class Machine:
             assumed[b.name] = assumes or {"bool": True}
             guarded = (lambda y: y) if assumes is None else (lambda y, a=assumes: op("implies", a, y))
             pre += [guarded(clause(x, "requires")) for x in b.requires]
-            post += [guarded(clause(x, "ensures")) for x in b.ensures]
-            said += [ctext(x) for x in b.ensures]
+            post += [(guarded(clause(x, "ensures")), ctext(x)) for x in b.ensures]
         for word, listed in sets:
             listed = listed or list(assumed)
             if not listed or any(n not in assumed for n in listed):
                 self.refuse("contract-clause", f"{word} {', '.join(listed)}")
             cases = [assumed[n] for n in listed]
+            text = f"{word} {', '.join(listed)}"
             if word == "complete behaviors":
-                post.append(cases[0] if len(cases) == 1 else op("or", *cases))
+                post.append((cases[0] if len(cases) == 1 else op("or", *cases), text))
             else:
-                post += [op("not", op("and", a, b)) for i, a in enumerate(cases) for b in cases[i + 1:]]
+                post += [(op("not", op("and", a, b)), text) for i, a in enumerate(cases) for b in cases[i + 1:]]
         if not post and not self.inner:
-            post = [in_range(self.output(i), U64 if isinstance(t, Ptr) else t) for i, t in enumerate(self.outputs)]
+            post = [(in_range(self.output(i), U64 if isinstance(t, Ptr) else t), "")
+                    for i, t in enumerate(self.outputs)]
             self.note("no contract to prove: the task checks definedness only")
 
         self.line = 0
@@ -3555,12 +3867,12 @@ class Machine:
         if "return" in body[-1]:
             body[-1] = assign(*body[-1]["return"])
         if self.inner:
-            return self.as_callee(task_params, ranges + pre, list(zip(post, said)), body)
+            return self.as_callee(task_params, ranges + pre, post, body)
 
         type_ = "int" if len(self.outputs) == 1 else {"pair": ["int", "int"]} if len(self.outputs) == 2 \
             else {"datatype": self.datatype}
         task = {"t": 1, "name": name, "params": task_params, "returns": [{"name": self.result, "type": type_}],
-                "requires": ranges + pre, "ensures": post, "body": body}
+                "requires": ranges + pre, "ensures": [c for c, _ in post], "body": body}
         if len(self.outputs) > 2:
             task["datatypes"] = [{"name": self.datatype, "ctors": [
                 {"name": self.datatype, "fields": [{"name": n, "type": "int"} for n in self.names]}]}]
@@ -3578,8 +3890,7 @@ class Machine:
     def as_callee(self, task_params: list, requires: list, post: list, body: list) -> Callee:
         """One method for each result: the body returning that result, and the ensures clauses that are about it and
         the inputs alone. A clause about two results says nothing at a call."""
-        for i in range(len(post)):
-            clause, text = post[i]
+        for clause, text in post:
             if len(results_named(clause)) > 1:
                 self.note(f"dropped at calls: `ensures {text}` of {self.fname} is over two outputs")
         params, fields, inputs, outputs = [], {}, [], []
@@ -3588,8 +3899,9 @@ class Machine:
         of_var = {var.name: ("out", p, None) for p, var in self.params.items() if var.kind == "out"}
         of_var.update({x.var.name: ("field", x.param, x.names) for x in self.leaves.values()})
         outputs += [of_var[var.name] for var in self.results]
-        for p, var in self.params.items():
-            params.append((p, var, self.structs.get(p)))
+        for p, var in self.roots():
+            if p in self.params:
+                params.append((p, var, self.structs.get(p)))
             if var.kind == "struct":
                 fields[p] = [(x.names, x.written and self.structs[p].pointer) for x in self.fields_of(p)]
                 inputs += [(p, x.names) for x in self.fields_of(p)]
@@ -3607,7 +3919,17 @@ class Machine:
                 "name": name, "params": task_params, "returns": [{"name": self.result, "type": "int"}],
                 "requires": requires, "ensures": ensures, "body": pick(body, i)}
             methods.append(name)
-        return Callee(params, fields, inputs, outputs, methods, self.ret, self.valid, self.apart)
+        return Callee(params, fields, inputs, outputs, methods, self.ret, self.valid, self.apart, self.ctypes,
+                      [p for p, _ in self.roots() if p in self.statics])
+
+
+def declared_locals(body) -> set:
+    """The names that the statements of a body declare."""
+    if isinstance(body, tuple) and body and body[0] == "decl":
+        return {body[2]}
+    if isinstance(body, (list, tuple)):
+        return set().union(*map(declared_locals, body))
+    return set()
 
 
 def walk_all(body, fn) -> None:

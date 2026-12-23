@@ -644,9 +644,9 @@ def test_warnings_do_not_refuse_a_file_the_compiler_accepts(monkeypatch, tmp_pat
 def test_command_line(monkeypatch, tmp_path, capsys):
     source = {}
     monkeypatch.setattr(c_machine, "preprocess", lambda *a: (*pair(source["f.c"]), "preprocessed by a test"))
-    source["f.c"] = "int f(int x) { return x << 1; }"
+    source["f.c"] = "int f(int x) { return x << x; }"
     assert c_machine.main([str(tmp_path / "f.c"), "--function", "f"]) == 1
-    assert capsys.readouterr().out == "refused: shift: x << 1 f.c:1\n"
+    assert capsys.readouterr().out == "refused: shift: x << x f.c:1\n"
     source["f.c"] = "int f(int x) { return x + 1; }"
     assert c_machine.main([str(tmp_path / "f.c"), "--function", "f", "--sites"]) == 0
     captured = capsys.readouterr()
@@ -691,11 +691,16 @@ REFUSED = [
     ("recursion", "int f(int x) { return f(x); }"),
     ("goto", "int f(int x) { goto out; out: return x; }"),
     ("switch-fallthrough", "int f(int x) { int r = 0; switch (x) { case 1: r = 1; case 2: r = 2; break; } return r; }"),
-    ("shift", "int f(int x) { return x >> 1; }"),
-    ("shift", "int f(int x) { x <<= 1; return x; }"),
-    ("bit-operation", "int f(int x) { return x & 1; }"),
-    ("bit-operation", "int f(int x) { return ~x; }"),
-    ("bit-operation", "int f(int x) { x |= 1; return x; }"),
+    ("shift", "int f(int x, int n) { return x >> n; }"),
+    ("shift", "int f(int x) { x <<= x; return x; }"),
+    ("shift-count", "int f(int x) { return x << 32; }"),
+    ("shift-count", "int f(long x) { return x >> -1; }"),
+    ("shift-count", "int f(char x) { x <<= 32; return x; }"),
+    ("bit-operation", "int f(int x, int y) { return x & y; }"),
+    ("bit-operation", "int f(int x, unsigned y) { return x ^ y; }"),
+    ("bit-operation", "int f(int x) { x |= x; return x; }"),
+    ("bit-operation", "/*@ ensures \\result == (x & x); */ int f(int x) { return x; }"),
+    ("shift", "/*@ requires (x << x) > 0; */ int f(int x) { return x; }"),
     ("float", "double f(double x) { return x; }"),
     ("float", "int f(int x) { float y = x; return x; }"),
     ("literal", "int f(int x) { return x + 1.5; }"),
@@ -741,9 +746,10 @@ REFUSED = [
     ("out-pointer-not-written", VALID_P + "void f(int x, int *p) { if (x) *p = 1; }"),
     ("return-value", "void f(int *p) { return 1; }".replace("void f", VALID_P + "void f")),
     ("array-write", VALID_P + "void f(int *p) { p[1] = 0; }"),
-    ("global", "int g; int f(int x) { return g + x; }"),
-    ("global", "static int g = 1; int f(int x) { g = x; return x; }"),
-    ("global", "const int g = 1; int f(int x) { return g + x; }"),
+    ("global", "int g[3]; int f(void) { return g[0]; }"),
+    ("pointer", "int *g; int f(void) { return *g; }"),
+    ("global", "struct s { int a; } *g; int f(void) { return g->a; }"),
+    ("assigns-missing", "static int g = 1; int f(int x) { g = x; return x; }"),
     ("global-initializer", "static const int t[2000] = {1}; int f(void) { return t[0]; }"),
     ("global-initializer", "static const int g = 2147483647 + 1; int f(void) { return g; }"),
     ("static-local", "int f(int x) { static int y = 0; return y; }"),
@@ -1359,8 +1365,9 @@ STRUCT_REFUSED = [
                       "void f(struct M *p, struct M *o) { p->pin = o; }"),
     ("pointer-type", W + "void f(struct M *p) { p->q = p->z; }"),
     ("pointer-type", "/*@ requires \\valid_read(p); ensures p->q == p->z; */ int f(struct M *p) { return 0; }"),
-    ("union", R + "int f(struct M *p) { return p->u.i; }"),
-    ("union", R + "int f(struct M *p) { return p->n; }"),
+    ("union", "struct Z { union { int i; long l; } u; }; " + R + "int f(struct Z *p) { return p->u.i + p->u.l; }"),
+    ("union", R + "int f(struct M *p) { return p->n + p->m; }"),
+    ("union", R + "int f(struct M *p) { return p->u != 0; }"),
     ("union", "union U { int i; }; " + R + "int f(union U *p) { return p->i; }"),
     ("volatile", R + "int f(struct M *p) { return p->v; }"),
     ("atomic", R + "int f(struct M *p) { return p->at; }"),
@@ -1413,7 +1420,7 @@ STRUCT_REFUSED = [
     ("struct", "int f(struct M *p) { return p.a; }"),
     ("assigns", "struct Z { struct { int x, y; } in; }; " + "/*@ requires \\valid(p); assigns p->in.x; */"
                 "void f(struct Z *p) { p->in.y = 1; }"),
-    ("global", "struct G { int a; } g; int f(struct M *p) { return g.a; }"),
+    ("global", "struct G { int a; } *g; int f(struct M *p) { return g->a; }"),
     ("const-write", W + "void f(struct M *p) { p->k = 1; }"),
     ("const-write", W + "void f(const struct M *p) { p->a = 1; }"),
     # what the contract must say
@@ -2644,7 +2651,7 @@ def test_a_callee_without_a_contract_is_refused():
 
 
 def test_a_callee_is_refused_for_its_own_reason_at_its_own_place():
-    reason, detail, place = declined("/*@ ensures 1; */\nstatic int g(int x) {\n  return x << 1; }\n"
+    reason, detail, place = declined("/*@ ensures 1; */\nstatic int g(int x) {\n  return x << x; }\n"
                                      "int f(int x) { return g(x); }")
     assert reason == "callee" and detail.startswith("g: shift: ") and place == "f.c:3"
 
@@ -2693,25 +2700,30 @@ def refused_under(source, knows):
     return got.value.reason, got.value.detail
 
 
-def test_an_external_function_the_compiler_knows_is_refused():
-    reason, detail = refused_under(external("g"), lambda names: {"g"})
+def internal(name):
+    return external(name).replace("*/ int", "*/ static int")
+
+
+@pytest.mark.parametrize("source", [external, internal], ids=["external", "static"])
+def test_a_function_the_compiler_knows_is_refused_static_or_not(source):
+    reason, detail = refused_under(source("g"), lambda names: {"g"})
     assert reason == "callee" and detail.startswith("g: builtin-name: the compiler knows g")
-    translate(*pair(external("g").replace("*/ int", "*/ static int")), knows=lambda names: {"g"})
 
 
+@pytest.mark.parametrize("source", [external, internal], ids=["external", "static"])
 @pytest.mark.parametrize("knows", [None, lambda names: None], ids=["no-compiler", "no-answer"])
-def test_an_external_function_is_refused_when_the_compiler_cannot_be_asked(knows):
-    assert refused_under(external("g"), knows)[1].startswith("g: builtin-name: the compiler cannot be asked")
-    translate(*pair(external("g").replace("*/ int", "*/ static int")), knows=knows)
+def test_a_callee_is_refused_when_the_compiler_cannot_be_asked(knows, source):
+    assert refused_under(source("g"), knows)[1].startswith("g: builtin-name: the compiler cannot be asked")
 
 
-@pytest.mark.parametrize("name", ["fputs", "isascii", "toascii", "strnlen", "strlcpy", "__helper", "_Helper"])
-def test_a_name_the_compiler_replaces_without_saying_so_is_refused(name):
-    assert why(external(name))[1].startswith(f"{name}: builtin-name")
-    translate(*pair(external(name).replace("*/ int", "*/ static int")))
+@pytest.mark.parametrize("source", [external, internal], ids=["external", "static"])
+@pytest.mark.parametrize("name", ["fputs", "puts", "memrchr", "isascii", "toascii", "strnlen", "strlcpy", "atoi",
+                                  "atol", "atoll", "__helper", "_Helper"])
+def test_a_name_the_compiler_replaces_without_saying_so_is_refused(name, source):
+    assert why(source(name))[1].startswith(f"{name}: builtin-name")
 
 
-def test_the_compiler_is_asked_once_about_every_callee_and_only_for_an_external_one():
+def test_the_compiler_is_asked_once_about_every_callee():
     asked = []
 
     def knows(names):
@@ -2722,7 +2734,115 @@ def test_the_compiler_is_asked_once_about_every_callee_and_only_for_an_external_
     translate(*pair(source), knows=knows)
     assert asked == [{"g", "h"}]
     translate(*pair(source.replace("*/ int", "*/ static int")), knows=knows)
-    assert len(asked) == 1
+    assert asked == [{"g", "h"}] * 2
+
+
+# ------------------------------------------------------------ what a declaration says, read as a declaration
+
+LENGTH = r"""/*@ requires \valid_read(a+(0..n-1)) && n > 0; ensures \result == 7; */
+"""
+READS = r"""/*@ requires \valid_read(p+(0..n-1)) && n > 0; ensures \result == 7; */
+int f(const char *p, int n) { return g(p, n); }"""
+
+
+@pytest.mark.parametrize("prototype, definition", [
+    ("int g(const char a[static 1], int n);", "int g(const char *a, int n)"),
+    ("int g(const char a[const static 4], int n);", "static int g(const char *a, int n)"),
+    ("int g(const char [static 4], int);", "int g(const char *a, int n)"),
+    ("inline int g(const char a[static 1], int n);", "inline int g(const char *a, int n)"),
+    ("typedef int F(const char a[static 4], int n); F g;", "int g(const char *a, int n)"),
+    ("int x, g(const char a[static 4], int n);", "static int g(const char *a, int n)")])
+def test_a_callees_promise_of_at_least_n_elements_is_refused(prototype, definition):
+    source = prototype + "\n" + LENGTH + definition + " { return 7; }\n" + READS
+    reason, detail = why(source)
+    assert reason == "callee" and ("array-static" in detail or "declaration-mismatch" in detail), detail
+
+
+@pytest.mark.parametrize("prototype", [
+    "int f(const char p[static 4], int n);", "typedef int F(const char a[static 4], int n); F f;"])
+def test_the_functions_own_promise_of_at_least_n_elements_is_refused(prototype):
+    source = prototype + "\n" + r"""/*@ requires \valid_read(p+(0..n-1)) && n > 0; */
+    int f(const char *p, int n) { return 7; }"""
+    assert why(source)[0] in ("array-static", "declaration-mismatch")
+
+
+def test_static_in_a_parameters_brackets_is_not_static_linkage():
+    source = ("int g(const char a[static 1], int n);\n" + LENGTH + "int g(const char *a, int n) { return 7; }\n"
+              + READS)
+    assert why(source)[0] == "callee"
+    inline = LENGTH + "inline int g(const char *a, int n) { return 7; }\n" + READS
+    assert why("int g(const char a[static 1], int n);\n" + inline)[0] == "callee"
+    assert why(inline)[1].startswith("g: inline")
+
+
+@pytest.mark.parametrize("theirs, mine", [
+    ("long long", "long"), ("long", "long long"), ("char", "signed char"), ("signed char", "char"),
+    ("unsigned char", "char"), ("unsigned long long", "unsigned long")])
+def test_a_pointer_argument_points_to_the_same_c_type_by_name(theirs, mine):
+    out = (r"/*@ requires \valid(o); assigns *o; */ " + f"static void g({theirs} *o) {{ *o = 1; }}\n"
+           + r"/*@ requires \valid(p); assigns *p; */ " + f"void f({mine} *p) {{ g(p); }}")
+    assert why(out)[0] == "argument"
+    array = (r"/*@ requires \valid_read(a+(0..n-1)) && n > 0; */ " + f"static int g(const {theirs} *a, int n) "
+             "{ return 1; }\n" + r"/*@ requires \valid_read(b+(0..m-1)) && m > 0; */ "
+             + f"int f(const {mine} *b, int m) {{ return g(b, m); }}")
+    assert why(array)[0] == "argument"
+
+
+@pytest.mark.parametrize("theirs, mine", [
+    ("long", "signed long int"), ("unsigned", "unsigned int"), ("int", "signed"), ("Word", "unsigned long")])
+def test_two_spellings_of_one_c_type_are_one_type(c, theirs, mine):
+    c("typedef long unsigned int Word;\n" + r"/*@ requires \valid(o); assigns *o; */ "
+      + f"static void g({theirs} *o) {{ *o = 1; }}\n" + r"/*@ requires \valid(p); assigns *p; */ "
+      + f"void f({mine} *p) {{ g(p); }}")
+
+
+@pytest.mark.parametrize("theirs, mine, reason", [
+    ("long *", "long long *", "pointer-type"), ("char *", "signed char *", "pointer-type"),
+    ("enum A *", "enum B *", "enum-pointer"), ("int *", "enum A *", "enum-pointer"),
+    ("enum { X } *", "enum { Y } *", "enum-scope")])
+def test_a_pointer_field_is_copied_only_to_the_same_c_type(theirs, mine, reason):
+    source = ("enum A { A0 }; enum B { B0 };\n" + f"struct S {{ {theirs}a; {mine}b; }};\n"
+              + r"/*@ requires \valid(p); assigns p->a; */ void f(struct S *p) { p->a = p->b; }")
+    assert why(source)[0] == reason
+
+
+@pytest.mark.parametrize("mask, value", [("D", 16), ("(A | B)", 3), ("~B", -3)])
+def test_an_enum_constant_is_a_constant_operand_of_a_bit_operation(c, mask, value):
+    source = "enum { A = 1, B = 2, D = 1 << 4 }; " + r"/*@ ensures \result == (x & %s); */ int f(int x) { return x & %s; }"
+    text = c(source % (mask, mask)).text
+    assert text == c(source % (value, value)).text
+
+
+BEHAVIORS = r"""/*@ requires 0 <= x <= 9;
+    behavior low: assumes x < 5; ensures \result == 0;
+    behavior high: assumes x >= 5; ensures \result == 1;
+    complete behaviors; disjoint behaviors; */
+"""
+
+
+def test_complete_and_disjoint_behaviors_of_a_callee_are_carried(c):
+    out = c(BEHAVIORS + "static int g(int x) { return x >= 5; }\nint f(int x) { return g(x > 9 ? 9 : x < 0 ? 0 : x); }")
+    own = c(BEHAVIORS + "int f(int x) { return x >= 5; }")
+    method = methods(out)["g_value"]
+    assert len(own.task["ensures"]) == 4 and len(method["ensures"]) == 5       # its range, then the same four
+    assert [e["op"] for e in method["ensures"][1:]] == [e["op"] for e in own.task["ensures"]] \
+        == ["implies", "implies", "or", "not"]
+
+
+@pytest.mark.parametrize("callee_first", [False, True], ids=["operation-first", "callee-first"])
+def test_a_method_never_takes_the_name_of_an_operations_method(c, callee_first):
+    others = r"""/*@ requires 0 <= x <= 9; ensures \result == x + 1; */ static int h(int x) { return x + 1; }
+    /*@ requires \valid(add) && 0 <= x <= 9; assigns *add; ensures *add == 3; */
+    static void i32(int *add, int x) { *add = 3; }
+    """
+    body = "i32(p, x); y = x + 1;" if callee_first else "y = x + 1; i32(p, x);"
+    out = c(others + r"/*@ requires \valid(p) && 0 <= x <= 9; assigns *p; ensures *p == 3; */ "
+            "int f(int *p, int x) { int y; " + body + " return y; }")
+    assert run(out, 4) == (5, 3)
+    names_ = [m["name"] for m in out.task["methods"]]
+    # one is the operation's; the callee's has another number
+    assert "i32_add" in names_ and len([n for n in names_ if n.startswith("i32_add_")]) == 1
+    assert len(set(names_)) == len(names_)
 
 
 @pytest.mark.parametrize("answered, expected", [(2, {"abs"}), (1, None)], ids=["all", "one-missing"])
@@ -2861,4 +2981,251 @@ def test_a_call_assigns_definitely_and_a_loop_keeps_the_range(c):
       /*@ loop invariant 0 <= i <= 3; loop variant 3 - i; */ for (int i = 0; i < 3; i++) set(p, n); }""")
     assert run(out, 8) == 8
     assert "invariant -2147483648 <= p and p <= 2147483647" in invariants(out)
+
+
+# ------------------------------------------------------------ shifts and bit operations
+
+INTS = {"signed char": (True, 8), "unsigned char": (False, 8), "short": (True, 16), "unsigned short": (False, 16),
+        "int": (True, 32), "unsigned": (False, 32), "long": (True, 64), "unsigned long": (False, 64)}
+
+
+def wrap(v, signed, bits):
+    half = 1 << (bits - 1) if signed else 0
+    return (v + half) % (1 << bits) - half
+
+
+def edges(signed, bits):
+    top = 1 << (bits - 1)
+    raw = (-top, -1, 0, 1, 5, top - 1, top, top + 1, (1 << bits) - 1, 0x5A5A5A5A5A5A5A5A)
+    return sorted({wrap(v, signed, bits) for v in raw})
+
+
+# (text, value) of constants, with the C type each has
+MASKS = [("0", 0), ("1", 1), ("-1", -1), ("0x80", 0x80), ("-6", -6), ("0x7fffffff", 0x7fffffff),
+         ("0x80000000", 0x80000000), ("0x55555555u", 0x55555555), ("(1<<19)", 1 << 19), ("~(1<<3)", ~8),
+         ("0x8000000000000001ull", 0x8000000000000001), ("~0xFFul", (1 << 64) - 256)]
+
+
+def mask_type(text):
+    """(signed, bits) of the constant, as C types it on this target."""
+    if "ul" in text:
+        return False, 64
+    if text.endswith("u") or text == "0x80000000":
+        return False, 32
+    return True, 32
+
+
+@pytest.mark.parametrize("name", INTS)
+@pytest.mark.parametrize("o", ["&", "|", "^"])
+def test_a_constant_mask_has_cs_value_for_every_type(c, name, o):
+    signed, bits = INTS[name]
+    for text, k in MASKS:
+        ks, kb = mask_type(text)
+        # the usual arithmetic conversions, after the promotion of a narrow operand to int
+        xs, xb = (True, 32) if bits < 32 else (signed, bits)
+        ts, tb = (xs, max(xb, kb)) if xs == ks else ((xs, xb) if (not xs and xb >= kb) or (xs and xb > kb)
+                                                     else (ks, kb))
+        forms = [c(f"long f({name} x) {{ return x {o} {text}; }}"), c(f"long f({name} x) {{ return {text} {o} x; }}")]
+        stored = c(f"{name} f({name} x) {{ x {o}= {text}; return x; }}")
+        for x in edges(signed, bits):
+            a, b = wrap(x, ts, tb), wrap(k, ts, tb)
+            value = wrap({"&": a & b, "|": a | b, "^": a ^ b}[o], ts, tb)
+            for out in forms:
+                assert run(out, x) == wrap(value, True, 64), (name, o, text, x)
+            assert run(stored, x) == wrap(value, signed, bits), (name, o, text, x)
+
+
+@pytest.mark.parametrize("name", INTS)
+def test_complement_and_shifts_have_cs_value_for_every_type(c, name):
+    signed, bits = INTS[name]
+    s, b = (True, 32) if bits < 32 else (signed, bits)
+    out = c(f"long f({name} x) {{ return ~x; }}")
+    for x in edges(signed, bits):
+        assert run(out, x) == wrap(wrap(~x, s, b), True, 64), x
+    for n in (0, 1, 7, b - 1):
+        right, left = c(f"long f({name} x) {{ return x >> {n}; }}"), c(f"long f({name} x) {{ return x << {n}; }}")
+        for x in edges(signed, bits):
+            assert run(right, x) == wrap(x >> n, True, 64), (x, n)
+            if s and not (0 <= x and x << n < 1 << (b - 1)):
+                assert run(left, x) == UNDEFINED, (x, n)          # ISO C 6.5.7: negative, or not representable
+            else:
+                assert run(left, x) == wrap(wrap(x << n, s, b), True, 64), (x, n)
+
+
+def test_a_shift_has_the_type_of_its_left_operand(c):
+    assert run(c("long f(int x) { return x >> 1ul; }"), -3) == -2
+    assert run(c("long f(unsigned x) { return x << 4l; }"), UINT_MAX) == UINT_MAX - 15
+    assert run(c("long f(long x) { return x << 40; }"), 1) == 1 << 40
+    assert kinds(c("int f(int x) { return x << 1; }")) == [("signed-shift", "i32_shl", "x << 1")]
+    out = c("int f(int x) { return x >> 1; }")
+    assert any(n.startswith("implementation-defined: a right shift") for n in out.notes)
+    assert run(c("int f(unsigned char x) { x <<= 7; return x; }"), 3) == 128
+
+
+def test_flags_in_a_condition_and_a_contract(c):
+    head = "static const unsigned long DIRTY = (1ULL<<43);\n"
+    out = c(head + r"""/*@ ensures \result == 1 <==> (x & (1ULL<<43)) != 0; ensures \result == 0 || \result == 1; */
+        int f(unsigned long x) { if (x & DIRTY) return 1; return 0; }""")
+    assert run(out, 1 << 43) == 1 and run(out, ULONG_MAX) == 1 and run(out, (1 << 43) - 1) == 0
+    out = c(r"""/*@ ensures \result <==> (x & -8) == -8; */ int f(int x) { return (x & -8) == -8; }""")
+    assert [run(out, x) for x in (INT_MIN, -9, -8, -1, 0, INT_MAX)] == [0, 0, 1, 1, 0, 0]
+
+
+def test_a_contract_reads_bit_operators_over_unbounded_integers(c):
+    out = c(r"""/*@ ensures \result == ~x; */ int f(int x) { return -1 - x; }""")
+    assert run(out, INT_MIN) == INT_MAX
+    false_ensures(c(r"""/*@ ensures \result == ~x; */ unsigned f(unsigned x) { return ~x; }"""), 0)
+    out = c(r"""/*@ requires 0 <= x < 100; ensures \result == (x << 3) + (x >> 1) + (x | 6) - (x ^ 3); */
+        int f(int x) { return x * 8 + x / 2 + (x | 6) - (x ^ 3); }""")
+    assert [run(out, x) for x in (0, 1, 99)] == [3, 8 + 0 + 7 - 2, 8 * 99 + 49 + (99 | 6) - (99 ^ 3)]
+
+
+def test_a_masked_expression_is_computed_once(c):
+    out = c("int f(int x) { return ((((x + 1) | 1) | 2) | 4) | 8; }")
+    assert run(out, 16) == 31 and len(out.text) < 2000
+
+
+# ------------------------------------------------------------ file-scope variables
+
+def test_a_global_read_is_an_input_with_its_range(c):
+    out = c(r"short g; int f(int x) { return g + x; }")
+    assert names(out) == ["x", "g"] and run(out, 1, -32768) == -32767
+    assert run(out, 1, 40000) == "outside requires"
+    assert any(n == "g is the file-scope g" for n in out.notes)
+    assert run(c("extern unsigned g; unsigned f(void) { return g + 1; }"), UINT_MAX) == 0
+    assert run(c("const int g = 7; int f(int x) { return g + x; }"), 1) == 8           # the constant itself
+
+
+def test_a_global_written_is_a_result_that_assigns_lists(c):
+    out = c(r"""static int g; /*@ requires g < 100; assigns g; ensures g == \old(g) + 1 && \result == \old(g); */
+        int f(void) { int old = g; g++; return old; }""")
+    assert run(out, -5) == (-5, -4) and run(out, INT_MIN) == (INT_MIN, INT_MIN + 1)
+    out = c(r"int g; /*@ assigns g; ensures g == (on != 0); */ void f(int on) { g = on != 0; }")
+    assert run(out, 3, 99) == 1
+    out = c(r"unsigned g; /*@ assigns g; */ void f(void) { g |= 4; g &= ~1; g <<= 1; }")
+    assert run(out, 1) == 8 and run(out, UINT_MAX) == UINT_MAX - 3
+    for head in ("", r"/*@ assigns \nothing; */ "):
+        assert refusal(*pair("int g; " + head + "void f(void) { g = 1; }")) \
+            == ("assigns-missing" if not head else "assigns")
+
+
+def test_a_field_of_a_global_struct(c):
+    out = c(r"""static struct { int active; unsigned char step; } ldb = {0};
+        int f(void) { return ldb.active && ldb.step; }""")
+    assert names(out) == ["ldb_active", "ldb_step"] and run(out, -1, 255) == 1 and run(out, 1, 0) == 0
+    out = c(r"""struct S { int a; struct { int b; } in; }; extern struct S server;
+        /*@ requires server.in.b < 10; assigns server.in.b; ensures server.in.b == \old(server.in.b) + 1; */
+        void f(void) { server.in.b += 1; }""")
+    assert run(out, 9) == 10
+
+
+def test_a_global_in_a_loop_keeps_its_range(c):
+    out = c(r"""int g; /*@ requires 0 <= n <= 3; assigns g; */ void f(int n) { g = 0;
+        /*@ loop invariant 0 <= i <= n; loop invariant g == i; loop assigns i, g; loop variant n - i; */
+        for (int i = 0; i < n; i++) g++; }""")
+    assert run(out, 3, -7) == 3
+    assert "invariant -2147483648 <= g_1 and g_1 <= 2147483647" in invariants(out)
+
+
+def test_a_pointer_parameter_is_apart_from_a_global_when_either_is_written(c):
+    head = "struct S { int a; }; struct S s; int g; "
+    for source in (r"/*@ requires \valid(p); assigns *p; */ int f(int *p) { *p = 1; return g; }",
+                   r"/*@ requires \valid_read(p); assigns g; */ int f(const struct S *p) { g = 1; return p->a; }",
+                   r"/*@ requires \valid(p); assigns p->a; */ int f(struct S *p) { p->a = 1; return s.a; }",
+                   r"/*@ requires \valid_read(p + (0..n-1)); assigns g; */ int f(const int *p, int n) "
+                   r"{ g = 1; return n; }",
+                   r"/*@ requires \valid(p); requires g > 0; assigns *p; */ void f(int *p) { *p = 0; }"):
+        assert refusal(*pair(head + source)) == "separation-missing", source
+    out = c(head + r"""/*@ requires \valid(p) && \separated(p, &g); assigns *p, g; ensures *p == 1 && g == 2; */
+        void f(int *p) { *p = 1; g = 2; }""")
+    assert run(out, 9) == (1, 2)
+    c(head + r"""/*@ requires \valid_read(p); */ int f(const struct S *p) { return p->a + s.a + g; }""")
+
+
+@pytest.mark.parametrize("reason,source", [
+    ("volatile", "volatile int g; int f(void) { return g; }"),
+    ("volatile", "extern volatile int g; int g; int f(void) { return g; }"),
+    ("atomic", "_Atomic int g; int f(void) { return g; }"),
+    ("thread", "__thread int g; int f(void) { return g; }"),
+    ("attribute", "int g __attribute__((weak)); int f(void) { return g; }"),
+    ("attribute", 'int g; extern int h __attribute__((alias("g"))); int f(void) { return g; }'),
+    ("incomplete-struct", "extern struct T g; int f(void) { return g.a; }"),
+    ("hidden-global", "int g; int f(void) { int x = g; { int g = 1; return g + x; } }"),
+    ("hidden-global", r"int g; /*@ requires g > 0; */ int f(void) { int g = 1; return g; }"),
+    ("hidden-global", "int g; static int h(void); /*@ ensures 1; */ static int h(void) { return g; }\n"
+                      "int f(void) { int g = 1; return h() + g; }"),
+    ("static-local", "int f(void) { static int g; return g; }"),
+    ("address-of", "int g; int f(void) { return &g != 0; }"),
+    ("const-write", "const int g; void f(void) { g = 1; }"),
+    ("float", "double g; int f(void) { return g != 0; }"),
+])
+def test_refused_with_globals(reason, source):
+    assert refusal(*pair(source)) == reason
+
+
+READ = r"int g; /*@ ensures \result == g; */ static int get(void) { return g; }" "\n"
+STEP = r"""int g; /*@ requires g < 1000; assigns g; ensures g == \old(g) + 1; */ static void step(void) { g++; }
+"""
+
+
+def test_a_callees_reads_are_inputs_at_that_moment(c):
+    out = c(READ + r"/*@ assigns g; */ int f(void) { int a; int b; a = get(); g = 5; b = get(); return a - b; }")
+    assert run(out, 8) == (3, 5)
+
+
+def test_a_callees_writes_come_back_and_the_callers_assigns_covers_them(c):
+    out = c(STEP + r"""/*@ requires g < 10; assigns g; ensures g == \old(g) + 2; */
+        static void twice(void) { step(); step(); }
+        /*@ requires g == 0; assigns g; ensures g == 2; */ void f(void) { twice(); }""")
+    assert run(out, 0) == 2
+    assert why(STEP + "void f(void) { step(); }")[0] == "assigns-missing"
+    assert why(STEP + r"/*@ assigns \nothing; */ void f(void) { step(); }")[0] == "assigns"
+    assert why(STEP + r"/*@ assigns g; */ int f(void) { return g + (step(), 1); }")[0] == "comma-expression"
+    assert why(READ.replace("return g", "g = 1; return g").replace("ensures", "assigns g; ensures")
+               + r"/*@ assigns g; */ int f(void) { return g + get(); }")[0] == "call-position"
+    assert why(STEP + r"/*@ requires \valid(p); assigns *p, g; */ void f(int *p) { *p = 0; step(); }")[0] \
+        == "separation-missing"
+
+
+def test_a_callee_with_a_pointer_and_a_global_needs_them_apart():
+    head = r"""int g; /*@ requires \valid(p) && \separated(p, &g); assigns *p; ensures *p == g; */
+    static void copy(int *p) { *p = g; }
+    """
+    assert why(head + r"/*@ requires \valid(q); assigns *q; */ void f(int *q) { copy(q); }")[0] \
+        == "separation-missing"
+    out = translate(*pair(head + r"""/*@ requires \valid(q) && \separated(q, &g); assigns *q; */
+        void f(int *q) { copy(q); }"""))
+    assert run(out, 4) == 4
+
+
+# ------------------------------------------------------------ unions
+
+UNION = "struct R { union { struct { int on; int n; } file; long raw; } io; union { int a; unsigned b; }; };\n"
+
+
+def test_one_member_of_a_union_is_a_field(c):
+    out = c(UNION + r"""/*@ requires \valid(r); assigns r->io.file.on; ensures r->io.file.on == v; */
+        void f(struct R *r, int v) { r->io.file.on = v; }""")
+    assert run(out, 0, -1) == -1
+    out = c(UNION + r"/*@ requires \valid_read(r); */ int f(const struct R *r) { return r->io.file.n + r->a; }")
+    assert run(out, 1, 2) == 3
+    assert run(c("struct U { union { int i; long l; } u; } g; int f(void) { return g.u.i; }"), INT_MIN) == INT_MIN
+
+
+@pytest.mark.parametrize("body", [
+    "return r->io.file.on + r->io.raw;",
+    "return r->a + r->b;",
+    "r->a = 1; return r->b;",
+    "return r->io.file.on + get(r);",
+])
+def test_two_members_of_one_union_are_refused(body):
+    source = UNION + r"""/*@ requires \valid_read(r); */ static int get(const struct R *r) { return r->io.raw; }
+        /*@ requires \valid(r); assigns r->a; */ int f(struct R *r) { """ + body + " }"
+    assert why(source)[0] == "union"
+
+
+def test_a_contract_that_names_another_member_is_refused():
+    assert why(UNION + r"""/*@ requires \valid_read(r) && r->b > 0; */
+        int f(const struct R *r) { return r->a; }""")[0] == "union"
+    assert why("union U { int i; long l; }; union U g; int f(void) { return g.i; }")[0] == "union"
 

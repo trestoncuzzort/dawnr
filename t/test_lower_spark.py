@@ -16,6 +16,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import lower_spark as ls
+import surface
 import tasks_io
 
 
@@ -279,6 +280,55 @@ class CommittedTasksUnaffectedTest(unittest.TestCase):
                 f"{path} unexpectedly matches the rotate-lemma pattern; "
                 f"ROTATE_LEMMA_PREAMBLE's own note assumed no committed "
                 f"task does")
+
+
+_NAMED_TASK = """t 0
+task {name}(x: int) returns (r: int)
+  ensures r == x
+{{
+  r := x;
+}}
+"""
+
+
+def _lower_text(src):
+    task = surface.parse(src)
+    return ls.lower(task, task["body"])
+
+
+class TaskOwnNameTest(unittest.TestCase):
+    """The package is always `T_<cap(name)>`, so the task's own name never
+    reaches the emitted text bare: a task named like a reserved word of this
+    lowering (`f`, whose function is `F`) lowers, and the only place its name
+    appears is the package name."""
+
+    def test_task_named_like_a_reserved_word_lowers_and_the_bare_name_is_absent(self):
+        out_f = _lower_text(_NAMED_TASK.format(name="f"))
+        out_g = _lower_text(_NAMED_TASK.format(name="g"))
+        self.assertIn("package T_F ", out_f)
+        # Apart from the package name (both its declaration and its `end`) the
+        # two outputs are the same text.
+        self.assertEqual(out_f.replace("T_F", "T_G"), out_g)
+
+    def test_method_with_the_task_name_is_still_renamed_as_before(self):
+        src = """t 0
+task f(x: int) returns (r: int)
+  ensures r == x
+method f(x: int) returns (r: int)
+  ensures r == x
+{
+  r := x;
+}
+{
+  r := f(x);
+}
+"""
+        # The static rename maps the task's name with its method's, as it did
+        # before this change: the package is then T_T_f, and the rename comment
+        # records f -> t_f.
+        out = _lower_text(src)
+        self.assertIn("f -> t_f", out)
+        self.assertIn("package T_T_f ", out)
 
 
 if __name__ == "__main__":

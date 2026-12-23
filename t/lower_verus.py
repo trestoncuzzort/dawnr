@@ -7544,7 +7544,6 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     task, body = tshape.desugar_exits(task, body)
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
     tshape.abstain_on_floats(task, body, "verus")        # SPEC.md "Floats (v1)" (PREDICT T48)
-    _comp_register(task, body)   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     # NAMES (2026-09-11, ROADMAP 13.2): sanitize away any identifier that
     # collides with a Verus/Rust reserved word, before either lowering
     # path renders anything -- see names.py's module docstring. `task` is
@@ -7559,6 +7558,13 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
     witness = names.remap_witness(witness, renames)
+    # Both tables are keyed by the names and by the node objects of the task
+    # as it is now, so they are filled after the renaming: a comprehension
+    # or an empty display inside a renamed task would otherwise not be found.
+    # Unrenamed tasks keep their own objects, so their tables are the same.
+    _comp_register(task, body)   # SPEC.md "Comprehensions (v1)" (2026-10-06)
+    _EMPTIES.clear()
+    _EMPTIES.update(tshape.empty_display_types(task, body))
     _SCOPE.clear()           # the operand types expr reads, keyed by the names it will now see
     _SCOPE.update(tshape._scope_of(task, body))
     _SCOPE_FUNS.clear()
