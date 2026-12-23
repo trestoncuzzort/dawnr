@@ -18,7 +18,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import names
 
 
+import surface
 import tasks_io
+
+
 def _task(name="foo", param="function", local="match", ret="r"):
     return {
         "t": 0,
@@ -349,6 +352,33 @@ class ReservedWordSpellingTest(unittest.TestCase):
                                      _spelling_outcome(lower, b, word, "t_" + word),
                                      f"{rel}: {n} spelled {word} in {kernel}")
         self.assertGreater(cases, 30)
+
+
+class LibraryNamedSpecFunctionTest(unittest.TestCase):
+    """A task's own spec function named as a name the SPARK text uses for a library entity (Max, Min, False, To_Real,
+    Greatest_Common_Divisor) is renamed where it is declared and called, so the library's own name keeps its meaning."""
+
+    # two spellings each; lowercase false is t's Boolean literal, so its second spelling is FALSE
+    NAMES = ("Max", "max", "Min", "min", "False", "FALSE", "To_Real", "to_real",
+             "Greatest_Common_Divisor", "greatest_common_divisor")
+
+    def test_the_declared_spec_function_is_renamed(self):
+        import re
+        import lower_spark
+        for n in self.NAMES:
+            src = (f"t 1\ntask f(x: int, y: int) returns (r: int)\n  ensures r == x\n"
+                   f"spec fun {n}(a: int, b: int): int = a\n{{\n  r := x;\n}}\n")
+            t = surface.parse(src)
+            text = lower_spark.lower(t, t["body"])
+            self.assertIsNone(re.search(rf"function\s+{n}\s*\(", text, re.I), n)
+
+    def test_the_library_call_keeps_its_name(self):
+        import re
+        import lower_spark
+        src = ("t 1\ntask f(x: int, y: int) returns (r: int)\n  ensures r == max(x, y)\n"
+               "spec fun Max(a: int, b: int): int = a\n{\n  r := x;\n}\n")
+        text = lower_spark.lower(surface.parse(src), surface.parse(src)["body"])
+        self.assertIsNotNone(re.search(r"(?<![\w.])Max \(X, Y\)", text), text)
 
 
 if __name__ == "__main__":
