@@ -1506,20 +1506,52 @@ TYPE = {"int": "Big_Integer", "bool": "Boolean", "seq": "Seq",
         # SPEC.md "Floats (v1)" (PREDICT T49): GNAT's Long_Float, IEEE binary64 with ties-to-even rounding, its
         # infinities and NaN invalid values that gnatprove's overflow checks rule out (the SPARK UG's "Semantics
         # of Floating Point Operations"), which is t's definedness for a float operation exactly
-        "float": "Long_Float"}
+        "float": "Long_Float",
+        # SPEC.md "Floats (v1): binary32": Ada's Float, the 32-bit IEEE type (IEEE 754 single on GNAT's targets, the
+        # same rounding, overflow and definedness rules as Long_Float at its own size). Float, not
+        # Interfaces.IEEE_Float_32, because it is in Standard and needs no with-clause, as Long_Float is not
+        "float32": "Float"}
 _RAT_TEXT = __import__("re").compile(r"^-?\d+/\d+$")   # interp._j's rendering of a real witness value
+# the two sizes' Ada types, by t's type name: one lowering path serves both
+_FLOAT_ADA = {"float": "Long_Float", "float32": "Float"}
 
 
-def _float_lit(v: float) -> str:
-    """SPEC.md "Floats (v1)": a double as an Ada real literal of its EXACT decimal value (every double has one), so
-    the literal names that double with no rounding left to the compiler; Ada wants a digit on both sides of the
-    point and takes an exponent."""
+# SPEC.md "Floats (v1): binary32": the identity functions that every float literal is written through. SPARK computes a
+# static expression exactly, with no overflow check, so a literal written bare would let the compiler fold an operation
+# on literals with no rounding. A call to one of these functions is not static, so the operation is proved as t
+# computes it. Each is declared only in a text that uses it (_with_float_helpers).
+FLOAT_HELPERS = {
+    "T_F32": "   function T_F32 (T_Arg : Float) return Float is (T_Arg);\n",
+    "T_F64": "   function T_F64 (T_Arg : Long_Float) return Long_Float is (T_Arg);\n",
+}
+
+
+def _float_lit(v: float, ty: str = "float") -> str:
+    """SPEC.md "Floats (v1)" and "Floats (v1): binary32": a float of the size `ty` as an Ada real literal of its
+    EXACT decimal value (every binary64 and binary32 value has one), so the literal names that value with no rounding
+    left to the compiler, written through the size's identity function; Ada wants a digit on both sides of the point
+    and takes an exponent. Every float literal in the output is written by this function."""
     from decimal import Decimal
     sign, digits, exp = Decimal(v).as_tuple()
     ds = "".join(str(d) for d in digits) or "0"
     mant = ds[0] + "." + (ds[1:] or "0")
     e10 = exp + len(ds) - 1
-    return f"Long_Float'({'-' if sign else ''}{mant}E{e10})"
+    helper = "T_F32" if ty == "float32" else "T_F64"
+    return f"{helper} ({_FLOAT_ADA[ty]}'({'-' if sign else ''}{mant}E{e10}))"
+
+
+def _with_float_helpers(text: str) -> str:
+    """The identity functions a text calls, declared right after its package header, before any use."""
+    decls = [decl for name, decl in FLOAT_HELPERS.items() if f"{name} (" in text]
+    if not decls:
+        return text
+    m = re.search(r"^package [^\n]*\n", text, re.M)
+    return text[:m.end()] + "".join(decls) + text[m.end():]
+
+
+def _is_float_ty(t) -> bool:
+    """Whether a static type is one of the two float sizes (a pair or seq type is a dict, never one)."""
+    return isinstance(t, str) and t in _FLOAT_ADA
 
 
 def _real_lit(n: int, d: int) -> str:
@@ -1571,7 +1603,15 @@ RESERVED = frozenset((
     "T_IsDigit", "T_IsAlpha", "T_IsUpper", "T_IsLower",
     "T_StartsWith", "T_EndsWith", "T_Digits", "T_ToStr",
     "T_Split_State", "T_Sc", "T_Split_C", "T_Sw", "T_Split", "T_Join",
-    "Last"))
+    "Last",
+    # SPEC.md "Floats (v1)" and "(v1): binary32": the two sizes' Ada types and their identity functions, so that a
+    # task's own name (a spec function named Float, say) is renamed rather than replacing the lowering's type.
+    "Float", "Long_Float", "T_F32", "T_F64", "T_Arg",
+    # the Ada library and the SPARK aspect names the lowering writes (its with-clauses, its pragmas and its types)
+    "Ada", "Numerics", "Big_Numbers", "Big_Integers", "Ada_2022", "SPARK_Mode",
+    "Containers", "Functional", "Iterable", "Element_Type", "Has_Element", "Infinite_Sequences", "Get",
+    "Big_Reals", "Big_Real", "To_Big_Real", "Long_Long_Long_Integer", "SPARK", "Decreases",
+    "Ce_Int", "Ce_Num", "F_Ce"))
 
 # The counterexample instance (header). The window is above 2^31 so that a
 # lowering which had silently kept a 32-bit model would be caught by the
@@ -3717,7 +3757,8 @@ def _dead_lit(t) -> str:
         return (f"{_pair_ada_name(t)}'(P_A => {_dead_lit(t1)}, "
                f"P_B => {_dead_lit(t2)})")
     return {"int": "Big_Integer'(0)", "bool": "False",
-           "seq": "Seqs.Empty_Sequence", "real": _real_lit(0, 1), "float": "Long_Float'(0.0)"}[t]
+           "seq": "Seqs.Empty_Sequence", "real": _real_lit(0, 1), "float": _float_lit(0.0, "float"),
+           "float32": _float_lit(0.0, "float32")}[t]
 
 
 def locals_seq(body: list) -> bool:
@@ -4571,8 +4612,10 @@ class Lower:
             if not (isinstance(pty, dict) and "pair" in pty):
                 raise ValueError(f"{op} of a non-pair expression")
             return pty["pair"][0 if op == "fst" else 1]
-        if op in ("float", "sqrt"):
-            return "float"  # SPEC.md "Floats (v1)"
+        if op in ("float", "float32"):
+            return op       # SPEC.md "Floats (v1)": binary64; "Floats (v1): binary32": binary32
+        if op == "sqrt":
+            return self._ty(e["args"][0], types)   # SPEC.md "Floats (v1)": the operand's size
         if op == "toreal":
             return "real"   # SPEC.md "Exact rationals (v1)": real(x)
         if op in ("floor", "ceil"):
@@ -4646,6 +4689,23 @@ class Lower:
             # SPEC.md "Exact rationals (v1)" (2026-10-06): a real literal, the quotient of two Big_Reals
             self.needs_reals = True
             return _real_lit(*e["rat"])
+        if e.get("op") == "float32":
+            # SPEC.md "Floats (v1): binary32": float32(literal), rounded here once as t rounds it, written as the exact
+            # binary32 value; a run-time conversion is not lowered yet, as float()'s is not
+            a0 = e["args"][0]
+            if "rat" in a0 or "int" in a0:
+                from fractions import Fraction
+                try:
+                    v = interp.round_fraction(Fraction(*a0["rat"]) if "rat" in a0 else a0["int"], "float32")
+                except OverflowError:
+                    raise NotImplementedError("spark: float32() of a literal past the largest finite binary32 "
+                                              "(SPEC.md 'Floats (v1)')") from None
+                return _float_lit(float(v), "float32")
+            if self._ty(a0, types) == "float":
+                # SPEC.md "Floats (v1): binary32": one rounding to Float; the range check of the conversion is the
+                # obligation that its result is finite
+                return f"Float ({self.expr(a0, sub, types)})"
+            raise NotImplementedError("spark: float32() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
         if e.get("op") == "float":
             # SPEC.md "Floats (v1)" (PREDICT T49): float(literal), rounded here as t rounds it, written as the exact
             # double; a run-time conversion of a Big_Integer is not lowered yet
@@ -4653,6 +4713,9 @@ class Lower:
             if "rat" in a0 or "int" in a0:
                 from fractions import Fraction
                 return _float_lit(float(Fraction(*a0["rat"]) if "rat" in a0 else a0["int"]))
+            if self._ty(a0, types) == "float32":
+                # SPEC.md "Floats (v1): binary32": every Float is a Long_Float exactly
+                return f"Long_Float ({self.expr(a0, sub, types)})"
             raise NotImplementedError("spark: float() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
         if "bool" in e:
             return "True" if e["bool"] else "False"
@@ -4957,7 +5020,7 @@ class Lower:
             self.needs_lib.add("T_Maxs")
             self.needs_range = True
             return f"T_{'Maxs' if op == 'max' else 'Mins'} ({args[0]}, Len ({args[0]}))"
-        if op in ("min", "max") and self._ty(e["args"][0], types) != "float":
+        if op in ("min", "max") and not _is_float_ty(self._ty(e["args"][0], types)):
             # SPEC.md "The library (v1)" (2026-10-06): Big_Integers' and Big_Reals' own Min/Max (A.5.6, A.5.7);
             # a float pair takes Long_Float's own attributes below
             return f"{op.capitalize()} ({args[0]}, {args[1]})"
@@ -4990,7 +5053,7 @@ class Lower:
             self.needs_lib.add("T_Contains")
             self.needs_range = True
             return f"T_Contains ({args[1]}, {args[0]})"
-        if op == "toreal" and self._ty(e["args"][0], types) == "float":
+        if op == "toreal" and _is_float_ty(self._ty(e["args"][0], types)):
             raise NotImplementedError("spark: real(f) of a float is not lowered yet (SPEC.md 'Floats (v1)')")
         if op == "toreal":
             # SPEC.md "Exact rationals (v1)": real(x) is Big_Reals' own conversion from a Big_Integer
@@ -4998,14 +5061,15 @@ class Lower:
             return f"To_Big_Real ({args[0]})"
         if op == "sqrt":
             raise NotImplementedError("spark: sqrt is not lowered yet (SPEC.md 'Floats (v1)')")
-        if op in ("min", "max") and self._ty(e["args"][0], types) == "float":
-            return f"Long_Float'{op.capitalize()} ({args[0]}, {args[1]})"   # SPEC.md "Floats (v1)"
+        if op in ("min", "max") and _is_float_ty(self._ty(e["args"][0], types)):
+            # SPEC.md "Floats (v1)": the size's own attributes
+            return f"{_FLOAT_ADA[self._ty(e['args'][0], types)]}'{op.capitalize()} ({args[0]}, {args[1]})"
         if op in ("floor", "ceil"):
             # Big_Reals (A.5.7) has no floor or ceiling; lower() refuses the task by name before emission
             raise NotImplementedError(
                 f"spark: {op}: Ada.Numerics.Big_Numbers.Big_Reals has no floor or ceiling (SPEC.md 'Exact rationals (v1)')")
-        if op == "div" and self._ty(e["args"][0], types) == "float":
-            # SPEC.md "Floats (v1)": Long_Float's own "/", whose division and overflow checks are its definedness
+        if op == "div" and _is_float_ty(self._ty(e["args"][0], types)):
+            # SPEC.md "Floats (v1)": the size's own "/", whose division and overflow checks are its definedness
             return f"({args[0]} / {args[1]})"
         if op == "div" and self._ty(e["args"][0], types) == "real":
             # SPEC.md "Exact rationals (v1)": exact division, Big_Reals' own "/" whose Pre (Den /= 0) is the
@@ -5871,7 +5935,8 @@ def _cert_lit(v) -> str:
     if isinstance(v, bool):
         return "True" if v else "False"
     if isinstance(v, float):
-        return _float_lit(v)                              # SPEC.md "Floats (v1)"
+        # SPEC.md "Floats (v1)": a binary64 witness; a binary32 one (an interp.F32) is a float32 literal
+        return _float_lit(v, "float32" if isinstance(v, interp.F32) else "float")
     if _is_real_value(v):
         # SPEC.md "Exact rationals (v1)" (2026-10-06): a Fraction from interp.exit_env, or a witness's "n/d"
         return _real_lit_of(v)
@@ -5924,8 +5989,10 @@ def _cert_lit_of_type(v, ty) -> str:
     second time; a seq component recurses into the same literal `_cert_lit`
     itself builds, since a seq witness value is unambiguous once `ty` says
     "seq" rather than "pair"."""
-    if ty == "float" and isinstance(v, (int, float)) and not isinstance(v, bool):
-        return _float_lit(float(v))                       # SPEC.md "Floats (v1)"
+    if _is_float_ty(ty) and isinstance(v, (int, float)) and not isinstance(v, bool):
+        # SPEC.md "Floats (v1)" and "(v1): binary32": the value rounded once to its declared size, then written exactly
+        from interp import round_fraction as _round   # a local name: this function imports interp further down
+        return _float_lit(float(_round(v, ty)), ty)
     if _is_nested_seq(ty):
         # SPEC.md "Nested sequences (v1)" (2026-09-10): a seq<seq>-typed
         # parameter's witness value, a list of row-lists, rendered as a
@@ -5994,7 +6061,7 @@ def _carrier(text: str, ty) -> str | None:
     file compares seqs through T_Eq), so its length is. A pair or a datatype value is evaluated through its first
     field or its tag, inside a qualified expression so that any expression, a conditional one too, can be
     selected from (Ada 2012 made a qualified expression a name, RM 4.1)."""
-    if ty in ("int", "bool", "real", "float"):
+    if ty in ("int", "bool", "real", "float", "float32"):
         return f"{text} = {text}"
     if ty == "seq" or _is_nested_seq(ty):
         return f"Len ({text}) = Len ({text})"
@@ -7022,7 +7089,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     require_assigned_return(task, body, "spark")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
-    tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float"}), lib=SPARK_LIB)
+    tshape.refuse_float_elements(task, body, "spark")      # SPEC.md "Floats (v1): binary32": no float in a sequence
+    tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float", "float32"}), lib=SPARK_LIB)
     _comp_refusal(task, body)                              # PREDICT T18: maps carried, the rest refused by name
     if tshape.uses_ops(body, task, {"floor", "ceil"}):
         # SPEC.md "Exact rationals (v1)" (2026-10-06): Big_Reals (Ada 2022 A.5.7) has no floor or ceiling
@@ -7598,7 +7666,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts += [cert]
     parts += [f"end {pkg};"]
     rc = t_names.rename_comment(renames)
-    return "\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else "")
+    return _with_float_helpers("\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else ""))
 
 
 def ce_instance(task: dict, body: list) -> str:

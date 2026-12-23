@@ -2963,6 +2963,63 @@ a value that rounds, the largest finite doubles (an overflow twin's witness) and
 - **Refused by name:** the other five. Dafny has no IEEE type; Verus, Lean, Rocq and F* have no float theory
   installed here.
 
+### Floats (v1): binary32
+
+`"float32"` is IEEE-754 binary32, the same type in its own size: every rule of "Floats (v1)" holds at that size,
+and the two sizes never mix.
+
+```
+"float32"                                            // the type: IEEE-754 binary32
+{"op": "float32", "args": [IntOrRealOrFloatExpr]}    // float32(x): x rounded once to the nearest binary32, ties to even;
+                                                     // DEFINED IFF the result is finite
+```
+
+- **Arithmetic:** `+`, `-`, `*`, `/` and unary minus on two float32 give a float32, each rounded once in binary32
+  and DEFINED IFF finite, as for `float`. Comparisons, `abs`, `min`, `max` and `sqrt` take float32 (`sqrt` is a
+  float32, correctly rounded). `real(f)` is a float32's exact value.
+- **Conversions are written.** `float(f)` of a float32 is exact and is a float; `float32(d)` of a float rounds once
+  and is defined only when finite. `float32(x)` of a float32 is refused (`float-conv`), as `float(x)` of a float is.
+- **Mixing is refused.** A float32 never meets a float, an int or a real in one operation: `arith-int` for the
+  arithmetic, `cmp-int` for `<` and the like, `eq-types` for `==`, `lib-types` for `min`, `max` and `abs`.
+- **Rounding, and why not twice.** Each operation takes the exact result, a rational, and rounds it once to binary32,
+  subnormals and ties included; it never rounds to binary64 first. For `+`, `-`, `*` and `/` on two binary32 values
+  the two-step answer is the same: a rounding through a format with at least 2 * 24 + 2 = 50 bits is innocuous for
+  these operations (Figueroa's bound), and binary64 has 53. Checked on a sample in `test_floats.py`. A real literal is
+  different, since it is not the result of such an operation: it is rounded once from its
+  exact value, so 1 + 2^-24 + 2^-60 rounds to 1 + 2^-23, where a rounding through binary64 would give the tie 1 + 2^-24
+  and then 1.
+- **The interpreter** holds a float32 as an `F32`, a binary64 holding a binary32 value, so each value keeps its size
+  and needs no type tag. Values enter at their declared size (the ladders and the readers). The input ladder for
+  float32 holds 0.1 as binary32, 2^24 and the next binary32 above it, the largest finite value and its negation (an
+  overflow's witness), the smallest normal and the smallest subnormal. The step above the largest finite value is
+  2^128, which is not finite, so no finite input stands for it.
+- **The hand-back** rounds each float32 operation by the same exact rule (its helper is copied from the interpreter),
+  and a float32 argument must be a binary32 value; a double that is not one is refused as an input.
+- **SPARK:** `Float`, the 32-bit IEEE type that GNAT has in Standard, as `Long_Float` is the 64-bit one (no
+  `with`-clause needed; `Interfaces.IEEE_Float_32` was the other choice). A literal is written as the exact decimal
+  value of its binary32, written through the identity function `T_F32` (and `T_F64` for binary64), so that the
+  literal is not a static expression: SPARK computes static expressions exactly, with no overflow check, and a
+  literal written bare would let an operation on literals fold with no rounding. Each identity function is declared
+  only in a text that calls it. `Float'Min` and `Float'Max` are used. `sqrt`, `real(f)`, and a run-time `float32(n)`
+  or `float(n)` of an int refuse by name. A sequence, set, map or comprehension with a float element refuses by name
+  in both kernels, and a float in a declared sequence type does too.
+- **Frama-C:** C's `float`. ACSL computes on reals, so every float32 operation in a specification is written with its
+  rounding made explicit, `((float)(a op b))`. In code the operation is C's own `float` operation (both operands are
+  `float`, so C does not widen them to `double`), preceded by `\is_finite` of the rounded value and a nonzero divisor.
+  A literal in code carries the `f` suffix for the same reason. Each float32 parameter is `requires \is_finite(p)`.
+  A spec function's float parameter keeps its C type (`double` or `float`), and a node whose type the lowering cannot
+  read, with a float inside it, refuses by name instead of being typed int or bool.
+- **Conversions between the sizes at run time:** `float(f)` of a float32 is exact and owes nothing; `float32(d)` of
+  a float rounds once and owes a finite result. Both lower in SPARK (`Long_Float (F)`, and `Float (D)` with its range
+  check) and in Frama-C (an explicit cast, `((double)(f))` and `((float)(d))`, with `\is_finite` for the second).
+- **A decimal under `float` or `float32`** is a rounded constant, not a real number, so Frama-C lowers it there and
+  nowhere else: a real-typed task, or a decimal outside a float conversion, still refuses by name.
+- **Refused by name, as for `float`:** `sqrt`, `real(f)`, and a run-time `float32(n)` or `float(n)` of an int, in
+  both kernels, and in Frama-C the same as in SPARK for every other real.
+- **A mixed-size operation is a fault of the caller.** A float32 operation that meets a binary64 value, or the
+  reverse, raises `FloatSize` in the interpreter, naming both sizes; it is never read as an undefined operation.
+- **Other kernels:** refused by name as for `float`, through the same helper.
+
 ## The twins
 
 A ladder of mutation operators. None is optional or configurable; the choice
