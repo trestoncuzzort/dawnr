@@ -4,9 +4,11 @@ a source without directives stands for both preprocessor outputs, and the cases 
 pairs recorded from GCC 13.3. With a compiler (T_CC, gcc, cc, clang) the recorded pairs are also checked against
 it."""
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -34,8 +36,9 @@ def pair(source, **macros):
     return source, target(**macros) + '# 1 "f.c"\n' + source, {"f.c": source}
 
 
-def translate(plain, commented, sources):
-    return c_machine.translate_preprocessed(plain, commented, "f", sources)
+def translate(plain, commented, sources, knows=lambda names: set()):
+    """With no compiler at hand, `knows` answers which names it knows: none, unless a test says otherwise."""
+    return c_machine.translate_preprocessed(plain, commented, "f", sources, knows)
 
 
 @pytest.fixture
@@ -2187,3 +2190,436 @@ def test_a_statement_expression_with_an_effect_in_its_then_branch_is_refused(the
     body = ('int f(int x) { ((void) sizeof ((x >= 0) ? 1 : 0), __extension__ ({ if (x >= 0) ' + then
             + ' else __assert_fail ("x >= 0", "f.c", 1, __extension__ __PRETTY_FUNCTION__); })); return x; }')
     assert translation_reason(ASSERT_FAIL + SAFE + body) is not None
+
+
+# ------------------------------------------------------------ calls of functions whose body is in the file
+
+def declined(source):
+    """(reason, detail, place) of the refusal."""
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source))
+    return got.value.reason, got.value.detail, got.value.where
+
+
+def why(source):
+    return declined(source)[:2]
+
+
+def methods(out):
+    return {m["name"]: m for m in out.task.get("methods", [])}
+
+
+def of(method):
+    """A method's parameter names, requires and ensures, as text."""
+    return [p["name"] for p in method["params"]], len(method["requires"]), len(method["ensures"])
+
+
+DOUBLE = r"""/*@ requires 0 <= x <= 1000; ensures \result == 2 * x; */
+static int twice(int x) { return x + x; }
+"""
+PAIR = "struct S { int a; int b; };\n"
+BUMP = PAIR +r"""/*@ requires \valid(q) && 0 <= by <= 10; assigns q->a; ensures q->a == \old(q->a) + by; */
+static void bump(struct S *q, int by) { if (q->a < 100) q->a = q->a + by; else q->a = q->a + by; }
+"""
+
+
+def test_a_value_callee_is_a_method_proved_from_its_body(c):
+    out = c(DOUBLE + "int f(int x) { int y = twice(x); return y + 1; }")
+    assert run(out, 5) == 11
+    assert of(methods(out)["twice_value"]) == (["x"], 2, 2)          # range and contract requires; range and ensures
+    assert out.task["methods"][0]["name"] == "i32_add"               # the callee's operations come before it
+    assert not any("assume" in n for n in out.notes)
+
+
+def test_the_callee_is_proved_from_its_body_not_its_contract(c):
+    out = c(r"""/*@ ensures \result == 7; */ static int g(int x) { return x; }
+    int f(int x) { return g(x); }""")
+    assert run(out, 3) == 3
+    assert methods(out)["g_value"]["body"] == [{"assign": ["r", {"var": "x"}]}]
+
+
+def test_the_caller_owes_the_callees_requires(c):
+    out = c(DOUBLE + "int f(int x) {\n  return twice(x); }")
+    assert run(out, 1000) == 2000
+    assert run(out, 1001) == UNDEFINED
+    assert [(s["kind"], s["method"], s["expr"], s["line"]) for s in out.sites if s["kind"] == "callee-requires"] \
+        == [("callee-requires", "twice_value", "twice(...)", 4)]
+
+
+def test_an_argument_is_converted_to_the_parameters_type(c):
+    out = c(r"""/*@ ensures \result == x; */ static int g(signed char x) { return x; }
+    int f(int y) { return g(y); }""")
+    assert run(out, 200) == -56
+
+
+def test_each_output_of_a_callee_is_a_method_and_all_read_the_values_before_the_call(c):
+    out = c(PAIR + r"""/*@ requires \valid(q); assigns q->a, q->b;
+      ensures q->a == \old(q->b); ensures q->b == \old(q->a); ensures \result == \old(q->a) - \old(q->b); */
+    static long swap(struct S *q) { int t = q->a; long d = (long) q->a - q->b; q->a = q->b; q->b = t; return d; }
+    /*@ requires \valid(p); assigns p->a, p->b; */
+    long f(struct S *p) { p->a = 7; return swap(p); }""")
+    assert run(out, 1, 2) == (5, 2, 7)          # the result, then a and b; old is the value just before the call
+    assert sorted(m for m in methods(out) if m.startswith("swap")) == ["swap_q_a", "swap_q_b", "swap_value"]
+    assert of(methods(out)["swap_q_a"])[0] == ["q_a", "q_b"]
+    assert len(methods(out)["swap_q_a"]["ensures"]) == 2          # its range and the one clause about q->a
+
+
+def test_a_clause_over_two_outputs_is_dropped_and_named(c):
+    out = c(r"""/*@ requires \valid(o); assigns *o; ensures \result == *o + 1; ensures *o == 3; */
+    static int g(int *o) { *o = 3; return 4; }
+    /*@ requires \valid(p); assigns *p; */ int f(int *p) { return g(p); }""")
+    assert run(out) == (4, 3)
+    assert len(methods(out)["g_value"]["ensures"]) == 1 and len(methods(out)["g_o"]["ensures"]) == 2
+    assert [n for n in out.notes if "dropped" in n] \
+        == ["dropped at calls: `ensures \\result == (*o + 1)` of g is over two outputs"]
+
+
+def test_a_place_written_through_a_callees_callee_is_written(c):
+    out = c(BUMP + r"""/*@ requires \valid(r) && 0 <= n <= 10; assigns r->a; */
+    static void mid(struct S *r, int n) { bump(r, n); bump(r, 1); }
+    /*@ requires \valid(p); assigns p->a; ensures p->a == \old(p->a) + 3; */
+    void f(struct S *p) { mid(p, 2); }""")
+    assert run(out, 5) == 8
+    assert "bump_q_a" in methods(out) and "mid_r_a" in methods(out)
+    assert len(out.task["params"]) == 1
+
+
+def test_a_place_written_on_some_paths_is_an_output_on_all(c):
+    out = c(PAIR + r"""/*@ requires \valid(q); assigns q->b; */
+    static void g(struct S *q, int k) { if (k) q->b = k; }
+    /*@ requires \valid(p); assigns p->b; */ void f(struct S *p, int k) { g(p, k); }""")
+    assert run(out, 9, 4) == 4 and run(out, 9, 0) == 9
+
+
+def test_a_void_callee_writes_an_out_pointer(c):
+    out = c(r"""/*@ requires \valid(o); assigns *o; ensures *o == x; */
+    static void set(int *o, int x) { *o = x; }
+    /*@ requires \valid(q); assigns *q; */ void f(int *q, int x) { set(q, x); }""")
+    assert run(out, 3) == 3
+    assert list(methods(out)) == ["set_o"]
+
+
+def test_a_callees_read_only_array(c):
+    out = c(r"""/*@ requires \valid_read(a + (0..n-1)) && n > 0; */
+    static int head(const int *a, int n) { return a[0]; }
+    /*@ requires \valid_read(b + (0..m-1)) && m > 0; */ int f(const int *b, int m) { return head(b, m); }""")
+    assert run(out, (4, 5), 2) == 4
+    head = r"""/*@ requires \valid_read(a + (0..n-1)) && n > 0; */ static int head(const int *a, int n) { return a[0]; }
+    """
+    assert why(head + r"/*@ requires \valid_read(b + (0..m-1)) && m > 1; */ int f(const int *b, int m)"
+               " { return head(b, m - 1); }")[0] == "validity"
+    assert why(head + r"/*@ requires \valid_read(b + (0..m-1)) && m > 0; */ int f(const int *b, int m)"
+               " { m = 5; return head(b, m); }")[0] == "validity"
+    assert why(head.replace("int n)", "unsigned char n)")
+               + r"/*@ requires \valid_read(b + (0..m-1)) && m > 0; */ int f(const int *b, int m)"
+               " { return head(b, m); }")[0] == "validity"
+
+
+def test_methods_needed_twice_are_made_once(c):
+    out = c(DOUBLE + "int f(int x) { int y = twice(x); int z = twice(x); return y - z; }")
+    assert run(out, 5) == 0
+    assert [m["name"] for m in out.task["methods"]].count("twice_value") == 1
+    assert len([s for s in out.sites if s["kind"] == "callee-requires"]) == 2
+
+
+def test_names_of_methods_avoid_c_names_and_forbidden_words(c):
+    out = c(r"""/*@ ensures \result == x; */ static int admit_axiom(int x) { return x; }
+    /*@ ensures \result == x; */ static int g(int x) { return x; }
+    int f(int g_value) { return admit_axiom(g_value) + g(g_value); }""")
+    assert run(out, 4) == 8
+    names_ = [m["name"] for m in out.task["methods"]]
+    assert "call" in names_ and "g_value_1" in names_
+    assert not any(w in out.text.casefold() for w in ("assume", "admit", "axiom", "magic", "external"))
+
+
+@pytest.mark.parametrize("body", [
+    "return g(x);", "int y = g(x); return y;", "int y = 0; y = g(x); return y;", "g(x); return x;",
+    "(void) g(x); return x;", "return (long) g(x);", "int y = (short) g(x); return y;"])
+def test_a_callee_that_writes_may_stand_alone_or_be_a_whole_right_side(c, body):
+    c(r"""/*@ requires \valid(o); assigns *o; */ static int g(int *o) { *o = 1; return 2; }
+    """ + r"/*@ requires \valid(p); assigns *p; */ int f(int *p, int x) { " + body.replace("g(x)", "g(p)") + " }")
+
+
+@pytest.mark.parametrize("body", [
+    "return g(p) + 1;", "return -g(p);", "int y = 1; y += g(p); return y;", "if (g(p)) return 1; return 0;",
+    "return h(g(p));", "return x ? g(p) : 0;"])
+def test_a_callee_that_writes_may_not_stand_inside_an_expression(body):
+    assert why(r"""/*@ requires \valid(o); assigns *o; */ static int g(int *o) { *o = 1; return 2; }
+    /*@ ensures \result == v; */ static int h(int v) { return v; }
+    """ + r"/*@ requires \valid(p); assigns *p; */ int f(int *p, int x) { " + body + " }")[0] == "call-position"
+
+
+@pytest.mark.parametrize("body", [
+    "return twice(x) + 1;", "return -twice(x) * twice(x);", "int y = 1; y += twice(x); return y;",
+    "if (twice(x)) return 1; return 0;", "return twice(twice(x));", "return twice(x) && x;",
+    "return twice(x) ? 1 : 2;", "return t[twice(x) % 2];"])
+def test_a_callee_that_writes_nothing_may_stand_where_it_is_always_evaluated(c, body):
+    c("static const int t[2] = {1, 2};\n" + DOUBLE + "/*@ requires 0 <= x <= 4; */ int f(int x) { " + body + " }")
+
+
+@pytest.mark.parametrize("body", [
+    "return x && twice(x);", "return x || twice(x);", "return x ? twice(x) : 0;", "return x ? 0 : twice(x);",
+    "/*@ loop variant x; */ while (twice(x) > 0) x--; return x;",
+    "/*@ loop variant x; */ for (; x > twice(0); ) x--; return x;",
+    "/*@ loop variant x; */ do x--; while (twice(0) < x); return x;"])
+def test_a_callee_may_not_stand_where_it_is_not_always_evaluated_or_in_a_loop_condition(body):
+    assert why(DOUBLE + "int f(int x) { " + body + " }")[0] == "call-position"
+
+
+def test_the_callee_is_not_hidden_by_a_local_or_parameter():
+    assert why(DOUBLE + "int f(int x) { int twice = 1; return twice(x); }")[0] == "call"
+    assert why(DOUBLE + "int f(int twice) { return twice(1); }")[0] == "call"
+
+
+def test_the_callee_is_declared_before_the_call(c):
+    late = r"""int f(int x) { return g(x); }
+    /*@ ensures \result == x; */ static int g(int x) { return x; }"""
+    assert why(late) == ("call", "g is not declared with its parameters before the call")
+    assert why("static int g();\n" + late)[0] == "call"
+    assert run(c("static int g(int x);\n" + late), 4) == 4
+
+
+def test_the_call_gives_each_parameter_one_argument():
+    assert why(DOUBLE + "int f(int x) { return twice(x, x); }")[0] == "call"
+
+
+def test_a_variadic_callee_is_refused():
+    assert why("/*@ ensures 1; */ static int g(int x, ...) { return x; }\nint f(int x) { return g(x); }") \
+        [1].startswith("g: variadic")
+
+
+@pytest.mark.parametrize("callee", [
+    "static int g(int x) { return x ? f(x - 1) : 0; }", "static int g(int x) { return g(x); }",
+    "static int h(int x);\n/*@ ensures 1; */ static int g(int x) { return h(x); }\n"
+    "static int h(int x) { return g(x); }"])
+def test_recursion_through_any_chain_is_refused(callee):
+    reason, detail = why("int f(int x);\n/*@ ensures 1; */ " + callee + "\nint f(int x) { return g(x); }")
+    assert reason == "callee" and "recursion" in detail
+
+
+def test_a_callee_without_a_contract_is_refused():
+    assert why("static int g(int x) { return x; } int f(int x) { return g(x); }") == ("callee-contract", "g")
+    reason, detail = why("static int h(int x) { return x; }\n/*@ ensures 1; */ static int g(int x) { return h(x); }\n"
+                         "int f(int x) { return g(x); }")
+    assert reason == "callee" and detail.startswith("g: callee-contract: h")
+
+
+def test_a_callee_is_refused_for_its_own_reason_at_its_own_place():
+    reason, detail, place = declined("/*@ ensures 1; */\nstatic int g(int x) {\n  return x << 1; }\n"
+                                     "int f(int x) { return g(x); }")
+    assert reason == "callee" and detail.startswith("g: shift: ") and place == "f.c:3"
+
+
+@pytest.mark.parametrize("head, note", [("static", False), ("static inline", False), ("static __inline__", False),
+                                        ("", True), ("extern", True)])
+def test_a_body_that_surely_runs_is_accepted(c, head, note):
+    out = c(f"/*@ ensures 1; */ {head} int g(int x) {{ return x; }}\nint f(int x) {{ return g(x); }}")
+    assert any("external linkage" in n for n in out.notes) == note
+
+
+def test_a_callee_from_a_system_header_is_refused():
+    source = ('# 1 "sys.h" 1 3\n/*@ ensures 1; */\nstatic int g(int x) { return x; }\n# 2 "f.c" 2\n'
+              "int f(int x) { return g(x); }\n")
+    plain, commented, sources = pair(source)
+    with pytest.raises(c_machine.Refused) as got:
+        translate(plain, commented, {**sources, "sys.h": ""})
+    assert got.value.reason == "callee" and got.value.detail.startswith("g: system-header")
+
+
+def test_static_on_the_prototype_covers_the_definition(c):
+    out = c("static int g(int);\n/*@ ensures 1; */ inline int g(int x) { return x; }\nint f(int x) { return g(x); }")
+    assert not any("external linkage" in n for n in out.notes)
+
+
+@pytest.mark.parametrize("head", [
+    "inline", "extern inline", "__inline", "__inline__",
+    "extern __inline__ __attribute__((__gnu_inline__))", "static inline __attribute__((gnu_inline))",
+    "__attribute__((weak))", '__attribute__((alias("h")))'])
+def test_a_body_that_may_not_be_the_one_that_runs_is_refused(head):
+    assert why(f"/*@ ensures 1; */ {head} int g(int x) {{ return x; }}\nint f(int x) {{ return g(x); }}")[0] == "callee"
+
+
+def test_an_inline_prototype_makes_an_external_body_refused():
+    assert why("inline int g(int);\n/*@ ensures 1; */ int g(int x) { return x; }\nint f(int x) { return g(x); }")[0] \
+        == "callee"
+
+
+def external(name):
+    return f"/*@ ensures 1; */ int {name}(int x) {{ return x; }}\nint f(int x) {{ return {name}(x); }}"
+
+
+def refused_under(source, knows):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source), knows=knows)
+    return got.value.reason, got.value.detail
+
+
+def test_an_external_function_the_compiler_knows_is_refused():
+    reason, detail = refused_under(external("g"), lambda names: {"g"})
+    assert reason == "callee" and detail.startswith("g: builtin-name: the compiler knows g")
+    translate(*pair(external("g").replace("*/ int", "*/ static int")), knows=lambda names: {"g"})
+
+
+@pytest.mark.parametrize("knows", [None, lambda names: None], ids=["no-compiler", "no-answer"])
+def test_an_external_function_is_refused_when_the_compiler_cannot_be_asked(knows):
+    assert refused_under(external("g"), knows)[1].startswith("g: builtin-name: the compiler cannot be asked")
+    translate(*pair(external("g").replace("*/ int", "*/ static int")), knows=knows)
+
+
+@pytest.mark.parametrize("name", ["fputs", "isascii", "toascii", "strnlen", "strlcpy", "__helper", "_Helper"])
+def test_a_name_the_compiler_replaces_without_saying_so_is_refused(name):
+    assert why(external(name))[1].startswith(f"{name}: builtin-name")
+    translate(*pair(external(name).replace("*/ int", "*/ static int")))
+
+
+def test_the_compiler_is_asked_once_about_every_callee_and_only_for_an_external_one():
+    asked = []
+
+    def knows(names):
+        asked.append(set(names))
+        return set()
+    source = ("/*@ ensures 1; */ int g(int x) { return x; }\n/*@ ensures 1; */ int h(int x) { return g(x); }\n"
+              "int f(int x) { return h(x) + g(x); }")
+    translate(*pair(source), knows=knows)
+    assert asked == [{"g", "h"}]
+    translate(*pair(source.replace("*/ int", "*/ static int")), knows=knows)
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize("answered, expected", [(2, {"abs"}), (1, None)], ids=["all", "one-missing"])
+def test_the_question_asks_both_spellings_and_wants_every_answer(monkeypatch, answered, expected):
+    def compiled(words, input, **kw):
+        asks = re.findall(r'#if (.*)\n"(\w+)" 1', input.decode())
+        out = [f'"{n}" {int(n == "abs" and "__has_builtin(abs)" in c and "__has_builtin(__builtin_abs)" in c)}'
+               for c, n in asks]
+        return SimpleNamespace(returncode=0, stdout="\n".join(out[:answered]).encode())
+    monkeypatch.setenv("T_CC", "a-compiler")
+    monkeypatch.setattr(c_machine.subprocess, "run", compiled)
+    assert c_machine.known_names({"abs", "mine"}) == expected
+
+
+@pytest.mark.skipif(compiler_refusal() is not None, reason="no C compiler for x86-64 Linux")
+def test_the_compiler_says_which_names_it_knows(monkeypatch, tmp_path):
+    assert c_machine.known_names({"abs", "memcpy", "printf", "mine"}) == {"abs", "memcpy", "printf"}
+    path = tmp_path / "f.c"
+    path.write_text(external("abs"), newline="\n")
+    with pytest.raises(c_machine.Refused, match="the compiler knows abs"):
+        c_machine.translate(path, "f")
+    path.write_text(external("mine"), newline="\n")
+    c_machine.translate(path, "f")
+    monkeypatch.setenv("T_CC", "no-such-compiler")
+    assert c_machine.known_names({"abs"}) is None
+
+
+def test_a_callee_declared_again_with_an_annotation_is_refused():
+    reason, detail = why("/*@ ensures 1; */ static int g(int x) { return x; }\nint f(int x) { return g(x); }\n"
+                         "static int (*table[1])(int) __attribute__((unused)) = {g};")
+    assert reason == "callee" and detail.startswith("g: declaration-mismatch")
+
+
+@pytest.mark.parametrize("argument", ["&p->a", "&x", "(T *) p", "0", "p + 1"])
+def test_a_pointer_argument_is_the_callers_own_parameter_whole(argument):
+    source = PAIR + "typedef struct S T;\n" + r"""/*@ requires \valid_read(q); */
+    static int g(const T *q) { return q->a; }
+    /*@ requires \valid_read(p); */ int f(const T *p, int x) { return g(ARG); }"""
+    assert why(source.replace("ARG", argument))[0] == "argument"
+
+
+def test_a_local_that_hides_a_parameter_is_not_passed_as_it():
+    assert why(r"""/*@ requires \valid(o); assigns *o; */ static void g(int *o) { *o = 1; }
+    /*@ requires \valid(p); assigns *p; */ void f(int *p) { *p = 0; { int p = 0; g(p); } }""")[0] == "argument"
+
+
+def test_a_method_leaves_a_name_the_c_uses_later_to_the_c(c):
+    out = c(r"""/*@ ensures 1; */ static int g(int x) { return x; }
+    int f(int x) { int y = g(x); int g_value = y; return g_value; }""")
+    assert [m["name"] for m in out.task["methods"]] == ["g_value_1"]
+    assert "var g_value: int" in out.text
+
+
+def test_a_pointer_argument_keeps_its_type():
+    other = PAIR +"struct T { int a; int b; };\n" + r"""/*@ requires \valid_read(q); */
+    static int g(const struct T *q) { return q->a; }
+    /*@ requires \valid_read(p); */ int f(const struct S *p) { return g(p); }"""
+    assert why(other)[0] == "argument"
+    wide = r"""/*@ requires \valid(o); assigns *o; */ static void g(long *o) { *o = 1; }
+    /*@ requires \valid(p); assigns *p; */ void f(int *p) { g(p); }"""
+    assert why(wide)[0] == "argument"
+
+
+def test_a_by_value_struct_is_not_passed():
+    assert why(PAIR + "/*@ ensures 1; */ static int g(struct S s) { return s.a; }\n"
+               "int f(struct S s) { return g(s); }")[0] == "argument"
+
+
+def test_a_callee_does_not_write_through_a_const_parameter_of_the_caller():
+    assert why(PAIR + r"""/*@ requires \valid(q); assigns q->a; */ static void g(struct S *q) { q->a = 1; }
+    /*@ requires \valid(p); assigns p->a; */ void f(const struct S *p) { g(p); }""")[0] == "const-write"
+
+
+def test_one_object_is_not_passed_twice_to_a_callee_that_writes_it(c):
+    head = PAIR + r"""/*@ requires \valid(q) && \valid_read(r) && \separated(q, r); assigns q->a; */
+    static void g(struct S *q, const struct S *r) { q->a = r->b; }
+    /*@ requires \valid_read(q) && \valid_read(r); */
+    static int h(const struct S *q, const struct S *r) { return q->a + r->b; }
+    """
+    out = c(head + r"/*@ requires \valid_read(p); */ int f(const struct S *p) { return h(p, p); }")
+    assert run(out, 2, 3) == 5
+    assert why(head + r"/*@ requires \valid(p); assigns p->a; */ void f(struct S *p) { g(p, p); }")[0] \
+        == "aliased-argument"
+
+
+@pytest.mark.parametrize("argument", ["p->b", "p->a + 1", "(*p).b"])
+def test_a_field_of_an_object_the_callee_writes_is_not_passed(argument):
+    assert why(PAIR + r"""/*@ requires \valid(q); assigns q->a; */ static void g(struct S *q, int v) { q->a = v; }
+    /*@ requires \valid(p); assigns p->a; */ void f(struct S *p) { g(p, """ + argument + "); }")[0] \
+        == "aliased-argument"
+
+
+def test_the_callees_validity_follows_from_the_callers(c):
+    g = PAIR +r"""/*@ requires \valid(q); */ static int g(struct S *q) { return q->a; }
+    """
+    assert why(g + r"/*@ requires \valid_read(p); */ int f(struct S *p) { return g(p); }")[0] == "validity"
+    assert why(g + "int f(struct S *p) { return g(p); }")[0] in ("validity", "pointer")
+    assert run(c(g + r"/*@ requires \valid(p); */ int f(struct S *p) { return g(p); }"), 4) == 4
+
+
+def test_the_callees_separation_follows_from_the_callers():
+    source = PAIR + r"""/*@ requires \valid_read(q) && \valid_read(r) && \separated(q, r); */
+    static int g(const struct S *q, const struct S *r) { return q->a + r->a; }
+    /*@ requires \valid_read(p) && \valid_read(o) SEP; */
+    int f(const struct S *p, const struct S *o) { return g(p, o); }"""
+    assert why(source.replace("SEP", ""))[0] == "separation-missing"
+    translate(*pair(source.replace("SEP", r"&& \separated(o, p)")))
+
+
+def test_an_object_a_callee_writes_is_one_the_caller_writes():
+    source = PAIR + r"""/*@ requires \valid(q); assigns q->a; */ static void g(struct S *q) { q->a = 1; }
+    /*@ requires \valid(p) && \valid_read(o); assigns p->a; */
+    int f(struct S *p, const struct S *o) { g(p); return o->a; }"""
+    assert why(source)[0] == "separation-missing"
+    assert why(source.replace(r"assigns p->a; */", r"*/").replace(r"&& \valid_read(o);",
+                                                                  r"&& \valid_read(o) && \separated(p, o);")) \
+        [0] == "assigns-missing"
+
+
+def test_a_callee_writes_only_what_its_assigns_lists():
+    assert why(PAIR + r"""/*@ requires \valid(q); assigns q->a; */ static void g(struct S *q) { q->a = 1; q->b = 2; }
+    /*@ requires \valid(p); assigns p->a, p->b; */ void f(struct S *p) { g(p); }""")[1] \
+        .startswith("g: assigns: q->b")
+
+
+def test_the_callers_assigns_covers_what_a_callee_writes():
+    assert why(BUMP + r"/*@ requires \valid(p); assigns p->b; */ void f(struct S *p) { bump(p, 1); }")[0] == "assigns"
+    assert why(BUMP + r"""/*@ requires \valid(p); assigns p->a; */ void f(struct S *p) {
+      /*@ loop assigns i; loop variant 3 - i; */ for (int i = 0; i < 3; i++) bump(p, 1); }""")[0] == "loop-assigns"
+
+
+def test_a_call_assigns_definitely_and_a_loop_keeps_the_range(c):
+    out = c(r"""/*@ requires \valid(o); assigns *o; */ static void set(int *o, int v) { *o = v; }
+    /*@ requires \valid(p); assigns *p; */ void f(int *p, int n) {
+      set(p, 0);
+      /*@ loop invariant 0 <= i <= 3; loop variant 3 - i; */ for (int i = 0; i < 3; i++) set(p, n); }""")
+    assert run(out, 8) == 8
+    assert "invariant -2147483648 <= p and p <= 2147483647" in invariants(out)
+

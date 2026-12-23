@@ -17,6 +17,12 @@ says noreturn) ends its path. The path becomes a call of the method `unreachable
 provers must show the path impossible. Such a call is accepted only as a statement that ends a path: alone, after
 calls, in an assert's expansion, or in an if branch. Anywhere else it is refused, as any other call is.
 
+A call of a function whose body is in the file is proved from that body. The callee is translated by the same code as
+the function itself, with its own contract, and each of its outputs (its value, and each place it may write through its
+own calls too) becomes one method. The caller calls all of them on the values before the call, owes the callee's
+`requires` there, and then assigns what was written. A call of anything else is refused. A callee that writes stands
+alone or is a whole right side; one that writes nothing may also stand anywhere it is always evaluated.
+
 A translated task must go through `tlib.verify`. A contradictory `requires` makes every `ensures` provable;
 `tlib.verify` refuses such a task (`harness.twin_for`: `no-input`), lowering and verifying it alone does not.
 
@@ -25,6 +31,7 @@ The C statement and expression parser and the contract parser are t/lift_acsl.py
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import re
@@ -770,6 +777,11 @@ class Declaration:
     variadic: bool
 
 
+# A declaration of any function of the file: the index of its top-level item, whether a system header declares it, and
+# the arguments of its Declaration.
+Found = namedtuple("Found", "item system parts")
+
+
 def split(toks: list):
     """The top-level items: each annotation alone, and each declaration's tokens up to its `;` or its function
     body's closing brace (annotations inside it stay)."""
@@ -829,10 +841,11 @@ class CProgram(Program):
         self.enums: set = set()
         self.tags: dict = {}               # struct and union tags -> Record
         self.declarations: list = []       # of the target function
+        self.found: dict = {}              # function name -> Found, of every declaration read
         pending = None
         self.items = list(split(toks))         # every top-level item, kept for the mentions of the function
         self.noreturn = noreturn_names(self.items)     # the functions that some declaration says noreturn
-        for item in self.items:
+        for self.item, item in enumerate(self.items):
             if isinstance(item, Tok):
                 pending = self._annotation(item, pending)
             else:
@@ -905,6 +918,8 @@ class CProgram(Program):
                     elif not (p.is_(";") or p.is_(",")):
                         raise Refused("declarator", name, p.peek().at())
                     declared.append(name)
+                    self.found.setdefault(name, []).append(Found(
+                        self.item, word.system, (ty, params, pending, toks, body, arrays, variadic)))
                     if name == self.function:
                         # the name's own place: a system header's macro used in the body is flagged too
                         if word.system:
@@ -980,6 +995,16 @@ class CProgram(Program):
             self.globals[name] = poison
         elif "static" in flags and ty.const and ty.kind in ("int", "bool") and init is not None:
             self.globals[name] = (ty, array, size, init)
+
+    def has_body(self, name: str) -> bool:
+        return any(d.parts[4] is not None for d in self.found.get(name, []))
+
+    def callee(self, name: str) -> "CProgram":
+        """This program with `name` as the function to translate."""
+        out = copy.copy(self)
+        out.function = name
+        out.declarations = [Declaration(*d.parts) for d in self.found[name]]
+        return out
 
     def function_of(self) -> Func:
         """The target function, from all its declarations."""
@@ -1482,6 +1507,10 @@ def ctext(e) -> str:
         return f"{a[0]}(...)"
     if k == "bool":
         return "true" if a[0] else "false"
+    if k == "result":
+        return "\\result"
+    if k == "old":
+        return f"\\old({ctext(a[0])})"
     if k == "un":
         return a[0] + wrap(a[1])
     if k == "bin":
@@ -1736,20 +1765,125 @@ def has_return(x) -> bool:
     return False
 
 
+# ----------------------------------------------- functions the file defines --
+
+# A function with external linkage that the compiler knows by name may be compiled from that knowledge, the body in the
+# file never running; a `static` function of the same name is not. The compiler is asked which names it knows. It does
+# not say all of them: clang's optimizer has a list of its own. clang 18 and 21 at -O2 did not run the external body
+# of each of these, and report none of them as built in:
+UNREPORTED_NAMES = frozenset({
+    "fputs",       # a call with a constant string is rewritten as fwrite
+    "isascii",     # computed in place
+    "toascii",     # computed in place
+    "strnlen",     # computed in place from a constant string or bound
+    "strlcpy",     # computed in place from a constant string
+})
+# No generated name may hold one of these words.
+BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
+
+
+class Unit:
+    """What the translation of one function shares with those of the functions it calls."""
+
+    def __init__(self, prog: CProgram, knows=None):
+        self.knows, self.asked, self.known = knows, False, None      # the compiler, asked at most once
+        self.methods: dict = {}               # the t methods, each after those its body calls
+        self.sites: list = []
+        self.notes: list = []                 # what the callees' translations have to say
+        self.taken: set = set()               # variable names of every translation
+        self.named: set = set()               # method names
+        self.stack: list = []                 # the functions whose callees are being translated
+        self.done: dict = {}                  # function name -> Callee
+        # every name the C of the function and of the functions it can reach uses; no method may take one
+        self.cnames, todo, seen = set(), [prog.function], set()
+        while todo:
+            for d in prog.found.get(todo.pop(), []):
+                for t in d.parts[3]:
+                    if t.kind == "id":
+                        self.cnames.add(t.text)
+                        if t.text in prog.found and t.text not in seen:
+                            seen.add(t.text)
+                            todo.append(t.text)
+        # every function it could call
+        self.bodies = frozenset(n for n in seen if n != prog.function and prog.has_body(n))
+
+    def builtin(self, name: str):
+        """Whether the compiler knows `name`, or None when it cannot be asked. It is asked about every function the
+        translation could call."""
+        if not self.asked:
+            self.asked, self.known = True, self.knows(self.bodies) if self.knows else None
+        return None if self.known is None else name in self.known
+
+
+@dataclass
+class Callee:
+    """A translated function, as a call of it needs it."""
+    params: list          # per C parameter: (name, Var, its Struct or None)
+    fields: dict          # struct parameter -> [(member names, whether the body may write it)]
+    inputs: list          # per method parameter: (C parameter, member names, or None for the parameter itself)
+    outputs: list         # ("value", None, None), ("out", parameter, None) or ("field", parameter, member names)
+    methods: list         # the method of each output, in the same order
+    ret: IT               # None for a void function
+    valid: dict           # pointer parameter -> (\valid or \valid_read, extent), from its requires
+    apart: set            # the pairs its requires says are separated
+
+    def written(self) -> set:
+        """The pointer parameters whose objects the function may write."""
+        return {p for kind, p, _ in self.outputs if kind != "value"}
+
+
+def pick(x, i: int):
+    """x with every list of results replaced by its i-th."""
+    if isinstance(x, dict):
+        return pick(x["outs"][i], i) if "outs" in x else {k: pick(v, i) for k, v in x.items()}
+    return [pick(v, i) for v in x] if isinstance(x, list) else x
+
+
+def results_named(x) -> set:
+    """The results, `?0`, `?1` and so on, that a clause of a callee mentions."""
+    if isinstance(x, dict):
+        if set(x) == {"var"} and isinstance(x["var"], str):
+            return {x["var"]} if x["var"].startswith("?") else set()
+        x = list(x.values())
+    return set().union(*map(results_named, x)) if isinstance(x, list) else set()
+
+
+def names_object(e: E, name: str) -> bool:
+    """Whether an expression reads through the parameter `name`: `name->f`, `name.f`, `*name` or `name[i]`."""
+    if not isinstance(e, E):
+        return isinstance(e, (list, tuple)) and any(names_object(x, name) for x in e)
+    base = e.a[0] if e.k in ("member", "index") else e.a[1] if e.k == "un" and e.a[0] == "*" else None
+    if base is not None and base.k == "un" and base.a[0] == "*":
+        base = base.a[1]
+    return base is not None and base.k == "var" and base.a[0] == name or any(names_object(x, name) for x in e.a)
+
+
+def called(e: E):
+    """The call that e is, under any casts, or None."""
+    while e.k == "cast" and literal_of(e) is None:
+        e = e.a[1]
+    return e if e.k == "call" else None
+
+
 class Machine:
-    def __init__(self, prog: CProgram):
+    def __init__(self, prog: CProgram, unit: Unit = None, knows=None):
         self.func = prog.function_of()
         self.prog, self.fname, self.file = prog, prog.function, prog.file
         self.line = 0
         self.scopes: list[dict] = []
         self.da: set = set()                  # t names assigned on every path to here
         self.writes: set = set()              # t names of the C variables assigned
-        self.cnames = {t.text for t in prog.spans[self.fname] if t.kind == "id"} | {p for _, p in self.func.params}
+        self.inner = unit is not None         # translating a callee, into methods
+        self.unit = unit or Unit(prog, knows)
+        # the top-level item of the definition: a callee must be declared before it
+        self.at = next(d.item for d in prog.found.get(self.fname, []) if d.parts[4] is not None)
+        self.cnames = self.unit.cnames | {p for _, p in self.func.params}
         self.taken: set = set()               # t names in use
-        self.methods: dict = {}
+        self.methods = self.unit.methods
         self.pure: dict = {}                  # temporary -> the expression it stands for when nothing is undefined
-        self.sites: list = []
+        self.sites = self.unit.sites
         self.notes: list = []
+        self.conditional = 0                  # inside an operand that is not always evaluated once
         self.structs: dict = {}               # parameter -> Struct
         self.leaves: dict = {}                # (parameter, member names) -> Leaf
         self.fold = False                     # names must differ in more than letter case (SPARK, with fields)
@@ -1768,18 +1902,34 @@ class Machine:
     def fresh(self, base: str) -> str:
         """A t name for something this file introduces: no name of the C function, none already taken."""
         k = 1
-        while self.used(f"{base}_{k}", self.taken) or self.used(f"{base}_{k}", self.cnames):
+        while any(self.used(f"{base}_{k}", names) for names in (self.taken, self.cnames, self.unit.named)):
             k += 1
         self.taken.add(f"{base}_{k}")
+        self.unit.taken.add(f"{base}_{k}")
         return f"{base}_{k}"
+
+    def method_name(self, base: str) -> str:
+        """A name for a method: no C name, no variable, no other method, and no forbidden word."""
+        base = re.sub(r"^[^A-Za-z]+", "", base) or "call"
+        if any(w in base.casefold() for w in BANNED_IN_NAMES):
+            base = "call"
+        used = {x.casefold() for x in self.unit.named | self.unit.taken | self.taken | self.cnames}
+        name, k = base, 0
+        while name.casefold() in used or name in RESERVED:
+            k += 1
+            name = f"{base}_{k}"
+        self.unit.named.add(name)
+        return name
 
     def keep(self, cname: str) -> str:
         """The t name of a C name: itself unless t cannot spell it or it is already taken."""
         base = cname.lstrip("_") or "v"
         if not base[0].isalpha():
             base = "v" + base
-        if base == cname and not self.used(base, self.taken) and base not in RESERVED:
+        if base == cname and not self.used(base, self.taken) and not self.used(base, self.unit.named) \
+                and base not in RESERVED:
             self.taken.add(base)
+            self.unit.taken.add(base)
             return base
         return self.fresh(base)
 
@@ -1903,9 +2053,12 @@ class Machine:
         return self.leaves[param, names]
 
     def collect(self, body, contract) -> None:
-        """Every field the body or the contract names, and which of them the body stores to."""
-        def visit(x):
+        """Every field the body or the contract names, or a callee reads through a struct passed to it, and which of
+        them the body or a callee stores to."""
+        def visit(x, code=True):
             if isinstance(x, E):
+                if x.k == "call" and code:
+                    self.through_call(x)
                 if x.k == "member":
                     self.leaf(x)
                     return
@@ -1917,22 +2070,202 @@ class Machine:
                         self.refuse("const-write", ctext(x.a[1]))
                     leaf.written = True
                     if x.k == "assign":
-                        visit(x.a[2])
+                        visit(x.a[2], code)
                     return
                 for y in x.a:
-                    visit(y)
+                    visit(y, code)
             elif isinstance(x, (list, tuple)):
                 for y in x:
-                    visit(y)
+                    visit(y, code)
             elif isinstance(x, LoopAnnot):
-                visit(x.invariants)
-                visit(x.variant)
+                visit(x.invariants, False)           # a call in a contract is of a logic function
+                visit(x.variant, False)
         visit(body)
         if contract:
-            visit(contract.requires + contract.ensures)
+            visit(contract.requires + contract.ensures, False)
             for b in contract.behaviors:
-                visit(b.assumes + b.requires + b.ensures)
+                visit(b.assumes + b.requires + b.ensures, False)
         self.line = 0
+
+    def through_call(self, e: E) -> None:
+        """A call that passes a struct parameter on: the fields the callee reads or writes through it are fields of
+        this function too."""
+        name, _, args = e.a
+        passed = [(i, x.a[0]) for i, x in enumerate(args) if x.k == "var" and x.a[0] in self.structs]
+        if not passed or not self.may_call(name):
+            return
+        self.line = e.line or self.line
+        callee = self.summary(name)
+        for i, mine in passed:
+            if i >= len(callee.params):
+                continue                             # the call itself is refused
+            theirs, _, struct = callee.params[i]
+            if struct is None or not (struct.pointer and self.structs[mine].pointer) \
+                    or struct.tag != self.structs[mine].tag:
+                continue
+            for names, written in callee.fields.get(theirs, []):
+                at = E("member", (E("var", (mine,), e.line), names[0], True), e.line)
+                for member in names[1:]:
+                    at = E("member", (at, member, False), e.line)
+                leaf = self.leaf(at)
+                if written:
+                    if leaf.const:
+                        self.refuse("const-write", f"{name} writes {ctext(at)}")
+                    leaf.written = True
+
+    # -- calls
+    def may_call(self, name: str) -> bool:
+        """Whether a call of `name` can be translated from a body in the file: no recursion, and it returns."""
+        return name != self.fname and name not in self.unit.stack and self.prog.has_body(name) \
+            and not self.prog._never_returns(name)
+
+    def summary(self, name: str) -> Callee:
+        """The callee, translated once. Whatever would refuse it as a function of its own refuses the call, with its
+        reason and place."""
+        if name not in self.unit.done:
+            self.unit.stack.append(self.fname)
+            try:
+                if any(d.system for d in self.prog.found[name]):
+                    raise Refused("system-header", f"{name} is declared in a system header")
+                machine = Machine(self.prog.callee(name), self.unit)
+                if machine.func.contract is None:
+                    self.refuse("callee-contract", name)
+                machine.linkage()
+                self.unit.done[name] = machine.run()
+                self.unit.notes += [n for n in machine.notes
+                                    if n.startswith(("implementation-defined", "dropped at calls", "external linkage"))]
+            except Refused as r:
+                if r.reason == "callee-contract" and r.detail == name:
+                    raise
+                raise Refused("callee", f"{name}: {r.reason}: {r.detail}", r.where) from None
+            finally:
+                self.unit.stack.pop()
+        return self.unit.done[name]
+
+    def linkage(self) -> None:
+        """The body in the file is the one a call runs: a `static` function's, or an ordinary external definition's.
+        An inline definition with external linkage need not be, and weak, alias and gnu_inline are refused as
+        attributes."""
+        heads = {t.text for d in self.prog.declarations for t in d.toks[:len(d.toks) if d.body is None else d.body]
+                 if t.kind == "id"}
+        if "static" in heads:
+            return
+        name = self.fname
+        if heads & {"inline", "__inline", "__inline__"}:
+            self.refuse("inline", f"{name} is inline and not static, so another body may run")
+        # a reserved name is the implementation's: clang also replaces __strdup, __strndup and operator new's symbols
+        if name in UNREPORTED_NAMES or name.startswith("__") or re.match(r"_[A-Z]", name):
+            self.refuse("builtin-name", f"the compiler may replace {name}")
+        known = self.unit.builtin(name)
+        if known is None:
+            self.refuse("builtin-name", f"the compiler cannot be asked whether it knows {name}")
+        if known:
+            self.refuse("builtin-name", f"the compiler knows {name} and may not run its body")
+        self.note(f"external linkage: the body of {name} in this file is taken to be the one that runs")
+
+    def invoke(self, e: E, out: list, whole: bool):
+        """A call, as calls of the callee's methods on the values before it and then the writes: (value, type), both
+        None for a void function. `whole` is true where the call may write: alone, or a whole right side."""
+        name, _, args = e.a
+        self.line = e.line or self.line
+        if name == self.fname or name in self.unit.stack:
+            self.refuse("recursion", name)
+        if self.lookup(name) is not None or not self.may_call(name):
+            self.refuse("call", name)
+        if self.conditional:
+            self.refuse("call-position", f"{name} is not always evaluated here, or is in a loop condition")
+        callee = self.summary(name)
+        if not whole and callee.written():
+            self.refuse("call-position", f"{name} writes, so it stands alone or is a whole right side")
+        if not any(d.item < self.at and (d.parts[1] is not None or not args) for d in self.prog.found[name]):
+            self.refuse("call", f"{name} is not declared with its parameters before the call")
+        if len(args) != len(callee.params):
+            self.refuse("call", f"{name} takes {len(callee.params)} arguments")
+        values, passed = {}, {}
+        for (theirs, var, struct), x in zip(callee.params, args):
+            if var.kind == "local":
+                v, t = self.value(x, out)
+                values[theirs] = self.convert(v, t, var.type, x)
+            else:
+                passed[theirs] = self.object_argument(name, var, struct, x)
+        self.check_objects(name, callee, args, passed)
+
+        call_args = []
+        for theirs, member_names in callee.inputs:
+            if member_names is not None:
+                call_args.append(self.read(self.leaves[passed[theirs], member_names].var))
+            elif theirs in passed:
+                call_args.append(V(self.params[passed[theirs]].name))       # an array
+            else:
+                call_args.append(values[theirs])
+        temps = []
+        for method in callee.methods:
+            temps.append(self.fresh(method))
+            out.append(declare(temps[-1], "int", {"call": {"fun": method, "args": call_args}}))
+            self.site("callee-requires", e, method)
+        result = None
+        for temp, (kind, theirs, member_names) in zip(temps, callee.outputs):
+            if kind == "value":
+                result = V(temp)
+                continue
+            var = self.params[passed[theirs]] if kind == "out" else self.leaves[passed[theirs], member_names].var
+            out.append(assign(var.name, V(temp)))
+            self.da.add(var.name)
+            self.writes.add(var.name)
+        return result, callee.ret
+
+    def object_argument(self, name: str, var: Var, struct: Struct, x: E) -> str:
+        """The caller's parameter passed to a pointer parameter: whole, and of the same type apart from const."""
+        mine = self.params.get(x.a[0]) if x.k == "var" else None
+        same = mine is not None and self.lookup(x.a[0]) is mine and mine.kind == var.kind
+        if same and var.kind == "struct":
+            have = self.structs[x.a[0]]
+            same = struct.pointer and have.pointer and have.tag == struct.tag
+        elif same:
+            same = mine.type == var.type
+        if not same:
+            self.refuse("argument", f"{ctext(x)} is not a pointer parameter of this function that {name} can take")
+        return x.a[0]
+
+    def check_objects(self, name: str, callee: Callee, args: list, passed: dict) -> None:
+        """An object the callee writes is passed once and no argument reads it; and the validity and separation the
+        callee requires follow from this function's requires."""
+        objects = list(passed.values())
+        for theirs in sorted(callee.written()):
+            mine = passed[theirs]
+            if objects.count(mine) > 1:
+                self.refuse("aliased-argument", f"{name} writes {theirs} and is passed {mine} twice")
+            if any(names_object(x, mine) for x in args):
+                self.refuse("aliased-argument", f"{name} writes {theirs} and is passed a value read from {mine}")
+
+        def single(extent):
+            return extent in (None, 0)
+        for theirs, (kind, extent) in callee.valid.items():
+            mine = passed[theirs]
+            have = self.valid.get(mine)
+            follows = have is not None and (kind == "valid_read" or have[0] == "valid")
+            if follows and single(extent):
+                follows = single(have[1])
+            elif follows:                       # an array: its length must be this function's, by name and unchanged
+                at = next(i for i, p in enumerate(callee.params) if p[0] == extent)
+                length, their_type = args[at], callee.params[at][1].type
+                follows = length.k == "var" and length.a[0] == have[1] \
+                    and self.lookup(have[1]) is self.params.get(have[1]) \
+                    and low(their_type) <= low(self.params[have[1]].type) \
+                    and high(their_type) >= high(self.params[have[1]].type)
+            if not follows:
+                self.refuse("validity", f"{name} requires \\{kind} of {theirs}, which the requires on {mine} "
+                                        "does not give")
+
+        def covers(mine, extent):
+            need = self.valid.get(mine, (None, None))[1]
+            return extent == need or single(extent) and single(need)
+        for (a, _), (b, _) in sorted(callee.apart, key=repr):
+            first, second = passed[a], passed[b]
+            if not any(p == first and q == second and covers(p, x) and covers(q, y)
+                       for (p, x), (q, y) in self.apart):
+                self.refuse("separation-missing", f"{name} requires \\separated({a}, {b}), which needs "
+                                                  f"\\separated({first}, {second})")
 
     def fields_of(self, param: str) -> list:
         return sorted((x for x in self.leaves.values() if x.param == param), key=lambda x: x.order)
@@ -2065,7 +2398,8 @@ class Machine:
         return op("mod", op(o, a, b), I(1 << t.bits))
 
     # -- expressions: (t expression, C type), obligations appended to `out`
-    def value(self, e: E, out: list):
+    def value(self, e: E, out: list, whole: bool = False):
+        """`whole` is true when e is a whole right side, where a call that writes may stand, casts or not."""
         lit = literal_of(e)
         if lit:
             return I(lit[1]), literal_type(*lit)
@@ -2117,8 +2451,10 @@ class Machine:
         if k == "ite":
             c = self.test(e.a[0], out)
             pre_a, pre_b = [], []
+            self.conditional += 1
             a, ta = self.value(e.a[1], pre_a)
             b, tb = self.value(e.a[2], pre_b)
+            self.conditional -= 1
             t = common(ta, tb)
             a, b = self.convert(a, ta, t, e.a[1]), self.convert(b, tb, t, e.a[2])
             if not pre_a and not pre_b:
@@ -2136,14 +2472,17 @@ class Machine:
             if ty.kind == "ptr" or x.k == "member" and self.pointer(x):
                 self.refuse("pointer-cast", ctext(e))
             t = self.itype(ty, ctext(e))
-            v, src = self.value(x, out)
+            v, src = self.value(x, out, whole)
             return self.convert(v, src, t, e), t
         if k == "sizeof":
             return I(self.size_of(e)), SIZE_T
         if k in ("assign", "incr"):
             self.refuse("assignment-in-expression", ctext(e))
         if k == "call":
-            self.refuse("recursion" if e.a[0] == self.fname else "call", e.a[0])
+            result, t = self.invoke(e, out, whole)
+            if result is None:
+                self.refuse("call", f"{e.a[0]} returns nothing")
+            return result, t
         if k == "member":
             leaf = self.leaf(e)
             if isinstance(leaf.type, Ptr):
@@ -2180,7 +2519,9 @@ class Machine:
             o = e.a[0]
             left = self.test(e.a[1], out)
             pre: list = []
+            self.conditional += 1
             right = self.test(e.a[2], pre)          # C evaluates this only when the left part does not decide
+            self.conditional -= 1
             both = op("and" if o == "&&" else "or", left, right)
             if not pre:
                 return both
@@ -2248,7 +2589,14 @@ class Machine:
         elif e.k == "incr":
             o, lhs, rhs = e.a[0][0] + "=", e.a[1], E("int", (1,), e.line)
         elif e.k == "call":
-            self.refuse("recursion" if e.a[0] == self.fname else "call", e.a[0])
+            self.invoke(e, out, True)
+            return
+        elif called(e) is not None and self.prog.has_body(called(e).a[0]):
+            if e.a[0].kind == "void":                # `(void) g(x);`
+                self.effect(e.a[1], out)
+            else:
+                self.value(e, out, True)
+            return
         else:
             self.refuse("expression-statement", ctext(e))
         var = self.target(lhs)
@@ -2262,7 +2610,7 @@ class Machine:
             self.writes.add(var.name)
             return
         if o == "=":
-            v, t = self.value(rhs, out)
+            v, t = self.value(rhs, out, True)
         else:
             o = o[:-1]
             if o in SHIFTS_AND_BITS:
@@ -2295,7 +2643,7 @@ class Machine:
             if init is None:
                 out.append(declare(var.name, "int", I(0)))       # never read before an assignment
             else:
-                v, src = self.value(init, out)
+                v, src = self.value(init, out, True)
                 out.append(declare(var.name, "int", self.convert(v, src, t, init)))
                 self.da.add(var.name)
             return False
@@ -2384,7 +2732,9 @@ class Machine:
         known.update((x.var.name, x.var) for x in self.leaves.values())
         outside = set(known)
         pre: list = []
+        self.conditional += 1
         cond = {"bool": True} if c is None else self.test(c, pre)
+        self.conditional -= 1
         if c is None and not _returns(body):
             self.refuse("infinite-loop", "no return in a loop without a condition")
         out.extend(pre)                                  # obligations of the first test
@@ -2396,7 +2746,9 @@ class Machine:
                 self.effect(step, inner)
             if pre:                                      # and of every later test
                 self.line = line
+                self.conditional += 1
                 self.test(c, inner)
+                self.conditional -= 1
         if assigns is not None and (self.writes & outside) - assigns:
             self.line = line
             self.refuse("loop-assigns", ", ".join(sorted((self.writes & outside) - assigns)) + " is assigned")
@@ -2457,7 +2809,10 @@ class Machine:
 
     # -- results
     def pack(self, values: list):
-        """The result holding these values: one int, a pair, or a one-constructor datatype."""
+        """The result holding these values: one int, a pair, or a one-constructor datatype. A callee keeps the list,
+        for each of its methods to take its own from."""
+        if self.inner:
+            return {"outs": values}
         if len(self.outputs) == 1:
             return values[0]
         if len(self.outputs) == 2:
@@ -2475,7 +2830,7 @@ class Machine:
         else:
             if x is None:
                 self.refuse("return-value", "return without a value")
-            v, t = self.value(x, out)
+            v, t = self.value(x, out, True)
             values.append(self.convert(v, t, self.ret, x))
         for var in self.results:                       # out-pointers and stored fields, in declaration order
             if var.name not in self.da:
@@ -2661,6 +3016,8 @@ class Machine:
         return subst(d.body, {p: x for (_, p), x in zip(d.params, args)})
 
     def output(self, i: int):
+        if self.inner:
+            return V(f"?{i}")
         r = V(self.result)
         if len(self.outputs) <= 2:
             return r if len(self.outputs) == 1 else op("fst" if i == 0 else "snd", r)
@@ -2772,6 +3129,7 @@ class Machine:
                 self.refuse("contract-clause", word)
             sets.append((word, [n for n in payload if n != ","]))
         valid, apart, plain = self.assumptions(requires)
+        self.valid, self.apart = valid, apart                       # what a call here may rely on
         if self.structs:
             self.collect(f.body, contract)
 
@@ -2795,10 +3153,12 @@ class Machine:
                     pointers.append(p)
                 for x in fields:
                     base = f"{p}_" + "_".join(x.names)
-                    if self.used(base, self.taken) or self.used(base, self.cnames) or base in RESERVED:
+                    if any(self.used(base, names) for names in (self.taken, self.cnames, self.unit.named)) \
+                            or base in RESERVED:
                         base = self.fresh(base)
                     else:
                         self.taken.add(base)
+                        self.unit.taken.add(base)
                     x.entry = x.var = Var(base, x.type, "local")
                     self.da.add(base)
                     self.note(f"{base} is {p}{'->' if struct.pointer else '.'}{'.'.join(x.names)}")
@@ -2875,6 +3235,7 @@ class Machine:
             return as_bool(self.spec(x, mode))
         pre = [clause(x, "requires") for x in plain]
         post = [clause(x, "ensures") for x in ensures]
+        said = [ctext(x) for x in ensures]                  # each ensures clause as the contract wrote it
         assumed = {}
         for b in behaviors:
             assumes = None
@@ -2885,6 +3246,7 @@ class Machine:
             guarded = (lambda y: y) if assumes is None else (lambda y, a=assumes: op("implies", a, y))
             pre += [guarded(clause(x, "requires")) for x in b.requires]
             post += [guarded(clause(x, "ensures")) for x in b.ensures]
+            said += [ctext(x) for x in b.ensures]
         for word, listed in sets:
             listed = listed or list(assumed)
             if not listed or any(n not in assumed for n in listed):
@@ -2894,7 +3256,7 @@ class Machine:
                 post.append(cases[0] if len(cases) == 1 else op("or", *cases))
             else:
                 post += [op("not", op("and", a, b)) for i, a in enumerate(cases) for b in cases[i + 1:]]
-        if not post:
+        if not post and not self.inner:
             post = [in_range(self.output(i), U64 if isinstance(t, Ptr) else t) for i, t in enumerate(self.outputs)]
             self.note("no contract to prove: the task checks definedness only")
 
@@ -2925,6 +3287,8 @@ class Machine:
             body.append({"return": [self.result, self.zero()]})
         if "return" in body[-1]:
             body[-1] = assign(*body[-1]["return"])
+        if self.inner:
+            return self.as_callee(task_params, ranges + pre, list(zip(post, said)), body)
 
         type_ = "int" if len(self.outputs) == 1 else {"pair": ["int", "int"]} if len(self.outputs) == 2 \
             else {"datatype": self.datatype}
@@ -2935,6 +3299,7 @@ class Machine:
                 {"name": self.datatype, "fields": [{"name": n, "type": "int"} for n in self.names]}]}]
         if self.methods:
             task["methods"] = list(self.methods.values())
+        self.notes += [n for n in self.unit.notes if n not in self.notes]
         text = surface.print_task(task)
         task = surface.parse(text)
         errors = tlib.check_task(task)
@@ -2942,6 +3307,40 @@ class Machine:
             self.line = 0
             self.refuse("ill-formed", "; ".join(map(str, errors)))
         return Translated(text, task, self.sites, self.notes)
+
+    def as_callee(self, task_params: list, requires: list, post: list, body: list) -> Callee:
+        """One method for each result: the body returning that result, and the ensures clauses that are about it and
+        the inputs alone. A clause about two results says nothing at a call."""
+        for i in range(len(post)):
+            clause, text = post[i]
+            if len(results_named(clause)) > 1:
+                self.note(f"dropped at calls: `ensures {text}` of {self.fname} is over two outputs")
+        params, fields, inputs, outputs = [], {}, [], []
+        if self.ret:
+            outputs.append(("value", None, None))
+        of_var = {var.name: ("out", p, None) for p, var in self.params.items() if var.kind == "out"}
+        of_var.update({x.var.name: ("field", x.param, x.names) for x in self.leaves.values()})
+        outputs += [of_var[var.name] for var in self.results]
+        for p, var in self.params.items():
+            params.append((p, var, self.structs.get(p)))
+            if var.kind == "struct":
+                fields[p] = [(x.names, x.written and self.structs[p].pointer) for x in self.fields_of(p)]
+                inputs += [(p, x.names) for x in self.fields_of(p)]
+            elif var.kind != "out":
+                inputs.append((p, None))
+        methods = []
+        for i, (kind, p, member_names) in enumerate(outputs):
+            label = "value" if kind == "value" else p if kind == "out" else self.leaves[p, member_names].entry.name
+            name = self.method_name(f"{self.fname}_{label}")
+            type_ = U64 if isinstance(self.outputs[i], Ptr) else self.outputs[i]
+            ensures = [in_range(V(self.result), type_)]          # what the C type of the result guarantees
+            ensures += [self.substitute(clause, {f"?{i}": V(self.result)})
+                        for clause, _ in post if results_named(clause) <= {f"?{i}"}]
+            self.methods[self.fname, i] = {
+                "name": name, "params": task_params, "returns": [{"name": self.result, "type": "int"}],
+                "requires": requires, "ensures": ensures, "body": pick(body, i)}
+            methods.append(name)
+        return Callee(params, fields, inputs, outputs, methods, self.ret, self.valid, self.apart)
 
 
 def walk_all(body, fn) -> None:
@@ -2961,15 +3360,41 @@ def _returns(body) -> bool:
 
 # ---------------------------------------------------------------------- API --
 
-def translate_preprocessed(plain: str, commented: str, function: str, sources: dict) -> Translated:
+def known_names(names, std=None, options=()):
+    """Those of `names` that the compiler which preprocesses the file knows as built-in functions, or None when it
+    cannot be asked (no `__has_builtin`: gcc before 10)."""
+    mode = [o for o in options if o.startswith("-std=")] + (["-std=" + std] if std else [])
+    source = "#ifndef __has_builtin\n#error no __has_builtin\n#endif\n" + "".join(
+        f'#if __has_builtin({n}) || __has_builtin(__builtin_{n})\n"{n}" 1\n#else\n"{n}" 0\n#endif\n'
+        for n in sorted(names))
+    try:
+        done = subprocess.run(compiler() + mode + ["-E", "-P", "-x", "c", "-"], input=source.encode(),
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    answers = dict(re.findall(r'"(\w+)" ([01])', done.stdout.decode("utf-8", "replace")))
+    if done.returncode or set(answers) != set(names):
+        return None
+    return {name for name, answer in answers.items() if answer == "1"}
+
+
+def translate_preprocessed(plain: str, commented: str, function: str, sources: dict, knows=None) -> Translated:
     """The t task of one function from the compiler's two outputs, `-E` and `-E -C -dD`, and the text of each file
-    they name (system headers aside), or Refused."""
+    they name (system headers aside), or Refused. `knows` answers, for a set of function names, which of them that
+    compiler knows as built in (known_names); without it no callee with external linkage is accepted."""
     try:
         toks, predefined = read_preprocessed(plain, commented, sources)
         prog = CProgram(toks, predefined, function)
-        out = Machine(prog).run()
+        machine = Machine(prog, knows=knows)
+        out = machine.run()
         # after the function's own checks, so their reasons stand; a function that translates is checked here
         mentions(prog.items, function, prog.typedefs, [d.toks for d in prog.declarations])
+        own = [d.parts[3] for name in (function, *machine.unit.done) for d in prog.found[name]]
+        for name in machine.unit.done:
+            try:
+                mentions(prog.items, name, prog.typedefs, own)
+            except Refused as r:
+                raise Refused("callee", f"{name}: {r.reason}: {r.detail}", r.where) from None
         return out
     except Refused as r:
         if r.reason == "real":
@@ -2980,7 +3405,8 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
 def translate(c_file, function: str, includes=(), defines=(), std=None, options=()) -> Translated:
     """The t task of one C function, or Refused (an AcslRefusal) naming what is not handled."""
     plain, commented, sources, about = preprocess(c_file, includes, defines, std, options)
-    out = translate_preprocessed(plain, commented, function, sources)
+    out = translate_preprocessed(plain, commented, function, sources,
+                                 knows=lambda names: known_names(names, std, options))
     out.notes.insert(0, about)
     return out
 
