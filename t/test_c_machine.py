@@ -300,7 +300,10 @@ def test_for_and_do_loops(c):
       for (int i = 0; i < 4; i++) s += n;
       return s; }""")
     assert run(out, 3) == 12 and run(out, INT_MAX) == UNDEFINED
-    assert out.text.count("invariant") == 1 and "decreases 4 - i" in out.text
+    # the ranges of s and of the counter come first, then the user's invariant
+    assert invariants(out)[:2] == ["invariant -2147483648 <= s and s <= 2147483647",
+                                   "invariant -2147483648 <= i and i <= 2147483647"]
+    assert len(invariants(out)) == 3 and "decreases 4 - i" in out.text
     out = c("int f(int n) { int s = 0; /*@ loop variant n - s; */ do s++; while (s < n); return s; }")
     assert run(out, 3) == 3 and run(out, -5) == 1             # the body runs once before the first test
 
@@ -593,6 +596,42 @@ def test_std_reaches_every_preprocessor_run_and_is_written(monkeypatch, tmp_path
     assert about == "preprocessed by mycc 1.0 with -std=c17"
     runs = [x for x in seen if "-E" in x]
     assert len(runs) == 2 and all(x[:2] == ["mycc", "-pipe"] and "-std=c17" in x for x in runs)
+
+
+def fake_compiler(monkeypatch, syntax_exit, syntax_stderr, seen):
+    """A compiler that preprocesses to nothing and whose -fsyntax-only run has the given result."""
+    def fake(command, **kw):
+        seen.append(command)
+        if "-fsyntax-only" in command:
+            return c_machine.subprocess.CompletedProcess(command, syntax_exit, b"", syntax_stderr)
+        out = b"mycc 1.0\n" if "--version" in command else b""
+        return c_machine.subprocess.CompletedProcess(command, 0, out, b"")
+    monkeypatch.setenv("T_CC", "mycc -pipe")
+    monkeypatch.setattr(c_machine.subprocess, "run", fake)
+
+
+def test_a_file_the_compiler_rejects_is_refused_with_its_first_error(monkeypatch, tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0 }")
+    seen = []
+    fake_compiler(monkeypatch, 1, b"f.c:1:24: warning: a\nf.c:1:25: error: expected ';' before '}'\n"
+                  b"f.c:1:26: error: more\n", seen)
+    with pytest.raises(c_machine.Refused) as got:
+        c_machine.translate(path, "f")
+    assert got.value.reason == "does-not-compile"
+    assert got.value.detail == "f.c:1:25: error: expected ';' before '}'"
+    # the same wrapper and options as the other runs, after the two preprocessor runs (the version is not asked
+    # for once the file is refused)
+    runs = [x for x in seen if "-E" in x or "-fsyntax-only" in x]
+    assert [("-fsyntax-only" if "-fsyntax-only" in x else "-E") for x in runs] == ["-E", "-E", "-fsyntax-only"]
+    assert all(x[:2] == ["mycc", "-pipe"] for x in runs)
+
+
+def test_warnings_do_not_refuse_a_file_the_compiler_accepts(monkeypatch, tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0; }")
+    fake_compiler(monkeypatch, 0, b"f.c:1:5: warning: something\n", [])
+    assert c_machine.preprocess(path)[3] == "preprocessed by mycc 1.0 with the compiler's default -std"
 
 
 def test_command_line(monkeypatch, tmp_path, capsys):
@@ -1167,6 +1206,48 @@ def test_refused_with_structs(reason, source):
     assert got.value.reason == reason, str(got.value)
 
 
+@pytest.mark.skipif(compiler_refusal() is not None, reason="no C compiler for x86-64 Linux")
+def test_a_file_the_real_compiler_rejects_is_refused(tmp_path):
+    (tmp_path / "f.c").write_text("int f(int x) { return x +; }\n", newline="\n")
+    with pytest.raises(c_machine.Refused) as got:
+        c_machine.translate(tmp_path / "f.c", "f")
+    assert got.value.reason == "does-not-compile" and "error" in got.value.detail
+
+
+@pytest.mark.skipif(compiler_refusal() is not None, reason="no C compiler for x86-64 Linux")
+def test_a_warning_from_the_real_compiler_does_not_refuse(tmp_path):
+    (tmp_path / "f.c").write_text("#warning hello\nint f(int x) { return x; }\n", newline="\n")
+    assert "task f" in c_machine.translate(tmp_path / "f.c", "f").text
+
+
+@pytest.mark.skipif(compiler_refusal() is not None, reason="no C compiler for x86-64 Linux")
+def test_a_function_passed_to_a_macro_expanded_call_still_translates(tmp_path):
+    (tmp_path / "f.c").write_text("#define REG(x) apply((void *) (x))\nvoid apply(void *p);\n"
+                                  "/*@ requires 0 <= x <= 100; ensures \\result == x + 1; */\n"
+                                  "int f(int x) { return x + 1; }\nint g(void) { REG(f); return 0; }\n", newline="\n")
+    assert "task f" in c_machine.translate(tmp_path / "f.c", "f").text
+
+
+@pytest.mark.skipif(compiler_refusal() is not None, reason="no C compiler for x86-64 Linux")
+def test_the_system_headers_of_an_ordinary_file_do_not_refuse_it(tmp_path):
+    (tmp_path / "f.c").write_text("#include <stdlib.h>\n#include <stddef.h>\nvoid *my(size_t n);\n"
+                                  "/*@ requires n < 100; ensures \\result == n + 1; */\n"
+                                  "size_t f(size_t n) { return n + 1; }\n", newline="\n")
+    assert "task f" in c_machine.translate(tmp_path / "f.c", "f").text
+
+
+@pytest.mark.skipif(compiler_refusal() is not None, reason="no C compiler for x86-64 Linux")
+def test_an_annotated_typedef_of_a_system_header_refuses_a_mention(tmp_path):
+    sysdir = tmp_path / "sys"
+    sysdir.mkdir()
+    (sysdir / "h.h").write_text("typedef int F(int) __attribute__((noreturn));\n", newline="\n")
+    (tmp_path / "f.c").write_text("#include <h.h>\nF f;\n" + FUNCTION + "\n", newline="\n")
+    with pytest.raises(c_machine.Refused) as got:
+        # options are not given the Windows-to-WSL path rewrite, so the directory is named relative to the file
+        c_machine.translate(tmp_path / "f.c", "f", options=[f"-isystem{sysdir.name}"])
+    assert got.value.reason == "declaration-mismatch"
+
+
 # ------------------------------------------------------------ recorded preprocessor output
 # (sources, `-E`, `-E -C -dD` without its predefined macros but those used), cut to the lines that matter
 
@@ -1246,3 +1327,492 @@ RECORDED = {
          "int f(int x) { return x; }\n"],
     ),
 }
+
+
+# ------------------------------------------------------------ attributes of a function
+
+# Attributes that change nothing the function computes, in the spellings C code uses.
+ACCEPTED_ATTRIBUTES = ['visibility("default")', "unused", "used", "format(printf, 1, 2)", "noinline",
+                       "always_inline", "cold", "hot", "deprecated", 'deprecated("old")', "warn_unused_result",
+                       'no_sanitize("address")', "no_sanitize_address", "no_sanitize_undefined", "__noinline__",
+                       '__visibility__("hidden")', "__format__(printf, 1, 2)", "unused, cold"]
+# Attributes that can change what the function computes, a list with one such name or one unknown name, and
+# `nonnull`, which is left out on purpose.
+REFUSED_ATTRIBUTES = ["const", "__const__", "pure", "noreturn", "constructor", "destructor", 'alias("g")', "weak",
+                      'ifunc("g")', "naked", "malloc", "alloc_size(1)", 'optimize("wrapv")', 'target("sse")',
+                      "vector_size(16)", "mode(QI)", "packed", "aligned(8)", "cleanup(g)", 'section("x")',
+                      "nonnull(1)", "__nonnull__(1)", "__nonnull", "returns_nonnull", "unknown_name",
+                      "noinline, const", "unused, nonnull(1)", "cold junk"]
+
+
+@pytest.mark.parametrize("attribute", ACCEPTED_ATTRIBUTES)
+def test_a_function_attribute_that_changes_nothing_is_accepted(c, attribute):
+    out = c(f"__attribute__(({attribute})) int f(int x) {{ return x + 1; }}")
+    assert run(out, 41) == 42
+
+
+def test_function_attributes_stand_in_any_declaration_position(c):
+    assert run(c("static __attribute__((noinline)) int f(int x) { return x; }"), 3) == 3
+    assert run(c("int __attribute__((cold)) f(int x) { return x; }"), 4) == 4
+    assert run(c("int f(int x) __attribute__((unused)) { return x; }"), 5) == 5
+    assert run(c("int f(int x) __attribute__((hot));\nint f(int x) { return x; }"), 6) == 6
+
+
+@pytest.mark.parametrize("attribute", REFUSED_ATTRIBUTES)
+def test_a_function_attribute_outside_the_list_is_refused(attribute):
+    assert refusal(*pair(f"__attribute__(({attribute})) int f(int x) {{ return x; }}")) == "attribute"
+
+
+def test_an_attribute_without_its_double_parentheses_is_refused():
+    assert refusal(*pair("__attribute__(cold) int f(int x) { return x; }")) == "attribute"
+
+
+def test_the_short_spelling_of_the_attribute_keyword_is_checked_too(c):
+    assert run(c("__attribute((noinline)) int f(int x) { return x; }"), 1) == 1
+    assert refusal(*pair("__attribute((const)) int f(int x) { return x; }")) == "attribute"
+
+
+@pytest.mark.parametrize("source", [
+    "int f(int x __attribute__((unused))) { return x; }",
+    "int f(int x) { int y __attribute__((unused)) = x; return y; }",
+    "typedef int q __attribute__((unused)); int f(q x) { return x; }",
+    "static int g __attribute__((unused)) = 1; int f(int x) { return x + g; }",
+    "struct S { int a __attribute__((unused)); }; " + R + "int f(struct S *p) { return p->a; }",
+    "__attribute__((unused)) int f(int x) __attribute__((const)) { return x; }",
+    "int f(int x) __attribute__((unused)) __attribute__((const)) { return x; }",
+])
+def test_an_attribute_on_anything_but_a_function_is_refused(source):
+    assert refusal(*pair(source)) == "attribute"
+
+
+def test_an_attribute_after_a_star_belongs_to_the_pointer_and_is_refused(c):
+    assert refusal(*pair("int *__attribute__((unused)) f(int x) { return 0; }")) == "attribute"
+
+
+def test_double_brackets_are_refused_by_name(c):
+    assert refusal(*pair("[[nodiscard]] int f(int x) { return x; }")) == "attribute"
+    assert refusal(*pair("int f(int x) { [[maybe_unused]] int y = x; return y; }")) == "attribute"
+
+
+# ------------------------------------------------------------ pointer fields to const data
+
+def invariants(out):
+    return [line.strip() for line in out.text.splitlines() if line.strip().startswith("invariant")]
+
+
+def test_a_pointer_to_const_data_field_can_be_stored(c):
+    out = c("struct S { const char *a; };\n" + r"""/*@ requires \valid(p) && \valid_read(q) && \separated(p, q);
+    assigns p->a; ensures p->a == q->a; */ void f(struct S *p, struct S *q) { p->a = q->a; }""")
+    assert names(out) == ["p_a", "q_a"]
+    assert run(out, 0, 5) == 5
+    assert run(c("struct S { const char *a; };\n" + W + "void f(struct S *p) { p->a = 0; }"), 7) == 0
+
+
+def test_a_pointer_to_const_data_in_an_embedded_struct_can_be_stored(c):
+    out = c("struct S { struct { const char *a; }; };\n" + W + "void f(struct S *p) { p->a = 0; }")
+    assert run(out, 7) == 0
+
+
+CONST_POINTER_FIELD_STORES = [
+    ("struct S { char *const b; };", "p->b = 0;"),
+    ("struct S { const char *const c; };", "p->c = 0;"),
+    ("typedef char *cp;\nstruct S { const cp b; };", "p->b = 0;"),
+    ("struct S { struct { char *const b; }; };", "p->b = 0;"),
+    ("struct S { struct { char *const b; } in; };", "p->in.b = 0;"),
+    ("struct S { void (*const cb)(int); };", "p->cb = 0;"),
+]
+
+
+@pytest.mark.parametrize("struct,store", CONST_POINTER_FIELD_STORES,
+                         ids=[f"const-{i}" for i in range(len(CONST_POINTER_FIELD_STORES))])
+def test_a_const_pointer_field_cannot_be_stored(struct, store):
+    assert refusal(*pair(struct + "\n" + W + "void f(struct S *p) { %s }" % store)) == "const-write"
+
+
+def test_the_pointer_fields_of_a_const_struct_cannot_be_stored(c):
+    struct = "struct S { const char *a; char *b; };\n"
+    assert refusal(*pair(struct + W + "void f(const struct S *p) { p->a = 0; }")) == "const-write"
+    assert refusal(*pair(struct + W + "void f(const struct S *p) { p->b = 0; }")) == "const-write"
+    assert refusal(*pair(struct + "int f(const struct S s) { s.b = 0; return 0; }")) == "const-write"
+
+
+def test_pointer_to_const_data_is_not_copied_into_a_pointer_to_data(c):
+    source = "struct S { const char *a; char *b; };\n" + W + "void f(struct S *p) { p->b = p->a; }"
+    assert refusal(*pair(source)) == "pointer-type"
+
+
+# ------------------------------------------------------------ the declarations of one function agree
+
+def translation_reason(source):
+    try:
+        translate(*pair(source))
+    except c_machine.Refused as r:
+        return r.reason
+    return None
+
+
+AGREE_CONTRACT = r"/*@ requires \valid(p); assigns *p; ensures *p == 1; */ "
+STRUCT_CONTRACT = r"/*@ requires \valid(p); assigns p->x; ensures p->x == 1; */ "
+DISAGREE = [
+    # a pointer to const data is not a pointer to data, however the declarations are ordered
+    ("const int", AGREE_CONTRACT + "void f(const int *p);", "void f(int *p) { *p = 1; }"),
+    ("data int", AGREE_CONTRACT + "void f(int *p);", "void f(const int *p) { }"),
+    ("const struct", "struct S { int x; };\n" + STRUCT_CONTRACT + "void f(const struct S *p);",
+     "void f(struct S *p) { p->x = 1; }"),
+    ("const at the inner level", "void f(int *const *p);", "void f(int **p) { }"),
+    ("const at the third level", "void f(int *const **p);", "void f(int ***p) { }"),
+    ("const through a typedef", "typedef const int ci;\n" + AGREE_CONTRACT + "void f(ci *p);",
+     "void f(int *p) { *p = 1; }"),
+]
+AGREE = [
+    # a parameter's own const is not part of its type; const data agrees with const data
+    ("own const", AGREE_CONTRACT + "void f(int *const p);", "void f(int *p) { *p = 1; }"),
+    ("const data", AGREE_CONTRACT + "void f(const int *p);", "void f(const int *p) { }"),
+    ("const at the inner level", "void f(int *const *p);", "void f(int *const *q) { }"),
+    ("const through a typedef", "typedef const int ci;\n" + AGREE_CONTRACT + "void f(ci *p);",
+     "void f(const int *p) { }"),
+    ("typedef of a const pointer", "typedef int *ip;\n" + AGREE_CONTRACT + "void f(const ip p);",
+     "void f(int *p) { *p = 1; }"),
+]
+
+
+@pytest.mark.parametrize("name,decl,defn", DISAGREE, ids=[d[0] for d in DISAGREE])
+def test_declarations_that_disagree_in_the_pointed_to_type_are_refused(name, decl, defn):
+    assert translation_reason(decl + "\n" + defn) == "declaration-mismatch"       # prototype first
+    assert translation_reason(defn + "\n" + decl) == "declaration-mismatch"       # prototype after
+
+
+@pytest.mark.parametrize("name,decl,defn", AGREE, ids=[a[0] for a in AGREE])
+def test_declarations_that_agree_are_not_refused_for_their_types(name, decl, defn):
+    assert translation_reason(decl + "\n" + defn) != "declaration-mismatch"
+    assert translation_reason(defn + "\n" + decl) != "declaration-mismatch"
+
+
+def test_a_parameters_own_const_is_left_out_of_the_declarations(c):
+    for source in (AGREE_CONTRACT + "void f(int *const p);\nvoid f(int *p) { *p = 1; }",
+                   "void f(int *p) { *p = 1; }\n" + AGREE_CONTRACT + "void f(int *const p);"):
+        assert run(c(source)) == 1
+
+
+def test_pointers_to_functions_show_the_const_of_their_results(c):
+    fields = "struct S { const int *(*a)(void); int *(*b)(void); const int *(*d)(void); };\n" + W
+    assert refusal(*pair(fields + "void f(struct S *p) { p->b = p->a; }")) == "pointer-type"
+    assert translation_reason(fields + "void f(struct S *p) { p->a = p->d; }") is None
+
+
+# ------------------------------------------------------------ every mention of the function is accounted for
+
+FUNCTION = r"/*@ requires 0 <= x <= 100; ensures \result == x + 1; */ int f(int x) { return x + 1; }"
+UNACCOUNTED = [
+    ("a function typedef", "typedef int F(int);\nF f __attribute__((noreturn));\n"),
+    ("__typeof__", "__typeof__(int (int)) f __attribute__((noreturn));\n"),
+    ("a declaration in a body", "void g(void) { int f(int) __attribute__((noreturn)); }\n"),
+    ("_Noreturn on a typedef", "typedef int F(int);\n_Noreturn F f;\n"),
+    ("double brackets", "typedef int F(int);\n[[noreturn]] F f;\n"),
+    ("the attribute on the typedef", "typedef int F(int) __attribute__((noreturn)); F f;\n"),
+    ("a typedef built from a typedef with an attribute",
+     "typedef int F(int) __attribute__((noreturn));\ntypedef F G;\nG f;\n"),
+    ("a chain whose first link comes last", "typedef F G;\ntypedef int F(int) __attribute__((noreturn));\nG f;\n"),
+    ("typeof", "__typeof__(int (int)) f;\n"),
+    ("a double bracket", "typedef int F(int);\n[[maybe_unused]] F f;\n"),
+    ("a digraph double bracket", "typedef int F(int);\n<:<: maybe_unused :>:> F f;\n"),
+    ("a noreturn declaration inside a statement expression",
+     "void g(int a) { if (a) goto L; L: ; int b = ({ int f(int) __attribute__((noreturn)); 1; }); }\n"),
+    ("a noreturn declaration after a case label",
+     "void g(int a) { switch (a) { case 1: extern int f(int) __attribute__((noreturn)); } }\n"),
+    ("a noreturn declaration after a label", "void g(void) { goto L; L: extern int f(int) __attribute__((noreturn)); }\n"),
+]
+
+
+def test_a_noreturn_declaration_in_a_nested_block_is_refused(c):
+    # the reader refuses this function's own declarator first (a parenthesised parameter), which is refusal enough
+    source = "void g(int (*h)(int), int f) { { extern int f(int) __attribute__((noreturn)); } }\n" + FUNCTION
+    assert translation_reason(source) in ("declaration-mismatch", "declarator")
+# The same declarations inside another function's body: a declaration there is no less a declaration.
+UNACCOUNTED_IN_A_BODY = [
+    ("a function typedef", "typedef int F(int);\nvoid g(void) { F f __attribute__((noreturn)); }\n"),
+    ("__typeof__", "void g(void) { __typeof__(int (int)) f __attribute__((noreturn)); }\n"),
+    ("_Noreturn on a typedef", "typedef int F(int);\nvoid g(void) { _Noreturn F f; }\n"),
+    ("double brackets", "typedef int F(int);\nvoid g(void) { [[noreturn]] F f; }\n"),
+    ("the attribute on the typedef", "void g(void) { typedef int F(int) __attribute__((noreturn)); F f; }\n"),
+    ("typedef not first", "int typedef F(int) __attribute__((noreturn));\nvoid g(void) { extern F f; }\n"),
+    ("typedef name in parentheses", "typedef int (F)(int) __attribute__((noreturn));\nvoid g(void) { extern F f; }\n"),
+    ("second typedef name", "typedef int F(int) __attribute__((noreturn)), (G)(int);\nvoid g(void) { extern G f; }\n"),
+    ("typedef after a braced type",
+     "typedef enum { A } F(int) __attribute__((noreturn));\nvoid g(void) { extern F f; }\n"),
+]
+
+
+@pytest.mark.parametrize("name,decl", UNACCOUNTED_IN_A_BODY, ids=[u[0] for u in UNACCOUNTED_IN_A_BODY])
+def test_a_declaration_of_the_name_inside_a_body_refuses_the_function(name, decl):
+    assert translation_reason(decl + FUNCTION) == "declaration-mismatch"
+
+
+# Uses of the name are not mentions the reader must read: taking the address, a table of addresses, an argument.
+USES = [
+    "int (*p)(int) = f;\n",
+    "int (*p)(int) = &f;\n",
+    "static int (*tbl[])(int) = { f };\n",
+    "int g(void) { int (*p)(int) = &f; return p == f; }\n",
+    "int g(void) { int (*p)(int); p = f; return 0; }\n",
+    "void apply(void *p);\nint g(void) { apply((void *) f); return 0; }\n",
+]
+
+
+@pytest.mark.parametrize("use", USES, ids=[f"use-{i}" for i in range(len(USES))])
+def test_a_use_of_the_name_still_translates(use):
+    assert translation_reason(use + FUNCTION) is None
+
+
+def test_a_declarator_list_whose_second_name_is_read_as_its_declaration_translates(c):
+    # the initializer's `f` is a use; the second declarator is a function declaration, which the reader reads
+    assert translation_reason("int g(void *);\nint a = g(f), f(int);\n" + FUNCTION) is None
+
+
+def test_a_parenthesised_file_scope_declarator_of_the_name_is_refused_by_the_reader(c):
+    assert refusal(*pair("typedef int T;\nT (f);\n" + FUNCTION)) == "declarator"
+
+
+def test_the_reasons_of_the_function_itself_come_before_any_mention(c):
+    # a declaration this reader cannot account for, and a function that is refused for its own reason
+    source = "typedef int F(int);\nF f;\nint f(int x) { goto L; L: return x; }\n"
+    assert refusal(*pair(source)) == "goto"
+
+
+OK_MENTIONS = [
+    # a struct member, a table of addresses, a call, a parenthesised call
+    "struct Q { int f; } z; int w(struct Q *p) { p->f = 1; return p->f; }\n"
+    "int (*tab[])(int) = { f, &f };\nint u(void) { return f(1) + (f)(2); }\n",
+    "int u(void) { int s = 0; if (f(1)) s = f(2); while (f(3) > 9) s++; return s ? f(1) : f(2); }\n",
+    "typedef int F(int);\nF f;\n",                                     # a plain typedef: a declaration adds nothing
+    "typedef int F(int);\ntypedef F G;\nG f;\n",                        # a chain of plain typedefs
+    "int f(int);\nint u(void) { int f(int); return f(1); }\n",         # a redeclaration adds nothing
+    "__attribute__((noinline)) int h(int x) { return x; }\n",          # an attribute on another function
+    "int k(void) { return f(1); }\n__attribute__((noinline)) int h(int x) { return x; }\n",  # a mention, and an
+    # attribute in another item: the annotation must be in the same item as the mention
+]
+
+
+@pytest.mark.parametrize("extra", OK_MENTIONS, ids=[f"ok-{i}" for i in range(len(OK_MENTIONS))])
+def test_a_mention_that_adds_no_annotation_is_accepted(extra):
+    assert translation_reason(FUNCTION + "\n" + extra) is None
+
+
+@pytest.mark.parametrize("name,decl", UNACCOUNTED, ids=[u[0] for u in UNACCOUNTED])
+def test_a_mention_the_reader_does_not_account_for_refuses_the_function(name, decl):
+    assert translation_reason(decl + FUNCTION) == "declaration-mismatch"
+
+
+ORDINARY = [
+    "int g(int y) { int z = f(y); return f(z) + 1; }",
+    "static int h(int x) { return f(x) * 2; }",
+    "struct S { int f; };\nint g(struct S *p) { return p->f; }",
+    "struct S { int f; } s;\nint g(void) { s.f = 1; return s.f; }",
+    "int g(int f) { return f; }",
+    "int g(int y) { int f = y; return f; }",
+    "int g(int y) { if (y) { int f = 2; return f; } return f(y); }",
+    "int g(int y) { int f; f = y; return f; }",
+    "int g(int y) { f: return f(y); }",
+    "int g(int y) { return sizeof(f(y)); }",
+]
+
+
+@pytest.mark.parametrize("source", ORDINARY, ids=[f"ordinary-{i}" for i in range(len(ORDINARY))])
+def test_ordinary_mentions_of_the_name_still_translate(source):
+    assert translation_reason(FUNCTION + "\n" + source) is None
+
+
+ASSEMBLY = [
+    ("at file scope", 'asm(".set q, 1");\n'),
+    ("in a body", 'int g(int x) { __asm__(""); return x; }\n'),
+    ("as a label on a declaration", 'int g(int x) __asm__("f");\n'),
+]
+
+
+@pytest.mark.parametrize("name,decl", ASSEMBLY, ids=[a[0] for a in ASSEMBLY])
+def test_assembly_anywhere_in_the_file_is_refused(name, decl):
+    assert translation_reason(decl + FUNCTION) == "inline-assembly"
+
+
+@pytest.mark.parametrize("source", [
+    "int g(void), __attribute__((cold)) f(int x);\nint f(int x) { return x; }",     # after a comma
+    "struct T { int a; };\nstruct __attribute__((cold)) T f(int x);\nint f(int x) { return x; }",  # after a tag
+    "__attribute__((format(printf, 1, 2) const)) int f(int x) { return x; }",          # two items in one
+    "__attribute__(cold) int f(int x) { return x; }",                                   # one pair of parentheses
+    "__attribute__(a(b)) int f(int x) { return x; }",                                   # not two pairs around the list
+])
+def test_attribute_lists_that_are_not_one_plain_list_are_refused(source):
+    assert refusal(*pair(source)) == "attribute"
+
+
+def test_an_out_pointer_assigned_in_a_loop_keeps_its_range(c):
+    out = c(r"""/*@ requires \valid(o); assigns *o; */
+    void f(unsigned char *o, int n) { int i = 0; *o = 0;
+      /*@ loop invariant i <= n; loop assigns i, *o; loop variant n - i; */
+      while (i < n) { *o = *o + 1; i++; } }""")
+    assert invariants(out)[0] == "invariant 0 <= o and o <= 255"
+
+
+def test_a_variable_assigned_only_in_a_nested_loop_keeps_the_outer_loops_range(c):
+    out = c(r"""int f(int n) { int k = 0; int i = 0;
+      /*@ loop variant n - i; */
+      while (i < n) { /*@ loop variant 3 - k; */ while (k < 3) k++; i++; }
+      return k; }""")
+    k = "invariant -2147483648 <= k and k <= 2147483647"
+    assert invariants(out)[:2] == [k, "invariant -2147483648 <= i and i <= 2147483647"]
+
+
+def test_const_pointer_parameter_with_valid_read_is_refused(c):
+    source = r"""/*@ requires \valid_read(a + (0..n-1)); ensures \result == 0; */ int f(int *const a, int n) { return 0; }"""
+    assert refusal(*pair(source)) == "pointer"
+
+
+def test_a_const_struct_pointer_parameter_stays_writable(c):
+    source = "struct S { int x; };\n" + r"""/*@ requires \valid(p); assigns p->x; ensures p->x == 1; */
+    void f(struct S *const p) { p->x = 1; }"""
+    assert run(c(source), 0) == 1
+
+
+def test_const_below_the_first_pointer_level_refuses_a_copy(c):
+    source = "struct S { int *const *e; int **g; };\n" + r"""/*@ requires \valid(p); assigns p->e; */
+    void f(struct S *p) { p->e = p->g; }"""
+    assert refusal(*pair(source)) == "pointer-type"
+
+
+# the compiler's own checks, the file, and the options of the compiler command
+
+def test_the_syntax_check_gets_the_arguments_of_the_other_runs(monkeypatch, tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0; }")
+    seen = []
+    fake_compiler(monkeypatch, 0, b"", seen)
+    c_machine.preprocess(path, includes=[tmp_path], defines=["X=1"], std="c17", options=["-DY"])
+    runs = [x for x in seen if "-E" in x or "-fsyntax-only" in x]
+    assert len(runs) == 3 and "-fsyntax-only" in runs[2]
+
+    def arguments(command):
+        return [w for w in command if w.startswith(("-I", "-D", "-std"))]
+    assert arguments(runs[2]) == arguments(runs[0]) == arguments(runs[1]) and "-std=c17" in arguments(runs[2])
+
+
+def test_a_precompiled_header_the_compiler_uses_is_refused(monkeypatch, tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0; }")
+
+    def fake(command, **kw):
+        out = b'#pragma GCC pch_preprocess "pch.h.gch"\n' if "-E" in command else b""
+        return c_machine.subprocess.CompletedProcess(command, 0, out, b"")
+    monkeypatch.setenv("T_CC", "gcc")
+    monkeypatch.setattr(c_machine.subprocess, "run", fake)
+    with pytest.raises(c_machine.Refused) as got:
+        c_machine.preprocess(path)
+    assert got.value.reason == "precompiled-header"
+
+
+def test_a_pch_pragma_in_the_preprocessor_output_is_refused_by_the_reader(c):
+    assert refusal(*pair('#pragma GCC pch_preprocess "x.gch"\nint f(int x) { return x; }')) == "precompiled-header"
+
+
+def test_the_pch_option_goes_to_gcc_only(monkeypatch, tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0; }")
+    for name, expected in (("gcc", True), ("mycc", False)):
+        seen = []
+        fake_compiler(monkeypatch, 0, b"", seen)
+        monkeypatch.setenv("T_CC", name)
+        c_machine.preprocess(path)
+        assert all(("-fpch-preprocess" in x) == expected for x in seen if "-E" in x), name
+
+
+def test_only_a_c_file_is_accepted(tmp_path):
+    for name in ("f.h", "f.cpp", "f.cc"):
+        (tmp_path / name).write_text("int f(void) { return 0; }")
+        with pytest.raises(c_machine.Refused) as got:
+            c_machine.translate(tmp_path / name, "f")
+        assert got.value.reason == "not-c", name
+
+
+@pytest.mark.parametrize("mode", ["-E", "-S", "-c", "-M", "-MM", "-x", "-xc", "-fsyntax-only"])
+def test_a_mode_option_in_the_compiler_command_is_refused(monkeypatch, tmp_path, mode):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0; }")
+    monkeypatch.setenv("T_CC", f"mycc {mode}")
+    with pytest.raises(c_machine.Refused, match="compiler-option"):
+        c_machine.preprocess(path)
+
+
+def test_std_in_the_compiler_command_is_named_in_the_note(monkeypatch, tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(void) { return 0; }")
+    fake_compiler(monkeypatch, 0, b"", [])
+    monkeypatch.setenv("T_CC", "mycc -std=c99")
+    about = c_machine.preprocess(path)[3]
+    assert about == "preprocessed by mycc 1.0 with -std=c99 from the compiler command"
+
+
+def test_a_gch_beside_a_file_read_is_refused_by_the_check_itself(monkeypatch, tmp_path):
+    (tmp_path / "h.h").write_text("typedef int T;\n")
+    (tmp_path / "h.h.gch").mkdir()
+    (tmp_path / "f.c").write_text('#include "h.h"\n')
+
+    def fake(command, **kw):
+        out = b"mycc 1.0\n" if "--version" in command else b'# 1 "h.h"\n' if "-C" in command else b""
+        return c_machine.subprocess.CompletedProcess(command, 0, out, b"")
+    monkeypatch.setenv("T_CC", "mycc")
+    monkeypatch.setattr(c_machine.subprocess, "run", fake)
+    with pytest.raises(c_machine.Refused) as got:
+        c_machine.preprocess(tmp_path / "f.c")
+    assert got.value.reason == "precompiled-header"
+
+
+@pytest.mark.skipif(compiler_refusal() is not None, reason="no C compiler for x86-64 Linux")
+def test_a_gch_beside_an_included_header_is_refused(tmp_path):
+    (tmp_path / "h.h").write_text("typedef int T;\n")
+    (tmp_path / "h.h.gch").mkdir()
+    (tmp_path / "f.c").write_text('#include "h.h"\nint f(int x) { return x; }\n', newline="\n")
+    with pytest.raises(c_machine.Refused) as got:
+        c_machine.translate(tmp_path / "f.c", "f")
+    assert got.value.reason == "precompiled-header"
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "h.h").write_text("typedef int T;\n")
+    (other / "f.c").write_text('#include "h.h"\nint f(int x) { return x; }\n', newline="\n")
+    assert "task f" in c_machine.translate(other / "f.c", "f").text
+
+
+# ------------------------------------------------------------ loops keep the range of what they assign
+
+def test_a_loop_keeps_the_range_of_the_integer_it_assigns(c):
+    out = c("int f(int n) { int i = 0; /*@ loop invariant i <= n; loop variant n - i; */ while (i < n) i++; "
+            "return i; }")
+    assert invariants(out) == ["invariant -2147483648 <= i and i <= 2147483647", "invariant i <= n"]
+
+
+def test_ranges_come_before_the_users_invariants_and_cover_fields_parameters_and_bool(c):
+    out = c("struct S { unsigned char b; };\n" + W + "unsigned char f(struct S *p, unsigned char k, _Bool z) {"
+            " /*@ loop invariant k <= 255; loop assigns p->b, k, z; loop variant 255 - k; */"
+            " while (k < 255) { k++; p->b++; z = !z; } return k; }")
+    assert invariants(out) == ["invariant 0 <= k_1 and k_1 <= 255", "invariant 0 <= z_1 and z_1 <= 1",
+                               "invariant 0 <= p_b_1 and p_b_1 <= 255", "invariant k_1 <= 255"]
+
+
+def test_a_variable_assigned_before_it_is_assigned_gets_no_range(c):
+    out = c("int f(int n) { int i; /*@ loop variant n; */ while (n > 0) { i = 1; return i; } return 0; }")
+    assert invariants(out) == []
+
+
+def test_a_variable_the_loop_does_not_assign_gets_no_range(c):
+    out = c("int f(int n) { unsigned char zz = 3; /*@ loop variant n; */ while (n > 0) n--; return zz + n; }")
+    assert invariants(out) == ["invariant -2147483648 <= n_1 and n_1 <= 2147483647"]
+
+
+def test_a_pointer_field_the_loop_assigns_gets_no_range(c):
+    out = c("struct S { int *a; };\n" + W + "void f(struct S *p, int k) { /*@ loop assigns p->a, k; loop variant k; */"
+            " while (k > 0) { p->a = 0; k--; } }")
+    assert invariants(out) == ["invariant -2147483648 <= k_1 and k_1 <= 2147483647"]
+
+
+def test_a_loop_counter_declared_in_the_for_is_ranged(c):
+    out = c("unsigned f(unsigned n) { unsigned s = 0; /*@ loop variant n - i; */"
+            " for (unsigned i = 0; i < n; i++) s += i; return s; }")
+    assert invariants(out) == ["invariant 0 <= s and s <= 4294967295", "invariant 0 <= i and i <= 4294967295"]
