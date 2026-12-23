@@ -517,25 +517,51 @@ ADA_KEYWORDS = {
     "range", "record", "rem", "renames", "requeue", "return", "reverse", "select", "separate", "some", "subtype", "synchronized",
     "tagged", "task", "terminate", "then", "type", "until", "use", "when", "while", "with", "xor", "true", "false",
     "pre", "post", "ghost", "assert", "contract_cases", "initial_condition", "loop_invariant", "loop_variant",
-    "subprogram_variant", "with", "is", "return", "result", "old", "all", "first", "last", "length", "val", "value"}
+    "subprogram_variant", "with", "is", "return"}
 
 
-# The names the lowering writes that stay unreserved, each with its reason. Reserving one renames every user identifier
-# of that spelling, and each of these is an identifier of a committed task that lowers to the same text today.
+# The lowering's own names that stay unreserved, each with its reason. Reserving one renames a user identifier of that
+# spelling in a committed task, and the result is a changed text with no gain in a name the lowering can take.
 NOT_RESERVED = {
-    "next": "a return name of ring_push.t",
-    "sequence": "a datatype field name in the px4 flight tasks",
-    "w_1": "a name the package generates for its iterable instance: a method so named is refused by name (the package's own clash check)",
-    "w_2": "as w_1",
-    "w_1_state": "as w_1",
-    "w_2_state": "as w_1",
-    "a": "generated formal names of the lowering, used as identifiers by committed tasks (18 of them)",
-    "b": "as a: 13 committed tasks",
-    "c": "as a: 6 committed tasks",
-    "v": "as a: 9 committed tasks",
-    "lo": "as a: 5 committed tasks",
-    "hi": "as a: 5 committed tasks",
+    "next": "the lowering writes Next for an iterator; ring_push.t has a return named next, and reserving Next would "
+            "rename it (a changed text in a task with no float)",
 }
+
+# SPARK's aspect and pragma words, which the lowering writes as words of its own language, not as names.
+SPARK_WORDS = {
+    "annotate", "gnatprove", "unhide_info", "expression_function_body", "global", "depends", "import", "export",
+    "assume", "loop_invariant", "loop_variant", "subprogram_variant", "predicate", "spark_mode", "decreases",
+    "refined_post", "relaxed_initialization", "proof_in", "ada_2022", "aspect", "contract_cases", "initial_condition"}
+
+
+def _bare_identifiers(src: str) -> set:
+    """The identifiers an Ada text uses bare: not part of a qualified name, not an attribute, not a digit's exponent,
+    and not inside a comment or a string."""
+    import re
+    body = re.sub(r"--[^\n]*", " ", src)
+    body = re.sub(r'"[^"\n]*"', '""', body)
+    out = set()
+    for m in re.finditer(r"[A-Za-z][A-Za-z0-9_]*", body):
+        before = body[m.start() - 1] if m.start() > 0 else " "
+        after = body[m.end()] if m.end() < len(body) else " "
+        if before in "0123456789._'" or after == ".":
+            continue
+        out.add(m.group())
+    return out
+
+
+def _defined_names(src: str) -> set:
+    """The names the text declares itself: a function, type, subtype, package, constant or generic name, a parameter,
+    component or constant name before a colon, and a bound variable of a quantifier."""
+    import re
+    out = set(re.findall(r"\b(?:function|procedure|type|subtype|package|constant|generic)\s+([A-Za-z][A-Za-z0-9_]*)",
+                         src, re.I))
+    for group in re.findall(r"((?:[A-Za-z][A-Za-z0-9_]*\s*,\s*)*[A-Za-z][A-Za-z0-9_]*)\s*:(?!=)", src):
+        out |= {n.strip() for n in group.split(",")}
+    out |= set(re.findall(r"\bfor\s+(?:all\s+|some\s+)?([A-Za-z][A-Za-z0-9_]*)\s+(?:in|of)\b", src, re.I))
+    # the formal a named association sets, as in Iterable with First => R_First: a name of the library's own formals
+    out |= set(re.findall(r"([A-Za-z][A-Za-z0-9_]*)\s*=>", src))
+    return {n.lower() for n in out}
 
 
 def task_declared_names(node, out: set) -> set:
@@ -553,29 +579,35 @@ def task_declared_names(node, out: set) -> set:
 
 
 def test_identifiers_the_lowering_writes_are_reserved_or_keywords():
-    import re
+    """Over every task under t/tasks: each identifier the SPARK text uses bare, that the text does not define and the
+    task does not declare, is an Ada or SPARK word or a reserved name, so no task's own name can take it."""
     import lower_spark as ls
     import names as t_names
-    reserved = {r.lower() for r in ls.RESERVED} | {k.lower() for k in t_names.KEYWORDS["spark"]}
-    sample = sorted((HERE / "tasks").glob("*.t"))
-    floats = [p for p in sample if re.search(r"\bfloat", p.read_text(encoding="utf-8"))]
-    chosen = list(dict.fromkeys(floats + sample[::40]))
+    reserved = ({r.lower() for r in ls.RESERVED} | {k.lower() for k in t_names.KEYWORDS["spark"]}
+                | ADA_KEYWORDS | SPARK_WORDS)
     unexplained: dict = {}
-    for path in chosen:
+    checked = refused = 0
+    for path in sorted((HERE / "tasks").rglob("*.t")):
         task = tasks_io.load_task(str(path))
         try:
             src = tlib.lower(task, "spark")
         except (NotImplementedError, ValueError):
+            refused += 1          # a task with no SPARK text: nothing for the sweep to read
             continue
+        checked += 1
         task_names = task_declared_names(task, set())
-        task_names |= {"t_" + n for n in task_names}      # the lowering's own spelling of the task's name
-        body = re.sub(r"--[^\n]*", " ", src)
-        # an identifier is not a digit's exponent (0.0E0) or part of a longer word
-        for word in set(re.findall(r"(?<![0-9A-Za-z_])[A-Za-z][A-Za-z0-9_]*", body)):
+        for d in task.get("datatypes", []) or []:          # a constructor's name as the lowering spells it
+            for c in d.get("ctors", []) or []:
+                task_names.add(f"dt_{d['name']}_{c['name']}".lower())
+        task_names |= {"t_" + n for n in task_names} | {"dt_" + n for n in task_names}   # the lowering's prefixes
+        defined = _defined_names(src)
+        for word in _bare_identifiers(src):
             w = word.lower()
-            if w in reserved or w in ADA_KEYWORDS or w in task_names or w in NOT_RESERVED:
+            if w in reserved or w in defined or w in task_names or w in NOT_RESERVED:
                 continue
             unexplained.setdefault(word, path.name)
+    print(f"sweep: {checked} tasks lowered in SPARK, {refused} refused by name, of {checked + refused}")
+    ok(checked > 0, "the sweep read at least one lowering")
     ok(not unexplained, f"Ada identifiers the task does not declare, not reserved: {unexplained}")
 
 

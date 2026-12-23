@@ -1611,7 +1611,17 @@ RESERVED = frozenset((
     "Ada", "Numerics", "Big_Numbers", "Big_Integers", "Ada_2022", "SPARK_Mode",
     "Containers", "Functional", "Iterable", "Element_Type", "Has_Element", "Infinite_Sequences", "Get",
     "Big_Reals", "Big_Real", "To_Big_Real", "Long_Long_Long_Integer", "SPARK", "Decreases",
-    "Ce_Int", "Ce_Num", "F_Ce"))
+    "Ce_Int", "Ce_Num", "F_Ce",
+    # The names the emitted text uses bare from Ada's big-number packages and from package Standard. A task's own
+    # function, parameter or type of one of these names would hide the library's entity or be hidden by a use clause.
+    "Big_Integer", "Valid_Big_Integer", "Big_Positive", "Big_Natural", "Is_Valid", "To_Big_Integer", "To_Integer",
+    "In_Range", "Signed_Conversions", "Unsigned_Conversions", "To_String", "From_String", "From_Universal_Image",
+    "Put_Image", "Min", "Max", "Greatest_Common_Divisor", "Big_Real", "Valid_Big_Real", "Numerator", "Denominator",
+    "To_Big_Real", "To_Real", "Float_Conversions", "Fixed_Conversions", "To_Quotient_String", "From_Quotient_String",
+    "Boolean", "True", "False", "Integer", "Natural", "Positive", "Float", "Long_Float", "Short_Float",
+    "Long_Long_Float", "Short_Integer", "Long_Integer", "Long_Long_Integer", "Long_Long_Long_Integer",
+    "Short_Short_Integer", "Character", "Wide_Character", "Wide_Wide_Character", "String", "Wide_String",
+    "Wide_Wide_String", "Duration", "ASCII", "Constraint_Error", "Program_Error", "Storage_Error", "Tasking_Error"))
 
 # The counterexample instance (header). The window is above 2^31 so that a
 # lowering which had silently kept a 32-bit model would be caught by the
