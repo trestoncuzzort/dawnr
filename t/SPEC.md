@@ -2997,13 +2997,18 @@ and the two sizes never mix.
   and a float32 argument must be a binary32 value; a double that is not one is refused as an input.
 - **SPARK:** `Float`, the 32-bit IEEE type that GNAT has in Standard, as `Long_Float` is the 64-bit one (no
   `with`-clause needed; `Interfaces.IEEE_Float_32` was the other choice). A literal is written as the exact decimal
-  value of its binary32, so no rounding is left to the compiler. SPARK computes static expressions exactly, so a
-  float32 expression made of literals alone is worked out by t, rounded once, and written as its literal. `Float'Min`
-  and `Float'Max` are used. `sqrt`, `real(f)`, and a run-time `float32(n)` or `float(n)` refuse by name.
+  value of its binary32, written through the identity function `T_F32` (and `T_F64` for binary64), so that the
+  literal is not a static expression: SPARK computes static expressions exactly, with no overflow check, and a
+  literal written bare would let an operation on literals fold with no rounding. Each identity function is declared
+  only in a text that calls it. `Float'Min` and `Float'Max` are used. `sqrt`, `real(f)`, and a run-time `float32(n)`
+  or `float(n)` of an int refuse by name. A sequence, set, map or comprehension with a float element refuses by name
+  in both kernels, and a float in a declared sequence type does too.
 - **Frama-C:** C's `float`. ACSL computes on reals, so every float32 operation in a specification is written with its
   rounding made explicit, `((float)(a op b))`. In code the operation is C's own `float` operation (both operands are
   `float`, so C does not widen them to `double`), preceded by `\is_finite` of the rounded value and a nonzero divisor.
   A literal in code carries the `f` suffix for the same reason. Each float32 parameter is `requires \is_finite(p)`.
+  A spec function's float parameter keeps its C type (`double` or `float`), and a node whose type the lowering cannot
+  read, with a float inside it, refuses by name instead of being typed int or bool.
 - **Conversions between the sizes at run time:** `float(f)` of a float32 is exact and owes nothing; `float32(d)` of
   a float rounds once and owes a finite result. Both lower in SPARK (`Long_Float (F)`, and `Float (D)` with its range
   check) and in Frama-C (an explicit cast, `((double)(f))` and `((float)(d))`, with `\is_finite` for the second).

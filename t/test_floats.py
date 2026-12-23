@@ -99,7 +99,7 @@ def test_spark():
     ok("function F (X : Long_Float; K : Long_Float; Lim : Long_Float) return Long_Float" in src, "Long_Float")
     ok("Long_Float'(1.000E3)" in src and "Long_Float'(0.0E0)" in src, "exact literals")
     import lower_spark
-    ok(lower_spark._float_lit(0.1) == "Long_Float'(1.000000000000000055511151231257827021181583404541015625E-1)",
+    ok(lower_spark._float_lit(0.1) == "T_F64 (Long_Float'(1.000000000000000055511151231257827021181583404541015625E-1))",
        "0.1 as the double it is")
     for body in ("r := sqrt(x);", "r := float(n);"):
         try:
@@ -295,7 +295,7 @@ def test_float32_spark():
     src = tlib.lower(f32_task("x: float32, k: float32", "float32", "r := x * k;"), "spark")
     ok("Float" in src and "Long_Float" not in src, "the 32-bit Float, not Long_Float")
     import lower_spark
-    ok(lower_spark._float_lit(X01, "float32") == "Float'(1.00000001490116119384765625E-1)",
+    ok(lower_spark._float_lit(X01, "float32") == "T_F32 (Float'(1.00000001490116119384765625E-1))",
        f"0.1f as its exact decimal: {lower_spark._float_lit(X01, 'float32')}")
     for params, ret, body in (("x: float32", "float32", "r := sqrt(x);"),
                               ("x: float32, n: int", "float32", "r := float32(n);"),
@@ -401,6 +401,165 @@ def test_the_frama_c_budget_follows_the_c_float_type():
     ok(fc.budget_for_text("/* float */ int x;\n") == fc.DEFAULT_STEPS, "float in a block comment does not count")
     ok(fc.budget_for_text("const char *s = \"float\";\n") == fc.DEFAULT_STEPS, "float in a string does not count")
     ok(fc.budget_for_text("int x;\n") == fc.DEFAULT_STEPS, "an int program keeps the default budget")
+
+
+# Class 1: SPARK computes a static expression exactly, so every float literal is written as a call to a function
+# that is not static, and only the call is written. The two sizes each have one.
+def test_spark_every_float_literal_is_a_call_to_a_non_static_function():
+    import re
+    t = task_of("", "bool", "var a: float32 := float32(16777216); r := a + float32(1) != float32(16777216);")
+    ok(check_wf.check_wf(t) == [], "the static-expression task is well-typed")
+    src = tlib.lower(t, "spark")
+    ok("function T_F32 (T_Arg : Float) return Float is (T_Arg);" in src, "the binary32 call is declared when used")
+    lits = [m.start() for m in re.finditer(r"Float'\(", src)]
+    ok(lits and all(src[:i].endswith("T_F32 (") for i in lits), "every binary32 literal is written inside T_F32")
+    t = task_of("", "float", "var a: float := float(16777216); r := a + float(1);")
+    src = tlib.lower(t, "spark")
+    ok("function T_F64 (T_Arg : Long_Float) return Long_Float is (T_Arg);" in src, "the binary64 call is declared when used")
+    lits = [m.start() for m in re.finditer(r"Long_Float'\(", src)]
+    ok(lits and all(src[:i].endswith("T_F64 (") for i in lits), "every binary64 literal is written inside T_F64")
+
+
+def test_spark_an_overflowing_literal_expression_refuses_by_name():
+    t = f32_task("", "float32", "r := float32(10000000000000000000000000000000000000000) * float32(2);")
+    try:
+        tlib.lower(t, "spark")
+        ok(False, "an overflowing literal expression refuses")
+    except NotImplementedError as e:
+        ok("float32" in str(e), f"an overflowing literal expression refuses by name: {e}")
+
+
+# Class 2: the Frama-C type of a node is its float size when it has one, and a node whose type cannot be known with a
+# float inside it refuses by name rather than being typed int or bool.
+def test_frama_c_types_arithmetic_over_floats_by_its_operands():
+    import lower_framac as lf
+    env = {"x": "float32", "y": "float32", "z": "float32"}
+    node = {"op": "*", "args": [{"op": "+", "args": [{"var": "x"}, {"var": "y"}]}, {"var": "z"}]}
+    ok(lf.typ(node, env, {}) == "float32", "(x + y) * z is float32")
+    ok(lf.typ({"op": "+", "args": [{"var": "x"}, {"var": "y"}]}, env, {}) == "float32", "x + y is float32")
+    src = tlib.lower(f32_task("x: float32, y: float32, z: float32", "float32", "r := (x + y) * z;"), "framac")
+    ok(src.count("((float)(") >= 2, "both roundings of (x + y) * z are written in the Frama-C text")
+
+
+def test_frama_c_an_untyped_node_over_a_float_refuses_by_name():
+    import lower_framac as lf
+    env = {"x": "float32"}
+    try:
+        lf.typ({"op": "unknown_node", "args": [{"var": "x"}]}, env, {})
+        ok(False, "a node of unknown type over a float refuses")
+    except NotImplementedError as e:
+        ok("float" in str(e), f"a node of unknown type over a float refuses by name: {e}")
+
+
+def test_frama_c_a_spec_function_float_parameter_keeps_its_c_type():
+    t = surface.parse("t 1\ntask fl(x: float32) returns (r: int)\n  ensures r == g(x)\n"
+                      "spec fun g(x: float32): int = if x == x then 1 else 0\n{\n  r := g(x);\n}\n")
+    src = tlib.lower(t, "framac")
+    ok("(float x)" in src and "(integer x)" not in src, "a float32 parameter of a spec function is a C float")
+    ok("int g_c(float x)" in src, "the executable form of the spec function takes the same C float")
+
+
+def test_hand_back_sees_through_index_and_tuple_projection():
+    t = f32_task("x: float32, y: float32", "float32", "r := [x, y][0] + (y, x).0;")
+    src, fn = to_python.translate(t)
+    ns: dict = {}
+    exec(compile(src, "<hand-back>", "exec"), ns)
+    got = ns[fn](16777216.0, 1.0)
+    ok(got == 16777216.0, f"[x, y][0] + (y, x).0 at 2^24 and 1 is 2^24 as a binary32: {got!r}")
+
+
+def test_hand_back_gives_a_self_call_the_size_of_the_result():
+    t = surface.parse("t 1\ntask g(n: int) returns (r: float32)\n  requires n >= 0\n  ensures true\n  decreases n\n{\n"
+                      "  if n <= 1 { if n == 0 { r := float32(1); } else { r := float32(16777216); } }\n"
+                      "  else { r := g(n - 1) + g(n - 2); }\n}\n")
+    src, fn = to_python.translate(t)
+    ns: dict = {}
+    exec(compile(src, "<hand-back>", "exec"), ns)
+    ok(ns[fn](2) == 16777216.0, "2^24 + 1 of two self calls is 2^24 as a binary32")
+
+
+# Class 3: a sequence with a float element is refused by name in both kernels.
+def test_float_elements_in_sequences_refuse_by_name_in_both_kernels():
+    t = f32_task("x: float32", "float32", "r := [x][0];")
+    ok(check_wf.check_wf(t) == [], "a sequence of floats is well-typed")
+    for kernel in ("spark", "framac"):
+        try:
+            tlib.lower(t, kernel)
+            ok(False, f"a float element refuses in {kernel}")
+        except NotImplementedError as e:
+            ok("float" in str(e), f"a float element refuses in {kernel} by name: {e}")
+
+
+# Class 4: a name the lowering writes must be reserved, so that a task's own name can never take it. The identifiers of
+# the Ada text that the task does not declare must be Ada keywords or reserved names.
+ADA_KEYWORDS = {
+    "abort", "abs", "abstract", "accept", "access", "aliased", "all", "and", "array", "at", "begin", "body", "case",
+    "constant", "declare", "delay", "delta", "digits", "do", "else", "elsif", "end", "entry", "exception", "exit", "for",
+    "function", "generic", "goto", "if", "in", "interface", "is", "limited", "loop", "mod", "new", "not", "null", "of",
+    "or", "others", "out", "overriding", "package", "parallel", "pragma", "private", "procedure", "protected", "raise",
+    "range", "record", "rem", "renames", "requeue", "return", "reverse", "select", "separate", "some", "subtype", "synchronized",
+    "tagged", "task", "terminate", "then", "type", "until", "use", "when", "while", "with", "xor", "true", "false",
+    "pre", "post", "ghost", "assert", "contract_cases", "initial_condition", "loop_invariant", "loop_variant",
+    "subprogram_variant", "with", "is", "return", "result", "old", "all", "first", "last", "length", "val", "value"}
+
+
+# The names the lowering writes that stay unreserved, each with its reason. Reserving one renames every user identifier
+# of that spelling, and each of these is an identifier of a committed task that lowers to the same text today.
+NOT_RESERVED = {
+    "next": "a return name of ring_push.t",
+    "sequence": "a datatype field name in the px4 flight tasks",
+    "w_1": "a name the package generates for its iterable instance: a method so named is refused by name (the package's own clash check)",
+    "w_2": "as w_1",
+    "w_1_state": "as w_1",
+    "w_2_state": "as w_1",
+    "a": "generated formal names of the lowering, used as identifiers by committed tasks (18 of them)",
+    "b": "as a: 13 committed tasks",
+    "c": "as a: 6 committed tasks",
+    "v": "as a: 9 committed tasks",
+    "lo": "as a: 5 committed tasks",
+    "hi": "as a: 5 committed tasks",
+}
+
+
+def task_declared_names(node, out: set) -> set:
+    """Every name the task itself declares: a parameter, a return, a local, a function, a constructor or a field."""
+    if isinstance(node, dict):
+        for k in ("name", "dtype", "ctor", "fun"):
+            if isinstance(node.get(k), str):
+                out.add(node[k].lower())
+        for v in node.values():
+            task_declared_names(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            task_declared_names(v, out)
+    return out
+
+
+def test_identifiers_the_lowering_writes_are_reserved_or_keywords():
+    import re
+    import lower_spark as ls
+    import names as t_names
+    reserved = {r.lower() for r in ls.RESERVED} | {k.lower() for k in t_names.KEYWORDS["spark"]}
+    sample = sorted((HERE / "tasks").glob("*.t"))
+    floats = [p for p in sample if re.search(r"\bfloat", p.read_text(encoding="utf-8"))]
+    chosen = list(dict.fromkeys(floats + sample[::40]))
+    unexplained: dict = {}
+    for path in chosen:
+        task = tasks_io.load_task(str(path))
+        try:
+            src = tlib.lower(task, "spark")
+        except (NotImplementedError, ValueError):
+            continue
+        task_names = task_declared_names(task, set())
+        task_names |= {"t_" + n for n in task_names}      # the lowering's own spelling of the task's name
+        body = re.sub(r"--[^\n]*", " ", src)
+        # an identifier is not a digit's exponent (0.0E0) or part of a longer word
+        for word in set(re.findall(r"(?<![0-9A-Za-z_])[A-Za-z][A-Za-z0-9_]*", body)):
+            w = word.lower()
+            if w in reserved or w in ADA_KEYWORDS or w in task_names or w in NOT_RESERVED:
+                continue
+            unexplained.setdefault(word, path.name)
+    ok(not unexplained, f"Ada identifiers the task does not declare, not reserved: {unexplained}")
 
 
 if __name__ == "__main__":
