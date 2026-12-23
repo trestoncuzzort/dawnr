@@ -689,6 +689,102 @@ class St:
             raise Budget("step cap")
 
 
+# SPEC.md "Floats (v1)" and "Floats (v1): binary32": the two IEEE sizes as (precision in bits, least normal exponent,
+# largest exponent). Each size's values are the binary64 numbers that the size holds exactly.
+FLOAT_FORMATS = {"float": (53, -1022, 1023), "float32": (24, -126, 127)}
+
+
+class F32(float):
+    """A float32 value: a binary64 holding a binary32 value. It is a float to every check that asks for one, and
+    its class is what tells the interpreter to round to binary32, so a value keeps its size without a type tag."""
+
+
+def _wrap(v: float, fmt: str) -> float:
+    return F32(v) if fmt == "float32" else float(v)
+
+
+def _fmt_of(v) -> str:
+    return "float32" if isinstance(v, F32) else "float"
+
+
+def _floor_log2(a: Fraction) -> int:
+    """floor(log2 a) for a positive rational a: the exponent e with 2^e <= a < 2^(e+1)."""
+    e = a.numerator.bit_length() - a.denominator.bit_length()
+    while Fraction(2) ** e > a:
+        e -= 1
+    while Fraction(2) ** (e + 1) <= a:
+        e += 1
+    return e
+
+
+def _largest(fmt: str) -> Fraction:
+    p, _, emax = FLOAT_FORMATS[fmt]
+    return Fraction(2 ** p - 1) * Fraction(2) ** (emax - p + 1)
+
+
+def round_fraction(q, fmt: str) -> float:
+    """The exact rational q rounded ONCE to the nearest value of the format, ties to even, subnormals included.
+    Raises OverflowError when the rounded value is past the largest finite one. A float32 result is an F32."""
+    p, emin, _ = FLOAT_FORMATS[fmt]
+    q = Fraction(q)
+    if q == 0:
+        return _wrap(0.0, fmt)
+    a = abs(q)
+    # the quantum of the result's last place: 2^(e - (p - 1)) for a normal result, 2^(emin - (p - 1)) below that
+    quantum = Fraction(2) ** (max(_floor_log2(a), emin) - (p - 1))
+    v = round(a / quantum) * quantum            # Fraction's round is ties to even
+    if v > _largest(fmt):
+        raise OverflowError(fmt)
+    r = float(v)                                 # exact: at most p significant bits, an exponent in range
+    return _wrap(-r if q < 0 else r, fmt)
+
+
+def round_sqrt(a, fmt: str) -> float:
+    """The square root of a non-negative rational, correctly rounded ONCE to the format (ties to even)."""
+    p, emin, _ = FLOAT_FORMATS[fmt]
+    a = Fraction(a)
+    if a == 0:
+        return _wrap(0.0, fmt)
+    # floor(log2 sqrt a) is floor(floor(log2 a) / 2); the result's last place is 2^(that - (p - 1)), or the subnormal one
+    quantum_exp = max(_floor_log2(a) // 2, emin) - (p - 1)
+    x = a * Fraction(4) ** (-quantum_exp)        # sqrt(a) in units of the last place is sqrt(x)
+    f = math.isqrt(x.numerator // x.denominator)  # floor(sqrt x) = isqrt(floor x)
+    half = Fraction((2 * f + 1) ** 2, 4)         # the midpoint between f and f + 1, squared
+    if x < half:
+        n = f
+    elif x > half:
+        n = f + 1
+    else:
+        n = f if f % 2 == 0 else f + 1           # an exact tie: even
+    return _wrap(float(n * Fraction(2) ** quantum_exp), fmt)
+
+
+class FloatSize(ValueError):
+    """A float32 operation met a binary64 value, or the reverse. Not an undefined t operation: a value reached the
+    interpreter at the wrong size, which is a fault of the caller, so it is never caught as Undef."""
+
+
+def _check_sizes(op: str, x, y) -> None:
+    """Raise FloatSize, naming both sizes, when two floats of different sizes meet in one operation."""
+    if isinstance(x, float) and isinstance(y, float) and _fmt_of(x) != _fmt_of(y):
+        raise FloatSize(f"{op}: a {_fmt_of(x)} met a {_fmt_of(y)} value (binary64 and binary32 never mix; the value "
+                        f"reached the interpreter at the wrong size)")
+
+
+def _float_arith(op: str, x: float, y: float, e) -> float:
+    """x op y for two floats of one size: the exact result rounded once to that size, and Undef unless finite."""
+    _check_sizes(op, x, y)
+    fmt = _fmt_of(x)
+    if op == "div" and y == 0.0:
+        raise Undef("float division by zero", expr=e)
+    q = {"+": Fraction(x) + Fraction(y), "-": Fraction(x) - Fraction(y),
+         "*": Fraction(x) * Fraction(y), "div": Fraction(x) / Fraction(y) if y != 0 else None}[op]
+    try:
+        return round_fraction(q, fmt)
+    except OverflowError:
+        raise Undef(f"{fmt} {op} overflows", expr=e) from None
+
+
 # ---------------------------------------------------------------------------
 # SPEC.md semantics.
 # ---------------------------------------------------------------------------
@@ -895,7 +991,7 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                 or bool(ev(e["args"][1], env, funs, st)))
     a = [ev(x, env, funs, st) for x in e["args"]]
     if op == "neg":
-        return -a[0]
+        return F32(-a[0]) if isinstance(a[0], F32) else -a[0]    # a float32 stays one: negation is exact
     if op == "not":
         return not a[0]
     if op == "len":
@@ -1054,28 +1150,26 @@ def ev(e: dict, env: dict, funs: dict, st: St):
     if op == "endswith":
         return _str_endswith(a[0], a[1])
     if op in ("+", "-", "*", "div") and isinstance(a[0], float):
-        # SPEC.md "Floats (v1)" (PREDICT T48): binary64, rounded to nearest even (Python's float is exactly that);
-        # DEFINED IFF the result is finite: a zero divisor, an overflow or a NaN has no value, as SPARK makes each a
-        # check
-        x, y = a[0], a[1]
-        if op == "div" and y == 0.0:
-            raise Undef("float division by zero", expr=e)
-        r = x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y
-        if not math.isfinite(r):
-            raise Undef(f"float {op} overflows", expr=e)
-        return r
+        # SPEC.md "Floats (v1)" and "Floats (v1): binary32": each float operation rounds its exact result once, to
+        # the size of its operands (binary64 or binary32), and is DEFINED IFF that result is finite; a zero divisor,
+        # an overflow or a NaN has no value, as SPARK makes each a check
+        return _float_arith(op, a[0], a[1], e)
     if op == "float":
+        # binary64: an int, a real or a float32 (exact), rounded once
         try:
-            r = float(a[0])            # correctly rounded from an int or a Fraction (RNE)
+            return round_fraction(a[0], "float")
         except OverflowError:
             raise Undef("float() overflows", expr=e) from None
-        if not math.isfinite(r):
-            raise Undef("float() overflows", expr=e)
-        return r
+    if op == "float32":
+        # SPEC.md "Floats (v1): binary32": an int, a real or a binary64 rounded once to binary32, undefined past it
+        try:
+            return round_fraction(a[0], "float32")
+        except OverflowError:
+            raise Undef("float32() overflows", expr=e) from None
     if op == "sqrt":
         if a[0] < 0.0:
             raise Undef("sqrt of a negative", expr=e)
-        return math.sqrt(a[0])         # IEEE's correctly rounded square root
+        return round_sqrt(a[0], _fmt_of(a[0]))   # correctly rounded, to the operand's size
     if op == "+":
         if isinstance(a[0], tuple):
             # s + t on two seqs is concatenation (SPEC.md "Sequences:
@@ -1101,6 +1195,7 @@ def ev(e: dict, env: dict, funs: dict, st: St):
             if not a[0]:
                 raise Undef(f"{op} of an empty seq", expr=e)
             return (min if op == "min" else max)(a[0])
+        _check_sizes(op, a[0], a[1])
         return (min if op == "min" else max)(a[0], a[1])
     if op == "fold":
         # SPEC.md "Higher-order calls (v1)" (2026-10-06): functools.reduce(f, s, init), left to right
@@ -1120,7 +1215,7 @@ def ev(e: dict, env: dict, funs: dict, st: St):
     if op == "toset":
         return frozenset(a[0])
     if op == "abs":
-        return abs(a[0])
+        return F32(abs(a[0])) if isinstance(a[0], F32) else abs(a[0])
     if op == "sum":
         xs = a[0]
         return sum(xs, Fraction(0)) if any(isinstance(x, Fraction) for x in xs) else sum(xs)
@@ -1160,6 +1255,8 @@ def ev(e: dict, env: dict, funs: dict, st: St):
             raise Undef(f"{op} by zero", expr=e)
         r = x % abs(y)
         return r if op == "mod" else _bounded((x - r) // y)
+    if op in ("==", "!=", "<", "<=", ">", ">="):
+        _check_sizes(op, a[0], a[1])
     if op == "==":
         return a[0] == a[1]
     if op == "!=":
@@ -1555,6 +1652,12 @@ def ladders(task: dict) -> dict:
           # SPEC.md "Floats (v1)" (2026-10-07): small values and halves first, then a value that needs rounding,
           # the largest finite doubles (an overflow twin's witness) and a subnormal-scale one
           "float": (0.0, 1.0, -1.0, 0.5, 2.0, -0.5, -2.0, 3.0, 0.1, 1.5, 10.0, 1e308, -1e308, 1e-300),
+          # SPEC.md "Floats (v1): binary32": binary32 values only (each a float32 by its class): small values and
+          # halves, 0.1 as binary32, 2^24 with the next binary32 step above it, the largest finite value and its
+          # negation (an overflow's witness), the smallest normal and the smallest subnormal
+          "float32": tuple(F32(v) for v in (0.0, 1.0, -1.0, 0.5, 2.0, -0.5, -2.0, 3.0, 0.100000001490116119384765625,
+                                             1.5, 10.0, 16777216.0, 16777218.0, (2 ** 24 - 1) * 2.0 ** 104,
+                                             -(2 ** 24 - 1) * 2.0 ** 104, 2.0 ** -126, 2.0 ** -149)),
           "nested_seq": _nested_seq_ladder(seqs),
           # SPEC.md "Finite sets" (2026-09-27): the seq ladder's tuples
           # read as sets, duplicates collapsed, so the near corner (the
@@ -1946,6 +2049,8 @@ def as_declared(v, ty):
     try:
         if ty == "real":
             return Fraction(v) if type(v) is int else v
+        if ty == "float32" and isinstance(v, float) and not isinstance(v, F32):
+            return F32(v)                      # a binary32 read at its declared size keeps that size
         if isinstance(ty, dict):
             if "seq" in ty and isinstance(v, tuple):
                 return tuple(as_declared(x, ty["seq"]) for x in v)

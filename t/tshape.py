@@ -510,7 +510,7 @@ def desugar_par(task: dict, body: list) -> tuple:
 def has_float(task: dict, body: list) -> bool:
     """Whether the task or this body names the float type or a float operation (SPEC.md "Floats (v1)")."""
     def ftype(t) -> bool:
-        if t == "float":
+        if t in ("float", "float32"):      # SPEC.md "Floats (v1)" and "Floats (v1): binary32": the two sizes
             return True
         if isinstance(t, dict):
             return any(ftype(v) for v in t.values())
@@ -518,7 +518,7 @@ def has_float(task: dict, body: list) -> bool:
 
     def walk(x) -> bool:
         if isinstance(x, dict):
-            if ftype(x.get("type")) or ftype(x.get("result")) or x.get("op") in ("float", "sqrt"):
+            if ftype(x.get("type")) or ftype(x.get("result")) or x.get("op") in ("float", "float32", "sqrt"):
                 return True
             return any(walk(v) for v in x.values())
         return isinstance(x, list) and any(walk(v) for v in x)
@@ -538,7 +538,8 @@ def abstain_on_floats(task: dict, body: list, kernel: str) -> None:
 # parameters, which now hold the entry contents. A task that writes two arrays, or whose result has no default value,
 # refuses by name.
 _HEAP_DEFAULT = {"int": {"int": 0}, "bool": {"bool": False}, "seq": {"op": "seq", "args": []},
-                 "float": {"op": "float", "args": [{"int": 0}]}}
+                 "float": {"op": "float", "args": [{"int": 0}]},
+                 "float32": {"op": "float32", "args": [{"int": 0}]}}
 
 
 def desugar_heap(task: dict, body: list, witness: dict | None = None) -> tuple:
@@ -882,6 +883,12 @@ def abstain_on_reals(task: dict, body: list, kernel: str) -> None:
 
     def has_rat(x):
         if isinstance(x, dict):
+            # SPEC.md "Floats (v1)": a decimal directly under float or float32 is a rounded constant, not a real
+            # number, so it is not a real literal here; everything else that writes one still abstains
+            args = x.get("args")
+            if x.get("op") in ("float", "float32") and isinstance(args, list) and args \
+                    and isinstance(args[0], dict) and "rat" in args[0]:
+                return False
             return "rat" in x or any(has_rat(v) for v in x.values())
         return isinstance(x, list) and any(has_rat(v) for v in x)
     if used or has_rat(body) or has_rat(task.get("ensures", [])) or has_rat(task.get("requires", [])) \

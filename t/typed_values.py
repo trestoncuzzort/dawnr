@@ -418,6 +418,15 @@ def _read_at(v, ty, dts):
         return Fraction(v)
     if ty == "float" and isinstance(v, float) and math.isfinite(v):
         return v
+    if ty == "float32" and isinstance(v, float) and math.isfinite(v):
+        # SPEC.md "Floats (v1): binary32": a float32 is a binary32 value, so a double that is not one is unreadable
+        try:
+            exact = interp.round_fraction(Fraction(v), "float32")
+        except OverflowError:
+            exact = None
+        if exact != v:
+            raise Unreadable("a float that is not a binary32 value, where a float32 is declared")
+        return exact
     if ty == "array":
         ty = "seq"
     if ty == "int":

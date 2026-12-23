@@ -99,7 +99,26 @@ class _Writer:
         self.need_divmod = False
         self.fun_names = {f["name"] for f in task.get("spec_funs", [])} | {m["name"] for m in task.get("methods", [])}
         self.floats = "float" in json.dumps(task)     # SPEC.md "Floats (v1)": a task naming the type or float()
+        # SPEC.md "Floats (v1): binary32": the names declared float32 (params, returns, locals). A float32 operation is
+        # emitted with its own rounding; a call's size is not read here, so a task with a call and a float32 refuses.
+        self.f32_names = _float32_names(task)
+        if self.f32_names and '"call"' in json.dumps(task):
+            raise Unsupported("float32 in a task with a call: the size of a call's result is not read here")
+        if self.f32_names:
+            self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction", "round_sqrt"])
         self.self_name = task["name"]
+
+    def _is32(self, e: dict) -> bool:
+        """Whether the float expression e has type float32, read from its names and its operators (check_wf types it
+        the same way: an arithmetic or library operation takes the size of its operands, all of which share it)."""
+        if "var" in e:
+            return e["var"] in self.f32_names
+        op = e.get("op")
+        if op == "float32":
+            return True
+        if op in ("+", "-", "*", "div", "neg", "abs", "min", "max", "sqrt"):
+            return any(self._is32(a) for a in e.get("args", []))
+        return False
 
     def _need(self, names: list[str]) -> None:
         for n in names:
@@ -141,6 +160,19 @@ class _Writer:
     def expr(self, e: dict) -> str:
         if "int" in e:
             return repr(e["int"])
+        if e.get("op") == "float32":
+            # SPEC.md "Floats (v1): binary32": a literal rounded here once to binary32, exactly as t rounds it; an int
+            # or a binary64 converted at run time, an overflow raising
+            a0 = e["args"][0]
+            if "rat" in a0 or "int" in a0:
+                import fractions
+                q = fractions.Fraction(a0["rat"][0], a0["rat"][1]) if "rat" in a0 else a0["int"]
+                try:
+                    return repr(float(interp.round_fraction(q, "float32")))
+                except OverflowError:
+                    raise Unsupported("float32() of a literal past the largest finite binary32") from None
+            self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction"])
+            return f"_t_r32({self.expr(a0)})"
         if e.get("op") == "float":
             # SPEC.md "Floats (v1)": a real literal rounded here, exactly as t rounds it (Python's float of a
             # Fraction is correctly rounded); an int converted at run time, an overflow raising
@@ -151,6 +183,9 @@ class _Writer:
                 return repr(v)
             return f"_t_tofloat({self.expr(a0)})"
         if e.get("op") == "sqrt":
+            if self._is32(e["args"][0]):
+                self._need(["round_sqrt", "F32", "_wrap", "_fmt_of", "_floor_log2", "round_fraction", "_largest"])
+                return f"_t_r32sqrt({self.expr(e['args'][0])})"
             return f"_t_sqrt({self.expr(e['args'][0])})"
         if "bool" in e:
             return "True" if e["bool"] else "False"
@@ -264,6 +299,9 @@ class _Writer:
             return f"({x[0]} & {x[1]})"
         if op == "diff":
             return f"({x[0]} - {x[1]})"
+        if op == "div" and self.floats and self._is32(e):
+            self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction"])
+            return f"_t_r32div({x[0]}, {x[1]})"    # SPEC.md "Floats (v1): binary32": one rounding, to binary32
         if op == "div" and self.floats:
             return f"_t_fdiv({x[0]}, {x[1]})"      # SPEC.md "Floats (v1)": a float's quotient, or an int's Euclidean one
         if op in ("div", "mod"):
@@ -289,6 +327,9 @@ class _Writer:
                 return f"_str_partition3({x[0]}, {x[1]})"
             return f"_str_{op}({', '.join(x)})"
         if op in _BINOP:
+            if self.floats and op in ("+", "-", "*") and self._is32(e):
+                self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction"])
+                return f"_t_r32(Fraction({x[0]}) {_BINOP[op]} Fraction({x[1]}))"   # SPEC.md "Floats (v1): binary32"
             if self.floats and op in ("+", "-", "*"):
                 return f"_t_f({x[0]} {_BINOP[op]} {x[1]})"   # SPEC.md "Floats (v1)": no value unless finite
             return f"({x[0]} {_BINOP[op]} {x[1]})"
@@ -480,6 +521,10 @@ def _type_guard(ttype, kind: str, v: str) -> tuple[str, str] | None:
         return f"isinstance({v}, list) and _t_ints({v}, 1)", "a list of integers (written in place)"
     if kind == "value" and ttype == "float":
         return f"isinstance({v}, float) and __import__('math').isfinite({v})", "a finite float"   # SPEC.md "Floats (v1)"
+    if kind == "value" and ttype == "float32":
+        # SPEC.md "Floats (v1): binary32": a float32 argument is a binary32 value, so a double that is not one is refused
+        return (f"isinstance({v}, float) and __import__('math').isfinite({v}) and _t_is32({v})",
+                "a finite float32 (a binary32 value)")
     if kind == "value" and ttype == "int":
         return f"_t_ints({v}, 0)", "an integer"
     if kind == "value" and ttype == "bool":
@@ -786,6 +831,20 @@ def uncarried(ty, raws: list, dts: dict | None = None, result: bool = False) -> 
     return None
 
 
+def _float32_names(node) -> set:
+    """SPEC.md "Floats (v1): binary32": every name the task declares float32, as a parameter, a return or a local."""
+    out: set = set()
+    if isinstance(node, dict):
+        if node.get("type") == "float32" and isinstance(node.get("name"), str):
+            out.add(node["name"])
+        for v in node.values():
+            out |= _float32_names(v)
+    elif isinstance(node, list):
+        for v in node:
+            out |= _float32_names(v)
+    return out
+
+
 def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None) -> tuple[str, str]:
     """(Python source, the function's name). Raises Unsupported for what it does not write."""
     w = _Writer(task)
@@ -841,6 +900,21 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
     lines += [f"{INDENT}_t_result = _t_core({', '.join(params)})", f"{INDENT}return {result}", ""]
     lines += core + [""] + funs
     support: list[str] = []
+    if any(h in l for l in lines for h in ("_t_r32(", "_t_r32div(", "_t_r32sqrt(", "_t_is32(")):
+        # SPEC.md "Floats (v1): binary32": each operation rounds its exact result once to binary32 (round_fraction, copied
+        # in above), and raises where t has no value
+        support += ["from fractions import Fraction", "",
+                    "def _t_r32(q):", f"{INDENT}try:", f"{INDENT}{INDENT}return round_fraction(Fraction(q), 'float32')",
+                    f"{INDENT}except OverflowError:",
+                    f"{INDENT}{INDENT}raise ArithmeticError('no finite binary32 result, undefined in t')", "",
+                    "def _t_r32div(x, y):", f"{INDENT}if y == 0:",
+                    f"{INDENT}{INDENT}raise ArithmeticError('division by zero, undefined in t')",
+                    f"{INDENT}return _t_r32(Fraction(x) / Fraction(y))", "",
+                    "def _t_r32sqrt(x):", f"{INDENT}if x < 0.0:",
+                    f"{INDENT}{INDENT}raise ArithmeticError('sqrt of a negative, undefined in t')",
+                    f"{INDENT}return round_sqrt(x, 'float32')", "",
+                    "def _t_is32(v):", f"{INDENT}try:", f"{INDENT}{INDENT}return _t_r32(v) == v",
+                    f"{INDENT}except ArithmeticError:", f"{INDENT}{INDENT}return False", ""]
     if any(h in l for l in lines for h in ("_t_f(", "_t_fdiv(", "_t_sqrt(", "_t_tofloat(")):
         # SPEC.md "Floats (v1)": an operation with no finite result has no value in t, so it raises here
         support += ["def _t_f(v):", f"{INDENT}if isinstance(v, float) and not __import__('math').isfinite(v):",
@@ -900,6 +974,10 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
     helper_src = [inspect.getsource(getattr(interp, h)).rstrip() for h in w.helpers]
     joined = "\n".join(helper_src)
     head = []
+    if "FLOAT_FORMATS" in joined:
+        head.append(f"FLOAT_FORMATS = {interp.FLOAT_FORMATS!r}")   # SPEC.md "Floats (v1): binary32": a constant, not a def
+    if "math." in joined:
+        head.append("import math")
     if "_WS" in joined:
         head.append(f"_WS = {interp._WS!r}")
     if "_LINEBREAKS" in joined:
