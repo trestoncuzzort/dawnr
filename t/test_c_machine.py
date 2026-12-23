@@ -7,6 +7,7 @@ import json
 import re
 import sys
 import tempfile
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,7 +28,7 @@ UNDEFINED = "undefined"
 
 def target(**changed):
     """The part of `-E -dD` output that names the target."""
-    macros = {**c_machine.TARGET, **changed}
+    macros = {**c_machine.TARGET, **c_machine.FLOAT_TARGET, **changed}
     return '# 0 "<built-in>"\n' + "".join(f"#define {k} {v}\n" for k, v in macros.items())
 
 
@@ -39,9 +40,10 @@ def pair(source, **macros):
 def translate(plain, commented, sources, knows=lambda names: set(), enum_rule=None):
     """With no compiler at hand, `knows` answers which names it knows: none, unless a test says otherwise. `enum_rule`
     answers whether the compiler gives an enumeration the unsigned int rule: no answer unless a test gives one."""
-    if enum_rule is None:
-        return c_machine.translate_preprocessed(plain, commented, "f", sources, knows)
-    return c_machine.translate_preprocessed(plain, commented, "f", sources, knows, enum_rule=enum_rule)
+    given = {"literals": lambda pairs: True}       # floating constants: the compiler agrees unless a test says not
+    if enum_rule is not None:
+        given["enum_rule"] = enum_rule
+    return c_machine.translate_preprocessed(plain, commented, "f", sources, knows, **given)
 
 
 @pytest.fixture
@@ -701,9 +703,10 @@ REFUSED = [
     ("bit-operation", "int f(int x) { x |= x; return x; }"),
     ("bit-operation", "/*@ ensures \\result == (x & x); */ int f(int x) { return x; }"),
     ("shift", "/*@ requires (x << x) > 0; */ int f(int x) { return x; }"),
-    ("float", "double f(double x) { return x; }"),
-    ("float", "int f(int x) { float y = x; return x; }"),
-    ("literal", "int f(int x) { return x + 1.5; }"),
+    ("float-may-be-nan", "double f(double x) { return x; }"),
+    ("int-to-float", "int f(int x) { float y = x; return x; }"),
+    ("int-to-float", "int f(int x) { return x + 1.5; }"),
+    ("literal", "int f(int x) { return x + 1.5f16; }"),
     ("literal", "int f(int x) { return x + 1lul; }"),
     ("struct", "struct s { int a; }; int f(int x) { struct s y; return x; }"),
     ("union", "int f(int x) { union u { int a; } y; return x; }"),
@@ -1417,7 +1420,7 @@ STRUCT_REFUSED = [
     ("union", "union U { int i; }; " + R + "int f(union U *p) { return p->i; }"),
     ("volatile", R + "int f(struct M *p) { return p->v; }"),
     ("atomic", R + "int f(struct M *p) { return p->at; }"),
-    ("float", R + "int f(struct M *p) { return p->r != 0; }"),
+    ("float-may-be-nan", R + "int f(struct M *p) { return p->r != 0; }"),
     ("enum-scope", R + "int f(struct M *p) { return p->e; }"),
     ("bit-field-type", R + "int f(struct M *p) { return p->big; }"),
     ("bit-field-width", R + "int f(struct M *p) { return p->odd; }"),
@@ -3203,7 +3206,7 @@ def test_a_pointer_parameter_is_apart_from_a_global_when_either_is_written(c):
     ("static-local", "int f(void) { static int g; return g; }"),
     ("address-of", "int g; int f(void) { return &g != 0; }"),
     ("const-write", "const int g; void f(void) { g = 1; }"),
-    ("float", "double g; int f(void) { return g != 0; }"),
+    ("float-may-be-nan", "double g; int f(void) { return g != 0; }"),
 ])
 def test_refused_with_globals(reason, source):
     assert refusal(*pair(source)) == reason
@@ -3318,4 +3321,268 @@ def test_a_global_of_a_system_header_is_refused(source):
 def test_a_truth_value_is_no_operand_of_a_bit_operator(term):
     source = "/*@ ensures (" + term + ") == 0; */ int f(int x) { return 0; }"
     assert why(source)[0] == "contract-expression"
+
+
+# ------------------------------------------------------------ floats
+
+@pytest.fixture
+def fc(c):
+    return c
+
+
+def fwhy(source, **macros):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source, **macros))
+    return got.value.reason
+
+
+def F(v):
+    """v as a binary32 value."""
+    return interp.round_fraction(Fraction(v), "float32")
+
+R1 = r"-1000.0 <= x <= 1000.0"
+
+
+def near(a, b):
+    return a == b and type(a) is type(b)
+
+
+def test_double_and_float_are_t_types(fc):
+    out = fc("/*@ requires \\is_finite(x) && \\is_finite(y); */ double f(double x, float y) { return x + y; }")
+    assert [p["type"] for p in out.task["params"]] == ["float", "float32"]
+    assert run(out, 0.1, F(0.1)) == 0.1 + float(F(0.1))
+    assert run(out, 1e308, F(0.0)) == 1e308
+    assert any("round to nearest" in n for n in out.notes)
+
+
+def test_a_float_operation_rounds_once_in_its_size(fc):
+    out = fc("/*@ requires \\is_finite(x); */ float f(float x) { return x + 0.1f - 1.5f * x / 3.0f; }")
+    x = F(16777216.0)
+    r32 = lambda v: interp.round_fraction(v, "float32")     # noqa: E731
+    want = r32(Fraction(r32(Fraction(x) + Fraction(F(0.1)))) - Fraction(r32(Fraction(r32(Fraction(3, 2) * Fraction(x))) / 3)))
+    assert near(run(out, x), want)
+    out = fc("float f(void) { return 0.1f + 0.2f; }")
+    assert near(run(out), r32(Fraction(F(0.1)) + Fraction(r32(Fraction("0.2")))))
+    assert run(fc("double f(void) { return 0.1 + 0.2; }")) == 0.30000000000000004
+
+
+def test_a_result_that_is_not_finite_and_a_zero_divisor_are_undefined(fc):
+    out = fc("/*@ requires \\is_finite(x) && \\is_finite(y); */ double f(double x, double y) { return x / y; }")
+    assert run(out, 1.0, 0.0) == UNDEFINED and run(out, 1e308, 1e-300) == UNDEFINED
+    out = fc("/*@ requires \\is_finite(x); */ float f(double x) { return x; }")
+    assert near(run(out, 0.1), F(interp.round_fraction(Fraction(0.1), "float32"))) and run(out, 1e308) == UNDEFINED
+    assert ("float-finite", "", "x") in kinds(out)
+
+
+def test_conversions_between_the_sizes_are_written(fc):
+    out = fc("/*@ requires \\is_finite(x); */ double f(float x) { double y = x; return y * 0.1; }")
+    assert run(out, F(3.0)) == 3.0 * 0.1
+    out = fc("/*@ requires \\is_finite(x); */ int f(float x) { return x < 0.1; }")
+    assert run(out, F(0.1)) == 0               # binary32 0.1 is above binary64 0.1
+    out = fc("/*@ requires \\is_finite(x); */ int f(float x) { return x > 0.1; }")
+    assert run(out, F(0.1)) == 1
+
+
+def test_a_float_in_a_condition_is_compared_with_zero(fc):
+    out = fc("/*@ requires \\is_finite(x); */ int f(double x) { if (x) return 1; return !x ? 2 : x && 3; }")
+    assert [run(out, v) for v in (1.0, -0.0, 0.0, -1e-300)] == [1, 2, 2, 1]
+    out = fc("/*@ requires \\is_finite(x); */ double f(double x) { return x > 0.0 ? x : -x; }")
+    assert run(out, -2.5) == 2.5
+    out = fc("/*@ requires \\is_finite(x); */ double f(double x) { x += 1; x *= 2.0f; x -= -3; x /= 4; return x; }")
+    assert run(out, 1.0) == 1.75
+
+
+@pytest.mark.parametrize("text, value", [
+    ("1.5", 1.5), (".5", 0.5), ("2.", 2.0), ("1e3", 1000.0), ("25e-2", 0.25), ("0x1.8p3", 12.0), ("0X.8P1", 1.0),
+    ("0x1p-3", 0.125), ("0.1", 0.1), ("-0.75", -0.75)])
+def test_floating_constants(fc, text, value):
+    assert run(fc(f"double f(void) {{ return {text}; }}")) == value
+    assert run(fc(f"float f(void) {{ return {text}f; }}")) == interp.round_fraction(Fraction(value) if value != 0.1
+                                                                                  else Fraction("0.1"), "float32")
+
+
+def test_a_constant_the_compiler_reads_otherwise_is_refused():
+    source = "double f(void) { return 0.1; }"
+    with pytest.raises(c_machine.Refused) as got:
+        c_machine.translate_preprocessed(*pair(source)[:2], "f", pair(source)[2], lambda n: set(),
+                                         literals=lambda pairs: False)
+    assert got.value.reason == "literal"
+
+
+def test_an_integer_constant_is_rounded(fc):
+    assert run(fc("float f(void) { return 16777217; }")) == 16777216.0
+    assert run(fc("double f(void) { double x = -(1 << 3); return x + 2; }")) == -6.0
+    assert run(fc("static const double K = 2.5; static const float M = -3; double f(void) { return K * M; }")) == -7.5
+
+
+@pytest.mark.parametrize("reason, source", [
+    ("int-to-float", "double f(int x) { return x; }"),
+    ("int-to-float", "double f(int x) { return (double) x; }"),
+    ("int-to-float", "/*@ requires \\is_finite(x); */ double f(double x, int n) { return x * n; }"),
+    ("float-to-int", "/*@ requires \\is_finite(x); */ int f(double x) { return x; }"),
+    ("float-to-int", "/*@ requires \\is_finite(x); */ int f(double x) { return (int) x; }"),
+    ("float-to-int", "/*@ requires \\is_finite(x); */ int f(double x) { _Bool b = x; return b; }"),
+    ("float-increment", "double f(void) { double x = 1.0; x++; return x; }"),
+    ("float-remainder", "double f(void) { double x = 1.0; x %= 2; return x; }"),
+    ("float-bit-operation", "double f(void) { double x = 1.0; return x & 1; }"),
+    ("float-bit-operation", "double f(void) { double x = 1.0; return ~x; }"),
+    ("float-switch", "int f(void) { double x = 1.0; switch (x) { case 1: return 1; } return 0; }"),
+    ("long-double", "int f(void) { return 1.0L > 0; }"),
+    ("long-double", "long double f(void) { return 1; }"),
+    ("complex", "double _Complex g; double _Complex f(void) { return g; }"),
+    ("float-type", "int f(void) { _Float16 x = 0; return 0; }"),
+    ("float-type", "int f(void) { _Decimal64 x = 0; return 0; }"),
+    ("literal", "double f(void) { return 1e400; }"),
+    ("float-array", "/*@ requires \\valid_read(a + (0..n-1)); */ int f(const double *a, int n) { return n; }"),
+    ("float-array", "static const double t[2] = {1.0, 2.0}; double f(void) { return t[0]; }"),
+    ("local-array", "int f(void) { double a[2]; return 0; }"),
+    ("union-float", "struct S { union { double d; long l; } u; }; "
+                    "/*@ requires \\valid_read(p); */ int f(const struct S *p) { return p->u.d > 0; }"),
+    ("call", "double sin(double); /*@ requires \\is_finite(x); */ double f(double x) { return sin(x); }"),
+])
+def test_refused_floats(reason, source):
+    assert fwhy(source) == reason
+
+
+@pytest.mark.parametrize("macros", [
+    {"__FLT_EVAL_METHOD__": "2"}, {"__FMA__": "1"}, {"__FP_FAST_FMA": "1"}, {"__FP_FAST_FMAF": "1"},
+    {"__FAST_MATH__": "1"}, {"__FINITE_MATH_ONLY__": "1"}, {"__DBL_MANT_DIG__": "64"}, {"__FLT_MANT_DIG__": "53"}])
+def test_floats_are_refused_under_another_build(macros):
+    assert fwhy("double f(void) { return 1.0; }", **macros) == "float-environment"
+    translate(*pair("int f(int x) { return x; }", **macros))
+
+
+@pytest.mark.parametrize("line", ["#pragma STDC FP_CONTRACT ON", "#pragma STDC FP_CONTRACT DEFAULT",
+                                  "#pragma STDC FENV_ACCESS ON", "#pragma STDC CX_LIMITED_RANGE ON",
+                                  "#pragma STDC FENV_ROUND FE_UPWARD",
+                                  "int fesetround(int);", "extern int fegetround(void);"])
+def test_floats_are_refused_beside_another_environment(line):
+    assert fwhy(line + "\ndouble f(void) { return 1.0; }") == "float-environment"
+    if line.startswith("#"):
+        translate(*pair(line + "\nint f(int x) { return x; }"))
+
+
+@pytest.mark.parametrize("requires", [
+    "", "x == x", "x >= 0.0", "x <= 1.0", "x != 0.0", "-1.0 <= y <= 1.0", "x >= 0.0 || x <= 1.0",
+    r"x >= -1.0 && x <= y && \is_finite(y)", r"\is_finite((float) x)"])
+def test_a_float_from_outside_must_be_shown_finite(requires):
+    head = f"/*@ requires {requires}; */ " if requires else ""
+    y = ", double y" if "y" in requires else ""
+    assert fwhy(head + f"int f(double x{y}) {{ return x > 0; }}") in ("float-may-be-nan", "real-arithmetic")
+
+
+@pytest.mark.parametrize("requires", [
+    r"\is_finite(x)", "-1.0 <= x <= 1.0", "x >= -1 && x < 2", "1.0 > x && x > -(1 << 4)", "x == 0.5",
+    "0.0 <= x && 1.0 >= x"])
+def test_ways_to_show_a_float_finite(fc, requires):
+    assert run(fc(f"/*@ requires {requires}; */ int f(double x) {{ return x > 0; }}"), 0.5) == 1
+
+
+def test_fields_globals_and_pointer_outputs_are_shown_finite(fc):
+    body = "struct S { double d; float e; }; float g; /*@ requires \\valid(p) && \\valid(o) && \\separated(p, o) && " \
+           "\\separated(p, &g) && \\separated(o, &g); REQ assigns p->d, *o, g; */ " \
+           "void f(struct S *p, double *o) { *o = p->d + g; p->d = 2.0; g = p->e; }"
+    finite = r"requires \is_finite(p->d) && \is_finite(p->e) && \is_finite(g);"
+    assert fwhy(body.replace("REQ", finite)) == "float-results"
+    one = "struct S { double d; float e; }; float g; /*@ requires \\valid(p) && \\separated(p, &g); REQ assigns g; */ " \
+          "double f(struct S *p) { g = p->e; return p->d; }"
+    both = r"requires \is_finite(p->d) && \is_finite(p->e) && \is_finite(g);"
+    assert run(fc(one.replace("REQ", both)), 1.5, F(2.0), F(0.5)) == (1.5, 2.0)
+    for missing in ("p->d", "p->e", "g"):
+        short = both.replace(rf"\is_finite({missing})", r"1 == 1")
+        assert fwhy(one.replace("REQ", short)) == "float-may-be-nan"
+
+
+def test_a_called_function_takes_and_gives_floats(fc):
+    out = fc(r"""/*@ requires 0.0 <= x <= 10.0; ensures \result == (double)(x * 2.0); */
+        static double twice(double x) { return x * 2.0; }
+        /*@ requires 0.0f <= y <= 4.0f; */ double f(float y) { double r = twice(y); return r; }""")
+    assert run(out, F(1.5)) == 3.0
+    assert methods(out)["twice_value"]["returns"][0]["type"] == "float"
+    assert any("round to nearest" in n for n in out.notes)
+
+
+def test_names_in_nested_scopes_keep_their_own_size(fc):
+    out = fc("double f(void) { double x = 0.1; { float x = 0.1f; x += x; } int y = 1; { double y = x; x = y + x; } "
+             "return x; }")
+    assert run(out) == 0.2
+
+
+def test_a_contract_compares_floats(fc):
+    head = r"""/*@ requires -8.0 <= x <= 8.0; requires -8.0f <= y <= 8.0f;
+        ensures \result == (double)(x + x); ensures \result >= -16.0 && \result <= 16; ensures x == \old(x);
+        ensures (float)(y * 0.5f) <= y || y < 0.0; ensures x <= 8 <==> \true; */
+        double f(double x, float y) { return x + x; }"""
+    assert run(fc(head), 1.5, F(2.0)) == 3.0
+    false_ensures(fc(r"/*@ requires x == 0.5; ensures \result == x; */ double f(double x) { return x + x; }"), 0.5)
+
+
+@pytest.mark.parametrize("reason, clause", [
+    ("real-arithmetic", r"\result == x + x"),
+    ("real-arithmetic", r"\result - x == 0"),
+    ("real-arithmetic", r"-\result <= 0"),
+    ("real-arithmetic", r"\result == (double)(x + x + x)"),
+    ("real-arithmetic", r"\result == (float)(x + x)"),
+    ("real-arithmetic", r"\result == (double)(y + y)"),
+    ("real-arithmetic", r"0.5 < 1.5"),
+    ("real-arithmetic", r"\result"),
+    ("real-arithmetic", r"\result > 0 && x"),
+    ("real-arithmetic", r"!x"),
+    ("real-arithmetic", r"\is_finite((double)(x * x))"),
+    ("inexact-constant", r"\result >= 0.1"),
+    ("inexact-constant", r"y <= 0.1f"),
+    ("inexact-constant", r"y <= 16777217"),
+    ("inexact-constant", r"\result == (double)(x + 0.1)"),
+    ("int-to-float", r"\result >= n"),
+    ("int-to-float", r"\result == (double) n"),
+    ("float-to-int", r"(int) x == 0"),
+    ("float-to-int", r"(integer) x == 0"),
+    ("acsl-builtin", r"!\is_NaN(x)"),
+    ("acsl-builtin", r"\is_infinite(x)"),
+    ("acsl-builtin", r"\round_error(x) == 0"),
+    ("acsl-builtin", r"\exact(x) == 0"),
+])
+def test_refused_in_a_contract_with_floats(reason, clause):
+    source = "/*@ requires -8.0 <= x <= 8.0 && -8.0f <= y <= 8.0f; ensures " + clause + \
+             "; */ double f(double x, float y, int n) { return x; }"
+    assert fwhy(source) == reason
+
+
+def test_loop_annotations_compare_floats_and_give_no_ranges(fc):
+    out = fc(r"""/*@ requires 0.0 <= step <= 1.0; ensures 0.0 <= \result; */
+        double f(double step) { double s = 0.0;
+        /*@ loop invariant 0 <= i <= 3; loop invariant 0.0 <= s; loop assigns s, i; loop variant 3 - i; */
+        for (int i = 0; i < 3; i++) s += step; return s; }""")
+    assert run(out, 0.5) == 1.5
+    assert not any("s" == w for w in re.findall(r"-?\d+ <= (\w+)", " ".join(invariants(out))))
+    loop = "/*@ requires 0.0 <= s <= 1.0; */ int f(double s) { /*@ loop invariant INV; loop variant VAR; */ " \
+           "while (s > 2.0) s = 0.0; return 0; }"
+    assert fwhy(loop.replace("INV", "s + s >= 0").replace("VAR", "0")) == "real-arithmetic"
+    assert fwhy(loop.replace("INV", "s >= 0").replace("VAR", "s")) == "real-arithmetic"
+
+
+def test_behaviors_compare_floats(fc):
+    source = r"""/*@ requires -8.0 <= x <= 8.0; behavior neg: assumes x < 0.0; ensures \result == 0.0;
+        behavior pos: assumes x >= 0.0; ensures \result == x; */
+        double f(double x) { return x < 0.0 ? 0.0 : x; }"""
+    assert run(fc(source), -2.0) == 0.0
+    assert fwhy(source.replace(r"assumes x < 0.0", r"assumes x + 1.0 < 1.0")) == "real-arithmetic"
+
+
+def test_a_function_without_floats_asks_nothing_of_the_build(c):
+    source = "int f(int x, int y) { return x < y ? -x : y / 2; }"
+    out = c(source, __FMA__="1", __FLT_EVAL_METHOD__="2")
+    assert out.text == c(source).text and not any("floating" in n for n in out.notes)
+
+
+def test_three_results_with_a_float_are_refused():
+    source = "struct S { double a; int b; }; /*@ requires \\valid(p) && \\is_finite(p->a); assigns p->a, p->b; */ " \
+             "int f(struct S *p) { p->a = 1.0; p->b = 2; return 0; }"
+    assert why(source)[0] == "float-results"
+
+
+def test_two_results_may_hold_floats(c):
+    out = c(r"""/*@ requires \valid(o) && \is_finite(x); assigns *o; */
+        int f(double x, double *o) { *o = x * 2.0; return x > 0.0; }""")
+    assert run(out, 1.5) == (1, 3.0)
 
