@@ -3,6 +3,7 @@ x86-64 Linux (LP64) and checked by running the translated task in t/interp.py. N
 a source without directives stands for both preprocessor outputs, and the cases that need the preprocessor use
 pairs recorded from GCC 13.3. With a compiler (T_CC, gcc, cc, clang) the recorded pairs are also checked against
 it."""
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -1816,3 +1817,373 @@ def test_a_loop_counter_declared_in_the_for_is_ranged(c):
     out = c("unsigned f(unsigned n) { unsigned s = 0; /*@ loop variant n - i; */"
             " for (unsigned i = 0; i < n; i++) s += i; return s; }")
     assert invariants(out) == ["invariant 0 <= s and s <= 4294967295", "invariant 0 <= i and i <= 4294967295"]
+
+
+# ------------------------------------------------------------ a call that never returns ends its path
+
+ABORT = "extern void abort(void) __attribute__((__nothrow__ , __leaf__)) __attribute__((__noreturn__));\n"
+ASSERT_FAIL = ("extern void __assert_fail(const char *__assertion, const char *__file, unsigned int __line,"
+               " const char *__function) __attribute__((__nothrow__ , __leaf__)) __attribute__((__noreturn__));\n")
+SERVER_ASSERT = "void _serverAssert(const char *estr, const char *file, int line);\n"
+SAFE = r"/*@ requires 0 <= x && x < 100; ensures \result == x + 1; */ "
+LOOSE = r"/*@ ensures \result == x + 1; */ "
+
+
+def test_builtin_unreachable_ends_a_branch(c):
+    out = c(SAFE + "int f(int x) { if (x < 0) __builtin_unreachable(); return x + 1; }")
+    assert run(out, 0) == 1 and run(out, 7) == 8
+    assert kinds(out) == [("unreachable", "unreachable", "__builtin_unreachable(...)"),
+                          ("signed-overflow", "i32_add", "x + 1")]
+    loose = c(LOOSE + "int f(int x) { if (x < 0) __builtin_unreachable(); return x + 1; }")
+    assert run(loose, 3) == 4 and run(loose, -1) == UNDEFINED
+
+
+def test_builtin_trap_ends_a_branch(c):
+    out = c(r"/*@ requires 0 <= x; ensures \result == x; */ int f(int x) { if (x < 0) __builtin_trap(); return x; }")
+    assert run(out, 0) == 0 and run(out, 4) == 4
+    loose = c(r"/*@ ensures \result == x; */ int f(int x) { if (x < 0) __builtin_trap(); return x; }")
+    assert run(loose, -1) == UNDEFINED and run(loose, 0) == 0
+
+
+def test_a_call_list_ending_in_unreachable_is_the_redis_shape(c):
+    body = 'int f(int x) { if (x < 0) (_serverAssert("x >= 0", "f.c", 1),__builtin_unreachable()); return x + 1; }'
+    out = c(SERVER_ASSERT + SAFE + body)
+    assert run(out, 0) == 1 and run(out, 9) == 10
+    loose = c(SERVER_ASSERT + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 2) == 3
+
+
+def test_an_assert_expansion_with_a_void_cast_is_an_if(c):
+    body = ('int f(int x) { ((x >= 0) ? (void)0 : (_serverAssert("x >= 0", "f.c", 1),__builtin_unreachable()));'
+            ' return x + 1; }')
+    out = c(SERVER_ASSERT + SAFE + body)
+    assert run(out, 0) == 1 and run(out, 99) == 100
+    loose = c(SERVER_ASSERT + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 5) == 6
+
+
+def test_builtin_expect_around_the_assert_condition_is_its_first_argument(c):
+    body = ('int f(int x) { ((__builtin_expect(!!(x >= 0), 1)) ? (void)0'
+            ' : (_serverAssert("x >= 0", "f.c", 1),__builtin_unreachable())); return x + 1; }')
+    out = c(SERVER_ASSERT + SAFE + body)
+    assert run(out, 0) == 1
+    loose = c(SERVER_ASSERT + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 5) == 6
+
+
+def test_an_assert_expansion_that_calls_assert_fail(c):
+    body = ('int f(int x) { ((x >= 0) ? (void) (0) : __assert_fail ("x >= 0", "f.c", 1,'
+            ' __extension__ __PRETTY_FUNCTION__)); return x + 1; }')
+    out = c(ASSERT_FAIL + SAFE + body)
+    assert run(out, 0) == 1
+    loose = c(ASSERT_FAIL + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 5) == 6
+
+
+def test_an_assert_expansion_with_a_statement_expression(c):
+    body = ('int f(int x) { ((void) sizeof ((x >= 0) ? 1 : 0), __extension__ ({ if (x >= 0) ; else'
+            ' __assert_fail ("x >= 0", "f.c", 1, __extension__ __PRETTY_FUNCTION__); })); return x + 1; }')
+    out = c(ASSERT_FAIL + SAFE + body)
+    assert run(out, 0) == 1
+    loose = c(ASSERT_FAIL + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 5) == 6
+
+
+def test_a_block_of_calls_ending_in_abort_is_a_path(c):
+    body = 'int f(int x) { if (x < 0) { _serverAssert("x", "f.c", 1); abort(); } return x + 1; }'
+    out = c(ABORT + SERVER_ASSERT + SAFE + body)
+    assert run(out, 3) == 4
+    loose = c(ABORT + SERVER_ASSERT + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 3) == 4
+
+
+def test_an_else_that_ends_in_abort_is_a_path(c):
+    body = "int f(int x) { if (x >= 0) return x + 1; else abort(); }"
+    out = c(ABORT + SAFE + body)
+    assert run(out, 3) == 4 and run(out, 99) == 100
+    loose = c(ABORT + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 3) == 4
+
+
+NORETURN_DECLARATIONS = [
+    "_Noreturn void die(int code);",
+    "__attribute__((noreturn)) void die(int code);",
+    "__attribute((noreturn)) void die(int code);",
+    "void die(int code) __attribute__((__noreturn__));",
+    "[[noreturn]] void die(int code);",
+]
+
+
+@pytest.mark.parametrize("decl", NORETURN_DECLARATIONS, ids=[f"decl-{i}" for i in range(len(NORETURN_DECLARATIONS))])
+def test_a_function_declared_noreturn_ends_its_path(decl):
+    body = "int f(int x) { if (x < 0) die(x); return x + 1; }"
+    out = translate(*pair(decl + "\n" + SAFE + body))
+    assert run(out, 3) == 4
+    loose = translate(*pair(decl + "\n" + LOOSE + body))
+    assert run(loose, -1) == UNDEFINED and run(loose, 3) == 4
+
+
+def test_one_declaration_that_says_noreturn_is_enough(c):
+    # a wrong reading only adds an obligation that the path is impossible, so the call is accepted as one
+    body = "int f(int x) { if (x < 0) die(x); return x + 1; }"
+    out = translate(*pair("void die(int code);\n_Noreturn void die(int code);\n" + SAFE + body))
+    assert run(out, 3) == 4
+    loose = translate(*pair("void die(int code);\n_Noreturn void die(int code);\n" + LOOSE + body))
+    assert run(loose, -1) == UNDEFINED and run(loose, 3) == 4
+
+
+def test_a_variable_the_ending_path_does_not_set_is_not_needed_after_it(c):
+    out = c(r"/*@ requires 0 <= x && x < 100; ensures \result == x; */ "
+            "int f(int x) { int y; if (x < 0) __builtin_unreachable(); else y = x; return y; }")
+    assert run(out, 9) == 9
+
+
+def test_a_path_that_ends_falls_through_when_the_other_path_sets_the_same_variables(c):
+    out = c(SAFE + "int f(int x) { int y = x; if (y < 0) { y = 0; __builtin_unreachable(); } else y = y + 1;"
+            " return y; }")
+    assert run(out, 4) == 5
+    assert "return" not in json.dumps(out.task["body"])
+
+
+def test_a_path_that_ends_returns_zeros_when_the_other_path_sets_fewer_variables(c):
+    out = c(r"/*@ requires 0 <= x && x < 100; ensures \result == x; */ "
+            "int f(int x) { int y = x; if (y < 0) { y = 1; __builtin_unreachable(); } return y; }")
+    assert run(out, 4) == 4
+    assert "return" in json.dumps(out.task["body"])
+
+
+def test_a_path_that_ends_at_the_end_of_the_function_still_sets_the_result(c):
+    out = c(r"/*@ requires 0 <= x && x < 100; ensures \result == x + 1; */ "
+            "int f(int x) { if (x >= 0) return x + 1; __builtin_unreachable(); }")
+    assert run(out, 5) == 6
+    last = out.task["body"][-1]
+    assert "assign" in last and last["assign"][0] == out.task["returns"][0]["name"]
+
+
+def test_the_method_for_a_path_that_ends_is_named_unreachable(c):
+    out = c(SAFE + "int f(int x) { if (x < 0) __builtin_unreachable(); return x + 1; }")
+    assert "unreachable" in [m["name"] for m in out.task["methods"]]
+    for word in ("assume", "admit", "axiom", "magic", "external"):
+        assert word not in out.text
+
+
+@pytest.mark.parametrize("body", [
+    SAFE + "int f(int x) { if (x < 0) __builtin_unreachable(); return x + 1; }",
+    SERVER_ASSERT + SAFE + 'int f(int x) { ((x >= 0) ? (void)0 : (_serverAssert("x", "f.c", 1),'
+                           '__builtin_unreachable())); return x + 1; }',
+    ASSERT_FAIL + SAFE + 'int f(int x) { ((x >= 0) ? (void) (0) : __assert_fail ("x", "f.c", 1,'
+                         ' __extension__ __PRETTY_FUNCTION__)); return x + 1; }',
+], ids=["builtin", "void-cast", "assert-fail"])
+def test_twin_for_still_finds_a_twin_for_an_assert_with_a_contract(c, body):
+    out = c(body)
+    assert harness.twin_for(out.task)[0] is not None
+
+
+NORETURN_REFUSED = [
+    ("call", "int g(int); int f(int x) { if (x < 0) g(x); return x; }"),
+    ("call", "void abort(void); int f(int x) { if (x < 0) abort(); return x; }"),
+    ("call", "void panic(int c); int f(int x) { if (x < 0) panic(x); return x; }"),
+    ("comma-expression", "void log_it(int v); int f(int x) { if (x < 0) (log_it(x++), __builtin_unreachable()); return x; }"),
+    ("call", "_Noreturn void die(int c); int f(int x) { if (x < 0) die(x = 1); return x; }"),
+    ("comma-expression", "int g(int); void log_it(int v); int f(int x) { ((g(x)) ? (void)0 : (log_it(1),"
+             " __builtin_unreachable())); return x; }"),
+    ("comma-expression", "int g(int); void log_it(int v); int f(int x) { ((__builtin_expect(!!g(x), 1)) ? (void)0 :"
+             " (log_it(1), __builtin_unreachable())); return x; }"),
+    ("call", "_Noreturn void die(int c); int f(int x) { if (die(x)) return 1; return 0; }"),
+    ("call", "_Noreturn void die(int c); int f(int x) { int y = die(x); return y; }"),
+    ("call", "_Noreturn void die(int c); int f(int x) { return die(x); }"),
+    ("call", "_Noreturn void die(int c); int f(int x) { return x + die(x); }"),
+    ("call", "_Noreturn void die(int c); int f(int x) { /*@ loop variant x; */ while (die(x)) x--; return x; }"),
+    ("comma-expression", "_Noreturn void die(int c); int f(int x) { if (x < 0) (die(x), 0); return x; }"),
+    ("noreturn", "_Noreturn int f(int x) { return x; }"),
+    ("never-returns", "int f(int x) { __builtin_unreachable(); }"),
+    ("never-returns", ABORT + "int f(int x) { if (x) abort(); else abort(); }"),
+    ("never-returns", ABORT + "int f(int x) { abort(); }"),
+]
+
+
+@pytest.mark.parametrize("reason,source", NORETURN_REFUSED, ids=[f"{r}-{i}" for i, (r, _) in enumerate(NORETURN_REFUSED)])
+def test_a_call_that_never_returns_is_refused_where_it_does_not_end_a_path(reason, source):
+    assert translation_reason(source) == reason
+
+
+# ------------------------------------------------------------ the reader follows C's order
+
+NOTE = "void note(void);\n"
+LOG = "void log_it(int v);\n"
+
+
+@pytest.mark.parametrize("source", [
+    NOTE + SAFE + "int f(int x) { ((x >= 0) ? (void)0 : note(), __builtin_unreachable()); return x + 1; }",
+    ABORT + NOTE + SAFE + "int f(int x) { ((x >= 0) ? (void)0 : note(), abort()); return x + 1; }",
+    ABORT + SAFE + "int f(int x) { ((x >= 0) ? (void)0 : abort(), __builtin_unreachable()); return x + 1; }",
+], ids=["note-then-unreachable", "note-then-abort", "abort-then-unreachable"])
+def test_a_conditional_before_the_last_operand_is_refused_not_read_as_its_arm(source):
+    # the comma ends the conditional: the last call always runs, so the path is not only on the else arm
+    assert translation_reason(source) is not None
+
+
+@pytest.mark.parametrize("source", [
+    ABORT + SAFE + "int f(int x) { ((void) sizeof (int[x++]), __extension__ ({ if (x >= 0) ; else abort(); })); return x; }",
+    SAFE + "int f(int x) { ((void) sizeof (int[(__builtin_unreachable(), 5)]), __extension__ ({ if (x >= 0) ;"
+           " else __builtin_unreachable(); })); return x; }",
+    SAFE + "int f(int x) { ((void) sizeof (*(int(*)[x++])0), __extension__ ({ if (x >= 0) ; else"
+           " __builtin_unreachable(); })); return x; }",
+], ids=["vla-with-effect", "vla-with-unreachable", "cast-to-array"])
+def test_a_sizeof_operand_other_than_the_two_assert_forms_is_refused(source):
+    # sizeof evaluates a variable length array, so its operand may hold an effect or a path
+    assert translation_reason(source) is not None
+
+
+def test_a_redefined_builtin_expect_refuses_the_function():
+    assert translation_reason(
+        "static long __builtin_expect(long a, long b) { return 1; }\n" + SAFE
+        + "int f(int x) { ((__builtin_expect(x >= 0, 1)) ? (void)0 : __builtin_unreachable()); return x; }"
+    ) == "builtin-redefined"
+    assert translation_reason(
+        "long __builtin_expect(long, long);\n" + SAFE
+        + "int f(int x) { ((__builtin_expect(x >= 0, 1)) ? (void)0 : __builtin_unreachable()); return x; }"
+    ) == "builtin-redefined"
+    assert translation_reason(
+        SAFE + "int f(int x) { int __builtin_expect = 1; if (x < 0) __builtin_unreachable(); return x; }"
+    ) == "builtin-redefined"
+
+
+def test_a_second_argument_of_builtin_expect_that_is_not_a_constant_is_refused():
+    assert translation_reason(
+        SAFE + "int f(int x) { ((__builtin_expect(x >= 0, x++)) ? (void)0 : __builtin_unreachable()); return x; }"
+    ) is not None
+
+
+def test_the_condition_is_read_to_its_end(c):
+    assert translation_reason(SAFE + "int f(int x) { ((x >= 0 1) ? (void)0 : __builtin_unreachable()); return x; }") \
+        is not None
+
+
+def test_a_semicolon_must_follow_the_closing_bracket():
+    assert translation_reason(
+        SAFE + "int f(int x) { ((x >= 0) ? (void)0 : __builtin_unreachable()) + 1; return x; }") is not None
+
+
+@pytest.mark.parametrize("source", [
+    SAFE + "void g(void); int f(int x) { ((x > 50) ? g() : __builtin_unreachable()); return x; }",
+    SAFE + "int f(int x) { ((x >= 0) ? __builtin_unreachable() : (void)0); return x; }",
+    SAFE + "int f(int x) { ((x >= 0) ? (void)0 : (void)0); return x; }",
+], ids=["middle-arm-call", "middle-arm-path", "else-arm-not-a-path"])
+def test_the_middle_arm_is_void_zero_and_the_else_arm_is_a_path(source):
+    assert translation_reason(source) is not None
+
+
+def test_the_last_call_of_a_sequence_must_never_return():
+    assert translation_reason(
+        NOTE + "void g(void);\n" + LOOSE + "int f(int x) { if (x < 0) (note(), g()); return x; }") is not None
+
+
+def test_a_call_before_the_end_must_not_change_a_variable(c):
+    assert translation_reason(LOG + SAFE + "int f(int x) { if (x < 0) (log_it(x++), __builtin_unreachable());"
+                                            " return x; }") is not None
+    out = c(LOG + SAFE + "int f(int x) { if (x < 0) (log_it(1), __builtin_unreachable()); return x + 1; }")
+    assert run(out, 4) == 5
+
+
+@pytest.mark.parametrize("statement", [
+    "(bump(p), (x >= 0) ? (void)0 : __builtin_unreachable());",
+    "(bump(p), __extension__ ({ if (x >= 0) ; else __builtin_unreachable(); }));",
+    "((x >= 0) ? (void)0 : (bump(p), (x > 5) ? (void)0 : __builtin_unreachable()));",
+], ids=["conditional", "statement-expression", "nested"])
+def test_a_call_is_dropped_only_from_a_path_that_ends(statement):
+    # when the condition holds, the call before it has run and may have changed *p
+    source = ("void bump(int *p);\n/*@ requires \\valid(p) && 0 <= x <= 9; assigns *p; ensures *p == 1; */\n"
+              "int f(int x, int *p) { *p = 1; " + statement + " return x; }")
+    assert translation_reason(source) is not None
+
+
+def test_an_operand_before_the_end_cannot_end_the_path():
+    assert translation_reason(ABORT + SAFE + "int f(int x) { (abort(), __builtin_unreachable()); return x; }") \
+        is not None
+
+
+@pytest.mark.parametrize("body", [
+    "((void) sizeof ((x >= 0) ? 1 : 0), __extension__ ({ if (x >= 0) g(); else __assert_fail (\"a\", \"b\", 1,"
+    " __extension__ __PRETTY_FUNCTION__); }))",
+    "((void) sizeof ((x >= 0) ? 1 : 0), __extension__ ({ if (x >= 0) ; else if (x < 5)"
+    " __builtin_unreachable(); }))",
+    "((void) sizeof ((x >= 0) ? 1 : 0), __extension__ ({ if (x >= 0) ; else __builtin_unreachable();"
+    " if (x < 0) ; }))",
+], ids=["then-not-empty", "else-does-not-end", "two-statements"])
+def test_a_statement_expression_is_one_if_with_an_empty_then_and_an_ending_else(body):
+    assert translation_reason(ASSERT_FAIL + "void g(void);\n" + SAFE + "int f(int x) { " + body + "; return x; }") \
+        is not None
+
+
+def test_a_sizeof_part_and_its_statement_expression_need_the_same_condition():
+    body = ('int f(int x) { ((void) sizeof ((x >= 5) ? 1 : 0), __extension__ ({ if (x >= 0) ; else'
+            ' __assert_fail ("x >= 0", "f.c", 1, __extension__ __PRETTY_FUNCTION__); })); return x; }')
+    assert translation_reason(ASSERT_FAIL + SAFE + body) is not None
+
+
+def test_a_void_zero_before_a_sizeof_part_is_not_an_assert(c):
+    body = ('int f(int x) { ((void) sizeof ((x >= 0) ? 1 : 0), (void)0, __extension__ ({ if (x >= 0) ; else'
+            ' __assert_fail ("x >= 0", "f.c", 1, __extension__ __PRETTY_FUNCTION__); })); return x; }')
+    assert translation_reason(ASSERT_FAIL + SAFE + body) is not None
+
+
+def test_assert_with_ndebug_is_a_statement_that_does_nothing(c):
+    for stmt in ("((void) (0));", "(void)(0);", "((void)0);"):
+        out = c(r"/*@ requires 0 <= x && x < 100; ensures \result == x; */ int f(int x) { " + stmt + " return x; }")
+        assert run(out, 3) == 3
+
+
+def test_an_annotation_inside_the_path_is_refused():
+    assert translation_reason(SAFE + "int f(int x) { ((x >= 0) ? (void)0 : /*@ assert x >= 0; */"
+                                     " __builtin_unreachable()); return x; }") is not None
+
+
+def test_a_parameter_named_unreachable_does_not_take_the_method_name(c):
+    out = c(r"/*@ requires 0 <= unreachable && unreachable < 100; ensures \result == unreachable; */"
+            " int f(int unreachable) { if (unreachable < 0) __builtin_unreachable(); return unreachable; }")
+    assert run(out, 3) == 3
+    names = [m["name"] for m in out.task["methods"]]
+    assert set(names).isdisjoint(p["name"] for p in out.task["params"])
+
+
+def test_a_path_beside_a_branch_that_returns(c):
+    out = c(r"/*@ requires 0 <= x && x < 100; */ int f(int x) { if (x == 5) return 1; if (x < 0) __builtin_unreachable(); return x; }")
+    assert run(out, 5) == 1 and run(out, 7) == 7
+
+
+def test_a_variable_set_on_one_side_of_a_nested_if(c):
+    body = ("int f(int x) { int y; if (x < 50) { if (x < 0) __builtin_unreachable(); else y = 2; }"
+            " else { y = 2; } return y; }")
+    out = c(r"/*@ requires 0 <= x && x < 100; */ " + body)
+    assert run(out, 10) == 2
+    loose = c(r"/*@ requires -1 <= x && x < 100; */ " + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 10) == 2
+
+
+def test_the_gcc_form_of_the_assert_sizeof_part_is_accepted(c):
+    body = ('int f(int x) { ((void) sizeof (__assert_single_arg (x >= 0)), __extension__ ({ if (x >= 0) ; else'
+            ' __assert_fail ("x >= 0", "f.c", 1, __extension__ __PRETTY_FUNCTION__); })); return x + 1; }')
+    out = c(ASSERT_FAIL + SAFE + body)
+    assert run(out, 0) == 1
+    loose = c(ASSERT_FAIL + LOOSE + body)
+    assert run(loose, -1) == UNDEFINED and run(loose, 5) == 6
+
+
+def test_a_condition_without_brackets_is_read_to_its_end(c):
+    assert translation_reason(SAFE + "int f(int x) { (x >= 0 1 ? (void)0 : __builtin_unreachable()); return x; }") \
+        is not None
+
+
+def test_a_redefinition_that_is_only_a_use_at_file_scope_refuses_the_function():
+    assert translation_reason(
+        "static int y = __builtin_expect(1, 1);\n" + SAFE
+        + "int f(int x) { ((__builtin_expect(x >= 0, 1)) ? (void)0 : __builtin_unreachable()); return x; }"
+    ) == "builtin-redefined"
+
+
+@pytest.mark.parametrize("then", ["x = 1;", "x++;"], ids=["assignment", "increment"])
+def test_a_statement_expression_with_an_effect_in_its_then_branch_is_refused(then):
+    body = ('int f(int x) { ((void) sizeof ((x >= 0) ? 1 : 0), __extension__ ({ if (x >= 0) ' + then
+            + ' else __assert_fail ("x >= 0", "f.c", 1, __extension__ __PRETTY_FUNCTION__); })); return x; }')
+    assert translation_reason(ASSERT_FAIL + SAFE + body) is not None
