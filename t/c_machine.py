@@ -280,7 +280,7 @@ TARGET = {"__x86_64__": "1", "__LP64__": "1", "__CHAR_BIT__": "8", "__SIZEOF_SHO
           "__SIZEOF_LONG__": "8", "__SIZEOF_LONG_LONG__": "8", "__SIZEOF_POINTER__": "8", "__SIZEOF_SIZE_T__": "8"}
 OPTIONS = ("-D", "-U", "-I", "-std=", "-isystem")
 # Pragmas that change neither what the code means nor the macro table: include guards, diagnostics, visibility of
-# symbols, and the floating-point STDC pragmas (floats are refused).
+# symbols, and the floating-point STDC pragmas, which refuse floats alone (float_ban).
 PRAGMAS = {("once",), ("message",), ("STDC",), ("GCC", "diagnostic"), ("GCC", "system_header"),
            ("GCC", "visibility"), ("GCC", "poison"), ("GCC", "warning"), ("GCC", "error"), ("GCC", "dependency")}
 LINEMARKER = re.compile(r'#\s*(\d+)\s+"((?:[^"\\]|\\.)*)"([\s\d]*)$')
@@ -425,7 +425,7 @@ FLOAT_ENVIRONMENT = {"fesetround", "fegetround", "fesetenv", "fegetenv", "fehold
                      "fesetexceptflag", "feenableexcept", "fedisableexcept", "_mm_setcsr", "__builtin_ia32_ldmxcsr",
                      "__builtin_set_flt_rounds"}
 FLOAT_NOTE = "floating point: the result holds for round to nearest and a build with the same options and no " \
-             "fused operations"
+             "fused operations; a range that requires gives a float is read as excluding NaN"
 
 
 def float_ban(toks: list, predefined: dict):
@@ -2877,8 +2877,9 @@ class Machine:
             sign, x = 1, init
             while x.k == "un" and x.a[0] in ("-", "+"):
                 sign, x = sign * (-1 if x.a[0] == "-" else 1), x.a[1]
-            value_ = self.literal(x)[0] if x.k == "float" else self.const_value(x)[0]
-            return t, rounded(t, sign * value_)
+            if x.k == "float":
+                return t, rounded(t, sign * self.literal(x)[0])
+            return t, rounded(t, self.const_value(init)[0])        # an integer is negated in its own type
 
         def value(x):
             v, vt = self.const_value(x)

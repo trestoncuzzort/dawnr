@@ -3415,6 +3415,18 @@ def test_an_integer_constant_is_rounded(fc):
     assert run(fc("static const double K = 2.5; static const float M = -3; double f(void) { return K * M; }")) == -7.5
 
 
+@pytest.mark.parametrize("init, value", [("-1u", 4294967295.0), ("-0x80000000", 2147483648.0),
+                                         ("-(1u << 31)", 2147483648.0), ("+-1", -1.0), ("- -2.5", 2.5)])
+def test_a_sign_belongs_to_the_integer_it_stands_before(fc, init, value):
+    """C negates in the integer's own type and converts the result."""
+    assert run(fc(f"static const double K = {init}; double f(void) {{ return K; }}")) == value
+
+
+def test_a_negation_that_overflows_starts_no_float(fc):
+    with pytest.raises(c_machine.Refused):
+        fc("static const double K = -(-2147483647 - 1); double f(void) { return K; }")
+
+
 @pytest.mark.parametrize("reason, source", [
     ("int-to-float", "double f(int x) { return x; }"),
     ("int-to-float", "double f(int x) { return (double) x; }"),
