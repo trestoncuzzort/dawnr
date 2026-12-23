@@ -2962,6 +2962,13 @@ def _sfun_under_quantifier(x, names: set) -> bool:
 # Lean's prelude declares these types at the top level, so a t datatype of the same name is "already declared"
 # (measured 2026-10-07 on `datatype Option`). Such a datatype is emitted as t_<name> wherever Lean text names it;
 # witnesses and the interpreter keep the t name. The uppercase entries of names.KEYWORDS["lean"] are the set.
+# SPEC.md "Memory (v1)": the write (a read is the table applied), and a total read of a sequence of refs, whose
+# index bound is owed as any `at`'s is. t_at has no rewrite attribute: the proofs need only that it is a function of
+# the sequence and the index, and unfolding it into List lookups loses them.
+LEAN_TABLE_PRELUDE = ("@[simp, grind] def t_upd (m : Int → Int) (k v x : Int) : Int := if x = k then v else m x\n"
+                      "def t_at (s : List Int) (i : Int) : Int := s.getD i.toNat 0\n\n")
+
+
 _LEAN_TAKEN_TYPES = frozenset(k for k in names.KEYWORDS["lean"] if k[:1].isupper())
 
 
@@ -3406,8 +3413,10 @@ class Lower:
             return "bool"
         if "var" in e:
             return types[e["var"]]
-        if "forall" in e or "exists" in e:
+        if "forall" in e or "exists" in e or "frame" in e:
             return "bool"
+        if e.get("op") in ("t_rd", "t_at", "t_wr"):
+            return "table" if e["op"] == "t_wr" else "int"       # SPEC.md "Memory (v1)"
         if "ite" in e:
             return self.sort(e["ite"]["then"], types)
         if "ctor" in e:
@@ -3749,6 +3758,11 @@ class Lower:
         if "comp" in e:
             return self._comp_call(e, env, types, dep)      # SPEC.md "Comprehensions (v1)" 
         op = e["op"]
+        if op in ("t_rd", "t_at", "t_wr"):
+            # SPEC.md "Memory (v1)": a read applies the table, a write builds the updated one, and a sequence of
+            # refs is read by a total function; what each owes is `dcond`'s
+            args = " ".join(self.term(a, env, types, dep) for a in e["args"])
+            return f"({args})" if op == "t_rd" else f"({'t_upd' if op == 't_wr' else 't_at'} {args})"
         if op == "len":
             s = self.term(e["args"][0], env, types, dep)
             return f"((({s}).length : Int))"
@@ -3971,6 +3985,14 @@ class Lower:
             v = env.get(e["var"], e["var"])
             assert types[e["var"]] == "bool", f"int var {e['var']} as Prop"
             return f"({v} = true)"
+        if "frame" in e:
+            # SPEC.md "Memory (v1)": `unchanged`, over every address
+            f = e["frame"]
+            a = f["addr"]
+            b = self.fresh(a)
+            guard = self.prop(f["guard"], {**env, a: b}, {**types, a: "int"})
+            cur, orig = (self.term(f[k], env, types) for k in ("cur", "orig"))
+            return f"(∀ ({b} : Int), {guard} → {cur} {b} = {orig} {b})"
         if ("forall" in e or "exists" in e) and "in" in (e.get("forall") or e.get("exists")):
             # SPEC.md "Quantifiers over a collection" in Lean : a set range (a seq range was desugared
             # to indices before any lowering), membership as the range
@@ -4232,8 +4254,15 @@ class Lower:
                         there = self.term(dec, menv, mtypes)
                         parts.append(f"(((0 : Int) ≤ {there}) ∧ ({there} < {self.term(dec, {}, dict(mtypes))}))")
             return self._conj(parts)
+        if "frame" in e:
+            # SPEC.md "Memory (v1)": the addresses the exceptions read must not be null; nothing else is partial
+            return self._conj([self.dcond(x, env, types) for x in e["frame"]["deps"]])
         op = e["op"]
-        if op == "at":
+        if op in ("t_rd", "t_wr"):
+            # SPEC.md "Memory (v1)": a read and a write owe `p != null`, where a divisor owes `!= 0`
+            nonnull = f"({self.term(e['args'][1], env, types)} ≠ (0 : Int))"
+            return self._conj([self.dcond(a, env, types) for a in e["args"]] + [nonnull])
+        if op in ("at", "t_at"):
             s, i = e["args"]
             it = self.term(i, env, types)
             ln = f"((({self.term(s, env, types)}).length : Int))"
@@ -4616,6 +4645,8 @@ class Lower:
     # ---------- shared pieces ----------
 
     def lean_type(self, t) -> str:
+        if t == "table":
+            return "(Int → Int)"      # SPEC.md "Memory (v1)": a total map from addresses
         if isinstance(t, dict):
             if "datatype" in t:
                 # SPEC.md "Datatypes (v1)" (2026-09-27): the declared
@@ -7588,6 +7619,8 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
             # fact their lemmas leave grind to chain (a member makes the size positive, so `size_erase`'s Nat
             # subtraction is exact), proved here once from isEmpty_eq_size_beq_zero, isEmpty_iff and not_mem_empty
             header += "import Std.Data.ExtTreeSet\n" + LEAN_SET_PRELUDE
+        if tshape.uses_memory(self.task, self.body) or tshape.uses_ops(self.body, self.task, {"t_at"}):
+            header += LEAN_TABLE_PRELUDE      # after the rewrite: a table or a read of refs (SPEC.md "Memory (v1)")
         dt_src = ""
         for d in self.task.get("datatypes", []):
             # SPEC.md "Datatypes (v1)" (2026-09-27): t's datatype IS
@@ -8407,6 +8440,7 @@ theorem t_str_join_split_roundtrip (s : List Int) (c : Int) :
         # true only when the loop's own state-var scan (`lower_loop`,
         # above) already found nothing else to do about it.
         return {"int": "(0 : Int)", "bool": "false",
+                "table": "(fun _ => (0 : Int))",     # SPEC.md "Memory (v1)"
                 "seq": "([] : List Int)",
                 "set": "(∅ : (Std.ExtTreeSet Int compare))"}.get(t)   # SPEC.md "Finite sets" in Lean 
 
@@ -11770,8 +11804,11 @@ def _lower(task: dict, body: list, witness: dict | None) -> str:
     return_flow.require_assigned_return(task, body, "lean")
     task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # copy-in/copy-out
-    tshape.abstain_on_floats(task, body, "lean")           # SPEC.md "Floats (v1)" 
-    tshape.abstain_unless_carried(task, body, "lean", carried={"comp-reduction", "comp", "collection-quant", "exit"},
+    task, body, witness = tshape.desugar_tables(task, body, witness, tuples=False,
+                                                total_seq_reads=True)        # SPEC.md "Memory (v1)"
+    tshape.abstain_on_floats(task, body, "lean")           # SPEC.md "Floats (v1)"
+    tshape.abstain_unless_carried(task, body, "lean",
+                                  carried={"comp-reduction", "comp", "collection-quant", "exit", "tables"},
                                   lib=LEAN_LIB)   # the library; any/all over a comprehension
     if _set_of_compound(task) or _set_of_compound(body):
         raise NotImplementedError(

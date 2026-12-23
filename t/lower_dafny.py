@@ -1102,7 +1102,24 @@ TYPES = {"int": "int", "bool": "bool", "seq": "seq<int>",
          # SPEC.md "Finite sets" (2026-09-27): Dafny's own finite set of
          # ints; display `{..}`, `in`, `|s|`, `+` (union), `*` (intersection),
          # `-` (difference) are all native and total, exactly t's six.
-         "set": "set<int>"}
+         "set": "set<int>",
+         # SPEC.md "Memory (v1)": a table is a total map from addresses
+         "table": "int -> int"}
+
+# SPEC.md "Memory (v1)": a read and a write owe a non-null address as preconditions, so Dafny checks `p != 0` in
+# every position it checks a divisor: code, contracts, invariants, functions and lemmas.
+TABLE_PRELUDE = """function t_rd(f: int -> int, p: int): int
+  requires p != 0
+{
+  f(p)
+}
+
+function t_wr(f: int -> int, p: int, v: int): int -> int
+  requires p != 0
+{
+  (x: int) => if x == p then v else f(x)
+}
+"""
 
 
 # SPEC.md "The string library (v1)" (2026-09-11): the 17 members, each the
@@ -1382,6 +1399,13 @@ def expr(e: dict, self_name: str | None = None) -> str:
         return _comp_call(e, lambda x: expr(x, self_name))   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     if e.get("op") in _HOF_OPS:
         return _hof_call(e, lambda x: expr(x, self_name))    # SPEC.md "Higher-order calls (v1)" (2026-10-06)
+    if "frame" in e:
+        # SPEC.md "Memory (v1)": `unchanged`, over every address; the tables are applied without the read's
+        # precondition, since the statement is about every address
+        f = e["frame"]
+        a = f["addr"]
+        return (f"(forall {a}: int :: {expr(f['guard'], self_name)} ==> "
+                f"{expr(f['cur'], self_name)}({a}) == {expr(f['orig'], self_name)}({a}))")
     if ("forall" in e or "exists" in e) and "in" in (e.get("forall") or e.get("exists")):
         # SPEC.md "Quantifiers over a collection" (2026-10-07): Dafny's own membership range (reference manual,
         # quantifier expressions: `forall x :: x in S ==> P(x)`), whose `x in S` Dafny takes as the trigger
@@ -1480,6 +1504,8 @@ def expr(e: dict, self_name: str | None = None) -> str:
     if op == "len" and _is_empty_seq_lit(e.get("args", [None])[0]):
         return "0"
     args = [expr(a, self_name) for a in e.get("args", [])]
+    if op in ("t_rd", "t_wr"):
+        return f"{op}({', '.join(args)})"
     if op == "neg":
         return f"(-{args[0]})"
     if op == "not":
@@ -2383,6 +2409,8 @@ def body_expr(e: dict, ctx: _Ctx, pre: list[str], lazy: bool = False) -> str:
         if sc is not None:
             return sc
         args = [body_expr(a, ctx, pre, lazy) for a in e.get("args", [])]
+        if op in ("t_rd", "t_wr"):
+            return f"{op}({', '.join(args)})"
         if op == "len" and _is_empty_seq_lit(e.get("args", [None])[0]):
             return "0"
         if op == "neg":
@@ -4260,6 +4288,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
     from return_flow import require_assigned_return
     require_assigned_return(task, body, "dafny")
+    task, body, witness = tshape.desugar_tables(task, body, witness)   # SPEC.md "Memory (v1)"
     tshape.abstain_on_floats(task, body, "dafny")        # SPEC.md "Floats (v1)" (PREDICT T48): Dafny has no IEEE type
     # NAMES (2026-09-11, ROADMAP 13.2): sanitize away any identifier that
     # collides with a Dafny reserved word, before anything below ever sees
@@ -4309,6 +4338,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     if _uses_strlib(task) or _uses_strlib(body):
         lines = [STRLIB_PRELUDE.strip("\n"), ""]
 
+    if tshape.uses_ops(body, task, {"t_rd", "t_wr"}):
+        lines += [TABLE_PRELUDE]
     for d in task.get("datatypes", []):
         # SPEC.md "Datatypes (v1)" (2026-09-27): t's datatype IS Dafny's
         # own `datatype` declaration (reference manual 5.14), one

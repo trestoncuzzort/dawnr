@@ -101,6 +101,8 @@ def abstain_unless_carried(task: dict, body: list, kernel: str, carried: set = f
     does not carry (`carried`: shape strings this lowering handles, as `shape()` writes them, or the wildcard
     "*" when it handles every shape), or the first tuple/proj operator when the kernel carries no tuples."""
     body = body or []   # a lowering is called with body=None for a task whose ladder found no twin (lean's methods probe)
+    if "tables" not in carried:
+        abstain_on_tables(task, body, kernel)
     if "*" in carried:
         if "real" not in carried:
             abstain_on_reals(task, body, kernel)
@@ -108,7 +110,7 @@ def abstain_unless_carried(task: dict, body: list, kernel: str, carried: set = f
         return
     for t in declared_types(task, body):
         s = beyond_v1(t)
-        if s is not None and s not in carried:
+        if s is not None and s not in carried and not ("tables" in carried and _holds_type(t, "table")):
             raise NotImplementedError(f"{kernel}: the type {s} is not lowered yet (SPEC.md 'Compositional types (v1)')")
     if not any(c.startswith("(") for c in carried):
         used = uses_ops(body, task, {"tuple", "proj"})
@@ -691,6 +693,278 @@ def has_heap(task: dict) -> bool:
 def abstain_on_heap(task: dict, kernel: str) -> None:
     if has_heap(task):
         raise NotImplementedError(f"{kernel}: arrays by reference are not lowered yet (SPEC.md 'Heap (v1)')")
+
+
+# SPEC.md "Memory (v1)": refs and tables, rewritten once for the kernels that carry them. A ref becomes an int and
+# null becomes 0: the checker lets nothing in a task see a number behind a ref, so no program can tell. A table
+# becomes a total map int -> int, the type "table" of the rewritten task, which each lowering renders as its own
+# function type. f[p] becomes {"op": "t_rd"} and f[p] := e an assignment of {"op": "t_wr"} to a local copy; each
+# lowering owes `p != 0` at both, wherever it owes a divisor's `!= 0`. `unchanged` becomes a {"frame": ...} node,
+# a quantifier over every address. A task that writes tables returns its result and their final contents, as
+# `desugar_heap` does for one array; two table parameters stay two unrelated maps.
+
+# the names of the definitions the lowerings emit for reads and writes
+EMITTED = {"t_rd", "t_rd_applies", "t_wr", "t_upd", "t_at"}
+
+
+def _is_table_type(t) -> bool:
+    return t == "table" or t == {"table": "ref"}
+
+
+def _holds_type(t, word: str) -> bool:
+    if t == word:
+        return True
+    if isinstance(t, dict):
+        return word in t or any(_holds_type(v, word) for k, v in t.items() if k != "datatype")
+    return isinstance(t, list) and any(_holds_type(v, word) for v in t)
+
+
+def uses_memory(task: dict, body: list) -> bool:
+    """Whether the task or this body has a ref or a table, or says null or unchanged."""
+    if any(_holds_type(t, "ref") or _holds_type(t, "table") for t in declared_types(task, body or [])):
+        return True
+
+    def walk(x) -> bool:
+        if isinstance(x, dict):
+            return "null" in x or "unchanged" in x or any(walk(v) for v in x.values())
+        return isinstance(x, list) and any(walk(v) for v in x)
+    return walk(body or []) or walk(task)
+
+
+def abstain_on_tables(task: dict, body: list, kernel: str) -> None:
+    if uses_memory(task, body):
+        raise NotImplementedError(f"{kernel}: refs and tables are not lowered yet (SPEC.md 'Memory (v1)')")
+
+
+def _value_type(t):
+    """A type after the rewrite: ref is int, seq<ref> is seq, both table types are "table"."""
+    if t == "ref":
+        return "int"
+    if t == {"seq": "ref"}:
+        return "seq"
+    return "table" if _is_table_type(t) else t
+
+
+def _reads_inside_binders(x, tables: set, inside: bool = False) -> bool:
+    """Whether a table is named inside a comprehension or a lambda, where a lowering has no place for the
+    obligation of a read."""
+    if isinstance(x, list):
+        return any(_reads_inside_binders(v, tables, inside) for v in x)
+    if not isinstance(x, dict):
+        return False
+    if inside and set(x) == {"var"} and x["var"] in tables:
+        return True
+    inside = inside or "comp" in x or "lam" in x
+    return any(_reads_inside_binders(v, tables, inside) for v in x.values())
+
+
+def desugar_tables(task: dict, body: list, witness: dict | None = None, tuples: bool = True,
+                   total_seq_reads: bool = False) -> tuple:
+    """(task, body, witness) with no ref and no table access left (the comment above); unchanged when the task uses
+    neither. `tuples`: whether the kernel takes a tuple of three or more for the outputs, or nested pairs.
+    `total_seq_reads`: an element of a variable of type seq<ref> becomes {"op": "t_at"}, which the kernel reads with
+    a total function; its index is owed as before. The witness of a task that uses refs or tables is dropped: no
+    certificate is written over them."""
+    if not uses_memory(task, body):
+        return task, body, witness
+    import names
+    if has_heap(task):
+        raise NotImplementedError("a task with both array parameters and refs or tables is not lowered yet "
+                                  "(SPEC.md 'Memory (v1)')")
+    is_real = body is task.get("body")
+    # a name of the task never captures the emitted definitions
+    task, renames = names.sanitize(task, EMITTED, uppercase_ok=True, prefix="t_u_")
+    body = task.get("body") if is_real else names.rename_body(body, renames)
+    units = [task] + [u for k in ("spec_funs", "methods", "lemmas") for u in task.get(k, [])]
+    for u in units:
+        tables = {p["name"] for p in u.get("params", []) if _is_table_type(p["type"])}
+        parts = [u.get(k) for k in ("requires", "ensures", "decreases", "body")] + ([body] if u is task else [])
+        if tables and _reads_inside_binders(parts, tables):
+            raise NotImplementedError("a table read inside a comprehension or a higher-order call is not lowered "
+                                      "yet (SPEC.md 'Memory (v1)')")
+    taken = set(names._collect_names(task)) | set(names._collect_names(body))
+    addr = _fresh("t_a", taken)
+    index = _fresh("t_j", taken)
+    ref_seqs: set = set()                    # the names of type seq<ref> in the unit being rewritten
+
+    def note_ref_seqs(u, extra):
+        ref_seqs.clear()
+        if not total_seq_reads:
+            return
+        ref_seqs.update(p["name"] for p in u.get("params", []) + u.get("returns", []) if p["type"] == {"seq": "ref"})
+
+        def walk(x):
+            if isinstance(x, dict):
+                if "var" in x and isinstance(x["var"], dict) and x["var"].get("type") == {"seq": "ref"}:
+                    ref_seqs.add(x["var"]["name"])
+                for v in x.values():
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk([u.get("body"), extra])
+
+    def rewrite(x, tables: set, current: dict, entry: bool = False):
+        """x with memory rewritten. `current` maps a name to what reading it means now (a written table's copy, a
+        result's part of the returned tuple); inside old(...) and inside the exceptions of `unchanged`
+        (`entry`), a table means the parameter."""
+        if isinstance(x, list):
+            return [rewrite(v, tables, current, entry) for v in x]
+        if not isinstance(x, dict):
+            return x
+        if "old" in x:
+            return rewrite(x["old"], tables, current, True)
+        if "var" in x and isinstance(x["var"], dict):        # a local's declaration
+            d = x["var"]
+            return {"var": {**d, "type": _value_type(d["type"]), "init": rewrite(d["init"], tables, current, entry)}}
+        if set(x) == {"var"} and x["var"] in current:
+            return x if entry and x["var"] in tables else current[x["var"]]
+        if "null" in x:
+            return {"int": 0}
+        if "unchanged" in x:
+            u = x["unchanged"]
+            me = {"var": addr}
+            if "in" in u:
+                # the elements of a slice s[lo..hi] are read on s itself, over [lo, hi): the terms a prover already
+                # has from the loop's other invariants
+                seq, lo, hi = u["in"], None, None
+                if seq.get("op") == "slice":
+                    seq, lo, hi = seq["args"]
+                named = isinstance(seq, dict) and seq.get("var") in ref_seqs
+                if lo is None:
+                    lo, hi = {"int": 0}, {"op": "len", "args": [seq]}
+                lo, hi = (rewrite(x, tables, current, True) for x in (lo, hi))
+                s = rewrite(seq, tables, current, True)
+                at = {"op": "t_at" if named else "at", "args": [s, {"var": index}]}
+                guard = {"forall": {"var": index, "lo": lo, "hi": hi, "body": {"op": "!=", "args": [me, at]}}}
+                deps = [rewrite(u["in"], tables, current, True)]   # owes the slice's own bounds
+            else:
+                deps = [rewrite(e, tables, current, True) for e in u["except"]]
+                differ = [{"op": "!=", "args": [me, d]} for d in deps]
+                guard = differ[0] if len(differ) == 1 else {"op": "and", "args": differ}
+            table = {"var": u["table"]}
+            return {"frame": {"addr": addr, "guard": guard, "deps": deps,
+                              "cur": rewrite(table, tables, current, False), "orig": table}}
+        if x.get("op") == "at":
+            base = x["args"][0]
+            while isinstance(base, dict) and "old" in base:
+                base = base["old"]
+            if isinstance(base, dict) and isinstance(base.get("var"), str):
+                if base["var"] in tables:
+                    return {"op": "t_rd", "args": [rewrite(a, tables, current, entry) for a in x["args"]]}
+                if base["var"] in ref_seqs:
+                    return {"op": "t_at", "args": [rewrite(a, tables, current, entry) for a in x["args"]]}
+        return {k: rewrite(v, tables, current, entry) for k, v in x.items()}
+
+    def typed(params):
+        return [{**p, "type": _value_type(p["type"])} for p in params]
+
+    def unit(u):
+        tables = {p["name"] for p in u.get("params", []) if _is_table_type(p["type"])}
+        note_ref_seqs(u, None)
+        out = dict(u)
+        out["params"] = typed(u.get("params", []))
+        if "returns" in u:
+            out["returns"] = typed(u["returns"])
+        if "result" in u:
+            out["result"] = _value_type(u["result"])
+        for k in ("requires", "ensures", "decreases", "body"):
+            if k in u:
+                out[k] = rewrite(u[k], tables, {})
+        return out
+
+    tables = {p["name"] for p in task["params"] if _is_table_type(p["type"])}
+    written = [n for n in task.get("modifies", []) if n in tables]
+    new = dict(task)
+    new["params"] = typed(task["params"])
+    new["returns"] = typed(task["returns"])
+    for k in ("spec_funs", "methods", "lemmas"):
+        if k in task:
+            new[k] = [unit(u) for u in task[k]]
+    new.pop("modifies", None)
+    note_ref_seqs(task, body)                # the task's own names, for its contract and both bodies
+    for k in ("requires", "decreases"):
+        if k in task:
+            new[k] = rewrite(task[k], tables, {})
+    if not written:
+        new["ensures"] = rewrite(task["ensures"], tables, {})
+        nb = rewrite(body, tables, {})
+        new["body"] = nb if is_real else rewrite(task.get("body"), tables, {})
+        return new, (new["body"] if is_real else nb), None
+
+    if len(task.get("returns", [])) != 1:
+        raise NotImplementedError("a task that writes a table and has more than one result is not lowered yet "
+                                  "(SPEC.md 'Memory (v1)')")
+    ret = new["returns"][0]
+    r, rt = ret["name"], ret["type"]
+    if not isinstance(rt, str) or rt not in _HEAP_DEFAULT:
+        raise NotImplementedError(f"a task that writes a table and returns a {rt!r} has no default value for "
+                                  f"copy-in/copy-out (SPEC.md 'Memory (v1)')")
+    copies = {n: _fresh("t_cur_" + n, taken) for n in written}
+    out = _fresh("t_out", taken)
+    types = [rt] + ["table"] * len(written)
+    as_tuple = tuples and len(types) > 2
+
+    def together(values):
+        if as_tuple:
+            return {"op": "tuple", "args": values}
+        if len(values) == 2:
+            return {"op": "pair", "args": values}
+        return {"op": "pair", "args": [values[0], together(values[1:])]}
+
+    def out_type(ts):
+        if as_tuple:
+            return {"tuple": ts}
+        return {"pair": ts} if len(ts) == 2 else {"pair": [ts[0], out_type(ts[1:])]}
+
+    def part(k):
+        """The k-th of the returned values."""
+        x = {"var": out}
+        if as_tuple:
+            return ({"op": ("fst", "snd")[k], "args": [x]} if k < 2
+                    else {"op": "proj", "args": [x, {"int": k}]})
+        for _ in range(min(k, len(types) - 2)):
+            x = {"op": "snd", "args": [x]}
+        return {"op": "snd" if k == len(types) - 1 else "fst", "args": [x]}
+
+    in_body = {n: {"var": c} for n, c in copies.items()}
+    final = [{"var": r}] + [{"var": copies[n]} for n in written]
+
+    def stmts(ss):
+        o = []
+        for st in ss:
+            if "aset" in st:
+                n, p, v = st["aset"]
+                args = [{"var": copies[n]}, rewrite(p, tables, in_body), rewrite(v, tables, in_body)]
+                o.append({"assign": [copies[n], {"op": "t_wr", "args": args}]})
+            elif "return" in st:
+                value = rewrite(st["return"][1], tables, in_body)
+                o.append({"return": [out, together([value] + final[1:])]})
+            elif "if" in st:
+                f = st["if"]
+                o.append({"if": {"cond": rewrite(f["cond"], tables, in_body), "then": stmts(f["then"]),
+                                 "else": stmts(f.get("else", []))}})
+            elif "while" in st:
+                w = st["while"]
+                o.append({"while": {**{k: rewrite(v, tables, in_body) for k, v in w.items() if k != "body"},
+                                    "body": stmts(w["body"])}})
+            else:
+                o.append(rewrite(st, tables, in_body))
+        return o
+
+    def whole(b):
+        nb = [{"var": {"name": copies[n], "type": "table", "init": {"var": n}}} for n in written]
+        nb += [{"var": {"name": r, "type": rt, "init": _HEAP_DEFAULT[rt]}}] + stmts(b)
+        if not _ends(nb):
+            nb.append({"assign": [out, together(final)]})
+        return nb
+
+    after = {r: part(0), **{n: part(k + 1) for k, n in enumerate(written)}}
+    new["returns"] = [{"name": out, "type": out_type(types)}]
+    new["ensures"] = rewrite(task["ensures"], tables, after)
+    nb = whole(body)
+    new["body"] = nb if is_real else whole(task.get("body"))
+    return new, (new["body"] if is_real else nb), None
 
 
 def abstain_on_exits(task: dict, body: list, kernel: str) -> None:

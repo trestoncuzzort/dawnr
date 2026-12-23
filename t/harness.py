@@ -643,6 +643,27 @@ def _c_swap_ctor(body, scope):
                                                             arms=swapped)})
 
 
+def _c_drop_write(body, scope):
+    """SPEC.md "Memory (v1)": a write through a ref left out."""
+    tables = {n for n, t in scope if interp.is_table_type(t)}
+    for p, s, _ in _stmts(body, scope):
+        if "aset" in s and s["aset"][0] in tables:
+            yield _splice(body, p, [])
+
+
+def _c_wrong_field(body, scope):
+    """SPEC.md "Memory (v1)": a write that lands in another field, another table of the same row type that the body
+    also writes. A read that follows the wrong field and a write through the wrong ref are WRONG-VAR's."""
+    types = {n: t for n, t in scope if interp.is_table_type(t)}
+    written = [n for n in interp.assigned(body) if n in types]
+    for p, s, _ in _stmts(body, scope):
+        if "aset" in s and s["aset"][0] in types:
+            name, i, v = s["aset"]
+            for other in sorted(written):
+                if other != name and types[other] == types[name]:
+                    yield _replace(body, p, {"aset": [other, i, v]})
+
+
 EXTENSIONAL = (("collapse-if", _c_collapse_if),
                ("negate-cond", _c_negate_cond),
                ("compare-flip", _c_compare_flip),
@@ -653,7 +674,9 @@ EXTENSIONAL = (("collapse-if", _c_collapse_if),
                ("drop-guard", _c_drop_guard),
                ("drop-exit", _c_drop_exit),
                ("wrong-constant", _c_wrong_constant),
-               ("wrong-operator", _c_wrong_operator))
+               ("wrong-operator", _c_wrong_operator),
+               ("drop-write", _c_drop_write),       # these two yield nothing for a body that writes no table
+               ("wrong-field", _c_wrong_field))
 
 
 def _invariant_candidates(task: dict):

@@ -365,6 +365,11 @@ def _rename_walk(node, mapping: dict[str, str]):
         return {**node, "lam": {**{k: _rename_walk(x, mapping) for k, x in lam.items()
                                    if k != "vars"},
                                 "vars": [mapping.get(x, x) for x in lam["vars"]]}}
+    if "unchanged" in node and isinstance(node["unchanged"], dict):
+        # SPEC.md "Memory (v1)": the clause names its table as a plain string
+        u = node["unchanged"]
+        return {**node, "unchanged": {k: (mapping.get(v, v) if k == "table" else _rename_walk(v, mapping))
+                                      for k, v in u.items()}}
     if "forall" in node or "exists" in node:
         kind = "forall" if "forall" in node else "exists"
         q = dict(node[kind])

@@ -53,6 +53,7 @@ sys.path.insert(0, str(HERE))
 
 import interp                                                   # noqa: E402
 import surface                                                  # noqa: E402
+import tshape                                                   # noqa: E402
 import typed_values                                             # noqa: E402
 
 INDENT = "    "
@@ -788,6 +789,10 @@ def uncarried(ty, raws: list, dts: dict | None = None, result: bool = False) -> 
 
 def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None) -> tuple[str, str]:
     """(Python source, the function's name). Raises Unsupported for what it does not write."""
+    try:
+        tshape.abstain_on_tables(task, task["body"], "python")   # SPEC.md "Memory (v1)"
+    except NotImplementedError as e:
+        raise Unsupported(str(e)) from None
     w = _Writer(task)
     name = _ident(fn_name or task["name"])
     ret = task["returns"][0]["name"]
