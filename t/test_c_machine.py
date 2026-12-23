@@ -2454,25 +2454,30 @@ def refused_under(source, knows):
     return got.value.reason, got.value.detail
 
 
-def test_an_external_function_the_compiler_knows_is_refused():
-    reason, detail = refused_under(external("g"), lambda names: {"g"})
+def internal(name):
+    return external(name).replace("*/ int", "*/ static int")
+
+
+@pytest.mark.parametrize("source", [external, internal], ids=["external", "static"])
+def test_a_function_the_compiler_knows_is_refused_static_or_not(source):
+    reason, detail = refused_under(source("g"), lambda names: {"g"})
     assert reason == "callee" and detail.startswith("g: builtin-name: the compiler knows g")
-    translate(*pair(external("g").replace("*/ int", "*/ static int")), knows=lambda names: {"g"})
 
 
+@pytest.mark.parametrize("source", [external, internal], ids=["external", "static"])
 @pytest.mark.parametrize("knows", [None, lambda names: None], ids=["no-compiler", "no-answer"])
-def test_an_external_function_is_refused_when_the_compiler_cannot_be_asked(knows):
-    assert refused_under(external("g"), knows)[1].startswith("g: builtin-name: the compiler cannot be asked")
-    translate(*pair(external("g").replace("*/ int", "*/ static int")), knows=knows)
+def test_a_callee_is_refused_when_the_compiler_cannot_be_asked(knows, source):
+    assert refused_under(source("g"), knows)[1].startswith("g: builtin-name: the compiler cannot be asked")
 
 
-@pytest.mark.parametrize("name", ["fputs", "isascii", "toascii", "strnlen", "strlcpy", "__helper", "_Helper"])
-def test_a_name_the_compiler_replaces_without_saying_so_is_refused(name):
-    assert why(external(name))[1].startswith(f"{name}: builtin-name")
-    translate(*pair(external(name).replace("*/ int", "*/ static int")))
+@pytest.mark.parametrize("source", [external, internal], ids=["external", "static"])
+@pytest.mark.parametrize("name", ["fputs", "puts", "memrchr", "isascii", "toascii", "strnlen", "strlcpy", "atoi",
+                                  "atol", "atoll", "__helper", "_Helper"])
+def test_a_name_the_compiler_replaces_without_saying_so_is_refused(name, source):
+    assert why(source(name))[1].startswith(f"{name}: builtin-name")
 
 
-def test_the_compiler_is_asked_once_about_every_callee_and_only_for_an_external_one():
+def test_the_compiler_is_asked_once_about_every_callee():
     asked = []
 
     def knows(names):
@@ -2483,7 +2488,107 @@ def test_the_compiler_is_asked_once_about_every_callee_and_only_for_an_external_
     translate(*pair(source), knows=knows)
     assert asked == [{"g", "h"}]
     translate(*pair(source.replace("*/ int", "*/ static int")), knows=knows)
-    assert len(asked) == 1
+    assert asked == [{"g", "h"}] * 2
+
+
+# ------------------------------------------------------------ what a declaration says, read as a declaration
+
+LENGTH = r"""/*@ requires \valid_read(a+(0..n-1)) && n > 0; ensures \result == 7; */
+"""
+READS = r"""/*@ requires \valid_read(p+(0..n-1)) && n > 0; ensures \result == 7; */
+int f(const char *p, int n) { return g(p, n); }"""
+
+
+@pytest.mark.parametrize("prototype, definition", [
+    ("int g(const char a[static 1], int n);", "int g(const char *a, int n)"),
+    ("int g(const char a[const static 4], int n);", "static int g(const char *a, int n)"),
+    ("int g(const char [static 4], int);", "int g(const char *a, int n)"),
+    ("inline int g(const char a[static 1], int n);", "inline int g(const char *a, int n)"),
+    ("typedef int F(const char a[static 4], int n); F g;", "int g(const char *a, int n)"),
+    ("int x, g(const char a[static 4], int n);", "static int g(const char *a, int n)")])
+def test_a_callees_promise_of_at_least_n_elements_is_refused(prototype, definition):
+    source = prototype + "\n" + LENGTH + definition + " { return 7; }\n" + READS
+    reason, detail = why(source)
+    assert reason == "callee" and ("array-static" in detail or "declaration-mismatch" in detail), detail
+
+
+@pytest.mark.parametrize("prototype", [
+    "int f(const char p[static 4], int n);", "typedef int F(const char a[static 4], int n); F f;"])
+def test_the_functions_own_promise_of_at_least_n_elements_is_refused(prototype):
+    source = prototype + "\n" + r"""/*@ requires \valid_read(p+(0..n-1)) && n > 0; */
+    int f(const char *p, int n) { return 7; }"""
+    assert why(source)[0] in ("array-static", "declaration-mismatch")
+
+
+def test_static_in_a_parameters_brackets_is_not_static_linkage():
+    source = ("int g(const char a[static 1], int n);\n" + LENGTH + "int g(const char *a, int n) { return 7; }\n"
+              + READS)
+    assert why(source)[0] == "callee"
+    inline = LENGTH + "inline int g(const char *a, int n) { return 7; }\n" + READS
+    assert why("int g(const char a[static 1], int n);\n" + inline)[0] == "callee"
+    assert why(inline)[1].startswith("g: inline")
+
+
+@pytest.mark.parametrize("theirs, mine", [
+    ("long long", "long"), ("long", "long long"), ("char", "signed char"), ("signed char", "char"),
+    ("unsigned char", "char"), ("unsigned long long", "unsigned long")])
+def test_a_pointer_argument_points_to_the_same_c_type_by_name(theirs, mine):
+    out = (r"/*@ requires \valid(o); assigns *o; */ " + f"static void g({theirs} *o) {{ *o = 1; }}\n"
+           + r"/*@ requires \valid(p); assigns *p; */ " + f"void f({mine} *p) {{ g(p); }}")
+    assert why(out)[0] == "argument"
+    array = (r"/*@ requires \valid_read(a+(0..n-1)) && n > 0; */ " + f"static int g(const {theirs} *a, int n) "
+             "{ return 1; }\n" + r"/*@ requires \valid_read(b+(0..m-1)) && m > 0; */ "
+             + f"int f(const {mine} *b, int m) {{ return g(b, m); }}")
+    assert why(array)[0] == "argument"
+
+
+@pytest.mark.parametrize("theirs, mine", [
+    ("long", "signed long int"), ("unsigned", "unsigned int"), ("int", "signed"), ("Word", "unsigned long")])
+def test_two_spellings_of_one_c_type_are_one_type(c, theirs, mine):
+    c("typedef long unsigned int Word;\n" + r"/*@ requires \valid(o); assigns *o; */ "
+      + f"static void g({theirs} *o) {{ *o = 1; }}\n" + r"/*@ requires \valid(p); assigns *p; */ "
+      + f"void f({mine} *p) {{ g(p); }}")
+
+
+@pytest.mark.parametrize("theirs, mine", [
+    ("long *", "long long *"), ("char *", "signed char *"), ("enum A *", "enum B *"), ("int *", "enum A *"),
+    ("enum { X } *", "enum { Y } *")])
+def test_a_pointer_field_is_copied_only_to_the_same_c_type(theirs, mine):
+    source = ("enum A { A0 }; enum B { B0 };\n" + f"struct S {{ {theirs}a; {mine}b; }};\n"
+              + r"/*@ requires \valid(p); assigns p->a; */ void f(struct S *p) { p->a = p->b; }")
+    assert why(source)[0] == "pointer-type"
+
+
+BEHAVIORS = r"""/*@ requires 0 <= x <= 9;
+    behavior low: assumes x < 5; ensures \result == 0;
+    behavior high: assumes x >= 5; ensures \result == 1;
+    complete behaviors; disjoint behaviors; */
+"""
+
+
+def test_complete_and_disjoint_behaviors_of_a_callee_are_carried(c):
+    out = c(BEHAVIORS + "static int g(int x) { return x >= 5; }\nint f(int x) { return g(x > 9 ? 9 : x < 0 ? 0 : x); }")
+    own = c(BEHAVIORS + "int f(int x) { return x >= 5; }")
+    method = methods(out)["g_value"]
+    assert len(own.task["ensures"]) == 4 and len(method["ensures"]) == 5       # its range, then the same four
+    assert [e["op"] for e in method["ensures"][1:]] == [e["op"] for e in own.task["ensures"]] \
+        == ["implies", "implies", "or", "not"]
+
+
+@pytest.mark.parametrize("callee_first", [False, True], ids=["operation-first", "callee-first"])
+def test_a_method_never_takes_the_name_of_an_operations_method(c, callee_first):
+    others = r"""/*@ requires 0 <= x <= 9; ensures \result == x + 1; */ static int h(int x) { return x + 1; }
+    /*@ requires \valid(add) && 0 <= x <= 9; assigns *add; ensures *add == 3; */
+    static void i32(int *add, int x) { *add = 3; }
+    """
+    body = "i32(p, x); y = x + 1;" if callee_first else "y = x + 1; i32(p, x);"
+    out = c(others + r"/*@ requires \valid(p) && 0 <= x <= 9; assigns *p; ensures *p == 3; */ "
+            "int f(int *p, int x) { int y; " + body + " return y; }")
+    assert run(out, 4) == (5, 3)
+    names_ = [m["name"] for m in out.task["methods"]]
+    # one is the operation's; the callee's has another number
+    assert "i32_add" in names_ and len([n for n in names_ if n.startswith("i32_add_")]) == 1
+    assert len(set(names_)) == len(names_)
 
 
 @pytest.mark.parametrize("answered, expected", [(2, {"abs"}), (1, None)], ids=["all", "one-missing"])
