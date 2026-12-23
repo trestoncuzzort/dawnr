@@ -2982,3 +2982,47 @@ def test_a_contract_that_names_another_member_is_refused():
         int f(const struct R *r) { return r->a; }""")[0] == "union"
     assert why("union U { int i; long l; }; union U g; int f(void) { return g.i; }")[0] == "union"
 
+
+BOOLS = "struct B { union { _Bool a; _Bool bit : 1; unsigned char b; struct { struct { _Bool deep; } in; }; } u; " \
+        "union { _Bool anon; int n; }; _Bool plain; };\n"
+
+
+@pytest.mark.parametrize("source", [
+    r"/*@ requires \valid_read(p); */ int f(const struct B *p) { return p->u.a; }",
+    r"/*@ requires \valid_read(p); */ int f(const struct B *p) { return p->u.bit; }",
+    r"/*@ requires \valid_read(p); */ int f(const struct B *p) { return p->u.in.deep; }",
+    r"/*@ requires \valid_read(p); */ int f(const struct B *p) { return p->anon; }",
+    "int f(struct B s) { return s.u.a; }",
+    "struct B g; int f(void) { return g.u.a; }",
+    r"/*@ requires \valid_read(p) && p->u.a == 0; */ int f(const struct B *p) { return 0; }",
+    r"/*@ requires \valid_read(p); */ static int get(const struct B *p) { return p->anon; }" "\n"
+    r"/*@ requires \valid_read(p); */ int f(const struct B *p) { return get(p); }",
+    "struct B g; /*@ ensures 1; */ static int get(void) { return g.u.a; }\nint f(void) { return get(); }",
+])
+def test_a_bool_in_a_union_may_hold_any_byte_and_is_refused(source):
+    assert "union-bool" in ": ".join(why(BOOLS + source))
+
+
+def test_a_bool_outside_a_union_is_still_read(c):
+    out = c(BOOLS + r"/*@ requires \valid_read(p); */ int f(const struct B *p) { return p->plain + p->u.b; }")
+    assert run(out, 2, 1) == 3
+
+
+@pytest.mark.parametrize("source", [
+    "extern long zone; int f(void) { return zone != 0; }",
+    "extern long zone; int f(void) { zone = 1; return 0; }",
+    "struct z { int a; }; extern struct z zone; int f(void) { return zone.a; }",
+    "extern long zone; /*@ ensures 1; */ static int get(void) { return zone != 0; }\nint f(void) { return get(); }",
+])
+def test_a_global_of_a_system_header_is_refused(source):
+    head, _, rest = source.partition(" int f(") if "get" not in source else source.partition(" /*@")
+    rest = (" int f(" if "get" not in source else " /*@") + rest
+    assert "system-header" in ": ".join(why('# 1 "sys.h" 1 3\n' + head + '\n# 2 "f.c" 2\n' + rest))
+
+
+@pytest.mark.parametrize("term", ["x == 1 & 1", "x & x == 1", "1 | (x > 0)", r"\true ^ 1", "~(x == 0)",
+                                  "(x != 0) << 1", "1 >> (x < 0)", "!x & 1", "(x ? x > 1 : x > 2) & 1"])
+def test_a_truth_value_is_no_operand_of_a_bit_operator(term):
+    source = "/*@ ensures (" + term + ") == 0; */ int f(int x) { return 0; }"
+    assert why(source)[0] == "contract-expression"
+

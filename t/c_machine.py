@@ -914,6 +914,7 @@ class CProgram(Program):
         self.enums: set = set()
         self.tags: dict = {}               # struct and union tags -> Record
         self.data: dict = {}               # file-scope variable that is no constant and no array -> its type
+        self.system_data: set = set()      # the file-scope variables a system header declares
         self.declarations: list = []       # of the target function
         self.found: dict = {}              # function name -> Found, of every declaration read
         pending = None
@@ -1007,6 +1008,8 @@ class CProgram(Program):
                         break
                 else:
                     self._orphan(pending)
+                    if word.system:
+                        self.system_data.add(name)
                     self._global(p, name, ty, more)
                 if not p.accept(","):
                     p.expect(";")
@@ -2181,6 +2184,8 @@ class Machine:
         if (param, names) not in self.leaves:
             leaf = Leaf(param, names, order, self.leaf_type(m, ctext(e)), const)
             self.one_member(leaf, ctext(e))
+            if leaf.type == BOOL:
+                self.no_union_above(leaf, ctext(e))
             self.leaves[param, names] = leaf
         return self.leaves[param, names]
 
@@ -2196,6 +2201,16 @@ class Machine:
                     break
                 tag_ = self.prog.tags[tag_].members[a].type.name
 
+    def no_union_above(self, leaf: Leaf, what: str) -> None:
+        """A _Bool in a union may hold a byte that was stored through another member, a value that is neither 0 nor
+        1, so its type gives no range."""
+        tag_ = self.structs[leaf.param].tag
+        for i in leaf.order:
+            record = self.prog.tags[tag_]
+            if record.union:
+                self.refuse("union-bool", what)
+            tag_ = record.members[i].type.name
+
     # -- file-scope variables
     def shared(self, name: str) -> CType:
         """Takes the file-scope variable `name` into the task; its type."""
@@ -2203,6 +2218,9 @@ class Machine:
             raise self.prog.unreadable[name]
         if name in self.local_names:
             self.refuse("hidden-global", f"{name} is also a local or a parameter")
+        # the library may write it, also under a second name (`timezone` and `__timezone` are one object)
+        if name in self.prog.system_data:
+            self.refuse("system-header", f"{name} is declared in a system header")
         ty = self.prog.data[name]
         if name not in self.statics:
             for item in self.prog.items:
@@ -3162,7 +3180,7 @@ class Machine:
                 x = as_int(go(a[1]))
                 return x if a[0] == "+" else op("neg", x)
             if a[0] == "~":                               # over unbounded integers
-                return op("-", I(-1), as_int(go(a[1])))
+                return op("-", I(-1), self.bit_operand(go(a[1]), e))
             self.refuse("contract-expression", a[0])
         if k == "bin":
             o = a[0]
@@ -3178,6 +3196,8 @@ class Machine:
             logic = {"&&": "and", "||": "or", "==>": "implies", "<==>": "=="}
             if o in logic:
                 return op(logic[o], as_bool(x), as_bool(y))
+            if o in SHIFTS_AND_BITS:
+                x, y = self.bit_operand(x, e), self.bit_operand(y, e)
             x, y = as_int(x), as_int(y)
             if o in ("+", "-", "*") or o in COMPARE:
                 return op(o, x, y)
@@ -3225,6 +3245,13 @@ class Machine:
         if k == "call":
             return go(self.logic(e))
         self.refuse("contract-expression", k)
+
+    def bit_operand(self, x, e: E):
+        """A term under a bit operator. A truth value there is most often a missing bracket, `x & 1 == 1`, which ACSL
+        groups as C does and Frama-C rejects."""
+        if is_bool(x):
+            self.refuse("contract-expression", f"a truth value under a bit operator: {ctext(e)}")
+        return x
 
     def field_term(self, leaf: Leaf, mode: str, old: bool):
         """A field in a contract: its value now in an invariant; at exit in an ensures, when it is stored through a
