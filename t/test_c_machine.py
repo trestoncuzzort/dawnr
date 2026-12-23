@@ -1044,6 +1044,52 @@ def test_continue_in_a_switch_in_a_loop_still_owes_the_test_obligation(c):
     assert run(out, 2147483645, 0, 2147483647) == UNDEFINED
 
 
+def test_continue_runs_the_step_in_the_scope_of_the_for(c):
+    # the step `i += k` is the parameter k; the body's own k is not in scope there
+    out = c("int f(int k) { int c = 0; /*@ loop variant 5 - i; loop assigns c, i; */ "
+            "for (int i = 0; i < 5; i += k) { c++; int k = 1; if (i >= 0) continue; c = 100; } return c; }")
+    assert run(out, 2) == 3
+
+
+ENUM_AFTER_BRACE = [
+    "enum e { A, B } __attribute__((packed)); int f(void) { return B; }",
+    "enum e { A, B } __attribute__((packed)) v; int f(void) { return B; }",
+    "enum e { A, B } __attribute__((packed)); typedef enum e T; int f(T x) { return 0; }",
+    "enum e { A, B } __attribute__((packed)); int g(void); int f(void) { return B; }",
+    "enum e { A, B } __attribute__((packed)); int f(enum e x) { return 0; }",
+]
+
+
+@pytest.mark.parametrize("source", ENUM_AFTER_BRACE, ids=[f"after-brace-{i}" for i in range(len(ENUM_AFTER_BRACE))])
+def test_enum_attribute_after_the_brace_is_refused_by_name(source):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source), enum_rule=lambda: True)
+    assert got.value.reason == "enum-attribute", str(got.value)
+
+
+def test_enumerator_with_the_most_negative_int_is_an_int_in_a_conversion(c):
+    # M + 0u is unsigned 2147483648, so it shifts to 1; a long M would shift to -1
+    out = c("enum { M = -2147483647 - 1 }; int f(unsigned int u) { switch (u) { case (M + 0u) >> 31: return 1; "
+            "default: return 0; } }")
+    assert run(out, 1) == 1 and run(out, 0) == 0
+
+
+BOOLEAN_NAMES = [
+    "enum { true = 1 }; int f(void) { return true; }",
+    "enum { false = 0 }; int f(void) { return false; }",
+    "static const int true = 1; int f(void) { return true; }",
+    r"enum { true, false }; /*@ ensures \result == true; */ int f(void) { return 1; }",
+    r"static const int false = 1; /*@ ensures \result == false; */ int f(void) { return 0; }",
+]
+
+
+@pytest.mark.parametrize("source", BOOLEAN_NAMES, ids=[f"boolean-name-{i}" for i in range(len(BOOLEAN_NAMES))])
+def test_true_and_false_as_constants_are_refused_before_c23(source):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source), enum_rule=lambda: True)
+    assert got.value.reason == "enum-constant", str(got.value)
+
+
 BREAK_REFUSED = [
     ("exit-outside-loop", "int f(int x) { break; return x; }"),
     ("do-while-exit", "int f(int x) { /*@ loop variant x; */ do { if (x == 0) break; x--; } while (x > 0); return x; }"),

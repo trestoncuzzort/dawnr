@@ -633,7 +633,11 @@ class CParser(Parser):
             raise Refused("enum", f"enum {name or '{...}'} is not defined before this use", t.at())
         if not self.file_scope or self.prototype or self.owner is None:
             raise Refused("enum-scope", "an enumeration is defined only at file scope", t.at())
-        return self.owner.define_enum(name, self.enum_items(), t.at())
+        items = self.enum_items()
+        if self.peek().text in ANNOTATING or self.peek().text == "__declspec" \
+                or self.is_("[") and self.is_("[", 1):
+            raise Refused("enum-attribute", "an attribute after the enum's brace", self.peek().at())
+        return self.owner.define_enum(name, items, t.at())
 
     def switch(self, stmt) -> tuple:
         """`switch (e) { ... }` as ("switch", e, lists, line). Each list is (labels, statements): its labels are constant
@@ -991,12 +995,14 @@ class CProgram(Program):
             raise Refused("enum", f"enum {tag} is defined twice", at)
         value, negative = -1, False
         for name, e in items:
+            if not self.c23 and name.text in ("true", "false"):
+                raise Refused("enum-constant", f"{name.text} is a constant word before C23", name.at())
             if e is None:
                 value += 1
             else:
                 def refuse(name=name):
                     raise Refused("enum-constant", f"{name.text} is not a constant this reader evaluates", name.at())
-                value = constant_value(self.enum_free(e), refuse)[0]
+                value = constant_value(e, refuse, self.enum_named)[0]
             if not low(INT) <= value <= high(INT):
                 raise Refused("enum-constant", f"{name.text} is outside int", name.at())
             if name.text in self.enum_values or name.text in self.typedefs \
@@ -1039,19 +1045,11 @@ class CProgram(Program):
                         break
                     previous = x.text
 
-    def enum_free(self, e: E) -> E:
-        """e with each enumeration constant replaced by its value, as a literal (a negative one under a minus)."""
-        if e.k == "var" and e.a[0] in self.poison:
-            raise self.poison[e.a[0]]
-        if e.k == "var" and e.a[0] in self.enum_values:
-            v = self.enum_values[e.a[0]]
-            lit = E("int", (abs(v),), e.line)
-            return E("un", ("-", lit), e.line) if v < 0 else lit
-        if not any(isinstance(x, E) for x in e.a):
-            return e
-        out = copy.copy(e)                  # keeps a literal's spelling, which literal_of reads
-        out.a = tuple(self.enum_free(x) if isinstance(x, E) else x for x in e.a)
-        return out
+    def enum_named(self, name: str):
+        """(value, int) of an enumeration constant, for constant_value; raises the reason of one that cannot be taken."""
+        if name in self.poison:
+            raise self.poison[name]
+        return (self.enum_values[name], INT) if name in self.enum_values else None
 
     def _annot_parser(self, tok: Tok) -> CParser:
         toks = scan(tok.text, tok.file, tok.line, annot_mode=True)
@@ -1180,6 +1178,9 @@ class CProgram(Program):
         p.expect(";")
 
     def _global(self, p: CParser, name: str, ty: CType, flags: set) -> None:
+        if not self.c23 and name in ("true", "false"):      # a constant of that name is unusable where it is named
+            self.poison[name] = Refused("enum-constant", f"{name} is a constant word before C23", p.peek().at())
+            return
         if name in self.enum_values:
             raise Refused("enum-constant", f"{name} is an enumeration constant", p.peek().at())
         refused = self.globals.get(name)
@@ -2149,7 +2150,7 @@ class Machine:
         self.structs: dict = {}               # parameter -> Struct
         self.leaves: dict = {}                # (parameter, member names) -> Leaf
         self.fold = False                     # names must differ in more than letter case (SPARK, with fields)
-        self.loops: list = []                 # the enclosing loops, innermost last: a for loop's step, or None
+        self.loops: list = []                 # the enclosing loops, innermost last: (a for loop's step or None, scopes)
         # the file-scope variables in use. Each is also in `structs`, as an object reached through a pointer: its
         # value, or each of its fields, is a Leaf
         self.statics: dict = {}               # name -> Var
@@ -2715,7 +2716,7 @@ class Machine:
         return t, values
 
     def const_value(self, e: E):
-        return constant_value(self.prog.enum_free(e), lambda: self.refuse("global-initializer", ctext(e)))
+        return constant_value(e, lambda: self.refuse("global-initializer", ctext(e)), self.prog.enum_named)
 
     # -- obligations
     def call(self, kind: str, t: IT, args: list, e: E, out: list):
@@ -3123,8 +3124,14 @@ class Machine:
         if kind in ("break", "continue"):
             if not self.loops:
                 self.refuse("exit-outside-loop", kind)
-            if kind == "continue" and self.loops[-1] is not None:
-                self.effect(self.loops[-1], out)        # a for loop's step runs before the next test
+            step, depth = self.loops[-1]
+            if kind == "continue" and step is not None:
+                # a for loop's step runs before the next test, in the scope of the loop and not of this block
+                saved, self.scopes = self.scopes, self.scopes[:depth]
+                try:
+                    self.effect(step, out)
+                finally:
+                    self.scopes = saved
             out.append({kind: True})
             return True
         if kind == "do":
@@ -3281,7 +3288,7 @@ class Machine:
             if c is not None:
                 inner.append(if_(op("not", cond), [{"break": True}], []))
             cond = {"bool": True}
-        self.loops.append(step)
+        self.loops.append((step, len(self.scopes)))
         try:
             if not self.block(body, inner):
                 if step is not None:
@@ -3398,6 +3405,9 @@ class Machine:
             return I(lit[1])
         k, a = e.k, e.a
         if k == "bool":
+            word = "true" if a[0] else "false"
+            if word in self.prog.poison:              # the file gives the word a value of its own
+                raise self.prog.poison[word]
             return {"bool": a[0]}
         if k == "var":
             name = a[0]
