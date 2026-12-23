@@ -1,3 +1,5 @@
+import json
+import re
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -304,3 +306,133 @@ task fc_pair_seq_eq(s: seq, u: seq) returns (r: int)
 }
 """)
     assert any("ensures" in ln and "s_n" in ln for ln in text.splitlines()), text
+
+
+# DEFINEDNESS OF EVERY OPERATION'S ARGUMENTS. An operation that takes an
+# argument must owe that argument's own obligations, so an argument that is
+# undefined at x == 0 (`1 / x`, or a sequence that carries one) makes the
+# contract owe `x != 0`, or the lowering refuses by name. The operations and
+# their argument shapes come from the well-formedness checker's own tables
+# (check_wf.V1_OPS and its arity sets), and each argument is typed by
+# check_wf.expression_type, so no operation is listed by hand here.
+
+_FC_VARS = {"n": "int", "x": "int", "s": "seq", "b": "bool"}
+_FC_DIV = {"op": "div", "args": [{"int": 1}, {"var": "x"}]}          # undefined at x == 0
+_FC_SEQU = {"op": "fst", "args": [{"op": "pair", "args": [{"var": "s"}, _FC_DIV]}]}
+_FC_BOOLU = {"op": "==", "args": [_FC_DIV, {"int": 1}]}
+_FC_UNDEF = {"int": _FC_DIV, "seq": _FC_SEQU, "bool": _FC_BOOLU}
+_FC_CLEAN = {"int": [{"var": "n"}, {"int": 1}], "seq": [{"var": "s"}], "bool": [{"var": "b"}]}
+_FC_X_NONZERO = re.compile(r"\(\s*x\s*\)\s*!=\s*0|\bx\s*!=\s*0")
+
+
+def _fc_type(expr):
+    import check_wf
+    t, errs = check_wf.expression_type(expr, dict(_FC_VARS), functions={}, datatypes={})
+    return None if errs or t not in ("int", "bool", "seq") else t
+
+
+def _fc_arities(op):
+    import check_wf
+    if op in check_wf.TERNARY:
+        return [3]
+    if op in check_wf.UNARY:
+        return [1]
+    if op in check_wf.VARIADIC:
+        return [1, 2, 3]
+    return [1, 2]
+
+
+def _fc_instances():
+    """For each operation in the checker's tables, one well-formed clean
+    application (typed by check_wf) and, for each of its arguments in turn,
+    the same application with that argument undefined at x == 0. Yields
+    (op, argument position, expression, result type)."""
+    import check_wf, itertools
+    ops = sorted(check_wf.V1_OPS | check_wf.TERNARY | check_wf.VARIADIC)
+    for op in ops:
+        for k in _fc_arities(op):
+            pools = [[(ty, e) for ty in _FC_CLEAN for e in _FC_CLEAN[ty]] for _ in range(k)]
+            clean = None
+            for combo in itertools.product(*pools):
+                expr = {"op": op, "args": [e for _, e in combo]}
+                t = _fc_type(expr)
+                if t is not None:
+                    clean = (expr, t, combo)
+                    break
+            if clean is None:
+                continue
+            expr, t, combo = clean
+            for i, (ty, _) in enumerate(combo):
+                args = [e for _, e in combo]
+                args[i] = _FC_UNDEF[ty]
+                undef = {"op": op, "args": args}
+                if _fc_type(undef) is not None:
+                    yield op, i, undef, t, expr
+
+
+def _fc_task(context, undef, clean, t):
+    """A Frama-C task whose `ensures` (context "ensures") or `requires`
+    (context "requires") mentions `undef`, with a body that does not."""
+    params = [{"name": n, "type": ty} for n, ty in _FC_VARS.items()]
+    base = {"t": 1, "name": "w", "params": params,
+            "returns": [{"name": "r", "type": t}], "requires": [], "ensures": [],
+            "body": [{"assign": ["r", clean]}]}
+    if context == "ensures":
+        base["ensures"] = [{"op": "==", "args": [{"var": "r"}, undef]}]
+    else:
+        base["requires"] = [{"op": "==", "args": [undef, undef]}]
+        base["ensures"] = [{"op": "==", "args": [{"var": "r"}, clean]}]
+    return base
+
+
+def _fc_outcome(task):
+    import lower_framac as m
+    try:
+        return "text", m.lower(task, task["body"])
+    except NotImplementedError as e:          # a refusal by name
+        return "refused", str(e)
+    except Exception as e:                    # a crash, which is not a refusal
+        return "crash", f"{type(e).__name__}: {e}"
+
+
+def _fc_ok(op_clean, undef, t, context):
+    """True when the contract states x != 0, the lowering refuses by name, or
+    the context already crashes with the clean argument (a crash that does not
+    depend on the argument's obligations, so not this rule's to judge)."""
+    kind, out = _fc_outcome(_fc_task(context, undef, op_clean, t))
+    if kind == "refused" or (kind == "text" and _FC_X_NONZERO.search(out)):
+        return True
+    if kind == "crash":
+        clean_kind, _ = _fc_outcome(_fc_task(context, op_clean, op_clean, t))
+        return clean_kind == "crash"
+    return False
+
+
+def test_every_operation_owes_the_obligations_of_each_argument():
+    """Each operation with an argument, in each argument position, with an
+    argument undefined at x == 0: the lowered contract must state x != 0
+    (guarded where the operation guards), or the lowering must refuse. Read
+    straight from the checker's tables; see the comment above."""
+    import lower_framac as m  # noqa: F401  (imported for its own side effects on the path)
+    missing, typed = [], 0
+    for op, i, undef, t, clean in _fc_instances():
+        typed += 1
+        for context in ("ensures", "requires"):
+            if not _fc_ok(clean, undef, t, context):
+                missing.append((op, i, context))
+    assert typed > 50, f"only {typed} operation/argument instances were typed"
+    assert not missing, f"no x != 0 owed: {missing}"
+
+
+def test_defs_t_owes_the_same_obligations_as_defs():
+    """The executable-side obligation (`defs_t`, used by the twin's
+    certificate) must owe the argument's own condition, `x != 0`, as a
+    conjunct, for every operation, as `defs` does."""
+    import lower_framac as m
+    owed = json.dumps({"op": "!=", "args": [{"var": "x"}, {"int": 0}]})
+    missing = []
+    for op, i, undef, t, clean in _fc_instances():
+        ob = m.defs_t(undef)
+        if ob is None or owed not in json.dumps(ob):
+            missing.append((op, i))
+    assert not missing, f"defs_t owes nothing on x: {missing}"

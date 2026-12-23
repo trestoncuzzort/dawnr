@@ -4813,6 +4813,12 @@ def defs(e: dict, ctx: Ctx):
                 parts.append(f"(({scr}).tag == {_ctag(d, arm['ctor'])} ==> ({lets}{db}))")
         return _conj(parts)
     op, args = e["op"], e.get("args", [])
+    # The rule for every operation below: its result is defined when each of
+    # its arguments is defined and its own condition holds, so each branch
+    # takes the obligations of all its arguments (a sequence argument
+    # included, through its own sub-expression). Only `and`, `or`, `implies`
+    # and `ite` leave an argument's obligation to a guard, and a quantifier
+    # leaves its body's to the range (above).
     if op == "at":
         i = term(args[1], ctx)
         base = args[0]
@@ -4850,7 +4856,7 @@ def defs(e: dict, ctx: Ctx):
                           f"(0 <= ({i}) && ({i}) < {n})"])
         n = ctx.seq_len.get(seq_var(base, ctx.env),
                             f"{seq_var(base, ctx.env)}_n")
-        return _conj([defs(args[1], ctx), f"(0 <= ({i}) && ({i}) < {n})"])
+        return _conj([defs(base, ctx), defs(args[1], ctx), f"(0 <= ({i}) && ({i}) < {n})"])
     if op == "slice":
         # s[a..b]: DEFINED IFF 0 <= a <= b <= len(s) (SPEC.md "Sequences:
         # literals, concatenation, slices", 2026-09-09), the same
@@ -4864,7 +4870,7 @@ def defs(e: dict, ctx: Ctx):
         lo_t, hi_t = term(lo, ctx), term(hi, ctx)
         n = seq_var(s_e, ctx.env)
         nlen = ctx.seq_len.get(n, f"{n}_n")
-        return _conj([defs(lo, ctx), defs(hi, ctx),
+        return _conj([defs(s_e, ctx), defs(lo, ctx), defs(hi, ctx),
                       f"(0 <= ({lo_t}) && ({lo_t}) <= ({hi_t}) "
                       f"&& ({hi_t}) <= {nlen})"])
     if op == "update":
@@ -4873,7 +4879,7 @@ def defs(e: dict, ctx: Ctx):
         # bound, over the update's base seq rather than a read.
         i = term(args[1], ctx)
         n = seq_var(args[0], ctx.env) + "_n"
-        return _conj([defs(args[1], ctx), defs(args[2], ctx),
+        return _conj([defs(args[0], ctx), defs(args[1], ctx), defs(args[2], ctx),
                       f"(0 <= ({i}) && ({i}) < {n})"])
     if op == "fill":
         # `seq(n, v)` is DEFINED IFF `n >= 0`.
@@ -4894,7 +4900,7 @@ def defs(e: dict, ctx: Ctx):
         return _conj([defs(a, ctx) for a in args] + [f"(({k}) >= 0)"])
     if op in ("min", "max") and len(args) == 1:
         sv = seq_var(args[0], ctx.env)
-        return f"({ctx.seq_len.get(sv, sv + '_n')} > 0)"
+        return _conj([defs(args[0], ctx), f"({ctx.seq_len.get(sv, sv + '_n')} > 0)"])
     if op in ("and", "or", "implies"):
         acc, guards = [defs(args[0], ctx)], []
         for k, a in enumerate(args[1:], 1):
@@ -10668,13 +10674,13 @@ def defs_t(e: dict):
                 {"op": "<=", "args": [{"int": 0}, lo]},
                 {"op": "<=", "args": [lo, hi]}]},
             {"op": "<=", "args": [hi, {"op": "len", "args": [s]}]}]}
-        return _t_and([defs_t(lo), defs_t(hi), bound])
+        return _t_and([defs_t(s), defs_t(lo), defs_t(hi), bound])
     if op == "update":
         s = args[0]
         bound = {"op": "and", "args": [
             {"op": "<=", "args": [{"int": 0}, args[1]]},
             {"op": "<", "args": [args[1], {"op": "len", "args": [s]}]}]}
-        return _t_and([defs_t(args[1]), defs_t(args[2]), bound])
+        return _t_and([defs_t(s), defs_t(args[1]), defs_t(args[2]), bound])
     if op == "fill":
         return _t_and([defs_t(args[0]), defs_t(args[1]),
                        {"op": ">=", "args": [args[0], {"int": 0}]}])
@@ -10684,7 +10690,8 @@ def defs_t(e: dict):
     if op in ("pow", "isqrt"):
         return _t_and([defs_t(a) for a in args] + [{"op": ">=", "args": [args[-1], {"int": 0}]}])
     if op in ("min", "max") and len(args) == 1:
-        return _t_and([{"op": ">", "args": [{"op": "len", "args": [args[0]]}, {"int": 0}]}])
+        return _t_and([defs_t(args[0]),
+                       {"op": ">", "args": [{"op": "len", "args": [args[0]]}, {"int": 0}]}])
     if op in ("and", "or", "implies"):
         acc, guards = [defs_t(args[0])], []
         for k, a in enumerate(args[1:], 1):
