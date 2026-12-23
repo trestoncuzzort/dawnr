@@ -6979,9 +6979,11 @@ def _comp_refusal(task: dict, body: list) -> None:
         walk(task.get(k, []), False)
 
 
-def lower(task: dict, body: list, witness: dict | None = None) -> str:
-    # PREDICT T36: the task's datatype declarations, for the module-level helpers, for exactly this call
-    prev, prev_vt = dict(_DTS), dict(_DT_VARTYPES)
+def _register_datatypes(task: dict, body: list) -> None:
+    """Load the module-level datatype tables for one lowering: `_DTS` by
+    datatype name, and `_DT_VARTYPES` by the name of every parameter, return
+    and local whose type is a datatype. Both are keyed by the spelling of the
+    task they are read from, so they are loaded again after a rename."""
     _DTS.clear()
     _DTS.update({d["name"]: d for d in task.get("datatypes", [])})
     _DT_VARTYPES.clear()
@@ -6997,6 +6999,12 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
             elif isinstance(st, list):
                 stack += st
         _DT_VARTYPES.update({x["name"]: x["type"] for x in decl if _dt_of(x["type"]) is not None})
+
+
+def lower(task: dict, body: list, witness: dict | None = None) -> str:
+    # PREDICT T36: the task's datatype declarations, for the module-level helpers, for exactly this call
+    prev, prev_vt = dict(_DTS), dict(_DT_VARTYPES)
+    _register_datatypes(task, body)
     try:
         return _lower(task, body, witness)
     finally:
@@ -7056,6 +7064,11 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
+    if renames:
+        # lower() loaded the datatype tables under the task's spelling before
+        # the rename; a renamed datatype-typed parameter or local is read
+        # under its new spelling, so the tables are loaded again.
+        _register_datatypes(task, body)
     L = Lower(task)
     ret = task["returns"][0]
     psub = {p["name"]: cap(p["name"]) for p in task["params"]}
@@ -7261,7 +7274,11 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         reserved |= (pair_ada_names | {"P_A", "P_B"}
                     | {f"{n}_Eq" for n in pair_ada_names})
     reserved_lc = {r.lower() for r in reserved}
-    clash = sorted(n for n in bound_names(task, body)
+    # The task's own name is left out: the package is always `T_<cap(name)>`,
+    # so the bare name never reaches the emitted text (sanitize's
+    # check_task_name=False says the same). A method, spec function or lemma
+    # carrying that name is still checked, as before.
+    clash = sorted(n for n in bound_names({k: v for k, v in task.items() if k != "name"}, body)
                    if n.lower() in reserved_lc)
     if clash:
         raise NotImplementedError(
@@ -7392,15 +7409,6 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         aspects.append(f"Subprogram_Variant => "
                        f"(Decreases => (if {d} >= 0 then {d} else 0))")
 
-    # `certificate` reads the witness `w` and needs param/local names
-    # matching `w`'s own keys -- computed by the harness against the
-    # PRISTINE task -- so, exactly like the other six lowerings, it runs
-    # on the ORIGINAL, un-renamed task/body/Lower here when a rename
-    # actually happened; `certificate`'s own broad `except` already turns
-    # a mismatched lookup into a safe `None` (twin-unproved), never a
-    # fake REFUTED, but there is no need to pay even that, or to build a
-    # second `Lower`, on a task that needs no rename at all.
-    cert_L = L if not renames else Lower(orig_task)
     # 2026-09-12 (spark: the four ensures-level probes): a witness needs
     # correcting BEFORE certificate() ever sees it, not after, for a
     # second, MEASURED reason beyond `witness is None` (harness.real_
@@ -7447,12 +7455,11 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # the contracted F, losing the execution replay precisely when a twin
     # breaks a loop invariant. Rename the witness with that same mapping;
     # other witness kinds retain their established original-AST path.
-    if renames and L.loop_certs and w_use and w_use.get("_kind") == "value":
-        cert = certificate(task, body, t_names.remap_witness(w_use, renames), L,
-                           final=final)
-    else:
-        cert = certificate(orig_task, orig_body, w_use, cert_L,
-                           final=(final if cert_L is L else None))
+    # The certificate is written with the names of the renamed task. Built
+    # from the original task, it spelled a renamed name by its original
+    # spelling, which is an Ada reserved word here (`body`).
+    cert = certificate(task, body, t_names.remap_witness(w_use, renames), L,
+                       final=final)
 
     plist = "; ".join(f"{cap(p['name'])} : {ada_type(p['type'])}"
                       for p in task["params"])
