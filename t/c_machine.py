@@ -398,6 +398,7 @@ class Member:
     width: int = None      # of a bit-field
     why: str = None        # why using the member is refused
     const: bool = False    # lent by an unnamed member that is const
+    at: str = None         # where the reason is, when it is an enumeration's own refusal
 
 
 @dataclass
@@ -444,6 +445,8 @@ class CParser(Parser):
         self.c23 = c23
         self.tags = {} if tags is None else tags       # tag -> Record, at file scope
         self.prototype = False                         # in a parameter list, whose new tags are its own
+        self.owner = None                              # the CProgram whose enumerations this reads
+        self.file_scope = False                        # at file scope, where an enumeration may be defined
 
     # -- types
     def at_type(self, k: int = 0) -> bool:
@@ -496,9 +499,7 @@ class CParser(Parser):
                         self.group()
                 name = self.next().text if self.peek().kind == "id" else ""
                 if t.text == "enum":
-                    if self.is_("{"):
-                        self.group()
-                    named = opaque("enum")
+                    named = self.enum_type(name, flags, t)
                 else:
                     if not name and self.is_("{"):
                         flags.add("unnamed")          # only a struct or union spelled out here can lend its members
@@ -506,6 +507,8 @@ class CParser(Parser):
             elif t.text in self.typedefs and not words and named is None:
                 self.next()
                 named = self.typedefs[t.text]
+            elif self.owner is not None and t.text in self.owner.poison_types and not words and named is None:
+                raise self.owner.poison_types[t.text]         # a typedef name of an item that cannot be taken
             else:
                 break
         if named is None:
@@ -547,9 +550,75 @@ class CParser(Parser):
         rec.members = self.members()
         return CType("struct", name=key)
 
-    def members(self) -> list:
-        """The members of a `{...}`, in order. One that cannot be read is kept by name with the reason."""
+    def enum_type(self, name: str, flags: set, t: Tok) -> CType:
+        """The type of `enum name`, or of an enum spelled out here, which only file scope may define. The type's
+        `signed` is whether one of its constants is negative: the compiler's underlying type is then int, else
+        unsigned int (see Machine.enum_type). Before C23 only; a fixed underlying type and attributes are refused."""
+        if self.owner is not None and self.owner.c23:
+            raise Refused("enum-c23", "enumerations are not read under C23", t.at())
+        if "type-attribute" in flags:
+            raise Refused("enum-attribute", "an attribute on the enum", t.at())
+        if self.is_(":"):
+            raise Refused("enum-fixed-type", "a fixed underlying type", self.peek().at())
+        if not self.is_("{"):
+            if self.owner is not None and name in self.owner.poison_types:
+                raise self.owner.poison_types[name]
+            if self.owner is not None and name in self.owner.enum_tags:
+                return self.owner.enum_tags[name]
+            raise Refused("enum", f"enum {name or '{...}'} is not defined before this use", t.at())
+        if not self.file_scope or self.prototype or self.owner is None:
+            raise Refused("enum-scope", "an enumeration is defined only at file scope", t.at())
+        return self.owner.define_enum(name, self.enum_items(), t.at())
+
+    def switch(self, stmt) -> tuple:
+        """`switch (e) { ... }` as ("switch", e, lists, line). Each list is (labels, statements): its labels are constant
+        expressions, with None for `default`, and its statements are those up to the next label. `stmt` reads one
+        statement. A statement before the first label, and a label inside a nested statement (refused by the statement
+        reader), are not in any list."""
+        head = self.next()
+        self.expect("(")
+        e = self.expr()
+        self.expect(")")
+        self.expect("{")
+        lists, labels, body = [], None, []
+        while not self.is_("}"):
+            if self.peek().kind == "eof":
+                raise Refused("source-unparseable", "unterminated switch", self.peek().at())
+            if self.peek().text in ("case", "default"):
+                kw = self.next()
+                value = self.ternary() if kw.text == "case" else None
+                self.expect(":")
+                if labels is not None and body:
+                    lists.append((labels, body))
+                    labels, body = [], []
+                labels = [] if labels is None else labels
+                labels.append(value)
+                continue
+            if labels is None:
+                raise Refused("switch-before-label", "a statement before the first label", self.peek().at())
+            body.extend(stmt(self))
+        if labels is not None:
+            lists.append((labels, body))
+        self.expect("}")
+        return ("switch", e, lists, head.line)
+
+    def enum_items(self) -> list:
+        """(name token, value expression or None) for each enumerator of a `{...}`."""
         out = []
+        self.expect("{")
+        while not self.is_("}"):
+            name = self.ident()
+            out.append((name, self.ternary() if self.accept("=") else None))
+            if not self.accept(","):
+                break
+        self.expect("}")
+        return out
+
+    def members(self) -> list:
+        """The members of a `{...}`, in order. One that cannot be read is kept by name with the reason. An enumeration
+        spelled out in a member is refused (its scope is not modelled)."""
+        out = []
+        saved, self.file_scope = self.file_scope, False
         self.expect("{")
         while not self.is_("}"):
             if self.peek().kind == "eof":
@@ -561,8 +630,10 @@ class CParser(Parser):
                 out.extend(self.member())
             except Refused as r:
                 self.i = start
-                out.extend(Member(n, opaque(r.reason), None, r.reason) for n in self.skip_member())
+                at = r.where if r.reason.startswith("enum") else None   # an enumeration's own place, for its use
+                out.extend(Member(n, opaque(r.reason), None, r.reason, at=at) for n in self.skip_member())
         self.expect("}")
+        self.file_scope = saved
         return out
 
     def member(self) -> list:
@@ -807,27 +878,6 @@ def split(toks: list):
         i = j + 1
 
 
-def enum_constants(toks: list) -> set:
-    out = set()
-    for i, t in enumerate(toks):
-        if t.text != "enum":
-            continue
-        j = i + 1
-        while j < len(toks) and toks[j].kind == "id":
-            j += 1
-        depth, previous = 0, ""
-        while j < len(toks):
-            x = toks[j]
-            depth += (x.text in ("(", "{")) - (x.text in (")", "}"))
-            if depth == 1 and x.kind == "id" and previous in ("{", ","):
-                out.add(x.text)
-            if depth == 0:
-                break
-            previous = x.text
-            j += 1
-    return out
-
-
 class CProgram(Program):
     """The declarations of one preprocessed file, as far as one function needs them: its own declarations and
     contracts, the types, the constant globals and the logic definitions. lift_acsl's statement parser reads the
@@ -838,7 +888,10 @@ class CProgram(Program):
         self.c23 = int(predefined.get("__STDC_VERSION__", "0").rstrip("Ll") or 0) >= 202000
         self.typedefs = {"bool": CType("bool", name="_Bool")} if self.c23 else {}
         self.logic, self.globals, self.spans, self.unreadable = {}, {}, {}, {}
-        self.enums: set = set()
+        self.enum_values: dict = {}        # enumeration constant -> value, at file scope
+        self.enum_tags: dict = {}          # enumeration tag -> its CType, as an enum type
+        self.poison: dict = {}             # a constant of an enumeration that cannot be taken -> its Refused
+        self.poison_types: dict = {}       # such an enumeration's tag, or a name its item declares -> its Refused
         self.tags: dict = {}               # struct and union tags -> Record
         self.declarations: list = []       # of the target function
         self.found: dict = {}              # function name -> Found, of every declaration read
@@ -853,7 +906,79 @@ class CProgram(Program):
         self._orphan(pending)
 
     def parser(self, code: list) -> CParser:
-        return CParser(code, self.typedefs, c23=self.c23, tags=self.tags)
+        p = CParser(code, self.typedefs, c23=self.c23, tags=self.tags)
+        p.owner, p.file_scope = self, True
+        return p
+
+    def define_enum(self, tag: str, items: list, at: str) -> CType:
+        """The constants of an enumeration defined at file scope. Each value is the written constant expression, or one
+        more than the previous constant (the first is 0). Each must be an int and no name may be declared twice. The
+        type is `signed` when a constant is negative."""
+        if tag and tag in self.enum_tags:
+            raise Refused("enum", f"enum {tag} is defined twice", at)
+        value, negative = -1, False
+        for name, e in items:
+            if e is None:
+                value += 1
+            else:
+                def refuse(name=name):
+                    raise Refused("enum-constant", f"{name.text} is not a constant this reader evaluates", name.at())
+                value = constant_value(self.enum_free(e), refuse)[0]
+            if not low(INT) <= value <= high(INT):
+                raise Refused("enum-constant", f"{name.text} is outside int", name.at())
+            if name.text in self.enum_values or name.text in self.typedefs \
+                    or name.text in self.globals or name.text in self.found:
+                raise Refused("enum-constant", f"{name.text} is declared twice", name.at())
+            self.enum_values[name.text] = value      # visible to the next constant's expression at once
+            negative = negative or value < 0
+        ty = CType("enum", signed=negative, name=tag or f"#enum{len(self.enum_tags)}")
+        if tag:
+            self.enum_tags[tag] = ty
+        return ty
+
+    def poison_enum(self, code: list, r: Refused) -> None:
+        """Remembers what an item that cannot be taken declares, with its reason: each enumeration's tag and constants
+        (the words in its braces after `{` or `,`), and each name the item declares, such as a typedef. A use of one of
+        them raises r, with its place; nothing else in the file is refused for it."""
+        depth = 0
+        for t in code:                               # every name outside the braces: a tag, a typedef, a declarator
+            if t.text == "{":
+                depth += 1
+            elif t.text == "}":
+                depth -= 1
+            elif t.kind == "id" and depth == 0 and t.text not in RESERVED_WORDS:
+                self.poison_types[t.text] = r
+                if t.text in self.enum_values:       # a declaration of a constant's name: neither is usable
+                    self.poison[t.text] = r
+                    del self.enum_values[t.text]
+        depth = 0
+        for i, t in enumerate(code):                 # the constants of each enumeration written here
+            if t.text == "enum":
+                depth, previous, opened = 0, "", False
+                for x in code[i + 1:]:
+                    if x.text == "{":
+                        opened = True
+                    depth += (x.text == "{") - (x.text == "}")
+                    if depth == 1 and x.kind == "id" and previous in ("{", ","):
+                        self.poison[x.text] = r
+                        self.enum_values.pop(x.text, None)
+                    if opened and depth == 0:
+                        break
+                    previous = x.text
+
+    def enum_free(self, e: E) -> E:
+        """e with each enumeration constant replaced by its value, as a literal (a negative one under a minus)."""
+        if e.k == "var" and e.a[0] in self.poison:
+            raise self.poison[e.a[0]]
+        if e.k == "var" and e.a[0] in self.enum_values:
+            v = self.enum_values[e.a[0]]
+            lit = E("int", (abs(v),), e.line)
+            return E("un", ("-", lit), e.line) if v < 0 else lit
+        if not any(isinstance(x, E) for x in e.a):
+            return e
+        out = copy.copy(e)                  # keeps a literal's spelling, which literal_of reads
+        out.a = tuple(self.enum_free(x) if isinstance(x, E) else x for x in e.a)
+        return out
 
     def _annot_parser(self, tok: Tok) -> CParser:
         toks = scan(tok.text, tok.file, tok.line, annot_mode=True)
@@ -886,7 +1011,6 @@ class CProgram(Program):
         code = [t for t in toks if t.kind != "annot" and t.text != "__extension__"]
         if not code or [t.text for t in code] == [";"]:
             return pending
-        self.enums |= enum_constants(code)
         try:
             if any(a.text == "[" and b.text == "[" for a, b in zip(code, code[1:])):
                 raise Refused("attribute", "[[...]]", code[0].at())      # refused by name, not read
@@ -939,6 +1063,8 @@ class CProgram(Program):
         except Refused as r:
             if r.reason in ("contract-placement", "system-header"):
                 raise
+            if r.reason.startswith("enum"):
+                self.poison_enum(code, r)
             names = declared_names(code)
             if not names:
                 self._orphan(pending)
@@ -967,12 +1093,16 @@ class CProgram(Program):
             for f in POISON:
                 if f in more and not (ty.kind == "struct" and f == "attribute"):
                     ty = opaque(f)
+            if name in self.enum_values:
+                raise Refused("enum-constant", f"{name} is an enumeration constant", p.peek().at())
             self.typedefs[name] = ty
             if not p.accept(","):
                 break
         p.expect(";")
 
     def _global(self, p: CParser, name: str, ty: CType, flags: set) -> None:
+        if name in self.enum_values:
+            raise Refused("enum-constant", f"{name} is an enumeration constant", p.peek().at())
         self.globals[name] = None
         array, size, init = p.accept("["), None, None
         if array:
@@ -1048,6 +1178,7 @@ class CProgram(Program):
         # a struct parameter named like its type (`quicklist *quicklist`) hides the typedef in the body
         hidden = {p for ty, p in params if (ty.elem if ty.kind == "ptr" else ty).kind == "struct"}
         reader = self.parser(d.toks[d.body:])
+        reader.file_scope = False                       # an enumeration in the body is not at file scope
         reader.typedefs = {k: v for k, v in self.typedefs.items() if k not in hidden}
         body = self._block(reader)
         self.spans[name] = [t for x in self.declarations for t in x.toks]
@@ -1077,6 +1208,8 @@ class CProgram(Program):
 
     def _stmt(self, p: CParser, annot=None) -> list:
         t = p.peek()
+        if annot is None and t.kind == "id" and t.text == "switch":
+            return [p.switch(self._stmt)]
         if annot is None and (is_op(t, "(") or t.kind == "id" and t.text not in STATEMENT_WORDS and p.is_("(", 1)):
             stmts = self._expression_statement(p)
             if stmts is not None:
@@ -1482,7 +1615,7 @@ def mentions(items: list, name: str, typedefs: dict, own: list) -> None:
             raise Refused("declaration-mismatch", f"{name} is declared with an annotation", site.at())
 
 
-BANNED = {"goto": "goto", "switch": "switch", "union": "union", "struct": "struct", "enum": "enum",
+BANNED = {"goto": "goto", "union": "union", "struct": "struct",
           "typedef": "local-typedef", "volatile": "volatile", "__volatile__": "volatile", "float": "float",
           "double": "float", "asm": "inline-assembly", "__asm__": "inline-assembly", "__asm": "inline-assembly",
           "extern": "extern", "_Atomic": "atomic", "_Noreturn": "noreturn"}
@@ -1734,7 +1867,7 @@ def noreturn_names(items: list) -> set:
 def falls(stmts: list) -> bool:
     """Whether control can reach the end of a t statement list."""
     for s in stmts:
-        if "return" in s:
+        if "return" in s or "break" in s or "continue" in s:
             return False
         if "if" in s and not (falls(s["if"]["then"]) or falls(s["if"]["else"])):
             return False
@@ -1785,8 +1918,9 @@ BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
 class Unit:
     """What the translation of one function shares with those of the functions it calls."""
 
-    def __init__(self, prog: CProgram, knows=None):
+    def __init__(self, prog: CProgram, knows=None, enum_ask=None):
         self.knows, self.asked, self.known = knows, False, None      # the compiler, asked at most once
+        self.enum_ask, self.rule_asked, self.rule = enum_ask, False, None   # the enum rule, asked at most once
         self.methods: dict = {}               # the t methods, each after those its body calls
         self.sites: list = []
         self.notes: list = []                 # what the callees' translations have to say
@@ -1806,6 +1940,14 @@ class Unit:
                             todo.append(t.text)
         # every function it could call
         self.bodies = frozenset(n for n in seen if n != prog.function and prog.has_body(n))
+
+    def enum_rule(self):
+        """Whether the compiler gives enumerations the unsigned int rule (True), or it is not so or cannot be asked
+        (False or None). Asked when an enumeration type is first needed."""
+        if not self.rule_asked:
+            self.rule_asked = True
+            self.rule = self.enum_ask() if self.enum_ask else None
+        return self.rule
 
     def builtin(self, name: str):
         """Whether the compiler knows `name`, or None when it cannot be asked. It is asked about every function the
@@ -1866,7 +2008,7 @@ def called(e: E):
 
 
 class Machine:
-    def __init__(self, prog: CProgram, unit: Unit = None, knows=None):
+    def __init__(self, prog: CProgram, unit: Unit = None, knows=None, enum_ask=None):
         self.func = prog.function_of()
         self.prog, self.fname, self.file = prog, prog.function, prog.file
         self.line = 0
@@ -1874,7 +2016,7 @@ class Machine:
         self.da: set = set()                  # t names assigned on every path to here
         self.writes: set = set()              # t names of the C variables assigned
         self.inner = unit is not None         # translating a callee, into methods
-        self.unit = unit or Unit(prog, knows)
+        self.unit = unit or Unit(prog, knows, enum_ask)
         # the top-level item of the definition: a callee must be declared before it
         self.at = next(d.item for d in prog.found.get(self.fname, []) if d.parts[4] is not None)
         self.cnames = self.unit.cnames | {p for _, p in self.func.params}
@@ -1887,6 +2029,7 @@ class Machine:
         self.structs: dict = {}               # parameter -> Struct
         self.leaves: dict = {}                # (parameter, member names) -> Leaf
         self.fold = False                     # names must differ in more than letter case (SPARK, with fields)
+        self.loops: list = []                 # the enclosing loops, innermost last: a for loop's step, or None
 
     # -- helpers
     def refuse(self, reason: str, detail: str = ""):
@@ -1936,6 +2079,8 @@ class Machine:
     def variable(self, cname: str, type_: IT, kind: str) -> Var:
         if cname in self.prog.typedefs:
             self.refuse("type-name-reused", cname)        # `(name)x` would read as a cast
+        if cname in self.prog.enum_values:
+            self.refuse("enum-constant", f"{cname} is an enumeration constant")
         return Var(self.keep(cname), type_, kind)
 
     def itype(self, ty: CType, what: str = "") -> IT:
@@ -1943,7 +2088,16 @@ class Machine:
             return IT(ty.signed, BITS[ty.width])
         if ty.kind == "bool":
             return BOOL
+        if ty.kind == "enum":
+            return self.enum_type(ty, what)
         self.refuse(ty.name if ty.kind == "opaque" else {"ptr": "pointer"}.get(ty.kind, ty.kind), what)
+
+    def enum_type(self, ty: CType, what: str) -> IT:
+        """The integer type the compiler gives an enumeration: unsigned int, or int when one constant is negative. The
+        compiler is asked once (Unit.enum_rule); when it does not give the rule, the enumeration is refused."""
+        if self.unit.enum_rule() is not True:
+            self.refuse("enum-type", f"the compiler's type for {what or ty.name} is not shown")
+        return INT if ty.signed else IT(False, 32)
 
     def lookup(self, cname: str):
         for scope in reversed(self.scopes):
@@ -2031,8 +2185,12 @@ class Machine:
 
     def leaf_type(self, m: Member, what: str):
         if m.why:
+            if m.at:
+                raise Refused(m.why, what, m.at)
             self.refuse(m.why, what)
         if m.type.kind == "ptr":
+            if m.type.elem.kind == "enum":
+                self.refuse("enum-pointer", what)     # the pointed-to type is not told apart from another enumeration
             return Ptr(pointer_shape(m.type))
         if m.type.kind == "struct":
             rec = self.prog.tags.get(m.type.name)
@@ -2040,6 +2198,8 @@ class Machine:
         t = self.itype(m.type, what)
         if m.width is None:
             return t
+        if m.type.kind == "enum":
+            self.refuse("bit-field-type", what)         # how it promotes depends on the compiler's enum type
         if m.type.kind == "int" and m.type.width == "long":
             self.refuse("bit-field-type", what)         # how it promotes is the compiler's own choice
         if not 1 <= m.width <= t.bits:
@@ -2319,8 +2479,10 @@ class Machine:
     # -- constant globals
     def constant(self, name: str):
         """(element type, value or list of values) of a `static const` global with constant initializers."""
-        if name in self.prog.enums:
-            self.refuse("enum-constant", name)
+        if name in self.prog.poison:
+            raise self.prog.poison[name]
+        if name in self.prog.enum_values:
+            return INT, self.prog.enum_values[name]
         entry = self.prog.globals.get(name)
         if isinstance(entry, str):
             self.refuse(entry, name)
@@ -2343,7 +2505,7 @@ class Machine:
         return t, values
 
     def const_value(self, e: E):
-        return constant_value(e, lambda: self.refuse("global-initializer", ctext(e)))
+        return constant_value(self.prog.enum_free(e), lambda: self.refuse("global-initializer", ctext(e)))
 
     # -- obligations
     def call(self, kind: str, t: IT, args: list, e: E, out: list):
@@ -2677,8 +2839,19 @@ class Machine:
                 return self.loop(c, body, step, annot, out)
             finally:
                 self.scopes.pop()
+        if kind == "switch":
+            return self.switch(s, out)
+        if kind in ("break", "continue"):
+            if not self.loops:
+                self.refuse("exit-outside-loop", kind)
+            if kind == "continue" and self.loops[-1] is not None:
+                self.effect(self.loops[-1], out)        # a for loop's step runs before the next test
+            out.append({kind: True})
+            return True
         if kind == "do":
             _, body, c, annot, line = s
+            if own_exit(body, "break") or own_exit(body, "continue"):
+                self.refuse("do-while-exit", "a break or continue in a do ... while loop is not lowered yet")
             if self.block(body, out):                 # the first iteration, then the rest as a while loop
                 return True
             self.line = line
@@ -2721,7 +2894,83 @@ class Machine:
         self.site("unreachable", e, method["name"])
         return True
 
+    def switch(self, s: tuple, out: list) -> bool:
+        """A switch as an if chain on its controlling value, which is evaluated once and converted to its promoted
+        type. A list is taken when its label matches (its `default` covers the values no label matches), and its own
+        `break` at the end leaves the switch. A list that does not end its path must be the last one, since C would
+        run the next list. True when every list ends its path and there is a default."""
+        _, e, lists, line = s
+        self.line = line
+        v, t = self.value(e, out)
+        pt = promote(t)
+        temp = self.fresh("switch")
+        out.append(declare(temp, "int", self.convert(v, t, pt, e)))
+        seen, values_of, bodies, broke, default = set(), [], [], [], False
+        for labels, stmts in lists:
+            body = list(stmts)
+            broke.append(bool(body) and body[-1][0] == "break")
+            if broke[-1]:
+                body = body[:-1]
+            if own_exit(body, "break"):
+                self.refuse("switch-break-placement", "a break of the switch is not at the end of its list")
+            if any(x[0] == "decl" for x in body):
+                self.refuse("switch-declaration", "a declaration in a switch list")
+            values = []
+            for x in labels:
+                if x is None:
+                    if default:
+                        self.refuse("switch-default", "a second default")
+                    default = True
+                    continue
+                try:
+                    cv, ct = self.const_value(x)
+                except Refused:
+                    self.refuse("switch-label", f"case {ctext(x)} is not a constant")
+                cv = convert_expr(I(cv), ct, pt)["int"]       # the label has the controlling value's promoted type
+                if cv in seen:
+                    self.refuse("switch-duplicate-case", f"case {cv}")
+                seen.add(cv)
+                values.append(cv)
+            values_of.append(values)
+            bodies.append(body)
+        before = set(self.da)
+        outs, arms, endeds = [], [], []
+        for k, body in enumerate(bodies):
+            sub: list = []
+            self.da = set(before)
+            ended, _ = self.branch(body, sub)
+            if k < len(bodies) - 1 and not (broke[k] or ended):
+                self.refuse("switch-fallthrough", "a list that does not end its path runs into the next one")
+            endeds.append(ended and not broke[k])
+            if not ended:                                 # a list that breaks, or falls off, leaves the switch
+                outs.append(set(self.da))
+            arms.append(sub)
+        if not default:
+            outs.append(before)
+        self.da = set.intersection(*outs) if outs else before
+        eq = lambda vs: [op("==", V(temp), I(x)) for x in vs]          # noqa: E731
+        disj = lambda xs: xs[0] if len(xs) == 1 else op("or", *xs) if xs else {"bool": False}   # noqa: E731
+        every = eq([x for vs in values_of for x in vs])
+        conds = []
+        for k, vs in enumerate(values_of):
+            c = disj(eq(vs))
+            if k < len(values_of) and default and self.is_default_list(lists[k][0]):
+                c = disj([c, op("not", disj(every))])
+            conds.append(c)
+        els: list = []
+        for k in reversed(range(len(arms))):
+            els = [if_(conds[k], arms[k], els)]
+        out.extend(els)
+        return default and all(endeds)
+
+    def is_default_list(self, labels: list) -> bool:
+        return any(x is None for x in labels)
+
     def loop(self, c, body, step, annot, out: list) -> bool:
+        """A loop. Without a `break` or `continue` of its own, the test is t's while condition, and its obligations
+        are owed before the loop and at the end of each iteration. With either, the loop is `while true` with the test
+        first in its body and `if (!c) break;`: a continue skips the end of the body, so the test must come first, and
+        a break leaves the loop with the state it has, so nothing after the loop may rely on the negated test."""
         line = self.line
         if annot is None or annot.variant is None:
             self.refuse("loop-variant-missing", "a loop needs an ACSL `loop variant`")
@@ -2731,24 +2980,40 @@ class Machine:
         known = {v.name: v for scope in self.scopes for v in scope.values()}
         known.update((x.var.name, x.var) for x in self.leaves.values())
         outside = set(known)
+        breaks = own_exit(body, "break")
+        # a continue skips the end of the body, where the test's obligations are otherwise owed, so the test goes
+        # first in the body, as it does for a break
+        exits = breaks or own_exit(body, "continue")
+        if c is None and not breaks and not _returns(body):
+            self.refuse("infinite-loop", "no return or break in a loop without a condition")
         pre: list = []
-        self.conditional += 1
-        cond = {"bool": True} if c is None else self.test(c, pre)
-        self.conditional -= 1
-        if c is None and not _returns(body):
-            self.refuse("infinite-loop", "no return in a loop without a condition")
-        out.extend(pre)                                  # obligations of the first test
+        if not exits:
+            self.conditional += 1
+            cond = {"bool": True} if c is None else self.test(c, pre)
+            self.conditional -= 1
+            out.extend(pre)                              # obligations of the first test
         before = set(self.da)
         written, self.writes = self.writes, set()
         inner: list = []
-        if not self.block(body, inner):
-            if step is not None:
-                self.effect(step, inner)
-            if pre:                                      # and of every later test
-                self.line = line
-                self.conditional += 1
-                self.test(c, inner)
-                self.conditional -= 1
+        if exits:
+            self.conditional += 1
+            cond = {"bool": True} if c is None else self.test(c, inner)
+            self.conditional -= 1
+            if c is not None:
+                inner.append(if_(op("not", cond), [{"break": True}], []))
+            cond = {"bool": True}
+        self.loops.append(step)
+        try:
+            if not self.block(body, inner):
+                if step is not None:
+                    self.effect(step, inner)
+                if pre:                                  # and of every later test
+                    self.line = line
+                    self.conditional += 1
+                    self.test(c, inner)
+                    self.conditional -= 1
+        finally:
+            self.loops.pop()
         if assigns is not None and (self.writes & outside) - assigns:
             self.line = line
             self.refuse("loop-assigns", ", ".join(sorted((self.writes & outside) - assigns)) + " is assigned")
@@ -2757,7 +3022,7 @@ class Machine:
         self.da = before
         out.append({"while": {"cond": self.expand(cond), "invariants": ranges + invariants, "decreases": variant,
                               "body": inner}})
-        if c is None:
+        if c is None and not breaks:
             out.append(assign(self.result, self.zero()))     # unreachable; t wants the result assigned
             return True
         return False
@@ -3163,6 +3428,8 @@ class Machine:
                     self.da.add(base)
                     self.note(f"{base} is {p}{'->' if struct.pointer else '.'}{'.'.join(x.names)}")
             elif ty.kind == "ptr":
+                if ty.elem.kind == "enum":
+                    self.refuse("enum-pointer", f"parameter {p}")
                 t = self.itype(ty.elem, f"parameter {p}")
                 if ty.elem.const:                       # the data is const: a read-only sequence
                     if valid.get(p, (None, None))[1] in (None, 0):
@@ -3352,6 +3619,20 @@ def walk_all(body, fn) -> None:
             walk_all(x, fn)
 
 
+def own_exit(x, kind: str) -> bool:
+    """Whether a C statement tree holds a `kind` ("break" or "continue") that belongs to the loop around it: one not
+    inside a nested loop."""
+    if isinstance(x, tuple) and x and x[0] in ("while", "for", "do"):
+        return False
+    if isinstance(x, tuple) and x and x[0] == "switch":
+        return kind == "continue" and own_exit(x[2], kind)     # a switch takes the breaks in its lists
+    if isinstance(x, tuple) and x and x[0] == kind:
+        return True
+    if isinstance(x, (list, tuple)):
+        return any(own_exit(y, kind) for y in x)
+    return False
+
+
 def _returns(body) -> bool:
     if isinstance(body, tuple) and body and body[0] == "return":
         return True
@@ -3378,14 +3659,40 @@ def known_names(names, std=None, options=()):
     return {name for name, answer in answers.items() if answer == "1"}
 
 
-def translate_preprocessed(plain: str, commented: str, function: str, sources: dict, knows=None) -> Translated:
+# The compiler's rule for an enumeration's type (ISO C 6.7.2.2 leaves it to the implementation): unsigned int when no
+# constant is negative, int when one is. Both static assertions must hold, and each constant is an int.
+ENUM_PROBE = """enum probe_unsigned { probe_u = 0, probe_v = 1 };
+enum probe_signed { probe_n = -1, probe_p = 1 };
+_Static_assert(__builtin_types_compatible_p(enum probe_unsigned, unsigned int), "");
+_Static_assert(__builtin_types_compatible_p(enum probe_signed, int), "");
+_Static_assert(__builtin_types_compatible_p(__typeof__(probe_u), int), "");
+"""
+
+
+def enum_rule(std=None, options=(), includes=(), defines=()):
+    """True when the compiler that reads the file gives enumerations the rule above with the same options; False when
+    it does not; None when it cannot be asked. It compiles ENUM_PROBE with -fsyntax-only."""
+    mode = [o for o in options if o.startswith("-std=")] + (["-std=" + std] if std else [])
+    args = list(options) + [f"-I{Path(d).resolve()}" for d in includes] + [f"-D{d}" for d in defines] + mode
+    try:
+        done = subprocess.run(compiler() + args + ["-fsyntax-only", "-x", "c", "-"], input=ENUM_PROBE.encode(),
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.returncode == 0
+
+
+def translate_preprocessed(plain: str, commented: str, function: str, sources: dict, knows=None,
+                           enum_rule=None) -> Translated:
     """The t task of one function from the compiler's two outputs, `-E` and `-E -C -dD`, and the text of each file
     they name (system headers aside), or Refused. `knows` answers, for a set of function names, which of them that
-    compiler knows as built in (known_names); without it no callee with external linkage is accepted."""
+    compiler knows as built in (known_names); without it no callee with external linkage is accepted. `enum_rule`
+    answers whether the compiler gives enumerations the rule (enum_rule above); without it no enumeration type is
+    accepted."""
     try:
         toks, predefined = read_preprocessed(plain, commented, sources)
         prog = CProgram(toks, predefined, function)
-        machine = Machine(prog, knows=knows)
+        machine = Machine(prog, knows=knows, enum_ask=enum_rule)
         out = machine.run()
         # after the function's own checks, so their reasons stand; a function that translates is checked here
         mentions(prog.items, function, prog.typedefs, [d.toks for d in prog.declarations])
@@ -3406,7 +3713,8 @@ def translate(c_file, function: str, includes=(), defines=(), std=None, options=
     """The t task of one C function, or Refused (an AcslRefusal) naming what is not handled."""
     plain, commented, sources, about = preprocess(c_file, includes, defines, std, options)
     out = translate_preprocessed(plain, commented, function, sources,
-                                 knows=lambda names: known_names(names, std, options))
+                                 knows=lambda names: known_names(names, std, options),
+                                 enum_rule=lambda: enum_rule(std, options, includes, defines))
     out.notes.insert(0, about)
     return out
 

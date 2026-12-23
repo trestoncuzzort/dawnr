@@ -36,9 +36,12 @@ def pair(source, **macros):
     return source, target(**macros) + '# 1 "f.c"\n' + source, {"f.c": source}
 
 
-def translate(plain, commented, sources, knows=lambda names: set()):
-    """With no compiler at hand, `knows` answers which names it knows: none, unless a test says otherwise."""
-    return c_machine.translate_preprocessed(plain, commented, "f", sources, knows)
+def translate(plain, commented, sources, knows=lambda names: set(), enum_rule=None):
+    """With no compiler at hand, `knows` answers which names it knows: none, unless a test says otherwise. `enum_rule`
+    answers whether the compiler gives an enumeration the unsigned int rule: no answer unless a test gives one."""
+    if enum_rule is None:
+        return c_machine.translate_preprocessed(plain, commented, "f", sources, knows)
+    return c_machine.translate_preprocessed(plain, commented, "f", sources, knows, enum_rule=enum_rule)
 
 
 @pytest.fixture
@@ -687,7 +690,7 @@ REFUSED = [
     ("call", "int g(int); int f(int x) { return g(x); }"),
     ("recursion", "int f(int x) { return f(x); }"),
     ("goto", "int f(int x) { goto out; out: return x; }"),
-    ("switch", "int f(int x) { switch (x) { default: return x; } }"),
+    ("switch-fallthrough", "int f(int x) { int r = 0; switch (x) { case 1: r = 1; case 2: r = 2; break; } return r; }"),
     ("shift", "int f(int x) { return x >> 1; }"),
     ("shift", "int f(int x) { x <<= 1; return x; }"),
     ("bit-operation", "int f(int x) { return x & 1; }"),
@@ -706,8 +709,7 @@ REFUSED = [
     ("atomic", "typedef _Atomic int ai; int f(ai x) { return x; }"),
     ("attribute", "typedef int q __attribute__((__mode__(__QI__))); int f(q x) { return x; }"),
     ("attribute", "int f(int x) { int y __attribute__((unused)) = x; return y; }"),
-    ("enum-constant", "enum { A = 1, B }; int f(void) { return B; }"),
-    ("enum", "enum e { A }; int f(enum e x) { return 0; }"),
+    ("enum-type", "enum e { A }; int f(enum e x) { return 0; }"),
     ("character-constant", "int f(int x) { return x + 'a'; }"),
     ("type-name-reused", "typedef int T; int f(int T) { return (T)-1; }"),
     ("type-name-reused", "typedef long T; int f(char T) { return sizeof(T); }"),
@@ -727,8 +729,6 @@ REFUSED = [
     ("inline-assembly", 'int f(int x) { __asm__("nop"); return x; }'),
     ("local-array", "int f(int n) { int a[n]; return n; }"),
     ("local-typedef", "int f(int x) { typedef int T; return x; }"),
-    ("break", "int f(int x) { /*@ loop variant x; */ while (x > 0) break; return x; }"),
-    ("continue", "int f(int x) { /*@ loop variant x; */ while (x > 0) { x--; continue; } return x; }"),
     ("loop-variant-missing", "int f(int x) { while (x > 0) x--; return x; }"),
     ("infinite-loop", "int f(int x) { /*@ loop variant 1; */ for (;;) { x = 0; } }"),
     ("loop-annotation", "int f(int x) { /*@ loop variant x; */ if (x) x = 0; return x; }"),
@@ -807,6 +807,245 @@ REFUSED = [
 
 @pytest.mark.parametrize("reason,source", REFUSED, ids=[f"{r}-{i}" for i, (r, _) in enumerate(REFUSED)])
 def test_refused_by_name(reason, source):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source))
+    assert got.value.reason == reason, str(got.value)
+
+
+# ------------------------------------------------------------ enumerations
+
+def ce(source, **macros):
+    """A translation whose compiler gives enumerations the unsigned int rule (no negative constant: unsigned int; one:
+    int), as GCC and Clang do."""
+    return translate(*pair(source, **macros), enum_rule=lambda: True)
+
+
+def test_enum_constants_take_the_values_c_gives_them():
+    out = ce("enum { A, B = 5, C, D = -1, E, F = A + 10 }; int f(void) { return C * 100 + E * 10 + F; }")
+    assert run(out) == 6 * 100 + 0 * 10 + 10
+
+
+def test_enum_constant_is_an_int_before_c23():
+    assert run(ce("enum { A = 1 }; int f(void) { return A - 2 < 0; }")) == 1
+
+
+def test_enum_constant_in_a_contract_and_a_loop_annotation():
+    out = ce(r"""enum { N = 3 }; /*@ ensures \result == N; */ int f(void) {
+        int i = 0; /*@ loop invariant 0 <= i && i <= N; loop variant N - i; */ while (i < N) { i++; } return i; }""")
+    assert run(out) == 3
+
+
+def test_enum_constant_is_an_array_extent():
+    out = ce(r"enum { N = 2 }; static const int t[N] = {7, 8}; /*@ requires 0 <= i < N; */ int f(int i) { return t[i]; }")
+    assert run(out, 1) == 8
+
+
+def test_enum_value_is_unsigned_int_when_no_constant_is_negative():
+    out = ce("enum e { A, B }; int f(enum e x) { return x - 1 > 0; }")
+    assert run(out, 0) == 1
+    assert run(out, 2) == 1
+
+
+def test_enum_parameter_takes_the_whole_range_of_its_type():
+    out = ce("enum e { A }; int f(enum e x) { return x == x; }")
+    assert run(out, 4294967295) == 1
+    assert run(out, 4294967296) == "outside requires"
+    assert run(out, -1) == "outside requires"
+
+
+def test_enum_with_a_negative_constant_is_an_int():
+    out = ce("enum e { N = -1, P = 1 }; int f(enum e x) { return x < 0; }")
+    assert run(out, -1) == 1
+    assert run(out, 2147483647) == 0
+    assert run(out, -2147483648) == 1
+
+
+def test_enum_typedef_local_and_cast_use_the_enum_type():
+    out = ce("enum e { A, B }; typedef enum e T; int f(T x) { enum e y = (enum e)(x - 1); return y > 0; }")
+    assert run(out, 0) == 1
+
+
+def test_enum_type_without_the_compiler_answer_is_refused():
+    assert refusal(*pair("enum e { A }; int f(enum e x) { return 0; }")) == "enum-type"
+
+
+def test_enum_type_the_compiler_does_not_give_the_rule_is_refused():
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair("enum e { A }; int f(enum e x) { return 0; }"), enum_rule=lambda: False)
+    assert got.value.reason == "enum-type"
+
+
+ENUM_REFUSED = [
+    ("enum-scope", "int f(int x) { enum { A = 1 } e; return x; }"),
+    ("enum-constant", "enum { A = 1 }; int f(int A) { return A; }"),
+    ("enum-constant", "enum { A = 2147483647 + 1 }; int f(void) { return A; }"),
+    ("enum-constant", "enum { A = 4294967295u }; int f(void) { return A; }"),
+    ("enum-constant", "int g(void); enum { A = g() }; int f(void) { return A; }"),
+    ("enum-constant", "enum { A }; enum { A }; int f(void) { return A; }"),
+    ("enum-attribute", "enum __attribute__((packed)) e { A }; int f(enum e x) { return 0; }"),
+    ("enum-fixed-type", "enum e : int { A }; int f(void) { return A; }"),
+    ("enum-pointer", "enum e { A }; int f(enum e *p) { return 0; }"),
+    ("enum-constant", "enum { A = 1 }; typedef int A; int f(void) { return A; }"),
+    ("enum-constant", "enum { A = 1 }; static const int A = 2; int f(void) { return A; }"),
+]
+
+
+def test_enum_value_with_a_suffix_inside_an_expression_is_read():
+    assert run(ce("enum { A = 2u + 1 }; int f(void) { return A - 4 < 0; }")) == 1
+
+
+def test_enum_under_c23_is_refused_by_name():
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair("enum { A = 1 }; int f(void) { return A; }", __STDC_VERSION__="202311L"), enum_rule=lambda: True)
+    assert got.value.reason == "enum-c23"
+
+
+def test_enum_bit_field_is_refused_by_name():
+    src = ("enum e { A }; struct s { enum e x : 2; int y; }; "
+           "/*@ requires \\valid_read(p); */ int f(struct s *p) { return p->x; }")
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(src), enum_rule=lambda: True)
+    assert got.value.reason == "bit-field-type"
+
+
+# An enumeration that cannot be taken is remembered with its reason. Its constants and tag are unusable where they are
+# named, and nothing else in the file is refused for it.
+ODD = "enum odd { OA = 4294967295u }; "
+LAZY_REFUSED = [
+    ("enum-constant", ODD + "int f(void) { return OA; }"),
+    ("enum-constant", ODD + "int f(enum odd x) { return 0; }"),
+    ("enum-constant", ODD + "\nstruct s { enum odd x; }; /*@ requires \\valid_read(p); */ int f(struct s *p) { return p->x; }"),
+    ("enum-constant", ODD + "typedef enum odd T; int f(T x) { return 0; }"),
+    ("enum-constant", ODD + "enum { N = OA + 1 }; int f(void) { return N; }"),
+    ("enum-constant", ODD + "static const int t[OA] = {1}; int f(void) { return t[0]; }"),
+    ("enum-constant", ODD + "static const int OA = 3; int f(void) { return OA; }"),
+]
+
+
+def test_an_unused_odd_enumeration_does_not_matter():
+    assert run(ce(ODD + "int f(int x) { return x; }"), 3) == 3
+
+
+@pytest.mark.parametrize("reason,source", LAZY_REFUSED, ids=[f"lazy-{i}" for i in range(len(LAZY_REFUSED))])
+def test_odd_enumeration_refused_where_it_is_used(reason, source):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source), enum_rule=lambda: True)
+    assert got.value.reason == reason, str(got.value)
+    assert "f.c:1" in got.value.where, got.value.where
+
+@pytest.mark.parametrize("reason,source", ENUM_REFUSED, ids=[f"{r}-{i}" for i, (r, _) in enumerate(ENUM_REFUSED)])
+def test_enum_refused_by_name(reason, source):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source), enum_rule=lambda: True)
+    assert got.value.reason == reason, str(got.value)
+
+
+# ------------------------------------------------------------ break and continue
+
+def test_break_leaves_its_loop_and_the_code_after_runs(c):
+    out = c("int f(int x) { int r = 0; /*@ loop variant x; */ while (x > 0) { if (x == 3) break; x--; } "
+            "r = x; return r; }")
+    assert run(out, 10) == 3
+    assert run(out, 2) == 0
+
+
+def test_break_in_a_while_true_ends_the_loop(c):
+    out = c("int f(int x) { /*@ loop variant x; */ while (1) { if (x == 0) break; x--; } return x; }")
+    assert run(out, 4) == 0
+
+
+def test_continue_runs_the_for_step_first(c):
+    out = c("int f(int n) { int s = 0; /*@ loop invariant 0 <= i && i <= n && 0 <= s; loop assigns s, i; "
+            "loop variant n - i; */ for (int i = 0; i < n; i++) { if (i % 2) continue; s += i; } return s; }")
+    assert run(out, 5) == 0 + 2 + 4
+
+
+def test_continue_in_a_while_checks_the_variant_at_its_place(c):
+    out = c("int f(int x) { int s = 0; /*@ loop variant x; */ while (x > 0) { x--; if (x % 2) continue; s++; } "
+            "return s; }")
+    assert run(out, 5) == 3
+
+
+def test_break_inside_an_inner_loop_belongs_to_the_inner_loop(c):
+    out = c("int f(void) { int c = 0; /*@ loop variant 3 - i; loop invariant 0 <= i && i <= 3 && c == i; "
+            "loop assigns c, i; */ for (int i = 0; i < 3; i++) { /*@ loop variant 3 - j; */ "
+            "for (int j = 0; j < 3; j++) { if (j == 1) break; } c++; } return c; }")
+    assert run(out) == 3
+
+
+# ------------------------------------------------------------ switch
+
+def test_switch_takes_the_list_of_its_label_and_default_otherwise(c):
+    out = c("int f(int x) { int r = 0; switch (x) { case 1: r = 10; break; case 2: case 3: r = 20; break; "
+            "default: r = 30; } return r; }")
+    assert [run(out, v) for v in (1, 3, 7)] == [10, 20, 30]
+
+
+def test_switch_without_a_match_or_default_runs_nothing(c):
+    out = c("int f(int x) { int r = 5; switch (x) { case 1: r = 10; break; } return r; }")
+    assert run(out, 2) == 5 and run(out, 1) == 10
+
+
+def test_case_constants_are_converted_to_the_promoted_type(c):
+    out = c("int f(unsigned int u) { switch (u) { case -1: return 1; default: return 0; } }")
+    assert run(out, 4294967295) == 1 and run(out, 0) == 0
+
+
+def test_continue_in_a_switch_belongs_to_the_loop(c):
+    out = c("int f(int x) { int s = 0; /*@ loop variant x; */ while (x > 0) { x--; "
+            "switch (x % 2) { case 0: continue; default: s++; break; } } return s; }")
+    assert run(out, 5) == 2
+
+
+def test_break_of_the_switch_leaves_only_the_switch(c):
+    out = c("int f(int x) { int s = 0; /*@ loop variant x; */ while (x > 0) { x--; "
+            "switch (x) { case 1: break; default: s++; } } return s; }")
+    assert run(out, 3) == 2
+
+
+SWITCH_REFUSED = [
+    ("switch-duplicate-case", "int f(int x) { switch (x) { case 1: break; case 1: break; } return x; }"),
+    ("switch-default", "int f(int x) { switch (x) { default: break; default: break; } return x; }"),
+    ("switch-break-placement", "int f(int x) { int r = 0; switch (x) { case 1: if (r) break; r = 1; break; } return r; }"),
+    ("switch-declaration", "int f(int x) { switch (x) { case 1: int y = 2; break; } return x; }"),
+    ("case", "int f(int x) { int r = 0; switch (x) { case 1: if (x) { case 2: r = 1; } break; } return r; }"),
+]
+
+
+@pytest.mark.parametrize("reason,source", SWITCH_REFUSED, ids=[f"{r}-{i}" for i, (r, _) in enumerate(SWITCH_REFUSED)])
+def test_switch_refused_by_name(reason, source):
+    with pytest.raises(c_machine.Refused) as got:
+        translate(*pair(source))
+    assert got.value.reason == reason, str(got.value)
+
+
+def test_continue_skipping_the_end_still_owes_the_test_obligation(c):
+    # the test k + i overflows on the iteration after the continue; that test is owed before it runs
+    out = c("int f(int k, int i, int n) { int s = 0; /*@ loop variant n - i; */ "
+            "while (k + i <= n) { i++; if (i == 3) continue; s = i; } return s; }")
+    assert run(out, 2147483645, 0, 2147483647) == UNDEFINED
+
+
+def test_continue_in_a_for_still_owes_the_test_obligation(c):
+    out = c("int f(int k, int n) { int s = 0; /*@ loop variant n - i; loop assigns s, i; */ "
+            "for (int i = 0; k + i <= n; i++) { if (i == 3) continue; s = i; } return s; }")
+    assert run(out, 2147483644, 2147483647) == UNDEFINED
+
+
+def test_continue_in_a_switch_in_a_loop_still_owes_the_test_obligation(c):
+    out = c("int f(int k, int i, int n) { int s = 0; /*@ loop variant n - i; */ "
+            "while (k + i <= n) { i++; switch (i) { case 3: continue; default: s = i; } } return s; }")
+    assert run(out, 2147483645, 0, 2147483647) == UNDEFINED
+
+
+BREAK_REFUSED = [
+    ("exit-outside-loop", "int f(int x) { break; return x; }"),
+    ("do-while-exit", "int f(int x) { /*@ loop variant x; */ do { if (x == 0) break; x--; } while (x > 0); return x; }"),
+]
+
+
+@pytest.mark.parametrize("reason,source", BREAK_REFUSED, ids=[f"{r}-{i}" for i, (r, _) in enumerate(BREAK_REFUSED)])
+def test_break_or_continue_refused_by_name(reason, source):
     with pytest.raises(c_machine.Refused) as got:
         translate(*pair(source))
     assert got.value.reason == reason, str(got.value)
@@ -1126,7 +1365,7 @@ STRUCT_REFUSED = [
     ("volatile", R + "int f(struct M *p) { return p->v; }"),
     ("atomic", R + "int f(struct M *p) { return p->at; }"),
     ("float", R + "int f(struct M *p) { return p->r != 0; }"),
-    ("enum", R + "int f(struct M *p) { return p->e; }"),
+    ("enum-scope", R + "int f(struct M *p) { return p->e; }"),
     ("bit-field-type", R + "int f(struct M *p) { return p->big; }"),
     ("bit-field-width", R + "int f(struct M *p) { return p->odd; }"),
     ("whole-struct", R + "int f(struct M *p) { return p->in != 0; }"),
