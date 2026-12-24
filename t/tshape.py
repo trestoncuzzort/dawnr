@@ -1415,6 +1415,10 @@ def _typed_empties(task: dict, body: list) -> dict:
             for k in ("cond", "body"):
                 visit(q.get(k), sub)
         elif op is not None:
+            if want is None and op in ("seq", "set", "mapdisp", "pair", "tuple"):
+                # a display whose place gives no type takes its own type, so an empty entry beside a typed
+                # entry gets the element type the typed entry gives
+                want = type_of(e, sc)
             wants = [None] * len(args)
             if op == "seq" and check_wf._is_seq(want) or op == "set" and check_wf._is_set(want):
                 wants = [elem(want)] * len(args)

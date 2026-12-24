@@ -200,3 +200,107 @@ def test_rocq_nested_parameter_binds_its_length():
         for fn, binders in heads:
             assert "(v_len : Z)" in binders, (name, fn, binders)
         assert re.search(r"sf_g\w* (?:fu )?s s_len", text), name
+
+
+# ---------------------------------- Rocq: a plain definition is unfolded, it has no equation lemma
+
+PLAIN_BESIDE = {
+    "plain_after_recursive": "spec fun h(k: int): int decreases k = if k <= 0 then 0 else h(k - 1)\n"
+                             "spec fun g(k: int): int = k + 1",
+    "plain_before_recursive": "spec fun g(k: int): int = k + 1\n"
+                              "spec fun h(k: int): int decreases k = if k <= 0 then 0 else h(k - 1)",
+    "plain_caller_and_recursive": "spec fun g(k: int): int = k + 1\n"
+                                  "spec fun m(k: int): int = g(k) * 2\n"
+                                  "spec fun h(k: int): int decreases k = if k <= 0 then 0 else h(k - 1)",
+}
+
+
+def test_rocq_plain_definition_is_unfolded_not_rewritten():
+    for name, funs in PLAIN_BESIDE.items():
+        text = low(f"t 1\ntask f(n: int) returns (r: int)\n  ensures r == g(n)\n{funs}\n{{\n  r := n + 1;\n}}\n",
+                   "rocq")
+        assert "progress unfold sf_g in *" in text, name
+        for lemma in re.findall(r"rewrite sf_(\w+)_eq", text):
+            assert f"Lemma sf_{lemma}_eq" in text, (name, lemma)
+
+
+def test_rocq_recursive_task_opens_a_plain_definition():
+    text = low("""t 1
+task f(n: int) returns (r: int)
+  requires n >= 0
+  ensures r == g(n)
+  decreases n
+spec fun g(k: int): int = k + 0
+{
+  if n == 0 {
+    r := 0;
+  } else {
+    var q: int := f(n - 1);
+    r := q + 1;
+  }
+}
+""", "rocq")
+    assert "sf_g_eq" not in text and "try unfold sf_g in *." in text
+
+
+# ---------------------------------- Verus: an empty entry takes the type of its display when the place gives none
+
+# seq and set displays whose elements differ in type are refused by check_wf before lowering, so the map shape is the
+# one an accepted task can reach
+UNTYPED_PLACE = {
+    "value_first": "len(map[1 := [], 2 := p]) == 2",
+    "value_last": "len(map[1 := p, 2 := []]) == 2",
+    "three_entries": "len(map[1 := p, 2 := [], 3 := p]) == 2",
+}
+
+
+def test_verus_empty_entry_takes_its_display_type():
+    for name, clause in UNTYPED_PLACE.items():
+        text = low(f"t 1\ntask f(n: int, p: seq<(int, int)>) returns (r: int)\n  ensures {clause}\n"
+                   f"{{\n  r := n;\n}}\n", "verus")
+        assert "Seq::<(int, int)>::empty()" in text, name
+        assert "Seq::<int>::empty()" not in text, name
+
+
+# ---------------------------------- Verus: two comprehensions of one shape over different element types
+
+SAME_SHAPE = {
+    "empty_seq_test": "len([1 for x in s if x == []]) + len([1 for x in u if x == []]) >= 0",
+    "length_test": "len([1 for x in s if len(x) == 0]) + len([1 for x in u if len(x) == 0]) >= 0",
+    "body_is_element": "len([x for x in s if len(x) == 0]) + len([x for x in u if len(x) == 0]) >= 0",
+}
+
+
+def test_verus_comprehensions_over_different_element_types_get_two_functions():
+    for name, clause in SAME_SHAPE.items():
+        text = low(f"t 1\ntask f(n: int, s: seq<seq<(int, int)>>, u: seq<seq>) returns (r: int)\n"
+                   f"  ensures {clause}\n{{\n  r := n;\n}}\n", "verus")
+        assert len(re.findall(r"^pub open spec fn t_comp\d+\(", text, re.M)) == 2, name
+
+
+# ---------------------------------- Verus: a filter whose condition does not name its element still has a trigger
+
+FILTERS = {
+    "one_condition": "len([x for x in s if n > 0]) <= len(s)",
+    "two_conditions": "len([x for x in s if n > 0 and n < 5]) <= len(s)",
+    "equal": "len([x for x in s if n == 3]) <= len(s)",
+}
+
+
+def test_verus_filter_without_its_variable_names_the_element_as_trigger():
+    for name, clause in FILTERS.items():
+        text = low(f"t 1\ntask f(n: int, s: seq) returns (r: int)\n  ensures {clause}\n{{\n  r := n;\n}}\n",
+                   "verus")
+        assert re.search(r"#!\[trigger t_comp\d+\([^\n]*\)\[t_i\]\] 0 <= t_i", text), name
+
+
+# ---------------------------------- Verus substitution: only the displays keep their node
+
+def test_verus_subst_returns_a_display_itself_but_copies_other_argument_free_nodes():
+    import lower_verus
+    for op in ("seq", "set", "mapdisp"):
+        display = {"op": op, "args": []}
+        assert lower_verus.subst(display, {}) is display, op
+    for op in ("unknown_nullary", "tuple"):
+        node = {"op": op, "args": []}
+        assert lower_verus.subst(node, {}) is not node, op

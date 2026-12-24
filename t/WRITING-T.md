@@ -122,7 +122,8 @@ Good, in a task that carries `decreases n`:
 if n <= 1 { r := n; } else { var p: int := halve_sum(n / 2); r := p + n; }
 ```
 
-A self-call must be the whole right side of a `var` or an assignment.
+A call to a `method` must be the whole right side of a `var` or an assignment;
+a task may call itself inside a larger expression.
 
 ### 6. Bound every loop index on both sides, and the guard of rule 1 still applies (0 to 4; needed both)
 
@@ -231,8 +232,8 @@ Lemmas go after the spec functions and before the body. A lemma body has only
   index: `ensures r == f(s, len(s))` gives `r == f(s, i)`.
 - Then add the index bounds, `len(r) == i` for a built sequence, and one line
   for each extra variable (`i > 0 ==> m == pmax(s, i - 1)`).
-- One fact per invariant line. Every loop needs `decreases`. A `for` loop and
-  a `while` loop did equally well.
+- One fact per invariant line. Every `while` needs `decreases`; a `for`
+  takes none. The two did equally well.
 - `max(a, b)` is fine; writing it as if/else did not help.
 
 ## What which prover refuses, and what to write instead
@@ -242,10 +243,10 @@ translation that is not refused may still go unproved.
 
 | Construct | Refused by | Write instead |
 |---|---|---|
-| comprehension in a spec fun | Frama-C | recursive spec fun (rule 4) |
+| comprehension in a spec fun | F*, SPARK, Frama-C, Rocq; Lean when it runs over a seq | recursive spec fun (rule 4) |
 | comprehension in a contract | Frama-C | recursive spec fun (rule 4) |
-| filtered comprehension | Rocq | recursive spec fun, loop with `if` |
-| quantifier inside a spec fun the body runs | Lean, Rocq, Frama-C | recursion: "not seen" is `occn(s, s[i], i) == 0` |
+| filtered comprehension | Frama-C, Rocq | recursive spec fun, loop with `if` |
+| quantifier inside a spec fun that the body or a contract uses | Lean, Rocq, Frama-C | recursion: "not seen" is `occn(s, s[i], i) == 0` |
 | `fold(..)` | F*, SPARK, Frama-C, Rocq | recursive spec fun and a loop |
 | a while loop inside an if | F*, Lean, Rocq | lemmas instead of the helper loop; keep loops outside `if` |
 | a seq local assigned after its declaration | Frama-C | avoid where a number will do |

@@ -8349,7 +8349,9 @@ Qed.
         chunks.append(f"Ltac t_eqs_h := {eq_tac_h} {norm_h} {ground_h} idtac.\n")
         nr = _nonrec_sfs(task)
         if nr:
-            arms = " | ".join(f"rewrite sf_{f}_eq in *" for f in nr)
+            # a plain Definition (no `decreases`) has no equation lemma: it is unfolded instead
+            arms = " | ".join(f"rewrite sf_{f}_eq in *" if f"sf_{f}_eq" in eqs else f"progress unfold sf_{f} in *"
+                              for f in nr)
             chunks.append(f"Ltac t_nf := repeat (first [ {arms} ]); {T_NF_TAIL}\n")
         chunks.append(_emit_t_eqs_rec(rec_int_sf))
         # ATTEMPTED AND REVERTED (2026-09-10, is_even): a second half of
@@ -11317,7 +11319,9 @@ def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
     lens_reqs = "".join(f"  {h} ->\n" for h in lens + reqs)
     ens_fuel = ensures_text(cx, f"({name}_fuel fuel {pargs})")
     ens = ensures_text(cx, f"({name}_t {pargs})")
-    eq_lines = "".join(f"  try rewrite sf_{sf['name']}_eq.\n"
+    # only a recursive spec function has an equation lemma; a plain one is unfolded, in the hypothesis IH too
+    eq_lines = "".join(f"  try rewrite sf_{sf['name']}_eq.\n" if "decreases" in sf
+                       else f"  try unfold sf_{sf['name']} in *.\n"
                        for sf in task.get("spec_funs", []))
     hyps = " ".join([f"Hl{k+1}" for k in range(n_lens)]
                     + [f"Hreq{k+1}" for k in range(n_reqs)])
