@@ -12,18 +12,16 @@ tree also has a surface syntax: [`surface.py`](surface.py) parses the
 absence was deliberate while it lasted, and it ended on the terms it was
 stated on. A surface syntax needs a verified parse-print round trip before
 its proofs mean anything, because a parser and a printer that disagree prove
-things about a program nobody wrote. Measured by `python3 t/surface.py
---check`:
+things about a program nobody wrote. `python3 t/surface.py --check` checks
+and counts:
 
-- `parse(print(t)) == t` on **1783 of 1783** tasks, compared as canonical
-  JSON. The corpus is the 35 committed tasks in `tasks/` plus
-  `fuzz_lower.build_corpus` over seeds 1 through 7, less the 23 that
-  `check_wf` rejects for carrying constructs t does not have, 1806 seen in
-  all. 1469 of the 1783 are distinct; the repeats are the hand-built probes,
-  which recur once per seed.
-- `print(parse(text)) == text` on all 1783, so every task has exactly one
+- `parse(print(t)) == t` on every task, compared as canonical JSON.
+  The corpus is the 122 committed tasks in `tasks/` plus
+  `fuzz_lower.build_corpus` over seeds 1 through 7, less those that
+  `check_wf` rejects for carrying constructs t does not have.
+- `print(parse(text)) == text` on all of them, so every task has exactly one
   normal form in the notation.
-- The **26 examples on the `written:` lines of this page parse, unedited**,
+- The **examples on the `written:` lines of this page parse, unedited**,
   to the JSON they sit beside (some lines carry more than one, separated by
   `·`). That is what makes this grammar the documented notation rather than
   a new one that resembles it.
@@ -81,11 +79,18 @@ Type     ::= "int" | "bool" | "seq"             (* seq: v1; a return and local t
                                                    "datatypes" declarations; SPEC.md "Datatypes (v1)" *)
            | "real"                             (* an exact rational, never floating point; since 2026-10-06;
                                                    SPEC.md "Exact rationals (v1)" *)
+           | "float" | "float32"                (* IEEE-754 binary64 and binary32; SPEC.md "Floats (v1)" *)
+           | "array"                            (* a seq of ints passed by reference; SPEC.md "Heap (v1)" *)
+           | "ref" | "table"                    (* SPEC.md "Memory (v1)": an address, and a map from refs to ints *)
+           | {"table": "ref"}                   (* written table<ref>: a map from refs to refs *)
 
 Expr     ::= {"int": integer}                   (* mathematical integer *)
            | {"rat": [integer, integer]}        (* the rational n / d in lowest terms, d >= 1 and of the form 2^a 5^b;
                                                    written as a finite decimal, 1.5, 0.125, 3.0, -2.5; since 2026-10-06 *)
            | {"bool": true|false}                                        (* v1 *)
+           | {"null": true}                                              (* the ref that addresses nothing *)
+           | {"old": Expr}                                               (* the entry state; SPEC.md "Heap (v1)" *)
+           | {"unchanged": {"table": Id, "except": [Expr+]}}             (* or "in": Expr; SPEC.md "Memory (v1)" *)
            | {"var": Id}
            | {"op": Op, "args": [Expr+]}
            | {"ite":    {"cond": Expr, "then": Expr, "else": Expr}}      (* v1 *)
@@ -119,6 +124,7 @@ Op       ::= "+" | "-" | "*" | "neg"            (* neg unary *)
            | "any" | "all" | "toset"             (* since 2026-10-06, SPEC.md "Reductions (v1)": any(s)/all(s) on a
                                                    seq<bool>, toset(s) the set of a seq's elements; max(s)/min(s) of
                                                    one argument the largest/smallest element of a non-empty seq *)
+           | "float" | "float32" | "sqrt" | "isint" | "toint"   (* SPEC.md "Floats (v1)" and "The string library (v2)"; calls *)
            | "gcd" | "pow" | "isqrt" | "rev"      min(a, b) ... rev(s), resolved by name after parsing: a declared
            | "sort"                               ("sort": SPEC.md "Sorting (v1)", the same day: the sorted permutation)
            | "fold" | "sort_by" | "max_by" | "min_by"   (* since 2026-10-06, SPEC.md "Higher-order calls (v1)":
@@ -172,6 +178,9 @@ Stmt     ::= {"assign": [Id, Expr]}
            | {"lemma": {"name": Id, "args": [Expr*]}}  (* v1; written `L(a, b);`; a no-op at run time *)
            | {"break": true}                       (* since 2026-10-06; written `break;`; leaves the innermost loop *)
            | {"continue": true}                    (* since 2026-10-06; written `continue;`; back to the loop's head *)
+           | {"aset": [Id, Expr, Expr]}            (* written a[i] := e; a table or array, at one index; SPEC.md "Memory (v1)" *)
+           | {"par": {"var": Id, "lo": Expr, "hi": Expr, "invariants": [Expr*], "body": [Stmt*]}}
+                                                   (* parallel for i in [lo, hi); SPEC.md "Concurrency (v1)" *)
 
 SpecFun  ::= {"name": Id,
               "params": [ {"name": Id, "type": Type}* ],       (* any type since 2026-10-06 *)
@@ -540,7 +549,7 @@ witness value is shown as `n/d`. The committed tasks are `average`,
 {"op": "rev", "args": [{"var": "s"}]}
 ```
 written: `max(lo, min(hi, x))` · `abs(a - b)` · `sum(s)` · `gcd(a, b)` · `pow(x, 3)` · `isqrt(n)` ·
-`x in s` (with `s: seq`) · `rev(s)` · `sort(s)`
+`x in s` (with `s: seq`) · `rev(s)` · `sort(s)` · `any(s)` · `all(s)` · `toset(s)`
 
 Since 2026-10-06 (SPEC.md "The library (v1)" and "Sorting (v1)"), these are operators written
 as calls. No new keyword: a call whose name is none of the task's own
@@ -552,7 +561,8 @@ takes a `seq` (giving an int) or a `seq<real>` (giving a real); `gcd`,
 `pow` and `isqrt` are over ints, `pow(a, n)` and `isqrt(n)` undefined for
 `n < 0` (an obligation `n >= 0`, as `/` owes `y != 0`); `x in s` is
 membership in a seq when `s` is a seq (the set form is unchanged; the
-right operand's type decides); `rev(s)` reverses any seq. The sugar `s[-k]`,
+right operand's type decides); `rev(s)` reverses any seq. `any(s)` and `all(s)` take a `seq<bool>`,
+and `toset(s)` is the set of a seq's elements. The sugar `s[-k]`,
 `s[a..-k]`, `s[-k..b]` for a literal `k` reads as `len(s) - k` in that
 position at parse time; the AST and the printer carry the expanded form,
 so it is written sugar, printed expanded, and a variable index is never
@@ -637,6 +647,54 @@ element at a time by `a[i] := e;`, and only if the header names it in
 or a loop invariant. Two array parameters are never the same array. An
 array is nothing but a task parameter (`array-param-only`).
 
+### Refs and tables (v1)
+
+A `ref` is an address, and `null` is the one that addresses nothing. A
+`table` is a total map from refs to ints, and `table<ref>` a total map
+from refs to refs. Every address has a value in every table, so a read
+owes only `p != null`. The rules are in SPEC.md "Memory (v1): refs and
+tables"; this section is the notation.
+
+```t
+t 1
+task read_next(nexts: table<ref>, p: ref) returns (q: ref)
+  requires p != null
+  ensures q == nexts[p]
+{
+  q := nexts[p];
+}
+```
+
+- A table is a parameter of a task, method, spec_fun or lemma and nothing
+  else. Read it as `v[p]`, or at entry as `old(v)[p]` or `old(v[p])`. It
+  is never compared, stored or assigned whole.
+- A `ref` is a parameter, a local, a return, a spec_fun result or an
+  element of a `seq<ref>`. `==` and `!=` compare refs and `null`. `p == 0`
+  is ill-typed, since no int is a ref.
+- A write is the statement `v[p] := e;`, owed `p != null`, and the header
+  must name the table in `modifies v`. A method may read a table but may
+  not write one.
+- `unchanged v except p, q` says every other address keeps its value at
+  entry, and `unchanged v except in s` says the same for every ref in the
+  seq `s`. Use it in an `ensures` or a loop invariant.
+- Not yet: allocation, a ref to a field or an element, tables of seqs or
+  floats, a method that writes a table, and a table read inside a
+  comprehension or a higher-order call.
+
+```t
+t 1
+task set_val(vals: table, p: ref, v: int) returns (done: bool)
+  modifies vals
+  requires p != null
+  ensures vals[p] == v
+  ensures unchanged vals except p
+  ensures done
+{
+  vals[p] := v;
+  done := true;
+}
+```
+
 ### Concurrency (v1): parallel loops
 
 ```json
@@ -666,6 +724,10 @@ Since 2026-10-07 (SPEC.md "Floats (v1)"), `float` is the IEEE double.
 only when it is finite. `float(x)` rounds an int or a real, `real(f)` is
 a float's exact value (for stating error bounds) and `sqrt` is correctly
 rounded. A float never mixes with an int or a real (`float-conv`).
+
+`float32` is the same type at binary32, and the two sizes never mix:
+`y: float32` · `float32(2.0)` · `float(y)`. Convert with `float` or
+`float32` at each boundary. SPEC.md "Floats (v1): binary32" has the rules.
 
 ### Nested sequences (v1)
 
@@ -717,10 +779,11 @@ COLLAPSE-IF and an invariant drop apply as before.
 written: `s.split()` · `s.split(c)` · `sep.join(rows)` · `tostr(n)` ·
 `s.count(u)` · `s.replace(u, v)` · `s.split()[0]`
 
-Since 2026-09-11 (SPEC.md "The string library (v1)"), 17 polymorphic seq
-operators over `seq` and `seq<seq>`, each total (no new definedness
-obligation beyond its own arguments'), each Python's own str-method
-semantics: `split(s)` (whitespace runs; `seq -> seq<seq>`), `split(s, c)`
+The string library is 30 polymorphic seq operators over `seq` and
+`seq<seq>`, each total (no new definedness obligation beyond its own
+arguments'). The first 17 are SPEC.md "The string library (v1)", each
+Python's own str-method semantics: `split(s)` (whitespace runs;
+`seq -> seq<seq>`), `split(s, c)`
 (one code point, empty rows kept; `seq, int -> seq<seq>`, two arities of
 one op), `join(rows, sep)` (`seq<seq>, seq -> seq`), `tostr(n)` (`int ->
 seq`, decimal digits and `-`), `count(s, t)`/`find(s, t)` (`seq, seq ->
@@ -766,9 +829,10 @@ of a non-integer are undefined, everything else total.
 ```
 written: `var i: int := 1; while i < len(s) invariant … decreases len(s) - i { … }`
 
-`decreases` is **required on every loop**: a t task never states a loop it
-cannot bound. It must be `>= 0` while the guard holds and strictly decrease
-each iteration. Invariants are conjoined, hold on entry, are preserved, and
+`decreases` is **required on every `while`**: a t task never states a
+loop it cannot bound. A `for` takes none, its range bounds it. The
+`invariant` clause may be left out of either. The measure must be `>= 0`
+while the guard holds and strictly decrease each iteration. Invariants are conjoined, hold on entry, are preserved, and
 survive the loop together with the negated guard. The kernel discharges all
 of it; t checks nothing itself.
 
@@ -913,13 +977,13 @@ instrument; the body is what gets broken.
 The surface syntax is allowed to say exactly what the AST says, so these are
 rejected rather than given a meaning. Each is a case where accepting would
 have made the notation a second, undocumented language; `surface.py --check`
-exercises all six.
+exercises each of these.
 
 | refused | why |
 |---|---|
-| `div`, `mod` | written `/` and `%` at the `*` precedence, left associative; v1 only |
+| `x div y`, `x mod y` | written `/` and `%` at the `*` precedence, left associative; v1 only |
 | a chained comparison, `a == b == c` | there is no AST node for it, and reading it as a conjunction would invent one |
-| `and`/`or` at arity 1 | the AST admits it and `a and` is not a sentence; it occurs 0 times in the 1628 tasks, and `print` raises rather than emit text that reads as a different tree |
+| `and`/`or` at arity 1 | the AST admits it and `a and` is not a sentence; `print` raises rather than emit text that reads as a different tree |
 | a keyword as a name | `len` cannot be both an operator and a spec_fun |
 | **comments** | a comment has no AST node, so it cannot survive `print(parse(text)) == text`; admitting one would make the round trip conditional, and the round trip is the only reason the syntax exists |
 
@@ -953,8 +1017,9 @@ no allocation and no aliasing. No mutual recursion, no function values
 their own types. `real` is the exact rational, with no rounding; since 2026-10-07 `float`
 is the IEEE double beside it (SPEC.md "Floats (v1)"), and `real(f)` measures
 a float against exact arithmetic. Since 2026-10-06 a pair, a tuple, a seq and a set hold
-any types at any depth ("Compositional types"); what a type still cannot
-be is a function, a reference or a map (maps are the next landing,
-SPEC.md). One return value (a tuple return carries several).
+any types at any depth ("Compositional types"); a type cannot be a
+function, and a `ref` is only a parameter, local, return, spec_fun result
+or `seq<ref>` element (see "Refs and tables"). One return value (a tuple
+return carries several).
 Gates open with measurements, not intentions; see `AGREEMENT.md` for what
 each kernel has actually verified.
