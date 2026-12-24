@@ -6187,6 +6187,8 @@ class Ctx:
             if formal["type"] == "seq":
                 fn, ln = self.seq_fn(a, env, local)
                 parts += [fn, ln]
+            elif formal["type"] == {"seq": "seq"}:
+                parts += self.nested_fn(a, env, local)
             elif formal["type"] == "bool":
                 parts.append(self.bx(a, env, local))
             elif _dt_of(formal["type"]) is not None:
@@ -8076,8 +8078,8 @@ def emit_spec_funs(cx: Ctx) -> str:
         for p in sf["params"]:
             v = p["name"]
             sf_tys[v] = p["type"]
-            if p["type"] == "seq":
-                bs.append(f"({v} : Z -> Z) ({v}_len : Z)")
+            if p["type"] in ("seq", {"seq": "seq"}):       # a function and its length, as a task's parameter
+                bs.append(f"({v} : {rty(p['type'])}) ({v}_len : Z)")
                 args += [v, f"{v}_len"]
             else:
                 bs.append(f"({v} : {rty(p['type'])})")
@@ -8111,7 +8113,7 @@ def emit_spec_funs(cx: Ctx) -> str:
             # definedness obligations are stated as the fuel path states them
             cx.callpre[f] = f"sf_{f}"
             body_plain = _sf_body()
-            sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"] if p["type"] == "seq"]
+            sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"] if p["type"] in ("seq", {"seq": "seq"})]
             obls_nr: list = []
             cx.defs(sf["body"], [], [], obls_nr, {}, {})
             cx._sf_obls = getattr(cx, "_sf_obls", [])
@@ -8147,7 +8149,7 @@ def emit_spec_funs(cx: Ctx) -> str:
         body_plain = _sf_body()
         measure = cx.zx(sf["decreases"], {}, {})
         sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"]
-                   if p["type"] == "seq"]
+                   if p["type"] in ("seq", {"seq": "seq"})]
 
         # definedness obligations of the spec_fun body under its own path
         # conditions; the lemmas are emitted later, once t_dis exists

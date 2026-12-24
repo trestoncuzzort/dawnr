@@ -3767,6 +3767,8 @@ def subst(e: dict, m: dict) -> dict:
                                    {k: v for k, v in m.items()
                                     if k not in a.get("binders", [])})}
                      for a in mm["arms"]]}}
+    if not e.get("args"):
+        return e                                # an empty display: _EMPTIES knows its type by this very node
     return {"op": e["op"], "args": [subst(a, m) for a in e.get("args", [])]}
 
 
@@ -5539,11 +5541,16 @@ class _V1:
                   + spec_blocks + lemma_blocks
                   + method_blocks + self.wf + self.helpers + [main])
         uses_sets = _uses_sets(task)
+        # One visibility for every spec fn and enum. The library, comprehension and higher-order definitions are
+        # public, and Verus refuses a public signature or open body that names a private item, so the task's own
+        # definitions, the string library and the datatypes are public too.
+        text = re.sub(r"^spec fn ", "pub open spec fn ", "\n".join(blocks), flags=re.M)
+        text = re.sub(r"^enum ", "pub enum ", text, flags=re.M)
         src = ("use vstd::prelude::*;\n\n"
                + (SET_PRELUDE_MODULE if uses_sets else "")
                + "verus! {\n\n"
                + (SET_BROADCAST_USE if uses_sets else "")
-               + "\n".join(blocks)
+               + text
                + "\n} // verus!\n\nfn main() {}\n")
         if pseudos or lemma_blocks:
             # every top-level name the file declares must be distinct: a
@@ -5551,7 +5558,7 @@ class _V1:
             # (e.g. a method `main`, or `t_lp_...` names overlapping)
             # would make the file ill-formed or, worse, resolve a call to
             # the wrong function. Abstain by name rather than guess.
-            fns = re.findall(r"^(?:proof |spec )?fn (\w+)", src, re.M)
+            fns = re.findall(r"^(?:pub open spec |proof |spec )?fn (\w+)", src, re.M)
             dup = sorted({n for n in fns if fns.count(n) > 1})
             if dup:
                 raise NotImplementedError(
@@ -6857,6 +6864,7 @@ def _comp_register(task: dict, body: list) -> None:
     walk(task.get("spec_funs", []))
     walk(body or [])
     walk(task.get("methods", []))
+    walk(task.get("decreases"))
 
 
 def _comp_blocks(task: dict, body: list) -> list:
@@ -7011,7 +7019,7 @@ def _hof_register(task: dict, body: list) -> None:
             for v in x:
                 walk(v)
     for part in (task.get("requires", []), task.get("ensures", []), task.get("spec_funs", []), body or [],
-                 task.get("methods", [])):
+                 task.get("methods", []), task.get("decreases")):
         walk(part)
 
 
@@ -7563,7 +7571,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     _EMPTIES.clear()
-    _EMPTIES.update(tshape.empty_display_types(task, body))
+    _EMPTIES.update(tshape.empty_display_types(task, body, everywhere=True))
     _SCOPE.clear()
     _SCOPE.update(tshape._scope_of(task, body))   # SPEC.md "Maps (v1)" (2026-10-06): the operand types expr reads
     _SCOPE_DTYPES.clear()
@@ -7601,7 +7609,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     # Unrenamed tasks keep their own objects, so their tables are the same.
     _comp_register(task, body)   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     _EMPTIES.clear()
-    _EMPTIES.update(tshape.empty_display_types(task, body))
+    _EMPTIES.update(tshape.empty_display_types(task, body, everywhere=True))
     _SCOPE.clear()           # the operand types expr reads, keyed by the names it will now see
     _SCOPE.update(tshape._scope_of(task, body))
     _SCOPE_FUNS.clear()
