@@ -694,8 +694,8 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
             cargs = c.get("args") if isinstance(c.get("args"), list) else []
             if isinstance(cname, str) and cname in FUNCTION_ONLY and all(isinstance(a, dict) for a in cargs):
                 # `s.sum()`: a dot call of a library function, which the parser reads as a constructor of a datatype s
-                _e(errs, e, f"{cname} is a function, not a method: "
-                   + function_hint(cname, str(c.get("dtype")), [pexpr(a) for a in cargs]), "datatype-unknown")
+                hint = function_hint(cname, str(c.get("dtype")), [pexpr(a) for a in cargs])
+                _e(errs, e, f"{cname} is a function, not a method: {hint}", "datatype-unknown")
             else:
                 _e(errs, e, f"ctor of unknown datatype {c.get('dtype')!r}", "datatype-unknown")
             return None
