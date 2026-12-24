@@ -639,6 +639,20 @@ def test_three_shapes():
         ok("T_Table" not in plain and "t_get" not in plain and "t_path_next" not in plain, f"{k}: no refs, no prelude")
 
 
+def test_a_table_spec_function_lemma_stands_alone():
+    """The termination lemmas come before the definition and call it nowhere, whatever the guard, the arguments
+    or the measure say."""
+    head = "t 1\ntask f(v: table, k: int) returns (r: int)\n  ensures r == 0\nspec fun g(u: table, k: int, n: int): int\n"
+    for spec in ("  decreases n\n= if n <= 0 or n > k then 0 else (if g(u, k, n - 1) == 0 then g(u, k, n) + 1 else 0)\n",
+                 "  decreases g(u, k, n)\n= if k <= 0 then 0 else (if n == 1 then g(u, k, g(u, k, 2)) else 0)\n"):
+        src = tlib.lower(surface.parse(head + spec + "{\n  r := 0;\n}\n"), "framac")
+        start = src.index("logic integer g{L}(")
+        lemmas = list(re.finditer(r"lemma g_terminates_\d+\{L\}:(.*?)\*/", src, re.S))
+        ok(lemmas and all(m.start() < start for m in lemmas), f"the lemmas come first:\n{src}")
+        ok(not any("g{L}(" in m.group(1) or "g(" in m.group(1) for m in lemmas), f"no own call:\n{src}")
+        ok(any("integer t_any1" in m.group(1) for m in lemmas), f"an own call stands for any value:\n{src}")
+
+
 def test_three_frames_and_measures():
     for exc, bounds in (("[w[p]][0..m]", None), ("s[0..m]", "m"), ("s[n..m]", "m")):
         t = surface.parse(framed(exc))

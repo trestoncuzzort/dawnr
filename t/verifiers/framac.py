@@ -146,7 +146,8 @@ THE TWO SEMANTIC VACUITY INSTRUMENTS, and the measured division of labour:
    error, measured, so the only expressible well-foundedness obligation is
    the emitted-goal form the lowering already produces: one
    `lemma <F>_terminates_<k>` per recursive call, stating that the measure is
-   bounded and decreases. A recursive F with no such obligation is refused.
+   bounded and decreases, ahead of F's definition and calling neither F nor
+   its definedness predicate. A recursive F without that is refused.
    This is a naming convention and is therefore NOT what the soundness claim
    rests on. Instrument 2 runs first and decides on kernel evidence; this
    only fails closed on definitions whose inconsistency alt-ergo did not
@@ -550,8 +551,8 @@ def _load_report(p: Path):
         entries = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if isinstance(entries, list) and all(isinstance(e, dict)
-                                         for e in entries):
+    if isinstance(entries, list) and entries and all(isinstance(e, dict)          # an empty one reports nothing
+                                                     for e in entries):
         return entries
     return None
 
@@ -624,6 +625,7 @@ _LOGIC_DEF = re.compile(
 _PARAM = re.compile(r"^(?P<ty>.+?)\s*(?P<stars>\**)\s*(?P<nm>[A-Za-z_]\w*)$")
 # -print renders ACSL `integer` as ℤ; `int` appears for C-typed parameters.
 _INT_TYPES = {"ℤ", "integer", "int"}
+_FLOAT_TYPES = {"float", "double"}      # parameters only: a probe passes them on in their own C type
 # -print renders `\list<integer>` as `\list<ℤ>`; either spelling of the
 # element type is the same built-in ACSL list (kernel_internals/typing/
 # logic_builtin.ml), so only the `\list<` head is checked.
@@ -631,14 +633,28 @@ _LIST_RET = re.compile(r"^\\list\s*<")
 
 
 def _wf_obligation(flat: str, name: str) -> bool:
-    """A kernel-emitted well-foundedness goal for recursive symbol `name`.
-    Frama-C 33 rejects `decreases` inside a logic definition (measured), so
-    the lemma form lower_framac.py emits is the only one that exists."""
-    m = re.search(r"\blemma\s+" + re.escape(name)
-                  + r"_(?:terminates|decreases)\w*(?:\{[^}]*\})?\s*:\s*", flat)
-    if m is None:
-        return False
-    body = flat[m.end():].lstrip()
+    """Whether recursive symbol `name` has its well-foundedness lemmas. Frama-C 33 rejects `decreases` inside a logic
+    definition (measured), so the lemma form lower_framac.py emits is the only one that exists.
+
+    Every lemma must stand BEFORE the definition and call neither the function nor its definedness predicate: WP
+    assumes a definition's equation for what follows it, and a function that does not terminate has a contradictory
+    one, which proves any lemma, its own termination included."""
+    defined = [m.start() for m in _LOGIC_DEF.finditer(flat) if m.group("name") == name]
+    base = name[len("t_defined_"):].rstrip("_") if name.startswith("t_defined_") else name
+    own = re.compile(r"(?<![\w\\])(?:t_defined_)?" + re.escape(base) + r"_*\s*(?:\{[^{}]*\})?\s*\(")
+    lemmas = list(re.finditer(r"\blemma\s+" + re.escape(name)
+                              + r"_(?:terminates|decreases)\w*(?:\{[^}]*\})?\s*:\s*", flat))
+    for m in lemmas:
+        # everything up to the next declaration, so that no inner semicolon hides a call
+        text = re.split(r"\b(?:lemma|logic|predicate)\b", flat[m.end():])[0]
+        if (defined and m.start() > min(defined)) or own.search(text) or not _falls(flat[m.end():]):
+            return False
+    return bool(lemmas)
+
+
+def _falls(lemma: str) -> bool:
+    """Whether the formula at the head of `lemma` bounds a measure and makes it fall."""
+    body = lemma.lstrip()
     # A quantifier's semicolon ends its binders, not the lemma. The emitted
     # formula compares the old and new integer MEASURES, so it need not call
     # the recursive logic function. Requiring that call rejected gcd itself.
@@ -732,10 +748,11 @@ def _recursive_defs(norm: str) -> tuple[list, str]:
                 if raw in ("", "void"):
                     continue
                 pm = _PARAM.match(raw)
-                if not pm or pm.group("ty").strip() not in _INT_TYPES:
+                ty = pm.group("ty").strip() if pm else ""
+                if ty not in _INT_TYPES | _FLOAT_TYPES:
                     params_ok = False       # cannot build a well-typed probe
                     break
-                params.append("int " + pm.group("stars"))
+                params.append((ty if ty in _FLOAT_TYPES else "int") + " " + pm.group("stars"))
             restype = _restype(m.group("kind"), m.group("ret"))
             defs.append({"kind": m.group("kind"), "name": name,
                          "labels": m.group("labels"), "params": params,

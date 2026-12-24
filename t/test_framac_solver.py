@@ -21,8 +21,8 @@ from verifiers import framac as f
 
 ALT = "/opt/x/bin/alt-ergo"
 PLAIN = "int one(void) { return 1; }\n"
-RECURSIVE = r"""/*@ logic integer z(integer n) = n <= 0 ? 0 : z(n - 1); */
-/*@ lemma z_terminates_1: \forall integer n; !(n <= 0) ==> n - 1 >= 0 && n - 1 < n; */
+RECURSIVE = r"""/*@ lemma z_terminates_1: \forall integer n; !(n <= 0) ==> n - 1 >= 0 && n - 1 < n; */
+/*@ logic integer z(integer n) = n <= 0 ? 0 : z(n - 1); */
 int one(void) { return 1; }
 """
 
@@ -188,6 +188,126 @@ def test_the_recursive_definedness_predicate_owes_its_termination_lemmas():
     defs, flat = f._recursive_defs(tlib.lower(task, "framac"))
     assert {d["name"] for d in defs} == {"z", "t_defined_z"}, defs
     assert not [d["name"] for d in defs if not f._wf_obligation(flat, d["name"])]
+
+
+def _lowered(spec: str, ensures: str = "r == 0", body: str = "r := 0;", params: str = "k: int") -> str:
+    import surface
+    import tlib
+    task = surface.parse(f"t 1\ntask h({params}) returns (r: int)\n  ensures {ensures}\n{spec}\n{{\n  {body}\n}}\n")
+    return tlib.lower(task, "framac")
+
+
+def _lemmas_stand_alone(src: str, name: str):
+    """Every termination lemma of `name` and of its predicate comes before `name` is defined and calls neither."""
+    import re
+    start = re.search(r"\blogic [^;=]*?\b" + name + r"(\{L\})?\(", src).start()
+    lemmas = list(re.finditer(r"\blemma (?:t_defined_)?" + name + r"_terminates_\d+(\{L\})?:(.*?)\*/", src, re.S))
+    assert lemmas, src
+    for m in lemmas:
+        assert m.start() < start, "a lemma stands after the definition:\n" + src
+        assert not re.search(r"\b(t_defined_)?" + name + r"(\{L\})?\(", m.group(2)), "a lemma calls it:\n" + m.group(0)
+    defs, flat = f._recursive_defs(src)
+    assert not [d["name"] for d in defs if not f._wf_obligation(flat, d["name"])], src
+    return [m.group(2) for m in lemmas]
+
+
+ZERO = "spec fun g(k: int, n: int): int\n  decreases n\n= if n <= 0 or n > k then 0 else "
+
+
+def test_a_lemma_holds_for_any_value_of_the_function_in_its_guard():
+    lemmas = _lemmas_stand_alone(_lowered(ZERO + "(if g(k, n - 1) == 0 then g(k, n) + 1 else 0)"), "g")
+    assert any("integer t_any1" in b for b in lemmas), lemmas
+
+
+def test_a_call_in_an_argument_or_in_the_measure_is_any_value_too():
+    lemmas = _lemmas_stand_alone(_lowered(ZERO + "g(k, g(k, n - 1))"), "g")
+    assert any("t_any1" in b for b in lemmas), lemmas
+    lemmas = _lemmas_stand_alone(_lowered(
+        "spec fun g(k: int): int\n  decreases g(k)\n= if k > 5 then g(k) + 1 else 0"), "g")
+    assert all("t_any1" in b for b in lemmas), lemmas
+
+
+def test_a_bool_result_is_any_value_too():
+    src = _lowered("spec fun p(k: int, n: int): bool\n  decreases n\n"
+                   "= if n <= 0 or n > k then true else (if p(k, n - 1) then not p(k, n) else true)", "p(k, 0)")
+    lemmas = _lemmas_stand_alone(src, "p")
+    assert any("integer t_any1" in b and "t_any1 != 0" in b for b in lemmas), lemmas
+
+
+def test_a_seq_result_that_no_lemma_can_speak_of_is_refused_by_name():
+    spec = ("spec fun q(n: int): seq\n  decreases n\n"
+            "= if n <= 0 then [] else (if len(q(n - 1)) == 0 then q(n) + [1] else [])")
+    try:
+        _lowered(spec, "len(q(0)) == 0")
+    except NotImplementedError as e:
+        assert "'q'" in str(e) and "lemma" in str(e), e
+    else:
+        raise AssertionError("lowered")
+
+
+def test_a_float_parameter_of_a_lemma_keeps_its_type():
+    src = _lowered("spec fun c(x: float, n: int): int\n  decreases n\n= if n <= 0 then 0 else c(x, n - 1) + 1",
+                   "r == c(x, 0)", params="x: float")
+    lemmas = _lemmas_stand_alone(src, "c")
+    assert all("\\forall double x, integer n;" in b for b in lemmas), lemmas
+
+
+def test_the_preludes_have_the_shape_the_adapter_knows():
+    import framac_lib
+    import lower_framac as low
+    for text in (low.T_WORDCOUNT_ACSL, low.T_SEQ_OF_RANGE_ACSL, low.T_STRFIND_ACSL,
+                 low._lemmas_first(framac_lib.prelude(framac_lib.FRAMAC_LIB))):
+        defs, flat = f._recursive_defs(text)
+        assert defs, text
+        assert not [d["name"] for d in defs if not f._wf_obligation(flat, d["name"])], text
+        for d in defs:
+            assert flat.index(f"lemma {d['name']}_terminates") < flat.index(f"{d['name']}{d['labels'] or ''}("), d
+
+
+DEF = "logic integer g(integer n) = n <= 0 ? 0 : g(n - 1); "
+FALLS = "n - 1 >= 0 && n - 1 < n"
+GOOD = f"lemma g_terminates_1: \\forall integer n; n > 0 ==> {FALLS}; "
+
+
+def test_the_adapter_wants_every_lemma_before_the_definition_and_silent_on_it():
+    assert f._wf_obligation(GOOD + DEF, "g")
+    assert not f._wf_obligation(DEF + GOOD, "g")
+    own = f"lemma g_terminates_2: \\forall integer n; g(n) > 0 ==> {FALLS}; "
+    assert not f._wf_obligation(own + DEF, "g")
+    assert not f._wf_obligation(GOOD + own + DEF, "g")
+    assert not f._wf_obligation(GOOD + DEF + GOOD.replace("_1", "_2"), "g")
+    late = f"lemma g_terminates_2: \\forall integer n; n > 0 ==> \\forall integer k; k == g(k) ==> {FALLS}; "
+    assert not f._wf_obligation(late + DEF, "g")
+    pred = "predicate t_defined_g(integer n) = n <= 0 || t_defined_g(n - 1); "
+    lemma = "lemma t_defined_g_terminates_1: \\forall integer n; "
+    assert f._wf_obligation(f"{lemma}n > 0 ==> {FALLS}; " + DEF + pred, "t_defined_g")
+    assert not f._wf_obligation(DEF + f"{lemma}g(n) > 0 ==> {FALLS}; " + pred, "t_defined_g")
+    assert not f._wf_obligation(DEF + pred + f"{lemma}n > 0 ==> {FALLS}; ", "t_defined_g")
+
+
+def test_self_calls_are_found_inside_match_arms():
+    import lower_framac as low
+    call = {"call": {"fun": "g", "args": [{"var": "n"}]}}
+    e = {"match": {"scrutinee": {"var": "d"}, "arms": [{"ctor": "A", "binders": [], "body": call},
+                                                       {"ctor": "B", "binders": [], "body": {"int": 0}}]}}
+    found = low.self_calls(e, "g", [])
+    assert [a for a, _ in found] == [[{"var": "n"}]] and len(found[0][1]) == 1, found
+    assert low.self_calls({"field": {"of": call, "name": "x"}}, "g", [])
+
+
+def test_a_float_or_double_parameter_can_be_probed():
+    text = ("/*@ logic ℤ c(double x, float y, ℤ n) = n ≤ 0? 0: c(x, y, n - 1); */")
+    defs, _ = f._recursive_defs(text)
+    assert [d["typed"] for d in defs] == [True], defs
+    src, pairs = f._probe_source("", defs)
+    assert pairs and "(double t_p0, float t_p1, int t_p2)" in src, src
+
+
+def test_an_empty_report_is_a_missing_report():
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "report.json"
+        p.write_text("[]", encoding="utf-8")
+        assert f._load_report(p) is None
 
 
 if __name__ == "__main__":
