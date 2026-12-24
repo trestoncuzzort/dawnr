@@ -1,1 +1,1 @@
-t 1 task f(x: int) returns (r: int) ensures r == (x := 1) { r := x; }
+t 1 task f(x: int) returns (r: bool) ensures r == (x := 1) { r := true; }

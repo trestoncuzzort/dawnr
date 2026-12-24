@@ -319,19 +319,19 @@ SYMBOLS = ["==>", "==", "=>", "!=", "<=", ">=", ":=", "=", "<", ">", "+", "-",
 # What to write where the parser expected one token and found another. Keyed by (expected, found).
 _EAT_HINTS = {
     (":=", "="): "; write := to assign, and == to compare",
+    (":", ":="): "; write the name, then a colon and the type before :=, such as i: int",
     ("t", "task"): "; write t 1 as the first line, then the task",
     ("decreases", "{"): "; a while loop needs a measure that falls each time: write decreases n - i before the {",
-    ("{", "if"): "; for an else-if write else { if ... } with the if inside the braces",
     (")", "|"): "; | is not an operator: write or for logical or",
 }
-# What to write for a token that cannot continue the expression or statement, whatever the parser expected.
+# What to write where an expression was to end (a parenthesis expected) and found an assignment.
 _FOUND_HINTS = {
     ":=": "; := is a statement, not an operator inside an expression: write == to compare",
 }
 
 # What to write for a character that is no t symbol, for a beginner who wrote it from another language.
 _LEX_HINTS = {"&": " (t has no operator &): write and for logical and",
-              "!": " (t has no operator !): write not x for logical not, or != for not equal",
+              "!": " (t has no operator !): write (not x) for logical not, such as (not (x > 0))",
               "#": " (t has no comments): delete the # and the text after it"}
 
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
@@ -550,7 +550,8 @@ class Parser:
             want = text if text is not None else kind
             self.err(t, "expected %r, found %r%s"
                      % (want, t.text or "end of input",
-                        _EAT_HINTS.get((want, t.text)) or _FOUND_HINTS.get(t.text, "")), production)
+                        _EAT_HINTS.get((want, t.text)) or (_FOUND_HINTS.get(t.text, "") if want == ")" else "")),
+                     production)
         self.i += 1
         return t
 
@@ -933,6 +934,8 @@ class Parser:
         if self.opt("kw", "decreases"):    # required iff the body self-calls (check_wf's rule, 2026-10-13), as a
             fn["decreases"] = self.expr()  # method's is; Dafny asks a measure of possibly recursive functions only
             self.production = "SpecFun"    # expr() left it on "Expr"
+        if self.at("sym", ":="):
+            self.err(self.tok, "expected '=', found ':='; write = before the body, such as = n", "SpecFun")
         self.eat("sym", "=")
         fn["body"] = self.expr()
         self.production = "SpecFun"
@@ -955,10 +958,6 @@ class Parser:
     def stmt(self) -> dict:
         self.production = "Stmt"
         t = self.tok
-        if self.at("id", "elif") and self.toks[self.i + 1].text not in (":=", "["):
-            # not an assignment to something named `elif`; the position is the token an assignment refuses
-            self.err(self.toks[self.i + 1], "'elif' is not a keyword in t; write else { if ... } with the test "
-                     "inside the braces")
         if self.opt("kw", "return"):
             # SPEC.md "Early exit" (2026-09-08): the AST names the task's
             # return variable, as assign does, so the interpreter needs no
@@ -966,8 +965,8 @@ class Parser:
             if self.ret_name is None:
                 self.err(t, "return outside a task")
             if self.at("sym", ";") or self.at("sym", "}"):
-                self.err(self.tok, "return with no value; write return %s followed by the value, such as return %s + 1"
-                         % (self.ret_name, self.ret_name), "Expr")
+                self.err(self.tok, "return with no value; write return followed by the value, such as return x + 1",
+                         "Expr")
             e = self.expr()
             self.opt("sym", ";")
             return self.mark(t, {"return": [self.ret_name, e]})
@@ -1040,6 +1039,11 @@ class Parser:
             return self.mark(t, {"aset": [target, idx, e]})
         if t.kind == "id":
             target = self.name()
+            if target == "elif" and not self.at("sym", ":="):
+                # `elif` is no keyword: an assignment to it, or a lemma call `elif(...)`, is valid. Anything else
+                # here is the else-if written the way other languages write it; the position is the token after it.
+                self.err(self.tok, "'elif' is not a keyword in t; write else { if ... } with the test inside the braces",
+                         "Stmt")
             self.eat("sym", ":=", "Stmt")
             e = self.expr()
             self.opt("sym", ";")
@@ -1062,7 +1066,12 @@ class Parser:
             self.production = "Stmt"       # block() left it on "Stmt" already
             # the else may be omitted (2026-10-06, with SPEC.md "Loops as sugar (v1)"): an empty else, the AST's
             # `"else": []`, which the printer writes back without the clause
-            els = self.block() if self.opt("kw", "else") else []
+            els = []
+            if self.opt("kw", "else"):
+                if self.at("kw", "if"):
+                    self.err(self.tok, "expected '{', found 'if'; for an else-if write else { if ... } with the if "
+                             "inside the braces", "Stmt")
+                els = self.block()
             return self.mark(t, {"if": {"cond": cond, "then": then,
                                         "else": els}})
         if self.opt("kw", "while"):
@@ -1716,8 +1725,17 @@ class Parser:
                 # a dot may introduce.
                 if (self.tok.text in FUNCTION_ONLY and self.i + 1 < len(self.toks)
                         and self.toks[self.i + 1].text == "("):
-                    self.err(self.tok, "%s is a function, not a method: write %s(%s) with the receiver as the first "
-                             "argument" % (self.tok.text, self.tok.text, pexpr(e)), "Op")
+                    ntok = self.eat("kw") if self.tok.kind == "kw" else self.eat("id")
+                    self.eat("sym", "(")
+                    margs = []
+                    if not self.at("sym", ")"):
+                        while True:
+                            margs.append(self.expr())
+                            if not self.opt("sym", ","):
+                                break
+                    self.eat("sym", ")")
+                    self.err(ntok, "%s is a function, not a method: %s"
+                             % (ntok.text, function_hint(ntok.text, pexpr(e), [pexpr(a) for a in margs])), "Op")
                 self.err(self.tok, "a dot must be followed by a projection "
                          ".0, .1, .2, ..., a string-library member or a field", "Op")
             break
@@ -1976,7 +1994,7 @@ class Parser:
         if t.text == "/" and prev == "/":
             return "; // is not an operator: write / for integer division"
         if t.text == "*" and prev == "*":
-            return "; ** is not an operator: write pow(x, 2) for a power"
+            return "; ** is not an operator: write x * x for a product, or pow(x, 2) when x is an int"
         return ""
 
 
@@ -2035,6 +2053,16 @@ LIB_NAMES = frozenset({"min", "max", "abs", "sum", "gcd", "pow", "isqrt", "rev",
                        "float", "sqrt", "float32"})                                         # SPEC.md "Floats (v1)" (2026-10-07); "binary32"
 # The names t has only as a function call, `len(s)`: a dot call of one of them is a beginner's method call.
 FUNCTION_ONLY = frozenset((LIB_NAMES | {"len", "tostr"}) - STR_METHODS)
+
+
+def function_hint(name: str, recv: str, args: list) -> str:
+    """What to write for `recv.name(args)` where name is a function: the function with the receiver as an
+    argument. fold takes its function and init first and the sequence last (SPEC.md "Higher-order calls")."""
+    if name == "fold":
+        if len(args) == 2:
+            return "write fold(%s, %s, %s), the sequence last" % (args[0], args[1], recv)
+        return "the sequence is the last argument of fold: write fold(f, init, s)"
+    return "write %s(%s)" % (name, ", ".join([recv] + list(args)))
 
 
 def _resolve_library(task: dict) -> None:

@@ -86,11 +86,11 @@ def read_msg_manifest(path: str) -> list:
             if not line or line.startswith("#") or line.startswith("file\t"):
                 continue
             cols = line.split("\t")
-            if len(cols) != 6:
-                raise SystemExit("malformed EXPECTED-MSG.tsv row (want 6 "
+            if len(cols) != 7:
+                raise SystemExit("malformed EXPECTED-MSG.tsv row (want 7 "
                                  "tab-separated columns): %r" % line)
-            fname, ln, col, kind, count, text = cols
-            rows.append((fname, int(ln), int(col), kind, int(count), text))
+            fname, ln, col, kind, count, text, fixed = cols
+            rows.append((fname, int(ln), int(col), kind, int(count), text, fixed))
     return rows
 
 
@@ -105,6 +105,10 @@ def check_msg_parse(fname: str, want_line: int, want_col: int, want_kind: str, t
         if got != (want_line, want_col, want_kind):
             return ("mismatch: got line=%r col=%r production=%r, want line=%r "
                     "col=%r production=%r" % (got + (want_line, want_col, want_kind)))
+        if text.startswith("NOT "):
+            if text[4:] in str(exc):
+                return "message %r must not say %r" % (str(exc), text[4:])
+            return None
         if text not in str(exc):
             return "message %r does not contain %r" % (str(exc), text)
         return None
@@ -147,13 +151,13 @@ def main() -> int:
     # position, production, and the words the message must say what to write.
     msg_rows = read_msg_manifest(MSG_MANIFEST)
     listed_msg = {r[0] for r in msg_rows}
-    on_disk_msg = {"msg/" + f for f in os.listdir(MSG_DIR) if f.endswith(".t")}
+    on_disk_msg = {"msg/" + f for f in os.listdir(MSG_DIR) if f.endswith(".t")}   # the fixed/ and valid/ folders are not rows
     if on_disk_msg - listed_msg:
         print("FAIL: msg/ .t file(s) with no EXPECTED-MSG.tsv row: %s"
               % " ".join(sorted(on_disk_msg - listed_msg)))
         fails += 1
     parse_rows = msg_fails = 0
-    for fname, want_line, want_col, kind, _count, text in msg_rows:
+    for fname, want_line, want_col, kind, _count, text, _fixed in msg_rows:
         problem = check_msg_parse(fname, want_line, want_col, kind, text)
         if problem == PARSES:
             continue
