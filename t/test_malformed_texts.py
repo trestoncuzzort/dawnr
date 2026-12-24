@@ -410,3 +410,32 @@ def test_dafny_sum_of_a_comprehension_of_reals_uses_the_real_sum():
     text = low(src, "dafny")
     assert "t_rsum(" in text, text
     assert "t_sum(" not in text, text
+
+
+# ---------------------------------- Dafny: a bound variable's type stays with the binder
+
+BINDERS = {
+    "a local of the same name": (
+        "task f(s: seq, a: real) returns (r: real) requires forall x in [0, len(s)) . s[x] >= 0 ensures r == abs(a) "
+        "{ var x: real := a; r := abs(x); }", "t_rabs(x)", "t_abs("),
+    "a parameter of the same name": (
+        "task f(s: seq<real>, k: real) returns (r: seq<real>) requires g(s, 3) ensures r == [x for x in s if x > k] "
+        "spec fun g(q: seq<real>, n: int): bool = forall k in [0, len(q)) . q[k] > 0.0 "
+        "{ r := [x for x in s if x > k]; }", ", k: real): (t_r", ", k: int): (t_r"),
+    "a binder inside the argument": (
+        "task f(s: seq<real>) returns (r: real) requires sum([x + 1.0 for x in s]) >= 0.0 "
+        "ensures r == abs(sum([x + 1.0 for x in s])) { r := sum([x + 1.0 for x in s]); }", "t_rabs(", "t_abs("),
+    "a quantifier inside a comprehension": (
+        "task f(s: seq) returns (r: seq) ensures r == [(if (exists j in [0, 3) . h(j) == x) then 1 else 0) for x in s] "
+        "spec fun h(a: int): int = a * 2 "
+        "{ r := [(if (exists j in [0, 3) . h(j) == x) then 1 else 0) for x in s]; }", "t_comp1", "t_rabs("),
+    "one name over ints and over reals": (
+        "task f(s: seq<real>, n: int) returns (r: seq<real>) requires forall x in [0, n) . abs(x) == x "
+        "ensures r == [x for x in s if x > 1.0] { r := [x for x in s if x > 1.0]; }", "t_abs(x)", "t_rabs("),
+}
+
+
+def test_dafny_binder_types_do_not_leak():
+    for name, (src, has, lacks) in BINDERS.items():
+        text = low("t 1 " + src, "dafny")
+        assert has in text and lacks not in text, (name, text)

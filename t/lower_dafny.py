@@ -1603,6 +1603,7 @@ def _dafny_rat(n: int, d: int) -> str:
 # set by lower() so `_arg_type` can read an operand's static type where the Dafny definition is monomorphic (min on
 # ints or on reals); `_LIB_USED` collects which definitions the file needs, emitted once each by `_lib_defs`.
 _HINTS: dict = {}
+_BINDERS: dict = {}
 _FUNS: dict = {}
 _LIB_USED: set = set()
 _LIB_INT = frozenset({"min", "max", "abs", "sum", "gcd", "pow", "isqrt", "rev", "sort",
@@ -1613,16 +1614,10 @@ def _arg_type(e):
     """The static t type of `e` under the task's declared names, or None when it cannot be told here."""
     try:
         import check_wf
-        hints = dict(_HINTS)
-        # a comprehension or quantifier binds its own variable: the typer refuses a bound variable that is already in
-        # scope, and _binder_hints puts every binder in scope, so the node's own binder is taken out of this copy
-        if isinstance(e, dict):
-            if "comp" in e and isinstance(e["comp"], dict):
-                hints.pop(e["comp"].get("var"), None)
-            for kind in ("forall", "exists"):
-                if isinstance(e.get(kind), dict):
-                    hints.pop(e[kind].get("var"), None)
-        t, errs = check_wf.expression_type(e, hints, functions=_FUNS)
+        t, errs = check_wf.expression_type(e, dict(_HINTS), functions=_FUNS)
+        if errs:
+            free = {n: _BINDERS[n] for n in _fv(e, frozenset()) if n not in _HINTS and n in _BINDERS}
+            t, errs = check_wf.expression_type(e, {**_HINTS, **free}, functions=_FUNS)
         return None if errs else t
     except Exception:                                       # noqa: BLE001
         return None
@@ -1636,6 +1631,13 @@ def _binder_hints(task: dict, body: list, scope: dict) -> dict:
     import check_wf
     out = dict(scope)
     funs = {f["name"]: f for f in task.get("spec_funs", [])}
+
+    seen = {}
+
+    def put(n, t):
+        if seen.setdefault(n, t) != t:
+            seen[n] = None
+        out[n] = t
 
     def elem_of(domain):
         try:
@@ -1652,17 +1654,17 @@ def _binder_hints(task: dict, body: list, scope: dict) -> dict:
                     if "in" in q:
                         t = elem_of(q["in"])
                         if t is not None:
-                            out[q["var"]] = t
+                            put(q["var"], t)
                     else:
-                        out[q["var"]] = "int"
+                        put(q["var"], "int")
             c = x.get("comp")
             if isinstance(c, dict) and "var" in c:
                 if "seq" in c:
                     t = elem_of(c["seq"])
                     if t is not None:
-                        out[c["var"]] = t
+                        put(c["var"], t)
                 else:
-                    out[c["var"]] = "int"
+                    put(c["var"], "int")
             for v in x.values():
                 walk(v)
         elif isinstance(x, list):
@@ -1674,7 +1676,7 @@ def _binder_hints(task: dict, body: list, scope: dict) -> dict:
     walk(task.get("spec_funs", []))
     walk(body)
     walk(task.get("decreases", []))
-    return out
+    return {n: t for n, t in seen.items() if t is not None}
 
 
 def _lib_lower(op: str, args: list, e: dict) -> str | None:
@@ -2035,8 +2037,14 @@ def _comp_defs(self_name) -> list:
         if per_el:
             req.append(f"  requires forall t_di :: 0 <= t_di < t_n ==> "
                        f"{spell(subst(_lv._conj(per_el), {v: ph_di}), 't_ph_di', el_di)}")
+        had = _HINTS.get(v)
+        _HINTS[v] = elem_t
         p_txt = expr(c["cond"], self_name)
         e_txt = expr(c["body"], self_name)
+        if had is None:
+            del _HINTS[v]
+        else:
+            _HINTS[v] = had
         body_txt = (f"  if t_n <= 0 then [] else\n"
                     f"    var t_p := t_comp{k}({rec_args});\n"
                     f"    var {v} := {el_last};\n"
@@ -4393,7 +4401,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     _HINTS.update(tshape._scope_of(task, body))
     _FUNS.clear()
     _FUNS.update({f["name"]: f for f in task.get("spec_funs", [])})
-    _HINTS.update(_binder_hints(task, body, dict(_HINTS)))
+    _BINDERS.clear()
+    _BINDERS.update(_binder_hints(task, body, dict(_HINTS)))
     _LIB_USED.clear()
     _comp_register(task, body)   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     _hof_register(task, body)    # SPEC.md "Higher-order calls (v1)" (2026-10-06)
