@@ -312,8 +312,9 @@ code.
 - **A C case covers one function**, the inputs and bounds it states, and one machine model (ILP32 or LP64). It says
   nothing about callers or the rest of the program. CBMC's translation of C is trusted, and so is the SAT solver
   unless you ask for a checked proof.
-- **t is a small language for self-contained functions.** [t/SYNTAX.md](t/SYNTAX.md) lists what it has. Not every
-  prover supports every construct, and a prover that cannot decide is reported as undecided, never as a pass.
+- **t is a small language for self-contained functions.** [t/SYNTAX.md](t/SYNTAX.md) lists what it has, and
+  [t/WRITING-T.md](t/WRITING-T.md) how to write it so that more provers accept it. Not every prover supports
+  every construct, and a prover that cannot decide is reported as undecided, never as a pass.
 - **`dawnr verify` on code you already have** finds a proved twin for only some functions. In the recorded runs it
   found one for 6 to 14 of 161 Rust functions from TheAlgorithms/Rust, depending on the model
   ([t/PREDICT-2026-12-12-rust-verify-posing.md](t/PREDICT-2026-12-12-rust-verify-posing.md)).

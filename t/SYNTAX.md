@@ -2,7 +2,9 @@
 
 Everything a t task can say, in one place. [`SPEC.md`](SPEC.md) is normative:
 it carries the semantics, the definedness rules, and the twin selection. This
-page is the grammar with examples, for writing a task by hand.
+page is the grammar with examples, for writing a task by hand. How to
+write a task so that more provers accept it is in
+[`WRITING-T.md`](WRITING-T.md).
 
 A t program **is** its JSON abstract syntax tree, and since 2026-09-04 that
 tree also has a surface syntax: [`surface.py`](surface.py) parses the
