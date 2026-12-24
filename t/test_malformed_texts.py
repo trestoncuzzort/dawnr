@@ -304,3 +304,138 @@ def test_verus_subst_returns_a_display_itself_but_copies_other_argument_free_nod
     for op in ("unknown_nullary", "tuple"):
         node = {"op": op, "args": []}
         assert lower_verus.subst(node, {}) is not node, op
+
+
+# ---------------------------------- Dafny: a library helper used inside a comprehension is defined
+
+def test_dafny_abs_of_reals_in_a_comprehension_uses_a_defined_real_helper():
+    src = ("t 1\ntask f(s: seq<real>) returns (r: seq<real>)\n"
+           "  ensures len(r) == len(s)\n"
+           "  ensures forall i in [0, len(s)) . r[i] == abs(s[i])\n"
+           "{\n  r := [abs(x) for x in s];\n}\n")
+    text = low(src, "dafny")
+    for name in set(re.findall(r"\b(t_r?abs)\(", text)):
+        assert re.search(rf"^function {name}\(", text, re.M), name
+    assert "t_abs(" not in text, text
+
+
+# ---------------------------------- F*: a comprehension helper comes after the spec functions it calls
+
+def test_fstar_comprehension_helper_is_defined_after_the_spec_fun_it_calls():
+    src = ("t 1\ntask f(s: seq) returns (r: int)\n"
+           "  ensures r == len([c for c in s if g(c)])\n"
+           "spec fun g(c: int): bool\n= c > 0\n"
+           "{\n  r := 0;\n}\n")
+    text = low(src, "fstar")
+    spec = re.search(r"^let g\b", text, re.M)
+    helper = re.search(r"^let rec t_comp1\b", text, re.M)
+    assert spec and helper, text
+    assert spec.start() < helper.start(), text
+
+
+# ---------------------------------- Frama-C: the kernel runs in its own folder, never the caller's
+
+def test_framac_runs_the_kernel_in_its_own_folder_with_an_absolute_source_path():
+    import os
+    import pathlib
+    import subprocess
+    import tempfile
+    import verifiers.framac as fc
+
+    calls = []
+
+    def fake_run_tree(cmd, *, timeout, cwd=None, **kw):
+        calls.append((list(cmd), cwd))
+        return subprocess.CompletedProcess(cmd, 1, b"", b"")
+
+    saved = (fc.run_tree, fc.FRAMAC)
+    fc.run_tree, fc.FRAMAC = fake_run_tree, "frama-c-under-test"
+    try:
+        with tempfile.TemporaryDirectory() as caller:
+            src = pathlib.Path(caller) / "t_unit.c"
+            src.write_text("int main(void) { return 0; }\n", encoding="utf-8")
+            old = os.getcwd()
+            os.chdir(caller)
+            try:
+                fc.verify(pathlib.Path("t_unit.c"))
+            finally:
+                os.chdir(old)
+    finally:
+        fc.run_tree, fc.FRAMAC = saved
+    assert calls, "verify() ran no kernel"
+    checked = 0
+    for cmd, cwd in calls:
+        if not any("t_unit.c" in str(a) for a in cmd):
+            continue
+        checked += 1
+        source = [a for a in cmd if "t_unit.c" in str(a)][0]
+        assert os.path.isabs(source), cmd
+        assert cwd is not None, cmd
+        assert os.path.abspath(cwd) != os.path.abspath(old), (cwd, old)
+        assert os.path.abspath(cwd) != os.path.abspath(os.path.dirname(source)), cmd
+    assert checked, calls
+
+
+# ---------------------------------- SPARK: an empty seq<seq> branch takes the nested package, not the flat one
+
+def test_spark_empty_branch_of_a_nested_spec_fun_uses_the_nested_package():
+    src = ("t 1\ntask f(s: seq) returns (r: int)\n"
+           "  ensures r == len(rows(s, len(s)))\n"
+           "spec fun rows(s: seq, i: int): seq<seq>\n"
+           "  decreases i\n"
+           "= if i <= 0 then [] else rows(s, i - 1)\n"
+           "{\n  r := 0;\n}\n")
+    text = low(src, "spark")
+    assert re.search(r"then Rows\.Empty_Sequence", text), text
+    assert "then Seqs.Empty_Sequence" not in text, text
+
+
+# ---------------------------------- SPARK: a comprehension's helper returns a Seq, so the sequence package is declared
+
+def test_spark_comprehension_alone_declares_the_sequence_package():
+    src = ("t 1\ntask f(a: int) returns (r: int)\n"
+           "  ensures r == len([j for j in [0, 4) if j > a])\n"
+           "{\n  r := 0;\n}\n")
+    text = low(src, "spark")
+    assert "T_Comp1" in text, text
+    assert re.search(r"package Seqs is new", text), text
+
+
+# ---------------------------------- Dafny: a sum over a comprehension of reals is the real sum
+
+def test_dafny_sum_of_a_comprehension_of_reals_uses_the_real_sum():
+    src = ("t 1\ntask f(s: seq<real>) returns (r: real)\n"
+           "  ensures r == sum([abs(x) for x in s])\n"
+           "{\n  r := 0.0;\n}\n")
+    text = low(src, "dafny")
+    assert "t_rsum(" in text, text
+    assert "t_sum(" not in text, text
+
+
+# ---------------------------------- Dafny: a bound variable's type stays with the binder
+
+BINDERS = {
+    "a local of the same name": (
+        "task f(s: seq, a: real) returns (r: real) requires forall x in [0, len(s)) . s[x] >= 0 ensures r == abs(a) "
+        "{ var x: real := a; r := abs(x); }", "t_rabs(x)", "t_abs("),
+    "a parameter of the same name": (
+        "task f(s: seq<real>, k: real) returns (r: seq<real>) requires g(s, 3) ensures r == [x for x in s if x > k] "
+        "spec fun g(q: seq<real>, n: int): bool = forall k in [0, len(q)) . q[k] > 0.0 "
+        "{ r := [x for x in s if x > k]; }", ", k: real): (t_r", ", k: int): (t_r"),
+    "a binder inside the argument": (
+        "task f(s: seq<real>) returns (r: real) requires sum([x + 1.0 for x in s]) >= 0.0 "
+        "ensures r == abs(sum([x + 1.0 for x in s])) { r := sum([x + 1.0 for x in s]); }", "t_rabs(", "t_abs("),
+    "a quantifier inside a comprehension": (
+        "task f(s: seq) returns (r: seq) ensures r == [(if (exists j in [0, 3) . h(j) == x) then 1 else 0) for x in s] "
+        "spec fun h(a: int): int = a * 2 "
+        "{ r := [(if (exists j in [0, 3) . h(j) == x) then 1 else 0) for x in s]; }", "t_comp1", "t_rabs("),
+    "one name over ints and over reals": (
+        "task f(s: seq<real>, n: int) returns (r: seq<real>) requires forall x in [0, n) . abs(x) == x "
+        "ensures r == [x for x in s if x > 1.0] { r := [x for x in s if x > 1.0]; }", "t_abs(x)", "t_rabs("),
+}
+
+
+def test_dafny_binder_types_do_not_leak():
+    for name, (src, has, lacks) in BINDERS.items():
+        text = low("t 1 " + src, "dafny")
+        assert has in text and lacks not in text, (name, text)

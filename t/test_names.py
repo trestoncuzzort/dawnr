@@ -385,5 +385,42 @@ class LibraryNamedSpecFunctionTest(unittest.TestCase):
         self.assertIsNotNone(re.search(r"(?<![\w.])Max \(X, Y\)", text), text)
 
 
+class WordListTests(unittest.TestCase):
+    """Each word a prover's parser rejects as a parameter name is in that prover's own list, so the shared pass renames
+    it. The lists were checked by lowering one generated task per candidate word and running it on the pinned
+    prover; a word that came out malformed is listed here."""
+    PROBED = {
+        "dafny": ["array", "array2", "array3", "inductive"],
+        "verus": ["abstract", "unsized", "choose"],
+        "lean": ["matches", "repeat", "rfl", "local", "public", "using", "scoped", "attribute", "omit", "unless"],
+        "fstar": ["as", "inline_for_extraction", "new_effect", "unopteq", "reifiable", "reflectable", "sub_effect",
+                  "synth"],
+        "framac": ["auto", "inline", "restrict", "asm", "typeof", "private", "public", "pow"],
+        "rocq": ["Eval"],
+    }
+
+    def test_every_probed_word_is_in_its_kernels_list(self):
+        import lower_fstar
+        for kernel, words in self.PROBED.items():
+            have = lower_fstar.RESERVED if kernel == "fstar" else names.KEYWORDS[kernel]
+            self.assertEqual([w for w in words if w not in have], [], kernel)
+
+    def test_a_verus_spec_function_named_choose_is_renamed_in_the_code(self):
+        import re
+        import tlib
+        src = ("t 1\ntask f(n: int) returns (r: int)\n  ensures r == choose(n, 0)\n"
+               "spec fun choose(a: int, b: int): int\n= a + b\n{\n  r := 0;\n}\n")
+        code = [l for l in tlib.lower(surface.parse(src), "verus").splitlines() if not l.lstrip().startswith("//")]
+        self.assertIsNone(re.search(r"\bchoose\b", "\n".join(code)), "\n".join(code))
+
+    def test_a_lean_variable_named_repeat_is_renamed_in_the_code(self):
+        import re
+        import tlib
+        src = ("t 1\ntask f(repeat: int) returns (r: int)\n  ensures r == repeat\n"
+               "{\n  r := repeat;\n}\n")
+        code = [l for l in tlib.lower(surface.parse(src), "lean").splitlines() if not l.lstrip().startswith("--")]
+        self.assertIsNone(re.search(r"\brepeat\b", "\n".join(code)), "\n".join(code))
+
+
 if __name__ == "__main__":
     unittest.main()
