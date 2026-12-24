@@ -34,6 +34,7 @@ Run: python3 t/test_wf_errors.py
 
 from __future__ import annotations
 
+import copy
 import csv
 import glob
 import os
@@ -51,7 +52,8 @@ import tasks_io                                                # noqa: E402
 # with: a RULES key with no .t file because the surface grammar cannot
 # build an AST that would trip it.
 UNREACHABLE = {
-    "name": "the lexer's identifier regex (_ID) is exactly NAME_RE; no "
+    "no-type": "every case of the typer that finds no type reports why; the rule guards against one that does not.",
+    "name":"the lexer's identifier regex (_ID) is exactly NAME_RE; no "
             "token the lexer can produce for a task name ever fails it.",
     "int-literal": "the lexer builds an int literal from a digit run, so its "
                    "payload is always an int; the rule guards hand-written JSON.",
@@ -203,6 +205,104 @@ def test_each_row():
     return ok
 
 
+MSG_TABLE = os.path.join(MALFORMED, "EXPECTED-MSG.tsv")
+MSG_DIR = os.path.join(MALFORMED, "msg")
+
+
+def test_message_rows():
+    """The checker rows of t/malformed/EXPECTED-MSG.tsv (the programs under
+    t/malformed/msg/). A program that parses and is refused by check_wf
+    reports exactly `count` errors, one of them at the row's rule, line and
+    column, and that one's message says what to write (contains the row's
+    text). A row that does not parse is test_surface_errors.py's."""
+    ok = n_fixed = 0
+    with open(MSG_TABLE, encoding="utf-8") as fh:
+        rows = [ln.rstrip("\n").split("\t") for ln in fh
+                if ln.strip() and not ln.startswith("#") and not ln.startswith("file\t")]
+    for cols in rows:
+        assert len(cols) == 7, f"EXPECTED-MSG.tsv row needs 7 tab-separated columns: {cols!r}"
+        fname, line, col, rule, count, text, fixed = cols
+        line, col, count = int(line), int(col), int(count)
+        path = os.path.join(MALFORMED, fname)
+        assert os.path.exists(path), f"{fname} named in EXPECTED-MSG.tsv, missing on disk"
+        if fixed != "-":
+            # the hint is followed: the corrected program parses and check_wf says nothing about it
+            fixed_path = os.path.join(MSG_DIR, fixed)
+            assert os.path.exists(fixed_path), f"{fixed} named in EXPECTED-MSG.tsv, missing on disk"
+            fixed_errs = surface.check_file(fixed_path)
+            assert fixed_errs == [], f"the corrected program {fixed} is not clean: {[str(e) for e in fixed_errs]}"
+            n_fixed += 1
+        errs = surface.check_file(path)
+        if any(isinstance(e, surface.SurfaceError) for e in errs):
+            continue
+        assert len(errs) == count, f"{fname}: want {count} error(s), got {[str(e) for e in errs]}"
+        if text.startswith("NOT "):
+            assert not any(text[4:] in e.message for e in errs), f"{fname}: {text[4:]!r} must not be said: {[str(e) for e in errs]}"
+            ok += 1
+            continue
+        hit = [e for e in errs
+               if e.rule == rule and e.line == line and e.col == col and text in e.message]
+        assert hit, f"{fname}: want rule={rule!r} at {line}:{col} with {text!r} in the message, got {[str(e) for e in errs]}"
+        ok += 1
+    print(f"test_message_rows: {ok} checker rows of EXPECTED-MSG.tsv say what to write; {n_fixed} corrected programs are clean")
+    return ok
+
+
+def test_valid_programs():
+    """Every program under t/malformed/msg/valid/ is valid: it parses and check_wf says nothing. These are the
+    programs a lowering must still type (a quantifier's variable is not in the scope the lowering gives), and an
+    identifier spelled like a keyword of another language that t does not have."""
+    paths = sorted(glob.glob(os.path.join(MSG_DIR, "valid", "*.t")))
+    assert paths
+    for p in paths:
+        errs = surface.check_file(p)
+        assert errs == [], f"{os.path.basename(p)} is valid but gets {[str(e) for e in errs]}"
+    print(f"test_valid_programs: {len(paths)} valid programs, all clean")
+
+
+def test_hand_written_json():
+    """check_wf on JSON written by hand, with a call or a constructor missing a field or with a field of the
+    wrong kind, reports an error and does not raise."""
+    base = {"t": 1, "name": "f", "params": [{"name": "x", "type": "int"}],
+            "returns": [{"name": "r", "type": "int"}], "requires": [], "ensures": [],
+            "body": [{"assign": ["r", {"var": "x"}]}]}
+    cases = {
+        "call without args": {"call": {"fun": "g"}},
+        "call with args that is no list": {"call": {"fun": "g", "args": 5}},
+        "string-library name with no args": {"call": {"fun": "count"}},
+        "ctor whose name is a dict": {"ctor": {"dtype": "s", "name": {"x": 1}, "args": []}},
+        "ctor whose args are None": {"ctor": {"dtype": "sum", "name": "sum", "args": None}},
+        "ctor whose name is a list": {"ctor": {"dtype": "s", "name": ["sum"], "args": []}},
+    }
+    for label, expr in cases.items():
+        task = copy.deepcopy(base)
+        task["ensures"] = [{"op": "==", "args": [{"var": "r"}, expr]}]
+        errs = check_wf.check_wf(task)
+        assert errs, f"{label}: no error reported"
+    print(f"test_hand_written_json: {len(cases)} hand-written malformed calls and constructors, no exception")
+
+
+def test_types_do_not_depend_on_messages():
+    """A subexpression with a name missing from its scope gets the type it always got. The lowerings type
+    `x in s[0..k]` and `s[0..k]` with k outside the scope; the slice's type is seq, not None."""
+    task = surface.parse_file(os.path.join(MSG_DIR, "valid", "spark-member.t"))
+    slices = [n for n in _walk(task) if isinstance(n, dict) and n.get("op") == "slice"]
+    assert slices, "the fixture has no slice"
+    t, _errs = check_wf.expression_type(slices[0], {"s": "seq", "x": "int"})
+    assert t == "seq", f"a slice with k missing from the scope has type {t!r}, want 'seq'"
+    print("test_types_do_not_depend_on_messages: the slice keeps its type with k out of scope")
+
+
+def _walk(x):
+    yield x
+    if isinstance(x, dict):
+        for v in x.values():
+            yield from _walk(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from _walk(v)
+
+
 def test_no_position_falls_back():
     """check_wf(task) with no positions argument returns exactly what it
     always did -- a list[str], each "message [SPEC: rule]" -- so any
@@ -239,6 +339,10 @@ def test_well_formed_tasks_clean():
 def main():
     n_rows = test_coverage_matches_rules()
     n_each = test_each_row()
+    test_message_rows()
+    test_valid_programs()
+    test_hand_written_json()
+    test_types_do_not_depend_on_messages()
     test_no_position_falls_back()
     test_well_formed_tasks_clean()
     print(f"OK: {n_rows} rules covered by {n_each} malformed .t files, "

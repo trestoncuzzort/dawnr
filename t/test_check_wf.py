@@ -114,9 +114,8 @@ def test_malformed_examples():
     cases.append(("unbound", t))
 
     # 2. eq-types: == across an int and a seq.
-    t = _v0_base()
-    t["params"] = [{"name": "x", "type": "int"}]
-    t["ensures"] = [{"op": "==", "args": [{"var": "x"}, {"op": "seq", "args": []}]}]
+    t = _v1_loop_base()
+    t["ensures"] = [{"op": "==", "args": [{"var": "n"}, {"op": "seq", "args": []}]}]
     cases.append(("eq-types", t))
 
     # 3. arith-int: + over a bool operand (v1, so bool exists as a type).
@@ -211,6 +210,21 @@ def test_every_rule_the_checker_cites_is_defined():
     cited = set(re.findall(r'_e\(errs,[^)]*?"([a-z0-9-]+)"\)', source, flags=re.S))
     assert len(cited) > 40
     assert sorted(c for c in cited if c not in check_wf.RULES) == []
+
+
+def test_an_expression_without_a_type_is_an_error(monkeypatch):
+    # an unknown type keeps the checker from adding messages that only follow from the first one, so there must
+    # be a first one: a case of the typer that answers "no type" in silence may not let a task through
+    typer = check_wf._ty_node
+
+    def silent(e, *rest, **named):
+        return None if e == {"int": 7} else typer(e, *rest, **named)
+    monkeypatch.setattr(check_wf, "_ty_node", silent)
+    for place in ("requires", "ensures"):
+        t = _v1_loop_base()
+        t[place] = [{"op": "==", "args": [{"var": "n"}, {"int": 7}]}]
+        errs = check_wf.check_wf(t)
+        assert len(errs) == 1 and "no type" in errs[0], errs
 
 
 def test_membership_in_a_seq_is_typed_by_the_element():

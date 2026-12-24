@@ -234,7 +234,8 @@ def test_a_reply_is_asked_about_at_most_as_often_as_was_said_and_each_question_c
     assert r["shown"] is None and len(model.asked) == 4          # BODY, the third correction, is never asked for
     assert stages(r)[2:] == [("answers", "answer 1, asked again", "parse", 1),
                              ("answers", "answer 1, asked again 2 times", "well formed", 2)]
-    assert r["refused"][-1] == "answer 1, asked again 2 times: not well formed (call of unknown fun twice)"
+    assert r["refused"][-1] == ("answer 1, asked again 2 times: not well formed (call of unknown fun twice; "
+                                "declare it as a spec_fun above the body, or check the spelling)")
     assert r["asked again"]["chains"] == [{"source": "answer 1", "kind": "answer", "first": "parse", "then": ["parse", "well formed"]}]
     assert r["asked again"]["questions"] == 2 and r["asked again"]["rounds"] == 2
     second = model.asked[3]
