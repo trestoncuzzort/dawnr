@@ -201,11 +201,9 @@ order: *make* r be that.)
 if x >= 0 { r := x } else { r := -x }
 ```
 
-Evaluate the condition; run one block or the other. The `else` can be empty,
-but it's always written: there is no dangling half-if in t. Drop it and the
-parser refuses the task, not the kernel:
+Evaluate the condition; run one block or the other. The `else` may be left
+out, and then nothing runs when the condition is false:
 
-<!-- t: expect error else -->
 ```t
 if x >= 0 { r := x }
 ```
