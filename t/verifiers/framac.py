@@ -285,12 +285,14 @@ stated above) was already correct and unchanged.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -829,15 +831,16 @@ def _consistency_probe(raw: str, defs: list, budget: int) -> tuple[list, str]:
                         for fn in (pos_fn, neg_fn))
         rj = Path(td) / "probe.json"
         try:
-            _, out = _run(
-                [FRAMAC, "-wp", "-wp-model", MODEL, "-wp-fct", fcts,
+            with _kernel_folder(td):
+                _, out = _run(
+                    [FRAMAC, "-wp", "-wp-model", MODEL, "-wp-fct", fcts,
                  *_why3_args(td), "-wp-prover", _wp_prover(),
                  "-wp-steps", str(budget), "-wp-cache", "none", "-wp-par",
                  str(PAR), "-wp-timeout", str(_goal_timeout(budget)),
                  "-wp-smoke-tests", "-wp-smoke-dead-local-init",
                  "-wp-smoke-timeout", str(SMOKE_TIMEOUT_S),
-                 "-wp-report-json", str(rj), str(f)],
-                PROBE_WALL_S)
+                 "-wp-report-json", str(rj), str(f.resolve())],
+                    PROBE_WALL_S)
         except (subprocess.TimeoutExpired, OSError) as e:
             return [], f"probe run did not complete: {type(e).__name__}"
         report = _load_report(rj)
@@ -926,11 +929,29 @@ def _ver() -> str:
         return "frama-c (unavailable)"
 
 
+_KERNEL_FOLDER = threading.local()
+
+
+@contextlib.contextmanager
+def _kernel_folder(path):
+    """The folder every kernel run inside this block starts in. The preprocessor a kernel runs reads a file or folder
+    named `specs` in its working folder as its own settings, so a run never starts in the caller's folder: each
+    caller passes its own temporary folder here, with the source path made absolute. Kept per thread, not passed
+    down, so `_run` keeps its (cmd, wall) shape."""
+    _KERNEL_FOLDER.path = str(path)
+    try:
+        yield
+    finally:
+        _KERNEL_FOLDER.path = None
+
+
 def _run(cmd: list, wall: int):
     """(returncode, decoded output). Decoded errors='replace' because kernel
     diagnostics echo raw source bytes, and text=True would re-crash on the very
-    non-UTF8 probes safe_text exists for."""
-    p = run_tree(cmd, capture_output=True, timeout=wall)
+    non-UTF8 probes safe_text exists for. The run starts in the folder set by
+    `_kernel_folder`, when one is set."""
+    p = run_tree(cmd, capture_output=True, timeout=wall,
+                 cwd=getattr(_KERNEL_FOLDER, "path", None))
     return p.returncode, (p.stdout.decode("utf-8", errors="replace")
                           + p.stderr.decode("utf-8", errors="replace"))
 
@@ -980,8 +1001,10 @@ def verify(path: Path, budget: int | None = None) -> Result:
     # Parsing line) cannot trip the regex.
     print_ok, norm = False, ""
     try:
-        rc_p, norm = _run([FRAMAC, "-no-autoload-plugins", "-print",
-                           str(path)], PRINT_WALL_S)
+        with tempfile.TemporaryDirectory(prefix="t-framac-print-", ignore_cleanup_errors=True) as pd:
+            with _kernel_folder(pd):
+                rc_p, norm = _run([FRAMAC, "-no-autoload-plugins", "-print",
+                                   str(path.resolve())], PRINT_WALL_S)
         print_ok = rc_p == 0 and _PRINT_MARK in norm
     except (subprocess.TimeoutExpired, OSError):
         pass
@@ -1048,15 +1071,16 @@ def verify(path: Path, budget: int | None = None) -> Result:
         # certificate goal is invisible in the default text output).
         with tempfile.TemporaryDirectory(prefix="t-framac-report-", ignore_cleanup_errors=True) as td:
             rj = Path(td) / "report.json"
-            rc, out = _run(
-                # the configuration must be named before the prover: WP resolves the name as it reads it
-                [FRAMAC, "-wp", "-wp-model", MODEL, *_why3_args(td), "-wp-prover", _wp_prover(),
-                 "-wp-steps",
-                 str(budget), "-wp-cache", "none", "-wp-par", str(PAR),
-                 "-wp-timeout", str(_goal_timeout(budget)), "-wp-smoke-tests",
-                 "-wp-smoke-dead-local-init", "-wp-smoke-timeout",
-                 str(SMOKE_TIMEOUT_S), "-wp-report-json", str(rj), str(path)],
-                WALL_S)
+            with _kernel_folder(td):
+                rc, out = _run(
+                    # the configuration must be named before the prover: WP resolves the name as it reads it
+                    [FRAMAC, "-wp", "-wp-model", MODEL, *_why3_args(td), "-wp-prover", _wp_prover(),
+                     "-wp-steps",
+                     str(budget), "-wp-cache", "none", "-wp-par", str(PAR),
+                     "-wp-timeout", str(_goal_timeout(budget)), "-wp-smoke-tests",
+                     "-wp-smoke-dead-local-init", "-wp-smoke-timeout",
+                     str(SMOKE_TIMEOUT_S), "-wp-report-json", str(rj), str(path.resolve())],
+                    WALL_S)
             report = _load_report(rj)
     except subprocess.TimeoutExpired:
         return Result("framac", _ver(), src_hash, Outcome.TIMEOUT,

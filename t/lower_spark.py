@@ -2991,6 +2991,10 @@ def _has_seq_op(node) -> bool:
     if isinstance(node, dict):
         if node.get("op") in _SEQ_MAKING_OPS:     # a transient seq (`len(fill(n, 0))`) needs the package too
             return True
+        # a comprehension is lowered to a helper function that returns a Seq, so it needs the package even when
+        # no other sequence appears in the task (`len([j for j in [0, 4) if j > a])` alone)
+        if "comp" in node:
+            return True
         return any(_has_seq_op(v) for v in node.values())
     if isinstance(node, list):
         return any(_has_seq_op(v) for v in node)
@@ -5999,10 +6003,13 @@ class Lower:
         if "decreases" in sf:               # a definition that never calls itself has no variant to state
             d = self.expr(sf["decreases"], sub, types)
             head += f"\n   with Subprogram_Variant => (Decreases => (if {d} >= 0 then {d} else 0))"
+        # The body is written at the declared result type: an empty seq literal in a branch has no element to read
+        # its nesting off, so `if i <= 0 then [] else rows(...)` for a seq<seq> result must take Rows, not Seqs.
+        # A flat result passes the same hint the literal already defaults to, so its text does not change.
         return (f"{head};\n"
                 f"\n"
                 f"   {sig} is\n"
-                f"     ({self.expr(sf['body'], sub, types)});\n")
+                f"     ({self.expr(sf['body'], sub, types, sf['result'])});\n")
 
 
 CERT_NAME = "T_Refutation_Certificate"

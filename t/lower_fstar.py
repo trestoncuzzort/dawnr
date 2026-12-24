@@ -1938,6 +1938,8 @@ RESERVED = {
     # type -- "Expected expression of type Type, got expression int of
     # type Prims.int", a real malformed, not a rename-mechanism bug.
     "int", "bool",
+    # the rest of F*'s keyword and effect-declaration words that its parser rejects as a parameter name
+    "as", "inline_for_extraction", "new_effect", "unopteq", "reifiable", "reflectable", "sub_effect", "synth",
 }
 
 
@@ -6892,6 +6894,11 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts.extend(cx.extra_defs[extra_cursor:])
         extra_cursor = len(cx.extra_defs)
         parts.append(sf_src)
+    # The comprehension helpers go right after the spec functions, never above them: a helper's body calls the
+    # task's spec functions (`if isletter(...)` in a filter), and F* reads a `let` used before its definition as
+    # "Identifier not found". A comprehension is refused inside a spec_fun, method or lemma (_comp_refusal), so
+    # nothing above this point calls a helper. With no spec_fun the position is the one it always had.
+    comp_slot = len(parts)
 
     # MULTIPLE SEQUENTIAL LOOPS (2026-09-12, ROADMAP 16.2 fstar item, the
     # abstained shapes): `find_whiles` generalises `find_while` to any
@@ -6967,7 +6974,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     rc = names.rename_comment(renames)
     if rc:
         parts.append(f"// {rc}")
-    parts[lib_slot:lib_slot] = _lib_defs() + _comp_defs_f()
+    parts[comp_slot:comp_slot] = _comp_defs_f()
+    parts[lib_slot:lib_slot] = _lib_defs()
     return "\n".join(parts)
 
 

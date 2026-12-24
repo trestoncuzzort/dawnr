@@ -99,6 +99,8 @@ KEYWORDS: dict[str, frozenset[str]] = {
         "seq", "set", "static", "string", "then", "this", "trait", "true",
         "twostate", "type", "unchanged", "var", "where", "while", "witness",
         "yield", "yields",
+        # the array type names and `inductive`: dafny's parser rejects each as an identifier
+        "array", "array2", "array3", "inductive",
     }),
     # Verus (verus! macro, Rust keywords Verus turns into DSL syntax) plus
     # Rust's own reserved words, since generated code is still a Rust
@@ -115,6 +117,11 @@ KEYWORDS: dict[str, frozenset[str]] = {
         "spec", "static", "struct", "super", "tracked", "trait", "true",
         "try", "type", "typeof", "unsafe", "use", "via", "virtual", "when",
         "where", "while", "yeet", "yield",
+        # Rust's reserved words not yet listed above; verus's parser rejects them as identifiers
+        "abstract", "unsized",
+        # verus's quantifier syntax: `choose|x| ...` is a keyword, so a spec function of that name cannot be called
+        # as `choose(a, b)` (the mbpp_test_67 case)
+        "choose",
     }),
     # GNAT/SPARK reference manual, Ada 2012 reserved words -- checked
     # case-insensitively by `sanitize` (see the module docstring), so the
@@ -148,6 +155,11 @@ KEYWORDS: dict[str, frozenset[str]] = {
         "struct", "switch", "terminates", "true", "type", "typedef",
         "union", "unsigned", "variant", "void", "volatile", "while",
         "wrt",
+        # C99/C11 keywords and GCC's `asm`/`typeof` that the kernel's parser rejects as identifiers
+        "auto", "inline", "restrict", "asm", "typeof",
+        # spec-function names the kernel rejects: `private` and `public` (C++ access words), and `pow`, the name of
+        # the library call a t `pow` lowers to, so a spec function of that name collides with it
+        "private", "public", "pow",
     }),
     # Lean 4 reserved keywords/tokens (documented reference + tactic
     # names this file's prelude relies on, `grind` included since it is
@@ -170,6 +182,33 @@ KEYWORDS: dict[str, frozenset[str]] = {
         # gap fstar's RESERVED had for int/bool)
         "Int", "Nat", "Bool", "String", "List", "Array", "Prop", "Type",
         "Sort", "Unit", "Option", "true", "false",
+        # The rest of the Lean parser's token table that the prelude's environment rejects as an identifier:
+        # commands and attributes (`local`, `public`, `scoped`, `attribute`, `using`, ...), the `let`/`have`/
+        # `show` variants, the simproc and grind names, and the metaprogramming commands (`elab`, `macro_rules`,
+        # `initialize`, `run_cmd`, ...) and `sorry`. Each entry is a word the prelude's Lean rejects as a
+        # parameter name. `rfl` is not a parse error: the lowering's own proof steps use `rfl`, so a parameter
+        # of that name is read as the term instead of the variable.
+        "elab", "elab_rules", "macro_rules", "initialize", "builtin_initialize", "run_cmd", "run_elab", "sorry",
+        "declare_int_theorems", "declare_uint_theorems",
+        "matches", "match_expr", "max_prec", "meta", "mod_cast", "export", "eval_prio", "eval_prec",
+        "coinductive", "coinductive_fixpoint", "catch", "cbv_eval", "cbv_simproc", "cbv_simproc_decl",
+        "idbg", "inductive_fixpoint", "inferInstanceAs", "init_grind_norm", "init_quot", "include",
+        "include_str", "trailing_parser", "tactic_tag", "tactic_alt", "tactic_name", "tactic_extension",
+        "termination_by", "throwNamedError", "throwNamedErrorAt", "bif", "binder_predicate", "by_elab",
+        "builtin_grind_propagator", "builtin_simproc", "builtin_simproc_decl", "builtin_dsimproc",
+        "builtin_dsimproc_decl", "builtin_cbv_simproc", "builtin_cbv_simproc_decl", "StateRefT",
+        "show_term", "show_term_elab", "scoped", "set_library_suggestions", "seal", "simproc",
+        "simproc_decl", "finally", "without_expected_type", "with_weak_namespace", "nat_lit", "nofun",
+        "no_index", "nonrec", "noncomputable", "norm_cast_add_elim", "partial_fixpoint", "public",
+        "logNamedWarning", "logNamedWarningAt", "logNamedError", "logNamedErrorAt", "local", "letI",
+        "let_fun", "let_delayed", "let_tmp", "let_expr", "leading_parser", "haveI", "dbg_trace",
+        "declare_simp_like_tactic", "declare_syntax_cat", "declare_bitwise_int_theorems",
+        "declare_bitwise_uint_theorems", "decreasing_by", "deprecated_module", "deprecated_syntax",
+        "docs_to_verso", "dsimproc", "dsimproc_decl", "using", "unseal", "unlock_limits", "unless", "until",
+        "repeat", "register_error_explanation", "register_tactic_tag", "register_sym_dsimp",
+        "register_sym_simp", "recommended_spelling", "run_meta", "assert_not_imported", "assert_not_exists",
+        "attribute", "add_decl_doc", "omit", "grind_annotated", "grind_propagator", "grind_pattern",
+        "generalizing", "rfl",
     }),
     # lower_rocq.RESERVED's own language keywords (Rocq/Coq vernacular and
     # term syntax) -- the lowering's OWN namespace collisions (sf_/t_/
@@ -185,6 +224,8 @@ KEYWORDS: dict[str, frozenset[str]] = {
         # the prelude's (`by` made the autonomy suite's aabb_overlap MALFORMED)
         "is", "of", "where", "SProp", "Axiom", "CoFixpoint", "Hypothesis", "Parameter", "Variable",
         "by", "exists2", "using",
+        # `Eval` is a vernacular command that coqc rejects as a name
+        "Eval",
     }),
     # lower_fstar.RESERVED verbatim (F* syntax keywords, plus the two
     # bare built-in type names `int`/`bool` -- see that set's own dated
@@ -202,6 +243,7 @@ KEYWORDS: dict[str, frozenset[str]] = {
         "of", "open", "opaque", "private", "rec", "requires", "returns",
         "then", "total", "true", "try", "type", "unfold", "unfoldable",
         "val", "when", "with", "int", "bool",
+        "as", "inline_for_extraction", "new_effect", "unopteq", "reifiable", "reflectable", "sub_effect", "synth",
     }),
 }
 
