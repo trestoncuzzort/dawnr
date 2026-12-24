@@ -111,6 +111,7 @@ here; `editors/WALKTHROUGH.md` measures everything reachable without one.
 | Path | What it is |
 |---|---|
 | `SPEC.md`, `SYNTAX.md` | the task format and the surface grammar |
+| `WRITING-T.md` | how to write tasks that more provers accept |
 | `surface.py`, `check_wf.py` | parser, printer, well-formedness |
 | `lower_*.py` | one lowering per kernel, plus twin generation |
 | `verifiers/` | one driver per kernel, each collecting its own verdict and version |

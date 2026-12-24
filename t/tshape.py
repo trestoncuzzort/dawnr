@@ -86,10 +86,12 @@ def uses_ops(body: list, task: dict, ops: set) -> set:
                 walk(v)
     walk(task.get("requires", []))
     walk(task.get("ensures", []))
-    walk([f.get("body") for f in task.get("spec_funs", [])])
+    walk(task.get("decreases"))                                     # a measure is lowered text as well
+    walk([[f.get("body"), f.get("decreases")] for f in task.get("spec_funs", [])])
     for m in task.get("methods", []) + task.get("lemmas", []):     # their bodies and contracts are lowered too
         walk(m.get("requires", []))
         walk(m.get("ensures", []))
+        walk(m.get("decreases"))
         walk(m.get("body", []))
     walk(body)
     return found
@@ -1258,7 +1260,7 @@ def abstain_on_reals(task: dict, body: list, kernel: str) -> None:
             or has_rat(task.get("spec_funs", [])):
         raise NotImplementedError(f"{kernel}: real numbers are not lowered yet (SPEC.md 'Exact rationals (v1)')")
 
-def empty_display_types(task: dict, body: list) -> dict:
+def empty_display_types(task: dict, body: list, everywhere: bool = False) -> dict:
     """id(node) -> the t type of every empty `[]`/`{}` display a declared type reaches (SPEC.md "Compositional
     types (v1)": the display takes the expected type): a local's or the return's declared type, a param's or a
     local's type on the other side of `==`/`!=`/union/inter/setminus or as the set of an `in`, through pair,
@@ -1340,4 +1342,145 @@ def empty_display_types(task: dict, body: list) -> dict:
     for e in task.get("requires", []) + task.get("ensures", []):
         walk_expr(e, scope)
     walk(body, scope)
+    if everywhere:
+        for key, ty in _typed_empties(task, body).items():
+            out.setdefault(key, ty)
+    return out
+
+
+def _typed_empties(task: dict, body: list) -> dict:
+    """id(node) -> type, for every empty display whose place asks for something other than the default (the seq or
+    set of ints, the map from int to int), wherever it stands: every expression of the task, its spec functions,
+    methods and lemmas, typed as check_wf types them. For a lowering that must write the element type out."""
+    import check_wf
+    funs = {f["name"]: f for f in task.get("spec_funs", [])}
+    dtypes = {d["name"]: d for d in task.get("datatypes", [])}
+    units = task.get("methods", []) + task.get("lemmas", [])
+    called = {u["name"]: u for u in [task] + units + list(funs.values()) if "name" in u}
+    kinds = {"seq": "seq", "set": "set", "mapdisp": "map"}
+    out: dict = {}
+
+    def type_of(e, sc):
+        try:
+            t, errs = check_wf.expression_type(e, dict(sc), functions=funs, datatypes=dtypes)
+        except Exception:                                   # noqa: BLE001  (untyped: keep the default)
+            return None
+        return None if errs else t
+
+    def elem(t):
+        return check_wf._elem(t) if check_wf._is_seq(t) else t.get("set", "int") if isinstance(t, dict) else "int"
+
+    def visit(e, sc, want=None):
+        if isinstance(e, list):
+            for x in e:
+                visit(x, sc)
+            return
+        if not isinstance(e, dict):
+            return
+        op = e.get("op")
+        args = e.get("args", [])
+        if op in kinds and not args:
+            kind = kinds[op]
+            if isinstance(want, dict) and set(want) == {kind} and want != {"map": ["int", "int"]}:
+                out[id(e)] = want
+        elif "ite" in e:
+            visit(e["ite"]["cond"], sc)
+            visit(e["ite"]["then"], sc, want)
+            visit(e["ite"]["else"], sc, want)
+        elif "old" in e:
+            visit(e["old"], sc, want)
+        elif "match" in e:
+            visit(e["match"]["scrutinee"], sc)
+            st = type_of(e["match"]["scrutinee"], sc)
+            decl = dtypes.get(st.get("datatype"), {}) if isinstance(st, dict) else {}
+            fields = {c["name"]: [f["type"] for f in c.get("fields") or []] for c in decl.get("ctors", [])}
+            for a in e["match"]["arms"]:
+                visit(a["body"], {**sc, **dict(zip(a.get("binders", []), fields.get(a["ctor"], [])))}, want)
+        elif "call" in e:
+            params = called.get(e["call"]["fun"], {}).get("params", [])
+            for p, a in zip(params, e["call"]["args"]):
+                visit(a, sc, p["type"])
+        elif "ctor" in e:
+            decl = dtypes.get(e["ctor"].get("dtype"), {})
+            ctor = next((c for c in decl.get("ctors", []) if c["name"] == e["ctor"].get("name")), {})
+            for f, a in zip(ctor.get("fields") or [], e["ctor"].get("args", [])):
+                visit(a, sc, f["type"])
+        elif any(k in e for k in ("forall", "exists", "comp")):
+            q = e.get("forall") or e.get("exists") or e["comp"]
+            source = q.get("seq", q.get("in"))
+            st = type_of(source, sc) if source is not None else None
+            sub = {**sc, q["var"]: elem(st) if st is not None else "int"}
+            for k in ("lo", "hi", "seq", "in"):
+                visit(q.get(k), sc)
+            for k in ("cond", "body"):
+                visit(q.get(k), sub)
+        elif op is not None:
+            if want is None and op in ("seq", "set", "mapdisp", "pair", "tuple"):
+                # a display whose place gives no type takes its own type, so an empty entry beside a typed
+                # entry gets the element type the typed entry gives
+                want = type_of(e, sc)
+            wants = [None] * len(args)
+            if op == "seq" and check_wf._is_seq(want) or op == "set" and check_wf._is_set(want):
+                wants = [elem(want)] * len(args)
+            elif op == "mapdisp" and check_wf._is_map(want):
+                wants = list(want["map"]) * (len(args) // 2)
+            elif op in ("pair", "tuple") and check_wf._components(want) is not None:
+                wants = list(check_wf._components(want))
+            elif op in ("==", "!=", "union", "inter", "diff"):
+                wants = [type_of(args[1], sc), type_of(args[0], sc)]
+            elif op in ("in", "update", "at", "remove"):
+                coll = type_of(args[1] if op == "in" else args[0], sc)
+                if check_wf._is_map(coll):
+                    key, value = coll["map"]
+                    wants = [key, None] if op == "in" else [None, key, value][:len(args)]
+                elif coll is not None and op == "in":
+                    wants = [elem(coll), None]
+                elif coll is not None and op == "update":
+                    wants = [None, None, elem(coll)]
+            for a, w in zip(args, wants):
+                if isinstance(a, dict) and "lam" in a:      # its parameters are elements, fold's first the total
+                    seq = type_of(args[2] if op == "fold" else args[0], sc)
+                    names = a["lam"]["vars"]
+                    tys = ([type_of(args[1], sc)] if op == "fold" else []) + [elem(seq) if seq else "int"]
+                    visit(a["lam"]["body"], {**sc, **dict(zip(names, tys))})
+                else:
+                    visit(a, sc, w)
+        else:
+            for v in e.values():
+                visit(v, sc)
+
+    def stmts(ss, sc, ret=None):
+        sc = dict(sc)
+        for s in ss or []:
+            if "var" in s:
+                visit(s["var"]["init"], sc, s["var"]["type"])
+                sc[s["var"]["name"]] = s["var"]["type"]
+            elif "assign" in s or "return" in s:
+                name, e = s.get("assign") or s["return"]
+                visit(e, sc, sc.get(name))
+            elif "if" in s:
+                visit(s["if"]["cond"], sc)
+                stmts(s["if"]["then"], sc)
+                stmts(s["if"]["else"], sc)
+            elif "while" in s or "par" in s:
+                w = s.get("while") or s["par"]
+                inner = {**sc, w["var"]: "int"} if "par" in s else sc
+                for k in ("cond", "lo", "hi", "invariants", "decreases"):
+                    visit(w.get(k), inner)
+                stmts(w["body"], inner)
+            elif "lemma" in s:
+                visit({"call": {"fun": s["lemma"]["name"], "args": s["lemma"]["args"]}}, sc)
+            else:
+                for v in s.values():
+                    visit(v, sc)
+
+    for f in funs.values():
+        sc = {p["name"]: p["type"] for p in f["params"]}
+        visit(f["body"], sc, f["result"])
+        visit(f.get("decreases"), sc)
+    for u in [task] + units:
+        sc = {p["name"]: p["type"] for p in u.get("params", []) + u.get("returns", [])}
+        for k in ("requires", "ensures", "decreases"):
+            visit(u.get(k), sc)
+        stmts(body if u is task else u.get("body"), sc)
     return out
