@@ -316,6 +316,24 @@ SYMBOLS = ["==>", "==", "=>", "!=", "<=", ">=", ":=", "=", "<", ">", "+", "-",
            "*", "/", "%", "(", ")", "[", "]", "{", "}", ",", "..", ".", ":", ";",
            "|"]
 
+# What to write where the parser expected one token and found another. Keyed by (expected, found).
+_EAT_HINTS = {
+    (":=", "="): "; write := to assign, and == to compare",
+    ("t", "task"): "; write t 1 as the first line, then the task",
+    ("decreases", "{"): "; a while loop needs a measure that falls each time: write decreases n - i before the {",
+    ("{", "if"): "; for an else-if write else { if ... } with the if inside the braces",
+    (")", "|"): "; | is not an operator: write or for logical or",
+}
+# What to write for a token that cannot continue the expression or statement, whatever the parser expected.
+_FOUND_HINTS = {
+    ":=": "; := is a statement, not an operator inside an expression: write == to compare",
+}
+
+# What to write for a character that is no t symbol, for a beginner who wrote it from another language.
+_LEX_HINTS = {"&": " (t has no operator &): write and for logical and",
+              "!": " (t has no operator !): write not x for logical not, or != for not equal",
+              "#": " (t has no comments): delete the # and the text after it"}
+
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _NAT = re.compile(r"[0-9]+")
 _REAL = re.compile(r"[0-9]+\.[0-9]+")   # SPEC.md "Exact rationals (v1)": a finite decimal, digits on both sides
@@ -435,7 +453,7 @@ def lex(src: str, file: str = "<string>") -> list:
             pts, i = _lex_quoted(src, i + 1, line, line_start, file, "'")
             if len(pts) != 1:
                 raise SurfaceError(
-                    "a char literal holds exactly one code point, found %d"
+                    "a char literal holds exactly one code point, found %d; write \"...\" for a string"
                     % len(pts), file=file, line=line, col=col,
                     production=LIT_PRODUCTION)
             toks.append(Tok("char", pts[0], start, line, col))
@@ -468,7 +486,7 @@ def lex(src: str, file: str = "<string>") -> list:
                 i += len(s)
                 break
         else:
-            raise SurfaceError("unexpected character %r" % c, file=file,
+            raise SurfaceError("unexpected character %r%s" % (c, _LEX_HINTS.get(c, "")), file=file,
                                line=line, col=col, production="Id")
     toks.append(Tok("eof", "", n, line, n - line_start + 1))
     return toks
@@ -530,8 +548,9 @@ class Parser:
         t = self.tok
         if not self.at(kind, text):
             want = text if text is not None else kind
-            self.err(t, "expected %r, found %r"
-                     % (want, t.text or "end of input"), production)
+            self.err(t, "expected %r, found %r%s"
+                     % (want, t.text or "end of input",
+                        _EAT_HINTS.get((want, t.text)) or _FOUND_HINTS.get(t.text, "")), production)
         self.i += 1
         return t
 
@@ -936,12 +955,19 @@ class Parser:
     def stmt(self) -> dict:
         self.production = "Stmt"
         t = self.tok
+        if self.at("id", "elif") and self.toks[self.i + 1].text not in (":=", "["):
+            # not an assignment to something named `elif`; the position is the token an assignment refuses
+            self.err(self.toks[self.i + 1], "'elif' is not a keyword in t; write else { if ... } with the test "
+                     "inside the braces")
         if self.opt("kw", "return"):
             # SPEC.md "Early exit" (2026-09-08): the AST names the task's
             # return variable, as assign does, so the interpreter needs no
             # context to run it; the notation fills the name from the header.
             if self.ret_name is None:
                 self.err(t, "return outside a task")
+            if self.at("sym", ";") or self.at("sym", "}"):
+                self.err(self.tok, "return with no value; write return %s followed by the value, such as return %s + 1"
+                         % (self.ret_name, self.ret_name), "Expr")
             e = self.expr()
             self.opt("sym", ";")
             return self.mark(t, {"return": [self.ret_name, e]})
@@ -1688,6 +1714,10 @@ class Parser:
                 # Neither .0/.1 nor a known string-library member nor a field: "Op"
                 # again, since the message names the set of valid operators
                 # a dot may introduce.
+                if (self.tok.text in FUNCTION_ONLY and self.i + 1 < len(self.toks)
+                        and self.toks[self.i + 1].text == "("):
+                    self.err(self.tok, "%s is a function, not a method: write %s(%s) with the receiver as the first "
+                             "argument" % (self.tok.text, self.tok.text, pexpr(e)), "Op")
                 self.err(self.tok, "a dot must be followed by a projection "
                          ".0, .1, .2, ..., a string-library member or a field", "Op")
             break
@@ -1932,8 +1962,22 @@ class Parser:
                 self.eat("sym", ")")
                 return self.mark(t, {"call": {"fun": ident, "args": args}})
             return self.mark(t, {"var": ident})
-        self.err(t, "%r does not start an expression"
-                 % (t.text or "end of input"))
+        self.err(t, "%r does not start an expression%s"
+                 % (t.text or "end of input", self._atom_hint(t)))
+
+    def _atom_hint(self, t) -> str:
+        """What to write where an operand was expected, for the operator-like tokens a beginner from another
+        language writes: a quantifier after an operator, `<>`, `//` and `**`."""
+        prev = self.toks[self.i - 1].text if self.i >= 1 else ""
+        if t.text in ("forall", "exists"):
+            return ("; a quantifier after an operator needs parentheses: write (%s ...)" % t.text)
+        if t.text == ">" and prev == "<":
+            return "; write != for not equal, not <>"
+        if t.text == "/" and prev == "/":
+            return "; // is not an operator: write / for integer division"
+        if t.text == "*" and prev == "*":
+            return "; ** is not an operator: write pow(x, 2) for a power"
+        return ""
 
 
 def _assigned_names(stmts: list) -> set:
@@ -1989,6 +2033,8 @@ LIB_NAMES = frozenset({"min", "max", "abs", "sum", "gcd", "pow", "isqrt", "rev",
                        "isint", "toint",                                                    # SPEC.md "The string library (v2)" (2026-10-06)
                        "fold", "sort_by", "max_by", "min_by",                               # SPEC.md "Higher-order calls (v1)"
                        "float", "sqrt", "float32"})                                         # SPEC.md "Floats (v1)" (2026-10-07); "binary32"
+# The names t has only as a function call, `len(s)`: a dot call of one of them is a beginner's method call.
+FUNCTION_ONLY = frozenset((LIB_NAMES | {"len", "tostr"}) - STR_METHODS)
 
 
 def _resolve_library(task: dict) -> None:

@@ -51,7 +51,8 @@ import tasks_io                                                # noqa: E402
 # with: a RULES key with no .t file because the surface grammar cannot
 # build an AST that would trip it.
 UNREACHABLE = {
-    "name": "the lexer's identifier regex (_ID) is exactly NAME_RE; no "
+    "no-type": "every case of the typer that finds no type reports why; the rule guards against one that does not.",
+    "name":"the lexer's identifier regex (_ID) is exactly NAME_RE; no "
             "token the lexer can produce for a task name ever fails it.",
     "int-literal": "the lexer builds an int literal from a digit run, so its "
                    "payload is always an int; the rule guards hand-written JSON.",
@@ -203,6 +204,37 @@ def test_each_row():
     return ok
 
 
+MSG_TABLE = os.path.join(MALFORMED, "EXPECTED-MSG.tsv")
+
+
+def test_message_rows():
+    """The checker rows of t/malformed/EXPECTED-MSG.tsv (the programs under
+    t/malformed/msg/). A program that parses and is refused by check_wf
+    reports exactly `count` errors, one of them at the row's rule, line and
+    column, and that one's message says what to write (contains the row's
+    text). A row that does not parse is test_surface_errors.py's."""
+    ok = 0
+    with open(MSG_TABLE, encoding="utf-8") as fh:
+        rows = [ln.rstrip("\n").split("\t") for ln in fh
+                if ln.strip() and not ln.startswith("#") and not ln.startswith("file\t")]
+    for cols in rows:
+        assert len(cols) == 6, f"EXPECTED-MSG.tsv row needs 6 tab-separated columns: {cols!r}"
+        fname, line, col, rule, count, text = cols
+        line, col, count = int(line), int(col), int(count)
+        path = os.path.join(MALFORMED, fname)
+        assert os.path.exists(path), f"{fname} named in EXPECTED-MSG.tsv, missing on disk"
+        errs = surface.check_file(path)
+        if any(isinstance(e, surface.SurfaceError) for e in errs):
+            continue
+        assert len(errs) == count, f"{fname}: want {count} error(s), got {[str(e) for e in errs]}"
+        hit = [e for e in errs
+               if e.rule == rule and e.line == line and e.col == col and text in e.message]
+        assert hit, f"{fname}: want rule={rule!r} at {line}:{col} with {text!r} in the message, got {[str(e) for e in errs]}"
+        ok += 1
+    print(f"test_message_rows: {ok} checker rows of EXPECTED-MSG.tsv say what to write")
+    return ok
+
+
 def test_no_position_falls_back():
     """check_wf(task) with no positions argument returns exactly what it
     always did -- a list[str], each "message [SPEC: rule]" -- so any
@@ -239,6 +271,7 @@ def test_well_formed_tasks_clean():
 def main():
     n_rows = test_coverage_matches_rules()
     n_each = test_each_row()
+    test_message_rows()
     test_no_position_falls_back()
     test_well_formed_tasks_clean()
     print(f"OK: {n_rows} rules covered by {n_each} malformed .t files, "

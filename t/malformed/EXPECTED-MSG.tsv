@@ -1,0 +1,34 @@
+# t/malformed/EXPECTED-MSG.tsv -- the messages a beginner meets first.
+# One row per program in t/malformed/msg/. Columns: the file (relative to t/malformed/), the line and col of the
+# error, its kind, how many errors the program gets in all, and words the message must contain (what to write).
+# kind is the SYNTAX.md production (or heading) for a program that does not parse, as in EXPECTED.tsv; for a
+# program that parses and is refused by check_wf it is the rule key, as in EXPECTED-WF.tsv.
+# t/test_surface_errors.py checks the rows that do not parse; t/test_wf_errors.py checks the others.
+file	line	col	kind	count	text
+msg/andand.t	1	58	Id	1	write and for logical and
+msg/assign-eq.t	1	56	Stmt	1	write := to assign
+msg/assign-in-expr.t	1	53	Expr	1	write == to compare
+msg/bang.t	1	51	Id	1	write not x
+msg/char-literal-three.t	1	59	Strings as sequences of code points (v1)	1	write "..." for a string
+msg/count-call.t	1	60	call-unknown	1	write s.count(x)
+msg/count-compare.t	1	60	call-unknown	1	write s.count(x)
+msg/diamond-neq.t	1	55	Expr	1	write != for not equal
+msg/elif.t	1	78	Stmt	1	write else { if
+msg/else-if.t	1	78	Stmt	1	write else { if
+msg/floordiv.t	1	53	Expr	1	write / for integer division
+msg/forall-after-op.t	1	62	Expr	1	write (forall ...)
+msg/forward-spec-call-bool.t	2	28	call-unknown	1	write spec fun rv above this one
+msg/forward-spec-call.t	2	27	call-unknown	1	declared below
+msg/hash-comment.t	1	54	Id	1	delete the # and the text after it
+msg/len-method.t	1	52	Op	1	write len(s)
+msg/no-decreases.t	1	125	Stmt	1	write decreases n - i
+msg/no-t-line.t	1	1	Task	1	write t 1 as the first line
+msg/none-lit.t	1	59	unbound	1	write a value of the type
+msg/oror.t	1	58	Expr	1	write or for logical or
+msg/power.t	1	53	Expr	1	write pow(x, 2)
+msg/return-no-value.t	1	68	Expr	1	write return r followed by the value
+msg/spec-selfcall.t	2	1	spec-fun-decreases-selfcall	1	write decreases <an int
+msg/sum-method.t	1	50	datatype-unknown	1	write sum(s)
+msg/true-cap.t	1	51	unbound	1	write true
+msg/unknown-call.t	1	57	call-unknown	1	declare it as a spec_fun above the body
+msg/unknown-name.t	1	50	unbound	1	write a parameter, return or var declared before this use

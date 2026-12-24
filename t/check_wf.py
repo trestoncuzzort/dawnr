@@ -223,6 +223,7 @@ RULES: dict[str, str] = {
     "strlib-arity": "each string-library member has a fixed arity (The string library)",
     "strlib-types": "each string-library member's argument types must "
                     "match its signature (The string library)",
+    "no-type": "every expression has a type (v0 types; Gate 1)",
     "unbound": "a name must be bound before use (v0 and Gate 1 scope rule)",
     "unknown-stmt": "a Stmt is one of assign/var/if/while/return/break/continue, or a "
                     "lemma call (v0 Stmt; Gate 2; Lemmas)",
@@ -288,7 +289,7 @@ class _Errs(list):
     None, `_e` appends plain strings (today's behaviour, unchanged); when
     it is a dict, `_e` appends WfError objects."""
 
-    __slots__ = ("positions", "file", "lowered")
+    __slots__ = ("positions", "file", "lowered", "later")
 
     def __init__(self, positions=None, file="<string>"):
         super().__init__()
@@ -296,6 +297,8 @@ class _Errs(list):
         self.file = file
         # True while typing an expression a lowering has rewritten, which may hold t_rd, t_wr and frame nodes
         self.lowered = False
+        # The names of the spec_funs declared after the one whose body is being typed (a spec_fun may not call them)
+        self.later = frozenset()
 
 
 def _e(errs: "_Errs", node, msg: str, rule: str) -> None:
@@ -484,6 +487,43 @@ def _empty_display(a, t, want) -> bool:
             or (_is_map(t) and a.get("op") == "mapdisp" and _is_map(want)))
 
 
+# Operators whose result is bool whatever the types of their operands.
+_BOOL_RESULT_OPS = frozenset({"==", "!=", "<", "<=", ">", ">=", "and", "or", "not", "implies", "in", "isint",
+                              "startswith", "endswith", "isdigit", "isalpha", "isupper", "islower",
+                              "isspace", "isalnum"})
+
+
+def _arg_src(a, default: str) -> str:
+    """A variable's name, for a message that writes the call as the user should have: any other argument
+    is shown as `default`, since the checker has no printer for it."""
+    return a["var"] if isinstance(a, dict) and isinstance(a.get("var"), str) else default
+
+
+def _unknown_call_text(c, errs) -> str:
+    """The message for a call of a name that is no spec_fun, the task or a library function. A string-library
+    member called as a function is written as the method; a spec_fun declared below is named as such."""
+    from surface import STR_METHODS              # surface imports this module at its top, so not here
+    name = c["fun"]
+    if name in STR_METHODS and c["args"]:
+        recv = _arg_src(c["args"][0], "s")
+        rest = ", ".join(_arg_src(a, "x") for a in c["args"][1:])
+        return (f"call of unknown fun {name}: {name} is a method on a string or a seq; "
+                f"write {recv}.{name}({rest})")
+    if name in getattr(errs, "later", ()):
+        return (f"call of unknown fun {name}: a spec_fun may call only itself and the spec_funs above it, "
+                f"and {name} is declared below; write spec fun {name} above this one")
+    return f"call of unknown fun {name}; declare it as a spec_fun above the body, or check the spelling"
+
+
+def _unbound_text(name: str) -> str:
+    """The message for a name that is bound nowhere. True, False and None are other languages' spellings."""
+    hint = {"True": "write true", "False": "write false",
+            "None": "t has no None; write a value of the type, such as 0, true or []"}.get(name)
+    if hint is None:
+        hint = "write a parameter, return or var declared before this use, or check the spelling"
+    return f"unbound var {name}; {hint}"
+
+
 def _ty_hof(e, op, args, env, funs, dtypes, ver, errs, bound):
     """SPEC.md "Higher-order calls (v1)" (2026-10-06): fold(f, init, s), sort_by(s, key), max_by(s, key),
     min_by(s, key), the lambda typed from its position (its parameters are bound names, as a quantifier's)."""
@@ -532,8 +572,13 @@ def _ty_hof(e, op, args, env, funs, dtypes, ver, errs, bound):
 
 
 def _ty(e, env, funs, dtypes, ver, errs, bound, expect=None):
-    """The type of e (`_ty_node`), refusing a ref built into a set, a map, a tuple or another seq."""
+    """The type of e (`_ty_node`), refusing a ref built into a set, a map, a tuple or another seq. None means that
+    e has no type and that an error says so: what only follows from it is then left unsaid, so a None without an
+    error would let the task through, and is made one here."""
+    before = len(errs)
     t = _ty_node(e, env, funs, dtypes, ver, errs, bound, expect)
+    if t is None and len(errs) == before:
+        _e(errs, e, "this expression has no type", "no-type")
     if isinstance(t, dict) and not _ref_well_placed(t):
         _e(errs, e, f"a value of type {t!r} holds a ref", "ref-place")
         return None
@@ -609,7 +654,7 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
     if "var" in e:
         t = env.get(e["var"])
         if t is None:
-            _e(errs, e, f"unbound var {e['var']}", "unbound")
+            _e(errs, e, _unbound_text(e["var"]), "unbound")
         return t
     if "old" in e:
         return _ty(e["old"], env, funs, dtypes, ver, errs, bound, expect)   # SPEC.md "Heap (v1)": where is old-position
@@ -631,8 +676,14 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
         c = e["ctor"]
         d = dtypes.get(c.get("dtype"))
         if d is None:
-            _e(errs, e, f"ctor of unknown datatype {c.get('dtype')!r}",
-               "datatype-unknown")
+            from surface import FUNCTION_ONLY      # surface imports this module at its top, so not at the top here
+            if c.get("name") in FUNCTION_ONLY:
+                # `s.sum()`: a dot call of a library function, which the parser reads as a constructor of a datatype s
+                args = [str(c.get("dtype"))] + [_arg_src(a, "x") for a in c.get("args", [])]
+                _e(errs, e, f"{c.get('name')} is a function, not a method: write {c.get('name')}({', '.join(args)})",
+                   "datatype-unknown")
+            else:
+                _e(errs, e, f"ctor of unknown datatype {c.get('dtype')!r}", "datatype-unknown")
             return None
         cdecl = next((ct for ct in d.get("ctors", [])
                       if isinstance(ct, dict) and ct.get("name") == c.get("name")),
@@ -726,7 +777,7 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
         return result
     if "ite" in e:
         c = e["ite"]
-        if _ty(c["cond"], env, funs, dtypes, ver, errs, bound) != "bool":
+        if _ty(c["cond"], env, funs, dtypes, ver, errs, bound) not in ("bool", None):
             _e(errs, e, "ite condition is not bool", "bool-cond")
         a = _ty(c["then"], env, funs, dtypes, ver, errs, bound, expect)
         b = _ty(c["else"], env, funs, dtypes, ver, errs, bound, expect)
@@ -753,7 +804,7 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
             elem_t = "int"
         sub = dict(env)
         sub[v] = elem_t
-        if _ty(c["cond"], sub, funs, dtypes, ver, errs, bound | {v}) != "bool":
+        if _ty(c["cond"], sub, funs, dtypes, ver, errs, bound | {v}) not in ("bool", None):
             _e(errs, e, "a comprehension's condition is not bool", "comp-cond")
         body_t = _ty(c["body"], sub, funs, dtypes, ver, errs, bound | {v})
         return _seq_of(body_t) if body_t is not None else "seq"
@@ -780,14 +831,14 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
                     _e(errs, e, f"quantifier {side} is not int", "quant-bounds")
         sub = dict(env)
         sub[v] = el
-        if _ty(q["body"], sub, funs, dtypes, ver, errs, bound | {v}) != "bool":
+        if _ty(q["body"], sub, funs, dtypes, ver, errs, bound | {v}) not in ("bool", None):
             _e(errs, e, "quantifier body is not bool", "quant-body")
         return "bool"
     if "call" in e:
         c = e["call"]
         f = funs.get(c["fun"])
         if f is None:
-            _e(errs, e, f"call of unknown fun {c['fun']}", "call-unknown")
+            _e(errs, e, _unknown_call_text(c, errs), "call-unknown")
             return None
         if len(f["params"]) != len(c["args"]):
             _e(errs, e, f"arity mismatch calling {c['fun']}", "call-arity")
@@ -849,6 +900,10 @@ def _ty_node(e, env, funs, dtypes, ver, errs, bound, expect=None):
     elif op in ("pair", "tuple") and _components(expect) is not None and len(_components(expect)) == len(args):
         expects = list(_components(expect))
     ts = [_ty(a, env, funs, dtypes, ver, errs, bound, x) for a, x in zip(args, expects)]
+    if any(t is None for t in ts):
+        # An operand's type is unknown, and the error that made it unknown is already recorded: nothing here
+        # that only follows from it is reported. A comparison or a logical operator is bool whatever its operands.
+        return "bool" if op in _BOOL_RESULT_OPS else None
     NESTED = {"seq": "seq"}
     if op == "seq":
         # SPEC.md "Sequences: literals, concatenation, slices": [e1, ..., en], [] included; SPEC.md
@@ -1381,6 +1436,8 @@ def check_wf(task: dict, positions: dict | None = None,
         earlier = dict(expression_funs or {})
         earlier.update({g["name"]: g for g in task["spec_funs"][:i]})
         earlier[f["name"]] = f              # self-recursion is allowed
+        if isinstance(errs, _Errs):
+            errs.later = frozenset(g["name"] for g in task["spec_funs"][i + 1:])
         for p in f["params"]:
             if not _valid_type(p["type"], dtypes):
                 _e(errs, p, f"spec_fun {f['name']}: {p['name']} has an invalid type: {p['type']!r}", "valid-type")
@@ -1396,11 +1453,12 @@ def check_wf(task: dict, positions: dict | None = None,
         elif _self_calls(f["body"], f["name"]):
             # the measure is what makes a self-recursive definition a function (Dafny asks one of every possibly
             # recursive function); a definition that never calls itself needs none (2026-10-13)
-            _e(errs, f, f"spec_fun {f['name']} calls itself without a decreases", "spec-fun-decreases-selfcall")
-        if _ty(f["body"], fenv, earlier, dtypes, ver, errs, set(), f["result"]) != f["result"]:
+            _e(errs, f, f"spec_fun {f['name']} calls itself without a decreases; write decreases <an int that "
+               "shrinks at each call> before the =", "spec-fun-decreases-selfcall")
+        if _ty(f["body"], fenv, earlier, dtypes, ver, errs, set(), f["result"]) not in (f["result"], None):
             _e(errs, f, f"spec_fun {f['name']} body type != result", "spec-fun-body-type")
     for e in task.get("requires", []):
-        if _ty(e, penv, funs, dtypes, ver, errs, set()) != "bool":
+        if _ty(e, penv, funs, dtypes, ver, errs, set()) not in ("bool", None):
             _e(errs, e, "requires clause is not bool", "requires-bool")
     ret = task["returns"][0]
     if ret["name"] in penv:
@@ -1408,7 +1466,7 @@ def check_wf(task: dict, positions: dict | None = None,
     eenv = dict(penv)
     eenv[ret["name"]] = ret["type"]
     for e in task["ensures"]:
-        if _ty(e, eenv, funs, dtypes, ver, errs, set()) != "bool":
+        if _ty(e, eenv, funs, dtypes, ver, errs, set()) not in ("bool", None):
             _e(errs, e, "ensures clause is not bool", "ensures-bool")
     if "decreases" in task:
         # the measure is an expression over the parameters, typed like a spec_fun's (an int or a datatype value)
@@ -1509,7 +1567,7 @@ def _check_method(m, i, task, funs, earlier_sigs, mnames, dtypes, ver, errs,
             _e(errs, p, f"method {name}: {p['name']} has an invalid type: "
                         f"{p['type']!r}", "valid-type")
     for e in m["requires"]:
-        if _ty(e, penv, funs, dtypes, ver, errs, set()) != "bool":
+        if _ty(e, penv, funs, dtypes, ver, errs, set()) not in ("bool", None):
             _e(errs, e, f"method {name}: requires clause is not bool", "requires-bool")
     r = m["returns"][0]
     eenv = dict(penv)
@@ -1518,7 +1576,7 @@ def _check_method(m, i, task, funs, earlier_sigs, mnames, dtypes, ver, errs,
         _e(errs, m, f"method {name}: a parameter and the return share a name",
            "local-shadow")
     for e in m["ensures"]:
-        if _ty(e, eenv, funs, dtypes, ver, errs, set()) != "bool":
+        if _ty(e, eenv, funs, dtypes, ver, errs, set()) not in ("bool", None):
             _e(errs, e, f"method {name}: ensures clause is not bool", "ensures-bool")
     here = {n for n in mnames if isinstance(n, str)} | {task["name"]}
     for e in list(m["requires"]) + list(m["ensures"]):
@@ -1625,10 +1683,10 @@ def _check_lemma(l, i, task, funs, earlier, lnames, mnames, dtypes, ver, errs):
             _e(errs, p, f"lemma {name}: {p['name']} has an invalid type: "
                         f"{p['type']!r}", "valid-type")
     for e in l["requires"]:
-        if _ty(e, penv, funs, dtypes, ver, errs, set()) != "bool":
+        if _ty(e, penv, funs, dtypes, ver, errs, set()) not in ("bool", None):
             _e(errs, e, f"lemma {name}: requires clause is not bool", "requires-bool")
     for e in l["ensures"]:
-        if _ty(e, penv, funs, dtypes, ver, errs, set()) != "bool":
+        if _ty(e, penv, funs, dtypes, ver, errs, set()) not in ("bool", None):
             _e(errs, e, f"lemma {name}: ensures clause is not bool", "ensures-bool")
     _check_lemma_body(l["body"], name, errs)
     called = _lemma_calls(l["body"])
@@ -1857,7 +1915,7 @@ def _check_par(s, env, funs, dtypes, ver, errs, lemmas, in_lemma) -> None:
     inner = dict(env)
     inner[i] = "int"
     for inv in w.get("invariants", []):
-        if _ty(inv, inner, funs, dtypes, ver, errs, set()) != "bool":
+        if _ty(inv, inner, funs, dtypes, ver, errs, set()) not in ("bool", None):
             _e(errs, s, "loop invariant is not bool", "loop-invariant-bool")
 
     def walk(stmts, depth: int, declared: set):
@@ -2093,7 +2151,7 @@ def _check_stmts(body, env, funs, dtypes, ver, errs, assignable, lemmas=None,
             if n not in assignable:
                 _e(errs, s, f"assign to {n}, not a return or local", "assign-target")
             t = _ty(e, env, funs, dtypes, ver, errs, set(), env.get(n))
-            if t != env.get(n):
+            if t is not None and t != env.get(n):
                 _e(errs, s, f"assign {n}: {t} into {env.get(n)}", "assign-type")
         elif "var" in s:
             if ver == 0:
@@ -2110,7 +2168,7 @@ def _check_stmts(body, env, funs, dtypes, ver, errs, assignable, lemmas=None,
             assignable.add(d["name"])
         elif "if" in s:
             c = s["if"]
-            if _ty(c["cond"], env, funs, dtypes, ver, errs, set()) != "bool":
+            if _ty(c["cond"], env, funs, dtypes, ver, errs, set()) not in ("bool", None):
                 _e(errs, s, "if condition is not bool", "bool-cond")
             _check_stmts(c["then"], dict(env), funs, dtypes, ver, errs, set(assignable),
                          lemmas, in_lemma, loop_depth)
@@ -2120,14 +2178,14 @@ def _check_stmts(body, env, funs, dtypes, ver, errs, assignable, lemmas=None,
             if ver == 0:
                 _e(errs, s, "while in a v0 task", "while-v0")
             w = s["while"]
-            if _ty(w["cond"], env, funs, dtypes, ver, errs, set()) != "bool":
+            if _ty(w["cond"], env, funs, dtypes, ver, errs, set()) not in ("bool", None):
                 _e(errs, s, "loop condition is not bool", "bool-cond")
             if "decreases" not in w:
                 _e(errs, s, "loop without decreases (SPEC.md gate 2)", "loop-decreases")
             elif _ty(w["decreases"], env, funs, dtypes, ver, errs, set()) != "int":
                 _e(errs, s, "loop decreases is not int", "loop-decreases")
             for inv in w.get("invariants", []):
-                if _ty(inv, env, funs, dtypes, ver, errs, set()) != "bool":
+                if _ty(inv, env, funs, dtypes, ver, errs, set()) not in ("bool", None):
                     _e(errs, s, "loop invariant is not bool", "loop-invariant-bool")
             if w["cond"] == {"bool": True} and not _has_own_exit(w["body"]):
                 # SPEC.md "Early exits (v1)" (2026-10-06)
@@ -2162,7 +2220,7 @@ def _check_stmts(body, env, funs, dtypes, ver, errs, assignable, lemmas=None,
             _check_lemma_call(s, env, funs, dtypes, ver, errs, lemmas)
         elif "assert" in s and in_lemma:
             # SPEC.md "Lemmas (v1)": a proof step inside a lemma body only
-            if _ty(s["assert"], env, funs, dtypes, ver, errs, set()) != "bool":
+            if _ty(s["assert"], env, funs, dtypes, ver, errs, set()) not in ("bool", None):
                 _e(errs, s, "assert is not bool", "bool-cond")
         else:
             _e(errs, s, f"t has no statement {sorted(s)!r}", "unknown-stmt")
