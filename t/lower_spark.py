@@ -4315,13 +4315,19 @@ class Lower:
             e["call"]["fun"] in self.method_ret
             or (self.fname != "F" and e["call"]["fun"] == self.task["name"]))
 
-    def _owe_call(self, text: str, ty) -> None:
+    def _calls_method(self, text: str) -> bool:
+        """Whether the Ada `text` names a method, so that evaluating it may owe that method's Pre. A name that only
+        looks like one answers yes too, which costs a fact or a dead value and never an obligation."""
+        return any(re.search(rf"\b{re.escape(cap(m))}\b", text) for m in self.method_ret)
+
+    def _owe_call(self, text: str, ty, extra: tuple | list = ()) -> None:
         """Record the Pre obligation of one method call statement, guarded
-        by the current path condition (see `obls` in __init__). A seq's
+        by the current path condition (see `obls` in __init__) and by
+        `extra` (compile_r's "nothing has returned yet"). A seq's
         predefined "=" is not directly visible in the emitted package (the
         file compares seqs through T_Eq), so a seq-valued call is evaluated
         under Len instead; any Boolean that evaluates the call serves."""
-        self._owe(text, ty, what="method call", always=True)
+        self._owe(text, ty, extra, what="method call", always=True)
 
     def _owe(self, text: str, ty, extra: tuple | list = (), what: str = "statement", value: str | None = None,
              always: bool = False) -> None:
@@ -5387,23 +5393,20 @@ class Lower:
             # unaffected.
 
         for s in stmts:
-            # SPEC.md "Methods (v1)": the escape threading here does not
-            # carry compile()'s path condition, so a call obligation could
-            # not be guarded by "nothing escaped yet"; refused by name.
-            if "lemma" in s:
-                # SPEC.md "Lemmas (v1)": the call's Pre is an obligation where the call executes, which here is
-                # every path that has not escaped yet: guarded by the running escape condition
-                call = self._lemma_call(s["lemma"], env, types, psub)
-                self.obls.append(f"(if {esc} then True else {call})" if esc is not None else call)
-                continue
-            if ("assign" in s and self._is_method_call(s["assign"][1])) \
-                    or ("var" in s and self._is_method_call(s["var"]["init"])):
-                raise NotImplementedError(
-                    "spark: method call in a body with an early `return`; "
-                    "its Pre obligation has no escape-aware path guard")
-            # the statement runs only when no earlier one in this list returned (lower-spark-F1, as in compile())
+            # the statement runs only when no earlier one in this list returned; what it owes is guarded by the
+            # enclosing path and then by this
             live = [f"not ({esc})"] if esc is not None else []
-            if "assign" in s:
+            if "lemma" in s:
+                # SPEC.md "Lemmas (v1)": the call's Pre is an obligation where the call executes
+                if esc is not None and self._calls_method(esc):
+                    # the calls in `esc` are defined only under the enclosing path, so that must be read first
+                    self.path.extend(live)
+                    self.obls.append(self._lemma_call(s["lemma"], env, types, psub))
+                    del self.path[len(self.path) - len(live):]
+                else:
+                    call = self._lemma_call(s["lemma"], env, types, psub)
+                    self.obls.append(f"(if {esc} then True else {call})" if esc is not None else call)
+            elif "assign" in s:
                 v, e = s["assign"]
                 if v not in env:
                     raise ValueError(f"assign to undeclared {v!r}")
@@ -5411,7 +5414,9 @@ class Lower:
                 # mirroring compile()'s own identical hint (expr()'s
                 # docstring).
                 env[v] = self.expr(e, {**psub, **env}, types, types.get(v))
-                if _may_fail(e):
+                if self._is_method_call(e):
+                    self._owe_call(env[v], types.get(v), live)
+                elif _may_fail(e):
                     self._owe(env[v], types.get(v), live, what="assignment")
             elif "return" in s:
                 name, e = s["return"]
@@ -5424,7 +5429,9 @@ class Lower:
                 env[d["name"]] = self.expr(
                     d["init"], {**psub, **env}, types, d["type"])
                 types[d["name"]] = d["type"]
-                if _may_fail(d["init"]):
+                if self._is_method_call(d["init"]):
+                    self._owe_call(env[d["name"]], d["type"], live)
+                elif _may_fail(d["init"]):
                     self._owe(env[d["name"]], d["type"], live, what="variable")
             elif "if" in s:
                 c = s["if"]
@@ -5537,8 +5544,10 @@ class Lower:
                     local_val = f"(if {cond} then {then_v} else {else_v})"
                 combine(local_esc, local_val)
             elif "while" in s:
+                self.path.extend(live)    # lower_while reads the path to know whether the loop is reached always
                 env, wesc, wval = self.lower_while(
                     s["while"], env, types, psub, ret_name)
+                del self.path[len(self.path) - len(live):]
                 if wesc is None:
                     # a loop that can return is read through its Esc in the final merge; one that cannot is
                     # owed here, or its entry checks go when nothing reads what it leaves
@@ -5770,6 +5779,10 @@ class Lower:
         for v in state:
             if v in hav or v in pnames or env[v] is None:
                 continue
+            # W_k's Pre is read without the caller's path, so it cannot restate a method's result where the loop
+            # is reached only on some runs: the method's own Pre would be owed on the others too
+            if ret_name is not None and self.path and self._calls_method(env[v]):
+                continue
             ids = set(_ADA_IDENT.findall(env[v]))
             if ids & mut_names:
                 continue
@@ -5869,7 +5882,10 @@ class Lower:
             fields = "\n".join(f"      {cap(v)} : {ada_type(types[v])};"
                                for v in mut)
             fields += f"\n      Esc : Boolean;\n      Ret : {ret_type};"
-            esc_fields = ", ".join(f"{cap(v)} => {benv[v]}" for v in mut)
+            # benv describes the runs that did not return. Where one did, the caller reads no state field, so a value
+            # holding a method call gives way to the entry one: the call's Pre need not hold there
+            left = {v: cap(v) if self._calls_method(benv[v]) else benv[v] for v in mut}
+            esc_fields = ", ".join(f"{cap(v)} => {left[v]}" for v in mut)
             base_case = (f"{tname}'({agg}, Esc => False, "
                         f"Ret => {cap(ret_name)})")
             # the body's obligations (lemma and method calls, and since 2026-12-16 every value that may fail)
@@ -5922,7 +5938,7 @@ class Lower:
 
         def _cert_body(nm: str, tn: str) -> str:
             if body_has_return:
-                esc_fields_c = ", ".join(f"{cap(v)} => {_certify_calls(benv[v])}"
+                esc_fields_c = ", ".join(f"{cap(v)} => {_certify_calls(left[v])}"
                                          for v in mut)
                 base_case_c = (f"{tn}'({agg}, Esc => False, "
                               f"Ret => {cap(ret_name)})")
