@@ -146,7 +146,8 @@ THE TWO SEMANTIC VACUITY INSTRUMENTS, and the measured division of labour:
    error, measured, so the only expressible well-foundedness obligation is
    the emitted-goal form the lowering already produces: one
    `lemma <F>_terminates_<k>` per recursive call, stating that the measure is
-   bounded and decreases. A recursive F with no such obligation is refused.
+   bounded and decreases, ahead of F's definition and calling neither F nor
+   its definedness predicate. A recursive F without that is refused.
    This is a naming convention and is therefore NOT what the soundness claim
    rests on. Instrument 2 runs first and decides on kernel evidence; this
    only fails closed on definitions whose inconsistency alt-ergo did not
@@ -287,6 +288,7 @@ from __future__ import annotations
 import json
 import re
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -549,10 +551,22 @@ def _load_report(p: Path):
         entries = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if isinstance(entries, list) and all(isinstance(e, dict)
-                                         for e in entries):
+    if isinstance(entries, list) and entries and all(isinstance(e, dict)          # an empty one reports nothing
+                                                     for e in entries):
         return entries
     return None
+
+
+# Verdicts under which the solver gave no answer: it crashed or could not read the goal, or never ran it. A smoke
+# goal "passes" whenever it was not proved, a crashed solver included, so its `passed` flag cannot be trusted here.
+# A timeout or a step limit is an answer and is not in this set.
+_UNREAD = {"failed", "none", "computing"}
+
+
+def _unread_goals(report) -> list:
+    """The names of the goals, smoke tests included, that nobody answered."""
+    return [e.get("goal", "?") for e in report or []
+            if str(e.get("verdict", "")).lower() in _UNREAD]
 
 
 def _unproved_goals(report, out: str) -> list:
@@ -585,8 +599,9 @@ def _cert_status(report) -> tuple[bool, bool, str]:
         return True, False, "certificate goal outside any function"
 
     def ok(e):
-        return bool(e.get("passed")) and (
-            e.get("smoke") or str(e.get("verdict", "")).lower() == "valid")
+        verdict = str(e.get("verdict", "")).lower()
+        return bool(e.get("passed")) and verdict not in _UNREAD and bool(
+            e.get("smoke") or verdict == "valid")
 
     audit = [e for e in report
              if e.get("function") == fn or not e.get("function")]
@@ -610,6 +625,7 @@ _LOGIC_DEF = re.compile(
 _PARAM = re.compile(r"^(?P<ty>.+?)\s*(?P<stars>\**)\s*(?P<nm>[A-Za-z_]\w*)$")
 # -print renders ACSL `integer` as ℤ; `int` appears for C-typed parameters.
 _INT_TYPES = {"ℤ", "integer", "int"}
+_FLOAT_TYPES = {"float", "double"}      # parameters only: a probe passes them on in their own C type
 # -print renders `\list<integer>` as `\list<ℤ>`; either spelling of the
 # element type is the same built-in ACSL list (kernel_internals/typing/
 # logic_builtin.ml), so only the `\list<` head is checked.
@@ -617,14 +633,28 @@ _LIST_RET = re.compile(r"^\\list\s*<")
 
 
 def _wf_obligation(flat: str, name: str) -> bool:
-    """A kernel-emitted well-foundedness goal for recursive symbol `name`.
-    Frama-C 33 rejects `decreases` inside a logic definition (measured), so
-    the lemma form lower_framac.py emits is the only one that exists."""
-    m = re.search(r"\blemma\s+" + re.escape(name)
-                  + r"_(?:terminates|decreases)\w*(?:\{[^}]*\})?\s*:\s*", flat)
-    if m is None:
-        return False
-    body = flat[m.end():].lstrip()
+    """Whether recursive symbol `name` has its well-foundedness lemmas. Frama-C 33 rejects `decreases` inside a logic
+    definition (measured), so the lemma form lower_framac.py emits is the only one that exists.
+
+    Every lemma must stand BEFORE the definition and call neither the function nor its definedness predicate: WP
+    assumes a definition's equation for what follows it, and a function that does not terminate has a contradictory
+    one, which proves any lemma, its own termination included."""
+    defined = [m.start() for m in _LOGIC_DEF.finditer(flat) if m.group("name") == name]
+    base = name[len("t_defined_"):].rstrip("_") if name.startswith("t_defined_") else name
+    own = re.compile(r"(?<![\w\\])(?:t_defined_)?" + re.escape(base) + r"_*\s*(?:\{[^{}]*\})?\s*\(")
+    lemmas = list(re.finditer(r"\blemma\s+" + re.escape(name)
+                              + r"_(?:terminates|decreases)\w*(?:\{[^}]*\})?\s*:\s*", flat))
+    for m in lemmas:
+        # everything up to the next declaration, so that no inner semicolon hides a call
+        text = re.split(r"\b(?:lemma|logic|predicate)\b", flat[m.end():])[0]
+        if (defined and m.start() > min(defined)) or own.search(text) or not _falls(flat[m.end():]):
+            return False
+    return bool(lemmas)
+
+
+def _falls(lemma: str) -> bool:
+    """Whether the formula at the head of `lemma` bounds a measure and makes it fall."""
+    body = lemma.lstrip()
     # A quantifier's semicolon ends its binders, not the lemma. The emitted
     # formula compares the old and new integer MEASURES, so it need not call
     # the recursive logic function. Requiring that call rejected gcd itself.
@@ -684,7 +714,7 @@ def _restype(kind: str, ret: str | None) -> str | None:
     ret = (ret or "").strip()
     if ret in _INT_TYPES:
         return "int"
-    if ret == "boolean":
+    if ret in ("boolean", "𝔹"):        # -print writes the type as 𝔹
         return "bool"
     if _LIST_RET.match(ret):
         return "list"
@@ -718,10 +748,11 @@ def _recursive_defs(norm: str) -> tuple[list, str]:
                 if raw in ("", "void"):
                     continue
                 pm = _PARAM.match(raw)
-                if not pm or pm.group("ty").strip() not in _INT_TYPES:
+                ty = pm.group("ty").strip() if pm else ""
+                if ty not in _INT_TYPES | _FLOAT_TYPES:
                     params_ok = False       # cannot build a well-typed probe
                     break
-                params.append("int " + pm.group("stars"))
+                params.append((ty if ty in _FLOAT_TYPES else "int") + " " + pm.group("stars"))
             restype = _restype(m.group("kind"), m.group("ret"))
             defs.append({"kind": m.group("kind"), "name": name,
                          "labels": m.group("labels"), "params": params,
@@ -780,12 +811,15 @@ def _doomed_fn(out: str, fn: str) -> bool:
 
 def _consistency_probe(raw: str, defs: list, budget: int) -> tuple[list, str]:
     """Ask the kernel whether the file's logic environment is inconsistent.
-    Returns (symbols proved inconsistent, why-the-probe-was-inconclusive)."""
+    Returns (symbols proved inconsistent, why the probe did not cover every
+    definition). An empty reason means every one was probed and answered."""
     if _PROBE_TAG in _no_strings(_no_plain_comments(raw)):
         return [], f"source already defines {_PROBE_TAG}*"      # in code, not in a comment or a string
     src, pairs = _probe_source(raw, defs)
+    skipped = [d["name"] for d in defs if not d["typed"]]
+    unprobed = "no probe expressible for " + ", ".join(skipped) if skipped else ""
     if not pairs:
-        return [], "no probe expressible for the parameter types"
+        return [], unprobed
     with tempfile.TemporaryDirectory(prefix="t-framac-probe-", ignore_cleanup_errors=True) as td:
         f = Path(td) / "probe.c"
         f.write_text(src, encoding="utf-8")
@@ -793,21 +827,32 @@ def _consistency_probe(raw: str, defs: list, budget: int) -> tuple[list, str]:
         # file's own goals are neither re-proved nor charged to this run.
         fcts = ",".join(fn for _, pos_fn, neg_fn in pairs
                         for fn in (pos_fn, neg_fn))
+        rj = Path(td) / "probe.json"
         try:
             _, out = _run(
                 [FRAMAC, "-wp", "-wp-model", MODEL, "-wp-fct", fcts,
-                 "-wp-prover", _wp_prover(),
+                 *_why3_args(td), "-wp-prover", _wp_prover(),
                  "-wp-steps", str(budget), "-wp-cache", "none", "-wp-par",
                  str(PAR), "-wp-timeout", str(_goal_timeout(budget)),
                  "-wp-smoke-tests", "-wp-smoke-dead-local-init",
-                 "-wp-smoke-timeout", str(SMOKE_TIMEOUT_S), str(f)],
+                 "-wp-smoke-timeout", str(SMOKE_TIMEOUT_S),
+                 "-wp-report-json", str(rj), str(f)],
                 PROBE_WALL_S)
         except (subprocess.TimeoutExpired, OSError) as e:
             return [], f"probe run did not complete: {type(e).__name__}"
+        report = _load_report(rj)
     if not _PROVED.search(out) or _TOOLFAIL.search(out):
         return [], "probe file produced no WP goals"
-    return [sym for sym, p, n in pairs
-            if _doomed_fn(out, p) and _doomed_fn(out, n)], ""
+    doomed = [sym for sym, p, n in pairs
+              if _doomed_fn(out, p) and _doomed_fn(out, n)]
+    unread = _unread_goals(report)
+    answered = {e.get("function") for e in report or []}
+    silent = [fn for _, p, n in pairs for fn in (p, n) if fn not in answered]
+    if unread:
+        return doomed, f"the solver could not read {len(unread)} of its checks, for one {unread[0]}"
+    if silent:
+        return doomed, f"no per-goal report for {silent[0]}"
+    return doomed, unprobed
 
 
 def _budget(steps: int) -> str:
@@ -828,12 +873,50 @@ def _wp_prover() -> str:
     return p
 
 
+_ALT_ERGO_DESCRIBED = ("2.4.3", "2.4.3-free")
+
+
+def _alt_ergo() -> str | None:
+    """The alt-ergo on PATH, when the adapter is the one to describe it to Why3.
+
+    Why3 wants bare digits from `alt-ergo --version`. The free build prints `2.4.3-free`, so Why3 records no
+    version and writes goal files in a later alt-ergo's format, which this one cannot parse. Any other version,
+    and any other prover, is left for Why3 to detect."""
+    exe = shutil.which("alt-ergo")
+    if not exe or _wp_prover() != "alt-ergo":
+        return None
+    try:
+        rc, out = _run([exe, "--version"], PRINT_WALL_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return exe if rc == 0 and out.strip() in _ALT_ERGO_DESCRIBED else None
+
+
+def _why3_args(folder) -> list:
+    """WP options naming a Why3 configuration written into `folder`, or none."""
+    exe = _alt_ergo()
+    if not exe:
+        return []
+    if not re.fullmatch(r"[\w./+-]+", exe):
+        exe = "alt-ergo"            # a path Why3 would split or misread; the name finds the same binary on PATH
+    conf = Path(folder) / "why3.conf"
+    conf.write_text(
+        "[prover]\n"
+        f'command = "{exe} --timelimit %.t %f"\n'
+        f'command_steps = "{exe} --steps-bound=%S %f"\n'
+        'driver = "alt_ergo"\neditor = "altgr-ergo"\nin_place = false\ninteractive = false\n'
+        'name = "Alt-Ergo"\nshortcut = "alt-ergo"\nversion = "2.4.3"\n', encoding="utf-8")
+    return ["-wp-why3-config", str(conf)]
+
+
 def version() -> str:
     if not FRAMAC:
         raise SystemExit(_FRAMAC_WHY)
     p = subprocess.run([FRAMAC, "-version"], capture_output=True, text=True)
     v = f"frama-c {p.stdout.strip()} / alt-ergo 2.4.3-free"
-    return v if _wp_prover() == "alt-ergo" else f"{v} / prover {_wp_prover()}"
+    if _wp_prover() != "alt-ergo":
+        return f"{v} / prover {_wp_prover()}"
+    return f"{v} / why3 driver alt_ergo" if _alt_ergo() else v
 
 
 def _ver() -> str:
@@ -948,6 +1031,14 @@ def verify(path: Path, budget: int | None = None) -> Result:
                                   "vacuity_instrument": "structural backstop",
                                   "probe_note": probe_note,
                                   "banned_tokens": [], "ban_audit": ban_audit})
+        if probe_note:
+            # A probe that did not run says nothing about consistency.
+            return Result("framac", _ver(), src_hash, Outcome.TOOL_ERROR,
+                          wall_ms=int((time.monotonic() - t0) * 1000),
+                          budget=_budget(budget),
+                          error="the consistency probe did not run: " + probe_note,
+                          extras={"probe_note": probe_note,
+                                  "banned_tokens": [], "ban_audit": ban_audit})
 
     try:
         # -wp-report-json is the audit channel, not a budget knob: it makes
@@ -958,7 +1049,8 @@ def verify(path: Path, budget: int | None = None) -> Result:
         with tempfile.TemporaryDirectory(prefix="t-framac-report-", ignore_cleanup_errors=True) as td:
             rj = Path(td) / "report.json"
             rc, out = _run(
-                [FRAMAC, "-wp", "-wp-model", MODEL, "-wp-prover", _wp_prover(),
+                # the configuration must be named before the prover: WP resolves the name as it reads it
+                [FRAMAC, "-wp", "-wp-model", MODEL, *_why3_args(td), "-wp-prover", _wp_prover(),
                  "-wp-steps",
                  str(budget), "-wp-cache", "none", "-wp-par", str(PAR),
                  "-wp-timeout", str(_goal_timeout(budget)), "-wp-smoke-tests",
@@ -982,6 +1074,7 @@ def verify(path: Path, budget: int | None = None) -> Result:
     smoke = _SMOKE.search(out)
     is_vacuity, doomed_names = _vacuity_smoke(out, report)
     unproved = _unproved_goals(report, out)
+    unread = _unread_goals(report)
     declared, accepted, cert_note = _cert_status(report)
     if declared and accepted and not _cert_states_negation(norm if print_ok else safe_text(path)):
         # a proved assertion under the certificate's name that negates nothing is a name, not a refutation
@@ -1006,13 +1099,16 @@ def verify(path: Path, budget: int | None = None) -> Result:
         outcome = Outcome.MALFORMED     # WP never reached goal generation
     elif int(m.group(2)) == 0:
         outcome = Outcome.MALFORMED     # zero proof obligations is no theorem
+    elif unread:
+        outcome = Outcome.TOOL_ERROR    # an unanswered check is not a passed one
+        err = f"the solver could not read {len(unread)} checks, for one {unread[0]}"
     elif _failed_outside_smoke(out, smoke):
         outcome = Outcome.TOOL_ERROR    # prover failure outside a smoke test
         err = out[-400:]
     elif _all_obligations_proved(m, smoke):
-        if not (rc == 0 and print_ok):
-            outcome = Outcome.TOOL_ERROR  # all-proved without a clean exit
-            err = out[-400:]              # or without the controlled ban audit
+        if not (rc == 0 and print_ok and report is not None):
+            outcome = Outcome.TOOL_ERROR  # all-proved without a clean exit, the controlled
+            err = "no clean exit, ban audit or per-goal report: " + out[-300:]   # ban audit or a report to read
         elif cert_marked:
             # Certificate file, everything proved. The coherence gate
             # (2026-09-09, the rule the other adapters carry since

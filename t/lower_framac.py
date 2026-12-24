@@ -3144,6 +3144,7 @@ component as a RETURN or LOCAL, and a general (non-folded) `split`, are
 the two named residuals of this pass."""
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -3360,12 +3361,12 @@ def _ws_or(term: str) -> str:
 
 T_WORDCOUNT_ACSL = (
     "/*@\n"
+    "  lemma t_wc_terminates:\n"
+    "    \\forall int *s, integer n; n > 0 ==> (n - 1) < n && (n - 1) >= 0;\n"
     "  logic integer t_wc{L}(int *s, integer n) =\n"
     "    n <= 0 ? 0 :\n"
     f"    t_wc(s, n - 1) + ((!({_ws_or('s[n - 1]')}) &&\n"
     f"                       (n - 1 == 0 || ({_ws_or('s[n - 2]')}))) ? 1 : 0);\n"
-    "  lemma t_wc_terminates:\n"
-    "    \\forall int *s, integer n; n > 0 ==> (n - 1) < n && (n - 1) >= 0;\n"
     "*/\n"
     "/*@\n"
     "  requires n >= 0 && \\valid_read(s + (0 .. n - 1));\n"
@@ -3419,20 +3420,20 @@ def _has_wordcount(x) -> bool:
 # every integer lo/hi (the base case `hi <= lo` fires immediately when
 # the range is empty or ill-formed, and the recursive step strictly
 # decreases the measure `hi - lo`), so it can never make the ACSL theory
-# inconsistent regardless of the caller's own bounds; the accompanying
-# lemma is the same non-required sanity check `t_wc_terminates` already
-# is for `t_wc`, not something WP needs to accept the definition. Emitted
+# inconsistent regardless of the caller's own bounds. WP does not need the
+# accompanying lemma to accept the definition; the adapter does, before it,
+# as for every recursive definition. Emitted
 # only when `_has_seq_slice_sf` finds a seq-valued spec_fun whose body
 # reaches a `slice`, the same "unused costs nothing, so gate rather than
 # always emit" discipline T_DIVMOD_ACSL/T_WORDCOUNT_ACSL already follow.
 T_SEQ_OF_RANGE_ACSL = (
     "/*@\n"
-    "  logic \\list<integer> t_seq_of_range{L}(int *s, integer lo, "
-    "integer hi) =\n"
-    "    hi <= lo ? \\Nil : \\Cons(s[lo], t_seq_of_range(s, lo + 1, hi));\n"
     "  lemma t_seq_of_range_terminates:\n"
     "    \\forall int *s, integer lo, integer hi;\n"
     "    hi > lo ==> ((hi - (lo + 1)) >= 0 && (hi - (lo + 1)) < (hi - lo));\n"
+    "  logic \\list<integer> t_seq_of_range{L}(int *s, integer lo, "
+    "integer hi) =\n"
+    "    hi <= lo ? \\Nil : \\Cons(s[lo], t_seq_of_range(s, lo + 1, hi));\n"
     "*/\n"
 )
 
@@ -3590,6 +3591,18 @@ T_STRFIND_ACSL = (
     "  predicate t_eqat{L}(int *s, int *t, integer i, integer nt) =\n"
     "    \\forall integer k; 0 <= k < nt ==> s[i + k] == t[k];\n"
     "\n"
+    # each step leaves less of `s`: the measure falls and stays >= 0 (a negative nt, which no sequence has, included)
+    "  lemma t_find_terminates:\n"
+    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
+    "      i <= ns - nt ==> ns - nt - i >= 0 && ns - nt - i < ns - nt - i + 1;\n"
+    "  lemma t_count_terminates:\n"
+    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
+    "      i <= ns - nt ==>\n"
+    "        ns - (i + 1) + 1 - (nt > 0 ? 0 : nt) >= 0 &&\n"
+    "        ns - (i + 1) + 1 - (nt > 0 ? 0 : nt) < ns - i + 1 - (nt > 0 ? 0 : nt) &&\n"
+    "        ns - (i + (nt > 0 ? nt : 1)) + 1 - (nt > 0 ? 0 : nt) >= 0 &&\n"
+    "        ns - (i + (nt > 0 ? nt : 1)) + 1 - (nt > 0 ? 0 : nt) < ns - i + 1 - (nt > 0 ? 0 : nt);\n"
+    "\n"
     "  logic integer t_find{L}(int *s, integer ns, int *t, integer nt,\n"
     "                          integer i) =\n"
     "    i > ns - nt ? -1 :\n"
@@ -3601,14 +3614,6 @@ T_STRFIND_ACSL = (
     "    (t_eqat(s, t, i, nt) ?\n"
     "       1 + t_count(s, ns, t, nt, i + (nt > 0 ? nt : 1))\n"
     "     : t_count(s, ns, t, nt, i + 1));\n"
-    "\n"
-    "  lemma t_find_terminates:\n"
-    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
-    "      i <= ns - nt ==> (i + 1) > i;\n"
-    "  lemma t_count_terminates:\n"
-    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
-    "      i <= ns - nt ==>\n"
-    "        (i + 1) > i && (i + (nt > 0 ? nt : 1)) > i;\n"
     "*/\n"
     "/*@\n"
     "  requires ns >= 0 && nt >= 0 && \\valid_read(s + (0 .. ns - 1));\n"
@@ -8767,6 +8772,16 @@ def self_calls(e: dict, fun: str, path: list) -> list:
     definedness-relevant branching structure (ite branches, and/or/implies
     short-circuit)."""
     out = []
+    if "match" in e:
+        m = e["match"]
+        scr = m["scrutinee"]
+        out += self_calls(scr, fun, path)
+        for arm in m["arms"]:
+            taken = {"match": {"scrutinee": scr, "arms": [{**a, "body": {"bool": a is arm}} for a in m["arms"]]}}
+            d = next((n for n, v in _DTS.items() if any(c["name"] == arm["ctor"] for c in v["ctors"])), None)
+            binds = {b: {"field": {"of": scr, "name": n}} for b, n, _ in _dt_arm_binds(d, arm)} if d else {}
+            out += self_calls(_dt_subst(arm["body"], binds), fun, path + [taken])
+        return out
     if "ite" in e:
         i = e["ite"]
         out += self_calls(i["cond"], fun, path)
@@ -8788,6 +8803,10 @@ def self_calls(e: dict, fun: str, path: list) -> list:
                 out += self_calls(sub, fun, path)
             return out
     if "op" not in e:
+        for v in e.values():          # a field read, a constructor, `old(..)`: look inside
+            for x in v if isinstance(v, list) else [v]:
+                if isinstance(x, dict):
+                    out += self_calls(x, fun, path)
         return out
     op, args = e["op"], e.get("args", [])
     if op in ("and", "or"):
@@ -8804,6 +8823,32 @@ def self_calls(e: dict, fun: str, path: list) -> list:
     for a in args:
         out += self_calls(a, fun, path)
     return out
+
+
+def _any_value(e, fun: str, seen: dict, prefix: str, bound: frozenset = frozenset()):
+    """`e` with every call of `fun` replaced by a variable, one per different call, inner calls first; `seen` maps
+    each call to its variable. A termination lemma written this way holds for any value of the function, so its
+    proof cannot lean on the definition it is there to justify."""
+    if isinstance(e, list):
+        return [_any_value(x, fun, seen, prefix, bound) for x in e]
+    if not isinstance(e, dict):
+        return e
+    q = e.get("forall") or e.get("exists")
+    if q:
+        bound = bound | {q["var"]}
+    out = {k: _any_value(v, fun, seen, prefix, bound) for k, v in e.items()}
+    if "call" not in e or e["call"]["fun"] != fun:
+        return out
+    if bound & _t_vars(out, set()):
+        raise NotImplementedError(f"framac: spec_fun {fun!r} calls itself on a quantifier's variable inside a "
+                                  "termination condition, which no lemma can state")
+    return {"var": seen.setdefault(json.dumps(out, sort_keys=True), f"{prefix}{len(seen) + 1}")}
+
+
+def _lemmas_first(prelude: str) -> str:
+    """A library prelude with its termination lemmas, which use arithmetic only, ahead of the definitions."""
+    block = re.compile(r"^/\*@ lemma \w+_terminates:.*?\*/\n", re.M | re.S)
+    return "".join(block.findall(prelude)) + block.sub("", prelude)
 
 
 def _spec_domain(f, ctx):
@@ -8892,26 +8937,39 @@ def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
     body_ctx = Ctx(env, funs, ret=None, label="L")
     body_txt = (list_term(f["body"], body_ctx) if f["result"] == "seq"
                 else term(f["body"], body_ctx))
-    lines = [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}) =",
-             f"      {body_txt};", "*/"]
+    # The termination lemmas come BEFORE the definition and never call it (nor the predicate): WP assumes the
+    # definition's equation for anything after it, and a function that does not terminate has a contradictory one,
+    # which would prove the very lemma meant to rule it out.
+    lines = []
+    prefix = "t_any"
+    while prefix in json.dumps(f):
+        prefix += "_"
+    for k, (args, path) in enumerate(self_calls(f["body"], f["name"], []), 1):
+        m = {p["name"]: a for p, a in zip(f["params"], args, strict=True)}
+        seen: dict = {}
+        here = _any_value(f["decreases"], f["name"], seen, prefix)
+        there = _any_value(subst(f["decreases"], m), f["name"], seen, prefix)
+        conds = [_any_value(p, f["name"], seen, prefix) for p in path]
+        if seen and f["result"] == "seq":
+            raise NotImplementedError(f"framac: spec_fun {f['name']!r} needs its own seq value to show that it "
+                                      "terminates, which no lemma can state")
+        ctx = Ctx({**env, **{v: f["result"] for v in seen.values()}}, funs, ret=None, label="L")
+        quant = ", ".join(sig + [f"integer {v}" for v in seen.values()])
+        measure, measure2 = term(here, ctx), term(there, ctx)
+        concl = f"(({measure2}) >= 0 && ({measure2}) < ({measure}))"
+        guard = " && ".join(f"({pred(p, ctx)})" for p in conds)
+        prop = f"({guard}) ==> {concl}" if guard else concl
+        # The definedness predicate recurses at the same arguments, so it owes the same termination obligation.
+        for owner in [f["name"]] + ([domain] if domain else []):
+            lines += [f"/*@ lemma {owner}_terminates_{k}{lab}:",
+                      f"      \\forall {quant};",
+                      f"      {prop};", "*/"]
+    lines += [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}) =",
+              f"      {body_txt};", "*/"]
     if domain:
         # A recursive call owes the same predicate at its own arguments.
         obligation = _spec_domain(f, body_ctx)
         lines.append(f"/*@ predicate {signature} = {obligation}; */")
-    quant = ", ".join(
-        (f"int *{p['name']}, integer {p['name']}_n"
-         if p["type"] == "seq" else f"integer {p['name']}")
-        for p in f["params"])
-    for k, (args, path) in enumerate(self_calls(f["body"], f["name"], []), 1):
-        m = {p["name"]: a for p, a in zip(f["params"], args, strict=True)}
-        measure = term(f["decreases"], body_ctx)
-        measure2 = term(subst(f["decreases"], m), body_ctx)
-        concl = f"(({measure2}) >= 0 && ({measure2}) < ({measure}))"
-        guard = " && ".join(f"({pred(p, body_ctx)})" for p in path)
-        prop = f"({guard}) ==> {concl}" if guard else concl
-        lines += [f"/*@ lemma {f['name']}_terminates_{k}{lab}:",
-                  f"      \\forall {quant};",
-                  f"      {prop};", "*/"]
     return lines
 
 
@@ -12075,27 +12133,26 @@ class _Tables:
         _tb_no(f"{sorted(e)[0]!r} in code")
 
 
-def _tb_recursive_calls(e, name: str, path: list, tx: _Tables, out: list):
-    """(path condition, arguments, context) of every call of `name` in a spec function's body."""
+def _tb_recursive_calls(e, name: str, path: list, out: list):
+    """(path conditions, arguments) of every call of `name` in a spec function's body, the conditions as t."""
     if isinstance(e, list):
         for x in e:
-            _tb_recursive_calls(x, name, path, tx, out)
+            _tb_recursive_calls(x, name, path, out)
     if not isinstance(e, dict):
         return
     if "call" in e and e["call"]["fun"] == name:
-        out.append((list(path), e["call"]["args"], tx))
+        out.append((list(path), e["call"]["args"]))
     if "ite" in e:
         c = e["ite"]
-        _tb_recursive_calls(c["cond"], name, path, tx, out)
-        p = tx.pred(c["cond"], "L")
-        _tb_recursive_calls(c["then"], name, path + [p], tx, out)
-        _tb_recursive_calls(c["else"], name, path + [f"!{p}"], tx, out)
+        _tb_recursive_calls(c["cond"], name, path, out)
+        _tb_recursive_calls(c["then"], name, path + [c["cond"]], out)
+        _tb_recursive_calls(c["else"], name, path + [{"op": "not", "args": [c["cond"]]}], out)
     elif "forall" in e or "exists" in e:
         _tb_no("a quantifier in a spec function that calls itself" if _tb_has_call(e, name) else
                "a quantifier in a spec function")
     else:
         for v in e.values():
-            _tb_recursive_calls(v, name, path, tx, out)
+            _tb_recursive_calls(v, name, path, out)
 
 
 def _tb_has_call(e, name: str) -> bool:
@@ -12186,18 +12243,26 @@ def _lower_tables(task: dict, body: list, method: bool = False) -> str:
         fa = f"\\forall {', '.join(logic)}; " if logic else ""
         lens = [f"{p['name']}_n >= 0" for p in sf["params"] if _tb_kind(p["type"]) == "seq"]
         calls: list = []
-        _tb_recursive_calls(sf["body"], name, [], sx, calls)
-        out.append(f"/*@ logic integer {name}{{L}}({', '.join(logic)}) =\n      {sx.term(sf['body'], 'L')};\n*/\n"
-                   .replace("{Here}", "{L}"))
+        _tb_recursive_calls(sf["body"], name, [], calls)
+        body_text = sx.term(sf["body"], "L")
         if calls and "decreases" not in sf:
             _tb_no("a spec function that calls itself with no measure")
-        for i, (path, args, _) in enumerate(calls, 1):
-            here = sx.term(sf["decreases"], "L")
+        for i, (path, args) in enumerate(calls, 1):
+            # before the definition and without calling it, as in spec_fun_acsl: its equation must not help
             sub = {p["name"]: a for p, a in zip(sf["params"], args)}
-            there = sx.term(_tb_subst(sf["decreases"], sub), "L")
-            guard = " && ".join(path) or "\\true"
-            out.append(f"/*@ lemma {name}_terminates_{i}{{L}}: {fa}({guard}) ==> 0 <= {here} && {there} < {here}; */\n"
+            values: dict = {}
+            here = _any_value(sf["decreases"], name, values, "t_any")
+            there = _any_value(_tb_subst(sf["decreases"], sub), name, values, "t_any")
+            conds = [_any_value(c, name, values, "t_any") for c in path]
+            ax = _Tables(sx.funs, {**sx.env, **{v: "int" for v in values.values()}})
+            binders = logic + [f"integer {v}" for v in values.values()]
+            every = f"\\forall {', '.join(binders)}; " if binders else ""
+            here, there = ax.term(here, "L"), ax.term(there, "L")
+            guard = " && ".join(ax.pred(c, "L") for c in conds) or "\\true"
+            out.append(f"/*@ lemma {name}_terminates_{i}{{L}}: {every}({guard}) ==> 0 <= {here} && {there} < {here}; */\n"
                        .replace("{Here}", "{L}"))
+        out.append(f"/*@ logic integer {name}{{L}}({', '.join(logic)}) =\n      {body_text};\n*/\n"
+                   .replace("{Here}", "{L}"))
         for x in (sf["body"], sf.get("decreases")):
             ob = sx.owed(x, "Here") if x is not None else None
             if ob:
@@ -12818,7 +12883,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     import framac_lib       # SPEC.md "The library (v1)" in Frama-C 
     _lib = framac_lib.used(task) | framac_lib.used(body)
     if _lib:
-        header.append(framac_lib.prelude(_lib).rstrip("\n"))
+        header.append(_lemmas_first(framac_lib.prelude(_lib)).rstrip("\n"))
     if _has_seq_slice_sf(task):
         header.append(T_SEQ_OF_RANGE_ACSL.rstrip("\n"))
     if _has_seq_result_sf(task):

@@ -43,8 +43,8 @@ def _wp(src: str, work: Path) -> tuple[int, int, list]:
     f = work / "ship.c"
     f.write_text(src, encoding="utf-8")
     steps = framac.FLOAT_STEPS if re.search(r"\bdouble\b", src) else framac.DEFAULT_STEPS
-    p = subprocess.run([framac.FRAMAC, "-wp", "-wp-rte", "-wp-model", "Typed", "-wp-prover", "alt-ergo",
-                        "-wp-steps", str(steps), "-wp-timeout", str(framac._goal_timeout(steps)), "-wp-cache", "none",
+    p = subprocess.run([framac.FRAMAC, "-wp", "-wp-rte", "-wp-model", "Typed", *framac._why3_args(work.resolve()),
+                        "-wp-prover", "alt-ergo", "-wp-steps", str(steps), "-wp-timeout", str(framac._goal_timeout(steps)), "-wp-cache", "none",
                         "-wp-par", "2", str(f)], capture_output=True, text=True, timeout=600, cwd=str(work))
     out = p.stdout + p.stderr
     m = _PROVED.findall(out)
