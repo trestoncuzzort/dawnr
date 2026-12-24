@@ -186,14 +186,9 @@ is `^\([0-9.]+\)$` and `alt-ergo --version` prints `2.4.3-free`, so
 `why3 config detect` reports `Prover Alt-Ergo version  is not recognized`
 and WP, with no `~/.why3.conf`, lists `Prover Alt-Ergo [Alt-Ergo:]
 (alt-ergo) (counter-examples)`: an empty version and the SMT-LIB driver
-meant for 2.5 and later. Most goals still prove that way. The ones that do
-not are every goal that uses a polymorphic `define-fun` (`eqmem`, `memcpy`:
-the seq-returning tasks `filter_pos`, `reverse`, `swap`, `tail`), where
-2.4.3's psmt2 frontend answers `Syntax error` at the body of the definition
-and WP records the goal as `Failed`, which `verifiers/framac.py` reads, by
-its doctrine, as `tool_error / tool_error`. The first matrix on this Mac read
-exactly those four cells that way (run 1 in the witness). The fix is to tell
-why3 the version yourself:
+meant for 2.5 and later, which 2.4.3 cannot fully parse, so goals over
+arrays come back `Failed`. `verifiers/framac.py` gives Why3 the version itself
+for its own runs. Only for running `frama-c` by hand is this entry needed:
 
 ```bash
 why3 config detect          # writes ~/.why3.conf with nothing for alt-ergo
@@ -213,12 +208,8 @@ CONF
 frama-c -wp-list-provers    # now: Prover Alt-Ergo 2.4.3 [Alt-Ergo:2.4.3] (alt-ergo)
 ```
 
-After that `filter_pos` reads verified with the twin refuted through the
-adapter. Whether the Dell and the 2026-09-06 Mac carry such a file, or an
-alt-ergo whose `--version` prints a bare `2.4.3`, is not recorded; on a fresh
-install of `alt-ergo-free.2.4.3` from today's opam repository this step is
-needed, and `-wp-list-provers` is the one-line check that tells you which
-driver WP is about to use.
+`frama-c -wp-list-provers` is the one-line check of which driver WP is about
+to use.
 
 **The lab app.** `t/lab.py` needs a Python whose Tk initialises. uv's 3.12.10
 ships tkinter and Tcl/Tk 8.6 but `Tk()` dies with `Can't find a usable

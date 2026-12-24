@@ -8912,6 +8912,11 @@ def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
         lines += [f"/*@ lemma {f['name']}_terminates_{k}{lab}:",
                   f"      \\forall {quant};",
                   f"      {prop};", "*/"]
+        if domain:
+            # The definedness predicate recurses at the same arguments, so it owes the same termination obligation.
+            lines += [f"/*@ lemma {domain}_terminates_{k}{lab}:",
+                      f"      \\forall {quant};",
+                      f"      {prop};", "*/"]
     return lines
 
 
