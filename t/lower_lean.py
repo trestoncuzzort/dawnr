@@ -2981,6 +2981,8 @@ class Lower:
 
     def __init__(self, task: dict, body: list):
         self.task, self.body = task, body
+        # the type each empty `[]` takes from its place: it has no element to read it from
+        self.empties = tshape.empty_display_types(task, body, everywhere=True)
         self.name = task["name"]
         self.ret = task["returns"][0]["name"]
         self.rett = task["returns"][0]["type"]
@@ -3798,7 +3800,7 @@ class Lower:
             if args:
                 nested = self._is_seqsort(self.sort(args[0], types))
             else:
-                nested = isinstance(expect, dict) and "seq" in expect
+                nested = any(isinstance(t, dict) and "seq" in t for t in (expect, self.empties.get(id(e))))
             ty = "List (List Int)" if nested else "List Int"
             return f"([{elems}] : {ty})"
         if op == "slice":

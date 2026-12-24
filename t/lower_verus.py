@@ -3767,6 +3767,8 @@ def subst(e: dict, m: dict) -> dict:
                                    {k: v for k, v in m.items()
                                     if k not in a.get("binders", [])})}
                      for a in mm["arms"]]}}
+    if e.get("op") in ("seq", "set", "mapdisp") and not e.get("args"):
+        return e                                # an empty display: _EMPTIES knows its type by this very node
     return {"op": e["op"], "args": [subst(a, m) for a in e.get("args", [])]}
 
 
@@ -5539,11 +5541,16 @@ class _V1:
                   + spec_blocks + lemma_blocks
                   + method_blocks + self.wf + self.helpers + [main])
         uses_sets = _uses_sets(task)
+        # One visibility for every spec fn and enum. The library, comprehension and higher-order definitions are
+        # public, and Verus refuses a public signature or open body that names a private item, so the task's own
+        # definitions, the string library and the datatypes are public too.
+        text = re.sub(r"^spec fn ", "pub open spec fn ", "\n".join(blocks), flags=re.M)
+        text = re.sub(r"^enum ", "pub enum ", text, flags=re.M)
         src = ("use vstd::prelude::*;\n\n"
                + (SET_PRELUDE_MODULE if uses_sets else "")
                + "verus! {\n\n"
                + (SET_BROADCAST_USE if uses_sets else "")
-               + "\n".join(blocks)
+               + text
                + "\n} // verus!\n\nfn main() {}\n")
         if pseudos or lemma_blocks:
             # every top-level name the file declares must be distinct: a
@@ -5551,7 +5558,7 @@ class _V1:
             # (e.g. a method `main`, or `t_lp_...` names overlapping)
             # would make the file ill-formed or, worse, resolve a call to
             # the wrong function. Abstain by name rather than guess.
-            fns = re.findall(r"^(?:proof |spec )?fn (\w+)", src, re.M)
+            fns = re.findall(r"^(?:pub open spec |proof |spec )?fn (\w+)", src, re.M)
             dup = sorted({n for n in fns if fns.count(n) > 1})
             if dup:
                 raise NotImplementedError(
@@ -6796,17 +6803,33 @@ _COMP_INDEX: dict = {}
 _COMP_PREFIX: set = set()
 
 
+def _source_elem(src):
+    """The element type of a sequence source, typed in the scope the lowering reads; None when it does not type as a
+    sequence."""
+    import check_wf
+    try:
+        t, errs = check_wf.expression_type(src, dict(_SCOPE), functions=dict(_SCOPE_FUNS),
+                                           datatypes=dict(_SCOPE_DTYPES))
+    except Exception:                                   # noqa: BLE001
+        return None
+    return None if errs or not check_wf._is_seq(t) else check_wf._elem(t)
+
+
 def _comp_key(e: dict) -> str:
     """The comprehension's SHAPE (SPEC.md "Comprehensions (v1)", the lowering paragraph; 2026-10-06, with the early
     exits): the bound variable, the condition, the body and whether the source is a sequence or a range. Two
     comprehensions of one shape over different sources (a prefix `s[0..i]` and the whole `s`) share one spec fn,
-    and the kernel equates the two calls by its own sequence axioms; two of one shape over sources of different
-    element types would collide here (not seen; the first registered source types the function)."""
+    and the kernel equates the two calls by its own sequence axioms. The source's element type is part of the key
+    when it is not int, so one shape over sources of different element types gets one spec fn per element type."""
     import json
     c = e["comp"]
     ren = {c["var"]: {"var": "$0"}}                  # PREDICT T52: up to the bound variable's name, as lower_lean's
-    return json.dumps({"cond": subst(c["cond"], ren), "body": subst(c["body"], ren), "range": "lo" in c},
-                      sort_keys=True)
+    key = {"cond": subst(c["cond"], ren), "body": subst(c["body"], ren), "range": "lo" in c}
+    if "seq" in c:
+        elem = _source_elem(c["seq"])
+        if elem not in (None, "int"):
+            key["elem"] = elem
+    return json.dumps(key, sort_keys=True)
 
 
 def _comp_free(node: dict) -> list:
@@ -6857,6 +6880,7 @@ def _comp_register(task: dict, body: list) -> None:
     walk(task.get("spec_funs", []))
     walk(body or [])
     walk(task.get("methods", []))
+    walk(task.get("decreases"))
 
 
 def _comp_blocks(task: dict, body: list) -> list:
@@ -6907,7 +6931,13 @@ def _comp_blocks(task: dict, body: list) -> list:
             # the element is `t_comp{k}(...)[t_i]`: a placeholder name is rendered, then replaced by the call's text
             # (a `let` block inside a quantifier does not parse in a Verus ensures)
             holds = subst(c["cond"], {v: {"op": "at", "args": [{"var": "t_cr"}, idx]}})
-            ens.append(f"forall|t_i: int| 0 <= t_i < {call}.len() ==> {expr(holds).replace('t_cr', call)}")
+            holds_txt = expr(holds)
+            if "t_cr" in holds_txt:
+                ens.append(f"forall|t_i: int| 0 <= t_i < {call}.len() ==> {holds_txt.replace('t_cr', call)}")
+            else:
+                # a condition that does not name the element leaves `call.len()` as the only term of the bounds, which
+                # mentions no t_i, so the element term is the trigger
+                ens.append(f"forall|t_i: int| #![trigger {call}[t_i]] 0 <= t_i < {call}.len() ==> {holds_txt}")
         rec_call = f"t_comp{k}_spec({rec_args})"
         out.append(
             f"pub open spec fn t_comp{k}({', '.join(params)}) -> Seq<{_vty(body_t)}>\n    decreases {size},\n"
@@ -6963,9 +6993,13 @@ def _hof_key(e: dict) -> str:
     """The call's shape up to the names of its lambda's parameters, so an invariant's `(a, y) => a + w * y` and an
     ensures' `(a, x) => a + w * x` are one function (measured in Dafny: as two, they never met)."""
     import json
-    lam = _hof_parts(e)[0]
+    lam, src, _ = _hof_parts(e)
     ren = {v: {"var": f"${k}"} for k, v in enumerate(lam["lam"]["vars"])}
-    return json.dumps({"op": e["op"], "body": subst(lam["lam"]["body"], ren)}, sort_keys=True)
+    key = {"op": e["op"], "body": subst(lam["lam"]["body"], ren)}
+    elem = _source_elem(src)                            # the parameters' types follow the source's element type
+    if elem not in (None, "int"):
+        key["elem"] = elem
+    return json.dumps(key, sort_keys=True)
 
 
 def _hof_fv(x, bound: frozenset) -> set:
@@ -7011,7 +7045,7 @@ def _hof_register(task: dict, body: list) -> None:
             for v in x:
                 walk(v)
     for part in (task.get("requires", []), task.get("ensures", []), task.get("spec_funs", []), body or [],
-                 task.get("methods", [])):
+                 task.get("methods", []), task.get("decreases")):
         walk(part)
 
 
@@ -7563,7 +7597,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     _EMPTIES.clear()
-    _EMPTIES.update(tshape.empty_display_types(task, body))
+    _EMPTIES.update(tshape.empty_display_types(task, body, everywhere=True))
     _SCOPE.clear()
     _SCOPE.update(tshape._scope_of(task, body))   # SPEC.md "Maps (v1)" (2026-10-06): the operand types expr reads
     _SCOPE_DTYPES.clear()
@@ -7599,9 +7633,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     # as it is now, so they are filled after the renaming: a comprehension
     # or an empty display inside a renamed task would otherwise not be found.
     # Unrenamed tasks keep their own objects, so their tables are the same.
-    _comp_register(task, body)   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     _EMPTIES.clear()
-    _EMPTIES.update(tshape.empty_display_types(task, body))
+    _EMPTIES.update(tshape.empty_display_types(task, body, everywhere=True))
     _SCOPE.clear()           # the operand types expr reads, keyed by the names it will now see
     _SCOPE.update(tshape._scope_of(task, body))
     _SCOPE_FUNS.clear()
@@ -7609,6 +7642,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     _SPEC_FUN_DOMAIN.clear()
     _SCOPE_DTYPES.clear()   # again, with the renamed fields e.f now reads (SPEC.md "Datatypes (v2): fields")
     _SCOPE_DTYPES.update({d["name"]: d for d in task.get("datatypes", [])})
+    # after the scope above: the comprehension and call keys read the element types of their sources from it
+    _comp_register(task, body)   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     _hof_register(task, body)   # SPEC.md "Higher-order calls (v1)" (2026-10-06), on the renamed nodes expr will see
     if task.get("t", 0) == 0:
         if task.get("lemmas"):

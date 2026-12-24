@@ -6187,6 +6187,8 @@ class Ctx:
             if formal["type"] == "seq":
                 fn, ln = self.seq_fn(a, env, local)
                 parts += [fn, ln]
+            elif formal["type"] == {"seq": "seq"}:
+                parts += self.nested_fn(a, env, local)
             elif formal["type"] == "bool":
                 parts.append(self.bx(a, env, local))
             elif _dt_of(formal["type"]) is not None:
@@ -8076,8 +8078,8 @@ def emit_spec_funs(cx: Ctx) -> str:
         for p in sf["params"]:
             v = p["name"]
             sf_tys[v] = p["type"]
-            if p["type"] == "seq":
-                bs.append(f"({v} : Z -> Z) ({v}_len : Z)")
+            if p["type"] in ("seq", {"seq": "seq"}):       # a function and its length, as a task's parameter
+                bs.append(f"({v} : {rty(p['type'])}) ({v}_len : Z)")
                 args += [v, f"{v}_len"]
             else:
                 bs.append(f"({v} : {rty(p['type'])})")
@@ -8111,7 +8113,7 @@ def emit_spec_funs(cx: Ctx) -> str:
             # definedness obligations are stated as the fuel path states them
             cx.callpre[f] = f"sf_{f}"
             body_plain = _sf_body()
-            sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"] if p["type"] == "seq"]
+            sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"] if p["type"] in ("seq", {"seq": "seq"})]
             obls_nr: list = []
             cx.defs(sf["body"], [], [], obls_nr, {}, {})
             cx._sf_obls = getattr(cx, "_sf_obls", [])
@@ -8147,7 +8149,7 @@ def emit_spec_funs(cx: Ctx) -> str:
         body_plain = _sf_body()
         measure = cx.zx(sf["decreases"], {}, {})
         sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"]
-                   if p["type"] == "seq"]
+                   if p["type"] in ("seq", {"seq": "seq"})]
 
         # definedness obligations of the spec_fun body under its own path
         # conditions; the lemmas are emitted later, once t_dis exists
@@ -8347,7 +8349,9 @@ Qed.
         chunks.append(f"Ltac t_eqs_h := {eq_tac_h} {norm_h} {ground_h} idtac.\n")
         nr = _nonrec_sfs(task)
         if nr:
-            arms = " | ".join(f"rewrite sf_{f}_eq in *" for f in nr)
+            # a plain Definition (no `decreases`) has no equation lemma: it is unfolded instead
+            arms = " | ".join(f"rewrite sf_{f}_eq in *" if f"sf_{f}_eq" in eqs else f"progress unfold sf_{f} in *"
+                              for f in nr)
             chunks.append(f"Ltac t_nf := repeat (first [ {arms} ]); {T_NF_TAIL}\n")
         chunks.append(_emit_t_eqs_rec(rec_int_sf))
         # ATTEMPTED AND REVERTED (2026-09-10, is_even): a second half of
@@ -11315,7 +11319,9 @@ def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
     lens_reqs = "".join(f"  {h} ->\n" for h in lens + reqs)
     ens_fuel = ensures_text(cx, f"({name}_fuel fuel {pargs})")
     ens = ensures_text(cx, f"({name}_t {pargs})")
-    eq_lines = "".join(f"  try rewrite sf_{sf['name']}_eq.\n"
+    # only a recursive spec function has an equation lemma; a plain one is unfolded, in the hypothesis IH too
+    eq_lines = "".join(f"  try rewrite sf_{sf['name']}_eq.\n" if "decreases" in sf
+                       else f"  try unfold sf_{sf['name']} in *.\n"
                        for sf in task.get("spec_funs", []))
     hyps = " ".join([f"Hl{k+1}" for k in range(n_lens)]
                     + [f"Hreq{k+1}" for k in range(n_reqs)])
