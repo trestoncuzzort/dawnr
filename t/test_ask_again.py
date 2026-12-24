@@ -42,8 +42,7 @@ def test_a_reply_cut_short_is_told_where_the_text_ended():
 def test_a_task_that_parses_and_breaks_a_rule_is_told_the_rules_without_the_checks_own_notes():
     said = ask_again.complaint(UNKNOWN_FUN)
     assert said == ("The t task in your reply parses, but it breaks a rule of the language, so nothing in it was run:\n\n"
-                    "- call of unknown fun twice\n"
-                    "- assign r: None into int")
+                    "- call of unknown fun twice; declare it as a spec_fun above the body, or check the spelling")
     assert "[SPEC:" not in said
 
 
