@@ -388,8 +388,197 @@ def test_worlds_hold_null_and_low_ints():
     ok(any(x < -10 for e in points for _, x in e["v"].items), "a table entry far below zero is among the inputs")
 
 
+# Methods in a task with tables, as a translated C function has them. A call owes the callee's requires and gives its
+# ensures and nothing else.
+READ = ("method mem_read(l: table, p: ref) returns (z: int)\n  requires p != null\n  requires l[p] != 0\n"
+        "  ensures z == 0\n{\n  z := 0;\n}\n")
+WRITE = ("method mem_write(l: table, p: ref) returns (z: int)\n  requires p != null\n  requires l[p] == 1\n"
+         "  ensures z == 0\n{\n  z := 0;\n}\n")
+ADD = ("method i32_add(a: int, b: int) returns (z: int)\n"
+       "  requires -2147483648 <= a + b and a + b <= 2147483647\n  ensures z == a + b\n{\n  z := a + b;\n}\n")
+NEXT = ("method next_of(nexts: table<ref>, p: ref) returns (z: ref)\n  requires p != null\n"
+        "  ensures z == nexts[p]\n{\n  z := nexts[p];\n}\n")
+GET = ("method cell_at(v: table, p: ref) returns (z: int)\n  requires p != null\n  ensures z == v[p]\n"
+       "{\n  z := v[p];\n}\n")
+PATH = ("  requires forall k in [0, len(path)) . path[k] != null\n"
+        "  requires forall a in [0, len(path)) . forall b in [0, len(path)) . a != b ==> path[a] != path[b]\n"
+        "  requires forall k in [0, len(path) - 1) . nexts[path[k]] == path[k + 1]\n"
+        "  requires len(path) == 0 or nexts[path[len(path) - 1]] == null\n"
+        "  requires len(path) == 0 ==> h == null\n  requires len(path) > 0 ==> h == path[0]\n")
+
+
+def program(params: str, ret: str, clauses: str, methods: str, body: str) -> str:
+    return f"t 1\ntask f({params}) returns ({ret})\n{clauses}{methods}{{\n{body}}}\n"
+
+
+LIVE_P = "  requires p != null\n  requires live[p] != 0\n"
+RIGHT_WITH_METHODS = {
+    "reader": program("live: table, val: table, p: ref", "r: int", LIVE_P + "  ensures r == val[p]\n", READ,
+                      "  var c: int := mem_read(live, p);\n  r := val[p];\n"),
+    "add": program(
+        "live: table, val: table, p: ref, q: ref", "r: int",
+        LIVE_P + "  requires q != null\n  requires live[q] != 0\n"
+        "  requires -1000 <= val[p] and val[p] <= 1000\n  requires -1000 <= val[q] and val[q] <= 1000\n"
+        "  ensures r == val[p] + val[q]\n", READ + ADD,
+        "  var c: int := mem_read(live, p);\n  var d: int := mem_read(live, q);\n"
+        "  r := i32_add(val[p], val[q]);\n"),
+    "write": program(
+        "live: table, val: table, p: ref, x: int", "r: int",
+        "  modifies val\n  requires p != null\n  requires live[p] == 1\n  ensures val[p] == x\n"
+        "  ensures unchanged val except p\n  ensures r == 0\n", WRITE,
+        "  r := mem_write(live, p);\n  val[p] := x;\n"),
+    "ref_result": program(
+        "live: table, nexts: table<ref>, p: ref", "r: ref",
+        LIVE_P + "  requires nexts[p] != null\n  ensures r == nexts[nexts[p]]\n", READ + NEXT,
+        "  var c: int := mem_read(live, p);\n  var q: ref := next_of(nexts, p);\n  r := next_of(nexts, q);\n"),
+    "walk": program(
+        "live: table, nexts: table<ref>, h: ref, path: seq<ref>", "steps: int",
+        PATH + "  requires forall k in [0, len(path)) . live[path[k]] != 0\n  ensures steps == len(path)\n",
+        READ + NEXT,
+        "  var p: ref := h;\n  steps := 0;\n  while p != null\n    invariant 0 <= steps and steps <= len(path)\n"
+        "    invariant p == (if steps < len(path) then path[steps] else null)\n    decreases len(path) - steps\n"
+        "  {\n    var c: int := mem_read(live, p);\n    p := next_of(nexts, p);\n    steps := steps + 1;\n  }\n"),
+    "after_write": program(
+        "val: table, p: ref", "r: int", "  modifies val\n  requires p != null\n  ensures r == 1\n", GET,
+        "  val[p] := 1;\n  r := cell_at(val, p);\n"),
+    "same_table_twice": program(
+        "val: table, p: ref", "r: int", "  requires p != null\n  ensures r == 0\n",
+        "method minus(a: table, b: table, p: ref) returns (z: int)\n  requires p != null\n"
+        "  ensures z == a[p] - b[p]\n{\n  z := a[p] - b[p];\n}\n", "  r := minus(val, val, p);\n"),
+    "recursion": program(
+        "val: table, n: int", "r: int", "  requires n >= 0\n  ensures r == 0\n",
+        "method down(k: int) returns (z: int)\n  requires k >= 0\n  ensures z == 0\n  decreases k\n{\n"
+        "  if k == 0 {\n    z := 0;\n  } else {\n    z := down(k - 1);\n  }\n}\n", "  r := down(n);\n"),
+}
+
+# none of these may be proved
+WRONG_WITH_METHODS = {
+    "null": program("live: table, p: ref", "r: int", "  requires p == null or live[p] != 0\n  ensures r == 0\n",
+                    READ, "  r := mem_read(live, p);\n"),
+    "dead": program("live: table, p: ref", "r: int", "  requires p != null\n  ensures r == 0\n", READ,
+                    "  r := mem_read(live, p);\n"),
+    "overflow": program("val: table, a: int, b: int", "r: int",
+                        "  requires 0 <= a and a <= 2147483647\n  requires 0 <= b and b <= 2147483647\n"
+                        "  ensures r == a + b\n", ADD, "  r := i32_add(a, b);\n"),
+    "not_in_ensures": program(
+        "val: table, x: int", "r: int", "  ensures r == 0\n",
+        "method some(x: int) returns (z: int)\n  ensures z >= 0\n{\n  z := 0;\n}\n", "  r := some(x);\n"),
+    "body_breaks_ensures": program(
+        "val: table, x: int", "r: int", "  ensures r == 1\n",
+        "method one(x: int) returns (z: int)\n  ensures z == 1\n{\n  z := 0;\n}\n", "  r := one(x);\n"),
+    "old_table": program("val: table, p: ref", "r: int",
+                         "  modifies val\n  requires p != null\n  ensures r == old(val[p])\n", GET,
+                         "  val[p] := 1;\n  r := cell_at(val, p);\n"),
+    "requires_after_write": program(
+        "val: table, p: ref", "r: int", "  modifies val\n  requires p != null\n  requires val[p] == 0\n"
+        "  ensures r == 0\n",
+        "method zero_at(v: table, p: ref) returns (z: int)\n  requires p != null\n  requires v[p] == 0\n"
+        "  ensures z == 0\n{\n  z := 0;\n}\n", "  val[p] := 1;\n  r := zero_at(val, p);\n"),
+    "same_table_requires": program(
+        "val: table, p: ref", "r: int", "  requires p != null\n  ensures r == 0\n",
+        "method differ(a: table, b: table, p: ref) returns (z: int)\n  requires p != null\n"
+        "  requires a[p] != b[p]\n  ensures z == 0\n{\n  z := 0;\n}\n", "  r := differ(val, val, p);\n"),
+    "same_table_ensures": program(
+        "val: table, p: ref", "r: int", "  requires p != null\n  ensures r == 1\n",
+        "method differ(a: table, b: table, p: ref) returns (z: int)\n  requires p != null\n  ensures z == 1\n"
+        "{\n  if a[p] == b[p] {\n    z := 0;\n  } else {\n    z := 1;\n  }\n}\n", "  r := differ(val, val, p);\n"),
+    "unused_contradiction": program(
+        "val: table, x: int", "r: int", "  ensures r == 1\n",
+        "method never(x: int) returns (z: int)\n  requires x > 0 and x < 0\n  ensures z == 1\n{\n  z := 0;\n}\n",
+        "  r := 0;\n"),
+    "circular": program(
+        "val: table, n: int", "r: int", "  requires n >= 0\n  ensures r == 1\n",
+        "method spin(k: int) returns (z: int)\n  requires k >= 0\n  ensures z == 1\n  decreases k\n{\n"
+        "  z := spin(k);\n}\n", "  r := spin(n);\n"),
+    "null_in_ensures": program(
+        "val: table, p: ref", "r: int", "  requires p != null\n  ensures r == 0\n",
+        "method peek(v: table, p: ref) returns (z: int)\n  ensures v[p] == v[p]\n  ensures z == 0\n"
+        "{\n  z := 0;\n}\n", "  r := peek(val, p);\n"),
+}
+
+
+def test_methods_with_tables():
+    for name, src in {**RIGHT_WITH_METHODS, **WRONG_WITH_METHODS}.items():
+        t = surface.parse(src)
+        ok(check_wf.check_wf(t) == [], f"{name}: well-formed: {check_wf.check_wf(t)}")
+        for k in ("framac", "rocq"):
+            ok(tlib.lower(t, k), f"{name}: {k} lowers it")
+    lower = lambda name, k: tlib.lower(surface.parse(RIGHT_WITH_METHODS[name]), k)
+    src = lower("add", "framac")
+    ok("int mem_read_t(int *l, int p)" in src and "int i32_add_t(int a, int b)" in src, f"a C function each:\n{src}")
+    ok(re.search(r"int t_call\d+ = mem_read_t\(live, p\);", src), f"a call into a fresh variable:\n{src}")
+    unit = src[:src.index("int mem_read_t(")].rsplit("/*@", 1)[1]
+    ok("requires (l[p] != (0));" in unit and "assigns \\nothing;" in unit and "ensures (\\result == (0));" in unit
+       and "base_addr" not in unit and "valid" not in unit, f"the contract of a method:\n{unit}")
+    ok("requires \\base_addr(live) != \\base_addr(val);" in src, "the task's tables stay apart")
+    src = lower("same_table_twice", "framac")
+    ok("base_addr" not in src and "minus_t(val, val, p)" in src, f"one table may be given twice:\n{src}")
+    ok("decreases k;" in lower("recursion", "framac"), "a method that calls itself owes its measure")
+    src = lower("add", "rocq")
+    ok("Definition t_mspec_mem_read (t_mf : (Z -> Z) -> Z -> Z) : Prop" in src, f"a table parameter:\n{src}")
+    ok(re.search(r"Theorem f_t_spec :\s+forall \(t_m_mem_read", src), f"the callee is a variable:\n{src}")
+    ok("Lemma mem_read_t_closed" in src and "Theorem f_t_closed" in src, "the composed program")
+
+
+# `div` and `mod` in a task with tables: t's are Euclidean, C's truncate
+READ32 = "(v[p] + 2147483648) % 4294967296 - 2147483648"
+SEVEN = "  requires p != null\n  requires v[p] == -7\n"
+RIGHT_DIVMOD = {
+    "typed_read": program("v: table, p: ref", "r: int", f"  requires p != null\n  ensures r == {READ32}\n", "",
+                          f"  r := {READ32};\n"),
+    "negative": program(
+        "v: table, p: ref", "r: int",
+        SEVEN + "  ensures r == 2\n  ensures v[p] / 3 == -3 and v[p] / -3 == 3 and v[p] % -3 == 2\n", "",
+        "  r := v[p] % 3;\n"),
+    "guarded": program("v: table, p: ref, d: int", "r: int", "  requires p != null\n  ensures r == 0 or r == 1\n", "",
+                       "  if d != 0 and v[p] % d == 0 {\n    r := 1;\n  } else {\n    r := 0;\n  }\n"),
+    "invariant": program(
+        "v: table, p: ref, n: int", "r: int", "  requires n >= 0\n  ensures r == (n - 10) % 4\n", "",
+        "  var i: int := 0;\n  r := (0 - 10) % 4;\n  while i < n\n    invariant 0 <= i and i <= n\n"
+        "    invariant r == (i - 10) % 4\n    decreases n - i\n  {\n    i := i + 1;\n    r := (i - 10) % 4;\n  }\n"),
+    "spec_fun": program(
+        "v: table, p: ref", "r: int", SEVEN + "  ensures r == half(v, p)\n  ensures r == -4\n",
+        "spec fun half(u: table, a: ref): int\n= if a != null then u[a] / 2 else 0\n", "  r := v[p] / 2;\n"),
+    "method": program(
+        "v: table, p: ref", "r: int", "  requires p != null\n  requires v[p] == -1\n  ensures r == 4\n",
+        "method five(x: int) returns (z: int)\n  ensures z == x % 5\n  ensures 0 <= z and z < 5\n"
+        "{\n  z := x % 5;\n}\n", "  r := five(v[p]);\n"),
+}
+WRONG_DIVMOD = {
+    "truncating": program("v: table, p: ref", "r: int", SEVEN + "  ensures r == -1\n", "", "  r := v[p] % 3;\n"),
+    "zero_in_body": program("v: table, p: ref, d: int", "r: int", "  requires p != null\n  ensures true\n", "",
+                            "  r := v[p] % d;\n"),
+    "zero_in_ensures": program("v: table, p: ref, d: int", "r: int",
+                               "  requires p != null\n  ensures v[p] / d == v[p] / d\n", "", "  r := 0;\n"),
+    "zero_in_requires": program(
+        "v: table, x: int", "r: int", "  ensures r == 0\n",
+        "method m(x: int, d: int) returns (z: int)\n  requires x % d == x % d\n  ensures z == 0\n{\n  z := 0;\n}\n",
+        "  r := 0;\n"),
+    "wraps": program("v: table, p: ref", "r: int", "  requires p != null\n  requires v[p] == 4294967295\n"
+                     "  ensures r == 0\n", "", "  r := v[p] + 1;\n"),
+    "out_of_range": program("v: table, p: ref", "r: int", "  requires p != null\n  ensures r == v[p]\n", "",
+                            f"  r := {READ32};\n"),
+}
+
+
+def test_divmod_with_tables():
+    for name, src in {**RIGHT_DIVMOD, **WRONG_DIVMOD}.items():
+        t = surface.parse(src)
+        ok(check_wf.check_wf(t) == [], f"{name}: well-formed: {check_wf.check_wf(t)}")
+        for k in ("framac", "rocq"):
+            ok(tlib.lower(t, k), f"{name}: {k} lowers it")
+    src = tlib.lower(surface.parse(RIGHT_DIVMOD["typed_read"]), "framac")
+    ok("logic integer t_mod(integer x, integer y)" in src and "ensures (\\result == (t_mod(" in src,
+       f"the contract says Euclidean:\n{src}")
+    ok("4294967296" not in re.sub(r"(?s)/\*.*?\*/", "", src), f"the code's constants fit an int:\n{src}")
+    ok(re.search(r"assert \(+v\[p\] \+ .*\?.*\) == \(t_mod\(", src), f"the C text is tied to t_mod:\n{src}")
+    src = tlib.lower(surface.parse(WRONG_DIVMOD["zero_in_body"]), "framac")
+    ok(re.search(r"assert .*\(d != 0\)", src), f"a divisor is owed:\n{src}")
+    ok("t_mod" not in tlib.lower(load("mem_reverse"), "framac"), "no definition where nothing divides")
+
+
 # what Frama-C and Rocq refuse by name among the positions above: they would drop a contract nothing states
-REFUSED = {"framac": ("lemma", "method"), "rocq": ("lemma", "method")}
+REFUSED = {"framac": ("lemma",), "rocq": ("lemma",)}
 
 
 def test_three_obligations():

@@ -3958,3 +3958,80 @@ def test_a_separation_as_a_requires_conjunct_is_an_assumption(c):
                     r"ensures \separated(p, q); */ void f(struct node *p, struct node *q) "
                     r"{ if (p->next == q) p->val = 1; }").task
 
+
+# ------------------------------------------------------------ the reason shown for a pointer function
+
+CLIENT = "struct client { int id; }; struct S { struct client *client; int n; };\n"
+
+
+def test_the_memory_form_refusal_is_shown_when_the_function_follows_a_pointer(c):
+    # today's form stops at the valid-shape of p->client; the memory form takes it and stops at the loop
+    source = CLIENT + r"""/*@ requires \valid_read(p) && \valid_read(p->client); */
+    int f(struct S *p) { int s = 0; while (s < p->n) s++; return p->client->id; }"""
+    assert refusal(*pair(source)) == "loop-variant-missing"
+
+
+# ------------------------------------------------------------ sizeof of a pointer
+
+SIZED = "struct n { int v; unsigned long u; struct n *x; };\n"
+
+
+def test_sizeof_a_pointer_type_is_eight(c):
+    out = c(SIZED + "unsigned long f(struct n *p, int x) { return sizeof(struct n *) + (p == p) + x; }")
+    assert mem_run(out, p=1, x=3) == 12
+
+
+def test_sizeof_a_pointer_local_and_parameter_is_eight(c):
+    out = c(SIZED + "unsigned long f(struct n *p, int x) { struct n *q = p; "
+            "return sizeof q + sizeof p + (p == q) + x; }")
+    assert mem_run(out, p=1, x=3) == 20
+
+
+# ------------------------------------------------------------ a pointer as a truth value in a contract
+
+TRUTH = "struct n { int v; }; struct S { struct n *c; int k; };\n"
+
+
+def truth_run(out, c, k):
+    """A run over the tables of TRUTH: the pointer is ref 1, its field c is `c` (0 for null), its field k is `k`."""
+    return mem_run(out, p=1, S_live=LIVE, S_c={1: c}, S_k={1: k})
+
+
+def test_a_pointer_as_the_test_of_a_conditional_in_ensures_is_not_null(c):
+    out = c(TRUTH + R + r"""/*@ ensures \result == (p->c ? 1 : 0); */ int f(struct S *p) { return p->c != 0; }""")
+    assert truth_run(out, 0, 5) == 0 and truth_run(out, 2, 5) == 1
+
+
+def test_a_pointer_on_the_left_of_an_implication_in_requires_is_not_null(c):
+    out = c(TRUTH + R + r"""/*@ requires p->c ==> p->k > 0; */ int f(struct S *p) { return p->k; }""")
+    assert truth_run(out, 0, 0) == 0 and truth_run(out, 2, 1) == 1
+    assert truth_run(out, 2, 0) == "outside requires"
+
+
+def test_a_pointer_with_and_in_ensures_is_not_null(c):
+    out = c(TRUTH + R + r"""/*@ ensures \result == (p->c && p->k > 0); */
+    int f(struct S *p) { return p->c != 0 && p->k > 0; }""")
+    assert truth_run(out, 0, 5) == 0 and truth_run(out, 2, 5) == 1 and truth_run(out, 2, 0) == 0
+
+
+def test_a_pointer_with_or_in_ensures_is_not_null(c):
+    out = c(TRUTH + R + r"""/*@ ensures \result == (p->c || p->k > 0); */
+    int f(struct S *p) { return p->c != 0 || p->k > 0; }""")
+    assert truth_run(out, 0, 0) == 0 and truth_run(out, 0, 2) == 1 and truth_run(out, 2, 0) == 1
+
+
+def test_a_pointer_with_iff_in_ensures_is_not_null(c):
+    out = c(TRUTH + R + r"""/*@ ensures \result == (p->c <==> p->k > 0); */
+    int f(struct S *p) { return (p->c != 0) == (p->k > 0); }""")
+    assert truth_run(out, 0, 0) == 1 and truth_run(out, 0, 1) == 0
+
+
+def test_a_pointer_as_a_whole_requires_clause_is_not_null(c):
+    out = c(TRUTH + R + r"""/*@ requires p->c; */ int f(struct S *p) { return p->k; }""")
+    assert truth_run(out, 0, 1) == "outside requires" and truth_run(out, 2, 1) == 1
+
+
+def test_a_pointer_as_a_whole_ensures_clause_is_not_null(c):
+    out = c(TRUTH + R + r"""/*@ ensures p->c; */ int f(struct S *p) { return p->k; }""")
+    assert truth_run(out, 0, 1) == "ensures fails" and truth_run(out, 2, 1) == 1
+

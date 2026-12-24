@@ -2244,9 +2244,14 @@ BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
 OPERATION_METHODS = re.compile(r"[iu](32|64)_(add|sub|mul|div|rem|neg|shl)|unreachable|mem_(read|write)")
 # Attributes that give one object a second name.
 ALIASES = {"alias", "__alias__", "weakref", "__weakref__"}
-# Where today's form stops at one of these, the memory form's refusal says more.
+# Where today's form stops at one of these, the memory form's refusal says more. valid-shape is the one for a
+# pointer to a struct named in \valid, \valid_read or \separated: today's form has no table for it.
 POINTER_REASONS = {"pointer", "pointer-field-deref", "pointer-comparison", "pointer-value", "pointer-type", "struct",
-                   "argument", "separation-missing"}
+                   "argument", "separation-missing", "valid-shape"}
+# The size of any pointer in the target: the translator models pointers as 8 bytes, like long.
+POINTER_BYTES = 8
+# The connectives of a contract that take a pointer as a condition: a pointer is true when it is not null.
+TRUTH_OPS = {"&&": "and", "||": "or", "==>": "implies", "<==>": "=="}
 
 
 class Unit:
@@ -2936,7 +2941,7 @@ class Machine:
     def size_of(self, e: E):
         ty, x = e.a
         if ty is not None:
-            return max(1, self.itype(ty, "sizeof").bits // 8)
+            return POINTER_BYTES if ty.kind == "ptr" else max(1, self.itype(ty, "sizeof").bits // 8)
         count = 1
         if x.k == "var" and self.lookup(x.a[0]) is None and self.prog.globals.get(x.a[0]):
             t, values = self.constant(x.a[0])
@@ -4709,7 +4714,11 @@ class Memory(Machine):
 
     def size_of(self, e: E):
         if e.a[0] is None:
-            self.refuse("sizeof", ctext(e))
+            # the size of a variable is taken only when it is a pointer; any other operand is refused
+            var = self.lookup(e.a[1].a[0]) if e.a[1].k == "var" else None
+            if var is None or not isinstance(var.type, Ref):
+                self.refuse("sizeof", ctext(e))
+            return POINTER_BYTES
         return super().size_of(e)
 
     # -- stores
@@ -4871,9 +4880,18 @@ class Memory(Machine):
     def ftype(self, e: E, mode: str, bound=(), old: bool = False):
         return None if e.k == "member" else super().ftype(e, mode, bound, old)      # no table holds a float
 
+    def truth(self, x: E, mode: str, bound=(), old: bool = False):
+        """A condition in a contract. A pointer is true when it is not null, as C reads it; a float is refused; any
+        other term is a predicate."""
+        if self.floating(x, mode, bound, old):
+            self.refuse("real-arithmetic", f"{ctext(x)} is a float, not a predicate")
+        if self.rtype(x, mode, bound, old):
+            return op("!=", self.spec(x, mode, bound or None, old), NULL)
+        return as_bool(self.spec(x, mode, bound or None, old))
+
     def predicate(self, x: E, mode: str):
         if self.rtype(x, mode):
-            self.refuse("pointer-value", f"{ctext(x)} is a pointer, not a predicate")
+            return self.truth(x, mode)
         return super().predicate(x, mode)
 
     def separated(self, e: E, mode: str, bound, old: bool, conjunct: bool = False):
@@ -4928,6 +4946,16 @@ class Memory(Machine):
                       op("==", live, I(1)) if kind == "valid" else op("!=", live, I(0)))
         if k == "sep":
             return self.separated(e, mode, bound, old)
+        if k == "bin" and a[0] in TRUTH_OPS \
+                and (self.rtype(a[1], mode, bound, old) or self.rtype(a[2], mode, bound, old)):
+            return op(TRUTH_OPS[a[0]], self.truth(a[1], mode, bound, old), self.truth(a[2], mode, bound, old))
+        if k == "ite" and self.rtype(a[0], mode, bound, old):
+            if self.floating(a[1], mode, bound, old) or self.floating(a[2], mode, bound, old):
+                self.refuse("real-arithmetic", ctext(e))
+            x, y = self.spec(a[1], mode, bound, old), self.spec(a[2], mode, bound, old)
+            if is_bool(x) != is_bool(y):
+                x, y = as_int(x), as_int(y)
+            return ite(self.truth(a[0], mode, bound, old), x, y)
         if k == "bin" and (self.rtype(a[1], mode, bound, old) or self.rtype(a[2], mode, bound, old)):
             if a[0] not in ("==", "!="):
                 self.refuse("pointer-comparison", ctext(e))
@@ -5225,7 +5253,7 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
             return form(Machine)[0]
         except Refused as first:
             # the memory form is for a function that follows, compares, holds or returns a pointer to a struct. Its
-            # refusal is reported where it does one of these and today's form stopped at a pointer; else today's.
+            # refusal is reported when the function does one of these; otherwise today's refusal is reported.
             if not points(prog, function):
                 raise
             prog.memory = True
