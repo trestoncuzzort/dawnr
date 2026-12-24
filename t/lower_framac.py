@@ -5493,6 +5493,40 @@ def _pair_types_needed(task: dict, body: list, env: dict, funs: dict
 _EXEC_SEQ_LEN: dict = {}
 
 
+def _divmod_c(op: str, xc: str, yc: str, ternary: bool) -> str:
+    """t's Euclidean `div` or `mod` of two C expressions, by C's truncating `/` and `%`."""
+    rem = f"(({xc}) % ({yc}))"
+    if ternary:
+        # ACSL-annotation-safe, see `_divmod_ternary_cexpr`: the
+        # pre-2026-09-09 shape, syntactically parallel to
+        # T_DIVMOD_ACSL's own definition.
+        if op == "mod":
+            return (f"({rem} < 0 ? {rem} + "
+                    f"(({yc}) < 0 ? -({yc}) : ({yc})) : {rem})")
+        quo = f"(({xc}) / ({yc}))"
+        return (f"({rem} < 0 ? {quo} - (({yc}) > 0 ? 1 : -1) : {quo})")
+    # BRANCH-FREE, corrected 2026-09-09 (see the DIV/MOD SMOKE note
+    # below): C's `/`/`%` truncate toward zero (measured, see
+    # T_DIVMOD_ACSL), and the correction from truncating to Euclidean
+    # used to be a C `?:` matching t_mod/t_div's own ternary shape.
+    # That ternary is a live branch in EXECUTABLE position, and once a
+    # task's invariants pin the sign of x or y (x >= 0 in a loop, a
+    # fixed positive y), one arm becomes provably unreachable and
+    # -wp-smoke-tests dooms it. So this rendering never emits `?:`:
+    # `(cond)` used as a C int is already 0 or 1 with no branch node,
+    # and the correction term is built by arithmetic on that 0/1
+    # value instead of by selecting between two evaluated arms.
+    neg = f"({rem} < 0)"          # 0 or 1, not a branch
+    y_neg = f"(({yc}) < 0)"       # 0 or 1
+    if op == "mod":
+        abs_y = f"((1 - 2 * {y_neg}) * ({yc}))"
+        return f"({rem} + {neg} * {abs_y})"
+    quo = f"(({xc}) / ({yc}))"
+    y_pos = f"(({yc}) > 0)"       # 0 or 1
+    sign_y = f"({y_pos} - {y_neg})"          # 1 or -1 (y != 0)
+    return f"({quo} - {neg} * {sign_y})"
+
+
 def cexpr(e: dict, env: dict, funs: dict, task_name: str,
          _div_style: str = "bf") -> str:
     """`_div_style` picks how a `div`/`mod` node renders: "bf" (the
@@ -5865,36 +5899,7 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
     if op in DIVMOD:
         xc = cexpr(args[0], env, funs, task_name, _div_style)
         yc = cexpr(args[1], env, funs, task_name, _div_style)
-        rem = f"(({xc}) % ({yc}))"
-        if _div_style == "ternary":
-            # ACSL-annotation-safe, see `_divmod_ternary_cexpr`: the
-            # pre-2026-09-09 shape, syntactically parallel to
-            # T_DIVMOD_ACSL's own definition.
-            if op == "mod":
-                return (f"({rem} < 0 ? {rem} + "
-                        f"(({yc}) < 0 ? -({yc}) : ({yc})) : {rem})")
-            quo = f"(({xc}) / ({yc}))"
-            return (f"({rem} < 0 ? {quo} - (({yc}) > 0 ? 1 : -1) : {quo})")
-        # BRANCH-FREE, corrected 2026-09-09 (see the DIV/MOD SMOKE note
-        # below): C's `/`/`%` truncate toward zero (measured, see
-        # T_DIVMOD_ACSL), and the correction from truncating to Euclidean
-        # used to be a C `?:` matching t_mod/t_div's own ternary shape.
-        # That ternary is a live branch in EXECUTABLE position, and once a
-        # task's invariants pin the sign of x or y (x >= 0 in a loop, a
-        # fixed positive y), one arm becomes provably unreachable and
-        # -wp-smoke-tests dooms it. So this rendering never emits `?:`:
-        # `(cond)` used as a C int is already 0 or 1 with no branch node,
-        # and the correction term is built by arithmetic on that 0/1
-        # value instead of by selecting between two evaluated arms.
-        neg = f"({rem} < 0)"          # 0 or 1, not a branch
-        y_neg = f"(({yc}) < 0)"       # 0 or 1
-        if op == "mod":
-            abs_y = f"((1 - 2 * {y_neg}) * ({yc}))"
-            return f"({rem} + {neg} * {abs_y})"
-        quo = f"(({xc}) / ({yc}))"
-        y_pos = f"(({yc}) > 0)"       # 0 or 1
-        sign_y = f"({y_pos} - {y_neg})"          # 1 or -1 (y != 0)
-        return f"({quo} - {neg} * {sign_y})"
+        return _divmod_c(op, xc, yc, _div_style == "ternary")
     if op in ("==", "!=") and _dt_of(typ(args[0], env, funs)) is not None:
         raise NotImplementedError("framac: `==` on datatypes in executable position is not lowered yet")
     if op in ("==", "!=") and typ(args[0], env, funs) == "bool":
@@ -11826,6 +11831,8 @@ def _tb_under(cond: str, ob):
 
 
 class _Tables:
+    ternary = False          # `code` writes div and mod for an annotation, not for executable C
+
     def __init__(self, funs: dict, env: dict, result: str | None = None):
         self.funs, self.env, self.result = funs, env, result    # name -> "int" | "bool" | "table" | "seq"
 
@@ -11918,6 +11925,8 @@ class _Tables:
             return f"(-{self.term(a[0], label, entry)})"
         if op in ("+", "-", "*"):
             return "(" + f" {op} ".join(self.term(x, label, entry) for x in a) + ")"
+        if op in DIVMOD:
+            return f"t_{op}({self.term(a[0], label, entry)}, {self.term(a[1], label, entry)})"
         _tb_no(f"the operator {op!r}")
 
     def pred(self, e: dict, label: str, entry: str | None = None) -> str:
@@ -12029,6 +12038,8 @@ class _Tables:
             return None
         if op in ("neg", "not", "+", "-", "*", "==", "!=", "<", "<=", ">", ">="):
             return _tb_all([go(x) for x in a])
+        if op in DIVMOD:
+            return _tb_all([go(a[0]), go(a[1]), f"{self.term(a[1], label, entry)} != 0"])
         _tb_no(f"the operator {op!r}")
 
     def code(self, e: dict) -> str:
@@ -12059,6 +12070,8 @@ class _Tables:
         if op in ("and", "or", "+", "-", "*", "==", "!=", "<", "<=", ">", ">="):
             sym = {"and": "&&", "or": "||"}.get(op, op)
             return "(" + f" {sym} ".join(self.code(x) for x in a) + ")"
+        if op in DIVMOD:
+            return _divmod_c(op, self.code(a[0]), self.code(a[1]), self.ternary)
         _tb_no(f"{sorted(e)[0]!r} in code")
 
 
@@ -12108,10 +12121,32 @@ def _tb_params(params: list) -> tuple:
     return c, logic
 
 
-def _lower_tables(task: dict, body: list) -> str:
+def _tb_methods(task: dict) -> list:
+    """One contract and C function per method, in declaration order. A method sees the earlier ones and itself."""
     import names as t_names
     import tshape
-    for k in ("methods", "lemmas", "datatypes"):
+    from return_flow import require_assigned_return
+    out = []
+    for k, m in enumerate(task.get("methods", [])):
+        if f"{m['name']}_t" in t_names._collect_names(task):
+            _tb_no(f"the method {m['name']!r}, whose C name is already in use,")
+        unit = {**m, "requires": m.get("requires", []), "spec_funs": task.get("spec_funs", []),
+                "methods": task["methods"][:k + 1]}
+        unit, body = tshape.desugar_seq_quants(unit, unit["body"])
+        unit, body = tshape.desugar_par(unit, body)
+        require_assigned_return(unit, body, "framac")
+        unit, body = tshape.desugar_exits(unit, body)
+        out.append(_lower_tables(unit, body, method=True))
+    return out
+
+
+def _lower_tables(task: dict, body: list, method: bool = False) -> str:
+    """The C text of the task, or of one of its methods. A method writes no table, so its contract states nothing
+    about two of its tables being different blocks: a call may give it the same table twice."""
+    import itertools
+    import names as t_names
+    import tshape
+    for k in ("lemmas", "datatypes"):
         if task.get(k):
             _tb_no(k)
     if len(task["returns"]) != 1 or _tb_kind(task["returns"][0]["type"]) not in ("int", "bool"):
@@ -12122,22 +12157,27 @@ def _lower_tables(task: dict, body: list) -> str:
     for n in sorted(used):
         if n.startswith("t_") or n in t_names.KEYWORDS["framac"] or (n.endswith("_n") and n[:-2] in declared):
             _tb_no(f"the name {n!r}, which the C text reserves,")
-    if _tb_has_call([body, task["ensures"]], task["name"]):
+    if not method and _tb_has_call([body, task["ensures"]], task["name"]):
         _tb_no("a task that calls itself")
     funs = {sf["name"]: sf for sf in task.get("spec_funs", [])}
+    methods = {m["name"]: m for m in task.get("methods", [])}
+    fresh = itertools.count()
     params = task["params"]
     env = {p["name"]: _tb_kind(p["type"]) for p in params}
     ret = task["returns"][0]["name"]
     env_r = {**env, ret: _tb_kind(task["returns"][0]["type"])}
     cparams, _ = _tb_params(params)
     blocks = [p["name"] for p in params if _tb_kind(p["type"]) in ("table", "seq")]
-    base = [f"requires \\base_addr({a}) != \\base_addr({b});" for i, a in enumerate(blocks) for b in blocks[i + 1:]]
+    base = [f"requires \\base_addr({a}) != \\base_addr({b});" for i, a in enumerate(blocks) for b in blocks[i + 1:]
+            if not method]
     base += [f"requires {p['name']}_n >= 0;" for p in params if _tb_kind(p["type"]) == "seq"]
-    out = ["/*@ logic integer t_get{L}(int *f, integer p) = \\at(f[p], L); */\n"]
+    out = [] if method else ["/*@ logic integer t_get{L}(int *f, integer p) = \\at(f[p], L); */\n"]
+    if not method and (_has_divmod(task) or _has_divmod(body)):
+        out.append(T_DIVMOD_ACSL)
     wf = []
 
     seen: dict = {}
-    for sf in task.get("spec_funs", []):
+    for sf in [] if method else task.get("spec_funs", []):
         name = sf["name"]
         if sf["result"] not in ("int", "ref"):
             _tb_no("a spec function whose result is not an int")
@@ -12178,9 +12218,12 @@ def _lower_tables(task: dict, body: list) -> str:
     if wf:
         out.append("/*@\n" + "".join(f"  {r}\n" for r in base) + "  assigns \\nothing;\n"
                    + "".join(f"  ensures {w};\n" for w in wf) + "*/\n"
-                   + f"void t_wf({', '.join(cparams) or 'void'}) {{ }}\n")
+                   + f"void t_wf{'_' + task['name'] if method else ''}({', '.join(cparams) or 'void'}) {{ }}\n")
+    out += [] if method else _tb_methods(task)
 
     contract = base + [f"requires {r};" for r in reqs]
+    if method and _tb_has_call(body, task["name"]):
+        contract.append(f"decreases {pre.term(task['decreases'], 'Here')};")
     mods = [m for m in task.get("modifies", []) if env.get(m) == "table"]
     cells = lambda names: ", ".join(f"{{ {m}[t_k] | integer t_k; \\true }}" for m in names)
     contract.append(f"assigns {cells(mods) or chr(92) + 'nothing'};")
@@ -12199,6 +12242,36 @@ def _lower_tables(task: dict, body: list) -> str:
         ob = _tb_all([tx.owed(e, "Pre"), extra])
         if ob:
             lines.append(f"{pad}/*@ assert {ob}; */")
+        # WP's quantifiers need the logic term beside the C text of a `div` or `mod` (see `code_ats`, "dm")
+        written = _Tables(tx.funs, tx.env)
+        written.ternary = True
+        for tag, *rest in code_ats(e, {n: "seq" if k == "table" else k for n, k in tx.env.items()}):
+            if tag == "dm":
+                node, guard = rest
+                said = f"({written.code(node)}) == ({tx.term(node, 'Pre')})"
+                if guard:
+                    said = f"({' && '.join(tx.pred(g, 'Pre') for g in guard)}) ==> ({said})"
+                lines.append(f"{pad}/*@ assert {said}; */")
+
+    def value(tx, e, pad):
+        """The C for the right side of a statement, its obligations asserted first. A method call, which WP judges by
+        the method's contract alone, puts its result into a fresh variable; its tables are the ones as they are now."""
+        if "call" not in e or e["call"]["fun"] not in methods:
+            check(tx, e, pad)
+            return tx.code(e)
+        callee, args = methods[e["call"]["fun"]], []
+        for p, a in zip(callee["params"], e["call"]["args"], strict=True):
+            kind = _tb_kind(p["type"])
+            if kind == "table":
+                args.append(tx.table(a))
+            elif kind == "seq":
+                args += [tx.seq(a), f"{tx.seq(a)}_n"]
+            else:
+                check(tx, a, pad)
+                args.append(tx.code(a))
+        temp = f"t_call{next(fresh)}"
+        lines.append(f"{pad}int {temp} = {callee['name']}_t({', '.join(args)});")
+        return temp
 
     def stmts(ss, env_now, pad):
         env_now = dict(env_now)
@@ -12208,13 +12281,13 @@ def _lower_tables(task: dict, body: list) -> str:
                 d = s["var"]
                 if _tb_kind(d["type"]) not in ("int", "bool"):
                     _tb_no("a local that is not an int, bool or ref")
-                check(tx, d["init"], pad)
-                lines.append(f"{pad}int {d['name']} = {tx.code(d['init'])};")
+                text = value(tx, d["init"], pad)
+                lines.append(f"{pad}int {d['name']} = {text};")
                 env_now[d["name"]] = _tb_kind(d["type"])
             elif "assign" in s:
                 v, e = s["assign"]
-                check(tx, e, pad)
-                lines.append(f"{pad}{v} = {tx.code(e)};")
+                text = value(tx, e, pad)
+                lines.append(f"{pad}{v} = {text};")
             elif "aset" in s:
                 f, p, v = s["aset"]
                 if env_now.get(f) != "table":
@@ -12285,7 +12358,7 @@ def _lower_tables(task: dict, body: list) -> str:
 
     stmts(body, env_r, "  ")
     out.append("/*@\n" + "".join(f"  {c}\n" for c in contract) + "*/\n"
-               + f"int {task['name']}({', '.join(cparams) or 'void'}) {{\n  int {ret};\n"
+               + f"int {task['name']}{'_t' if method else ''}({', '.join(cparams) or 'void'}) {{\n  int {ret};\n"
                + "\n".join(lines) + ("" if tshape._ends(body) else f"\n  return {ret};") + "\n}\n")
     return "\n".join(out)
 

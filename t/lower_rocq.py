@@ -8601,6 +8601,8 @@ def _called_methods(node, names: set) -> set:
 def _mparam_ty(t) -> list[str]:
     if t == "int":
         return ["Z"]
+    if t == "table":                                       # SPEC.md "Memory (v1)": a ref is an int by now
+        return ["(Z -> Z)"]
     if t == "bool":
         return ["bool"]
     if t == "seq":
@@ -9456,6 +9458,44 @@ Ltac t_walk_end := cbn [fst snd]; t_split; try match goal with
 """
 
 
+# SPEC.md "Methods (v1)" in a task with tables: the fixed scripts first pose what each call gives, and rewrite the call
+# by it. A callee's requires may rest on a quantified fact of the context, at the cell the cursor stands on.
+TABLE_CALLS = r"""
+Ltac t_prem := first [ assumption | lia | congruence | t_app
+  | match goal with E : ?p = ?f ?i |- context [?p] => rewrite E; t_app end
+  | repeat split; first [ assumption | lia | t_app ] ].
+Ltac t_mpose key pf ::=
+  lazymatch goal with
+  | _ : t_mc key |- _ => fail
+  | _ =>
+      t_split; t_bools;
+      let Hm := fresh "t_Hm" in
+      pose proof pf as Hm; assert (t_mc key) by exact I;
+      repeat match type of Hm with
+             | ?P -> _ => specialize (Hm ltac:(solve [ t_prem ]))
+             end
+  end.
+Ltac t_calls := t_split; t_bools; t_minst; t_split;
+  repeat match goal with K : t_mc ?c, H : ?c = _ |- context [?c] => rewrite H end.
+Ltac t_plain ::= intros; t_calls; repeat split; first [ reflexivity | t_prem ].
+"""
+
+
+def _table_method_tactics(loops: bool) -> str:
+    """The table tactics for a file with methods, ahead of the methods' own units."""
+    if not loops:
+        return TABLE_PLAIN + TABLE_CALLS
+    facts = TABLE_FACTS
+    for old, new in (("Ltac t_walk_goal := first\n", "Ltac t_walk_goal := t_calls; first\n"),
+                     ("Ltac t_walk_init := intros; t_split;", "Ltac t_walk_init := intros; t_calls;"),
+                     ("Ltac t_walk_end := cbn [fst snd]; t_split;", "Ltac t_walk_end := cbn [fst snd]; t_calls;")):
+        assert old in facts, old
+        facts = facts.replace(old, new)
+    # inside a loop a cursor that is not null is first placed on its path
+    return (TABLE_PLAIN + TABLE_CALLS + facts
+            + "Ltac t_plain ::= intros; t_walk_facts; t_calls; repeat split; first [ reflexivity | t_prem ].\n")
+
+
 def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
     # SPEC.md "Pairs (v1)": validate every pair type in the task FIRST,
     # unconditionally, before `_try_cert_v1`'s own try/except (which would
@@ -9507,6 +9547,9 @@ def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
         # section above `lower_v1`). Absent for every task without one.
         parts.append(_mspec_text(task))
         parts.append(_post_sf_methods(_post_sf_for(task)) + "\n")
+        if cx.tables:
+            parts.append(_table_method_tactics(_any_while_deep(body)
+                                               or any(_any_while_deep(m["body"]) for m in task["methods"])))
         if cx.lemmas:
             # SPEC.md "Lemmas (v1)": t_feed (on t_dis) and every lemma,
             # proved, ahead of the units that pose them (LEMMAS section).
@@ -9520,7 +9563,7 @@ def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
             parts.append(emit_lemmas(cx))
 
     counter = [0]
-    if cx.tables:
+    if cx.tables and not task.get("methods"):
         parts.append(TABLE_PLAIN)
         if w is not None:
             parts.append(TABLE_FACTS)                     # the path fact and the walk tactics

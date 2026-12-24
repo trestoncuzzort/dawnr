@@ -1091,8 +1091,8 @@ Lowering status (2026-09-27, all seven `lower_*.py`): Dafny a `lemma`
 fn` (recursive spec fns revealed to fuel 2 in its proof, a nonlinear step
 proved by `nonlinear_arith` from the requires, guards and earlier steps on
 its path); SPARK a Boolean function with Pre/Post, its call in the
-value-neutral obligation wrapper (left out in a body with an early return,
-whose escape threading has no path guard for the Pre); Frama-C a ghost C
+value-neutral obligation wrapper (in a body with an early `return` too, where
+a lemma or method call is owed only on the runs that reach it); Frama-C a ghost C
 function with an ACSL contract and a ghost call; F* a `Lemma` with an
 `SMTPat`; Lean a theorem closed by grind with a `grind_pattern`; Rocq
 (2026-09-27, `t/lower_rocq.py`'s LEMMAS section) a theorem per lemma
@@ -2946,11 +2946,17 @@ writes tables returns its result and their final contents; no certificate is wri
 - **Frama-C:** a table is a C array with no length, written in place; tables and sequences are different blocks
   (`\base_addr`); no `\valid`. A read of the entry state is `t_get{Old}` or `t_get{Pre}`. Obligations are asserts in
   the body, loop invariants, and the postconditions of an empty function `t_wf` for the contract and spec functions.
-  Refused by name: methods, lemmas, a self-call, a sequence that is not a parameter or a slice of one, a spec function
-  whose result is not an int, `div`, `mod` and the library, and names the C text reserves (`t_...`, `<seq>_n`).
+  Refused by name: lemmas, a task that calls itself, a sequence that is not a parameter or a slice of one, a spec function
+  whose result is not an int, the library, and names the C text reserves (`t_...`, `<seq>_n`). `div` and `mod` are
+  written as for any other task.
 - **Rocq:** `Z -> Z`, `p <> 0` as definedness lemmas. A loop is proved only if it walks a path, or walks it and writes
   each cell it passes, by one fixed script and one fact about paths that the file proves; another shape, list reversal
-  included, stays unproved. Lemmas and methods with a table are refused by name.
+  included, stays unproved. Lemmas in a task with tables are refused by name.
+- **Methods in Frama-C and Rocq:** as in "Methods (v1)", a call owes the method's `requires` and gives its `ensures`,
+  on the tables as they are at the call. A method writes no table, so its contract in Frama-C says nothing about two
+  tables being different blocks, and one table may be passed for two parameters. In Frama-C each method is a C function
+  with `assigns \nothing`, and a method that calls itself states its measure. In Rocq a method is a function variable
+  with its contract as a hypothesis, and the fixed scripts pose the contract at each call.
 - **The Python hand-back** refuses tables by name.
 
 ### Concurrency (v1): parallel loops
