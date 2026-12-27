@@ -11797,12 +11797,24 @@ def _uses_sets(obj) -> bool:
 def lower(task: dict, body: list | None, witness: dict | None = None) -> str:
     if body is None:
         body = task["body"]
+    own = names.like_invented(task, body, "lean") | _like_definitions(task, body)
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
-    return _lower(task, body, witness)
+    return _lower(task, body, witness, own)
 
 
-def _lower(task: dict, body: list, witness: dict | None) -> str:
+def _like_definitions(task: dict, body: list) -> set:
+    """The task's names that this lowering gives a definition or a theorem: `g_s` for a spec function g, `f_t` and
+    `f_t_...` for the task and a method f. A parameter of that name hides the definition in the statement, and a table
+    `g_s` can even be applied like it."""
+    funs = {f["name"] for f in task.get("spec_funs", [])}
+    units = {task["name"]} | {m["name"] for m in task.get("methods", [])}
+    made = [re.escape(f) + "_s(_wf)?" for f in funs] + [re.escape(u) + "_t(_.*)?" for u in units]
+    declared = names._declared_names(task, task.get("body") or [], False) | names._declared_in(body)
+    return {n for n in declared if any(re.fullmatch(p, n) for p in made)}
+
+
+def _lower(task: dict, body: list, witness: dict | None, own: set) -> str:
     return_flow.require_assigned_return(task, body, "lean")
     task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
     task, body, witness = tshape.desugar_heap(task, body, witness)   # copy-in/copy-out
@@ -11853,7 +11865,7 @@ def _lower(task: dict, body: list, witness: dict | None) -> str:
     # original one, is what a certificate that declares its own locals
     # needs.
     twin_body = body if body is not task.get("body") else None
-    task, renames = names.sanitize(task, names.KEYWORDS["lean"],
+    task, renames = names.sanitize(task, names.KEYWORDS["lean"] | own,
                                     uppercase_ok=True)
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
