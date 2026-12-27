@@ -242,9 +242,15 @@ def test_native_job_can_write_privately_and_cannot_reach_host_file_or_listener(t
         assert not any(path.exists() for path in (outside, tmp_path / "out/local-marker", replay_out / "local-marker"))
 
 
+def tools_found(monkeypatch, native_run):
+    """The compiler and systemd-run are looked for before the sandbox; with both found, its reason is the one given."""
+    monkeypatch.setattr(native_run.shutil, "which", lambda name, *args, **kw: "/usr/bin/" + name)
+
+
 def test_missing_native_sandbox_reports_why_and_never_starts_a_binary(tmp_path, monkeypatch):
     import native_run
 
+    tools_found(monkeypatch, native_run)
     monkeypatch.setattr(native_run.py_sandbox, "available", lambda: False)
     monkeypatch.setattr(native_run.py_sandbox, "why_unavailable", lambda: "sandbox unavailable for this test")
     marker = tmp_path / "binary-ran"
@@ -308,6 +314,7 @@ def test_missing_native_compiler_has_a_named_refusal(tmp_path, monkeypatch):
 
 def test_readiness_checks_the_selected_backend(monkeypatch):
     import native_run
+    tools_found(monkeypatch, native_run)
     monkeypatch.setattr(native_run.py_sandbox, "available", lambda: False)
     monkeypatch.setattr(native_run.py_sandbox, "why_unavailable", lambda: "no native backend")
     reason = native_run.unavailable()

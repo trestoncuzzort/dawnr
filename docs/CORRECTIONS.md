@@ -17,6 +17,23 @@ successful measurements is not measuring anything.
   recorded tasks are well-formed before and after. Of the 99 names that a scan had found to break a right answer, all are respelled now.
   Tests: `t/test_review_names.py`, `t/test_vocabulary.py`.
 
+- **Frama-C could read `verified` where a specification function's `decreases` does not go down (2026-12-27).** The lowering withholds the definition of such a
+  function and writes a certificate that shows the broken measure. From 13 October 2026 it wrote the certificate only when the task or a loop had a `decreases` of its own.
+  Without it, a contract that calls the function and is true whatever the function is, such as `g(n) == g(n)`, read `verified`, which was a false pass. A contract that depends on the function
+  read `timeout`. The first reads `malformed` now, which is no pass, and the second `refuted`. The test that shows this was in a script pytest did not collect. It is collected now, with five more Frama-C scripts.
+  *Published numbers.* No recorded program from that time is known to be affected. The records added since hold 51 different well-formed programs. Ten have a specification function with a
+  `decreases`, and none of the ten broke it on the inputs tried (up to 300 each, one cut short at 5 seconds). At least 20 older recorded answers do break theirs. The runs
+  they come from are of 11 October and before, so this fault did not touch their verdicts. Answers that are not in the repository could not be searched.
+  Tests: `t/test_framac_measure_axiom.py` ([#117](https://github.com/trestoncuzzort/dawnr/pull/117)).
+
+- **The first repair of the 32-bit float comparison still agreed to wrong Python (2026-12-27).** The entry below on 32-bit floats describes that repair. It asked for one input that shows the
+  difference from a version with every operation done in binary64, so a function with one of several operations at the wrong size could pass, and so could one where only the
+  `requires` showed the difference. Of 30 wrong versions, each with one operation in binary64, it agreed to 6. Now each operation the body can reach is tried alone, `requires` keeps its real
+  sizes, and it agrees to none of the 30. The same repair had also withheld right functions, where only an `ensures` calls a function with float operations, and refused a result such as
+  `(seq, (int, int))`. Both are handed back again. The price is that more right functions are withheld, 10 of 18 with narrow bounds where it was 6; [LIMITS](LIMITS.md#on-the-python-handed-back) says which.
+  *Published numbers.* None rests on this. Of 125 recorded float tasks the comparison agreed with 119 before and 117 now; the two have a body of constants, with the same answer at either size.
+  Tests: `t/test_review_fresh3.py`, `t/test_review_floats.py` ([#116](https://github.com/trestoncuzzort/dawnr/pull/116)).
+
 - **The path from a model's answer to a grade paid some wrong programs in full, and failed some right ones (2026-12-27).**
   Reviews of `spec_check.py`, `spec_gate.py` and `rl_reward.py` found these, each now with a test that failed before its fix:
   a wrong answer the interpreter ran out of steps on was left out of the rejection rate, so a contract true of every
@@ -71,10 +88,12 @@ successful measurements is not measuring anything.
 - **The native gate said `complete` for code that then failed when it was run (2026-12-27).** CBMC and GCC can read one C text differently, and a receipt
   stood even when the native sampler had just failed on the same unit. That is now the verdict `disagreement`, which counts as none. One cause is settled: CBMC computed
   with an `enum` that has no negative constant in `int` where GCC uses `unsigned int` (75 of 304 probes differed for such a type, none now). Pragmas that GCC runs without leaving a record, which
-  could hide a declaration from the gate's rules, are refused by name.
+  could hide a declaration from the gate's rules, are refused by name. A scan could also judge a text that is not the tree's: a header the unit only asks about with `__has_include`
+  was missing in the confined job, and a function that reads past its table in the tree read `complete`. A unit whose two texts differ is refused now.
   *Published numbers.* The 12 published C cases ran whole on GitHub under these rules: 44 rows compared, none moved, no disagreement. The scan
   figures of 2026-12-21 and earlier were not judged again. In the last benchmark's 397 stored `complete` rows, 9 have a sample of the kind that can contradict them.
-  Tests: `t/test_native_closure.py`, `t/test_native_sample.py`, `t/test_domain_gate.py` ([#107](https://github.com/trestoncuzzort/dawnr/pull/107), [#108](https://github.com/trestoncuzzort/dawnr/pull/108)).
+  The rule about the two texts changes nothing in that benchmark's 111 files: the same 106 are accepted, and the units drafted from are identical.
+  Tests: `t/test_native_closure.py`, `t/test_native_sample.py`, `t/test_domain_gate.py` ([#107](https://github.com/trestoncuzzort/dawnr/pull/107), [#108](https://github.com/trestoncuzzort/dawnr/pull/108), [#115](https://github.com/trestoncuzzort/dawnr/pull/115)).
 
 - **A reply that showed Python before its `t` program was read as not parsing (2026-12-27).** The reader took the closing fence of the Python block for an opening one and
   handed the prose after it to the parser. It now passes over a whole block in another language.

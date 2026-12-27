@@ -56,15 +56,15 @@ _ERROR_INVALID_PARAMETER = 87
 
 
 def alive(pid: int) -> bool:
-    """True if a process with this pid exists and we are allowed to signal it.
+    """True if a process with this pid is still running, ours to signal or not.
 
     Sends nothing that could terminate it, on any platform.
 
-    An exited child of ours that nobody has waited for counts as alive, because a zombie is still
-    in the process table and still answers the probe (checked on this machine: an exited child
-    answers `os.kill(pid, 0)` until `wait()`, then raises `ProcessLookupError`). `stop_tree` reaps
-    before it answers; a caller that holds the `Popen` should ask `Popen.poll` instead, which is
-    what `t/lab.py` does for the steps it started itself.
+    A process that has ended and that its parent has not waited for keeps its pid and still answers
+    signal 0. Where Linux's /proc says so it is not alive (`_ended_posix`); elsewhere on POSIX it
+    counts as alive until someone waits for it. `stop_tree` reaps before it answers; a caller that
+    holds the `Popen` should ask `Popen.poll` instead, which is what `t/lab.py` does for the steps
+    it started itself.
     """
     if pid <= 0:
         # To kill(2) pid 0 means every process in our own process group and a negative pid means a
@@ -97,6 +97,10 @@ def stop_tree(pid: int) -> bool:
 # ---------------------------------------------------------------- POSIX
 
 def _alive_posix(pid: int) -> bool:
+    return _exists_posix(pid) and not _ended_posix(pid)
+
+
+def _exists_posix(pid: int) -> bool:
     """Signal 0 here really is the no-op existence probe Windows only pretends to have.
 
     The three-way reading is from stackoverflow.com/q/568271: ESRCH means no such pid, and EPERM
@@ -115,9 +119,32 @@ def _alive_posix(pid: int) -> bool:
     return True
 
 
+def _ended_posix(pid: int) -> bool:
+    """Whether the process has ended and only waits to be collected: a zombie.
+
+    Its parent has to do that, and an orphan's parent is process 1 or the nearest subreaper
+    (man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html). In a container process 1 is
+    whatever command was started, which need not wait for children it never had: there, an orphan
+    that `stop_tree` had killed answered signal 0 for as long as anyone asked.
+
+    /proc/PID/stat has the state in field 3 and the number of threads in field 20, counted here
+    from the last ")" because the name in field 2 may hold one
+    (man7.org/linux/man-pages/man5/proc_pid_stat.5.html). The count is needed: a process whose first
+    thread has ended while another still runs reads Z as well, with 2 threads (measured on Linux 7.0).
+    Without /proc nothing is known, and the answer is no.
+    """
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as stream:
+            stat = stream.read()
+        fields = stat[stat.rindex(b")") + 1:].split()
+        return fields[0] in (b"Z", b"X") and int(fields[17]) <= 1
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def _stop_posix(pid: int) -> bool:
     _reap(pid)
-    if not _alive_posix(pid):
+    if not _exists_posix(pid):          # an ended leader still names its group, which may have members that run
         return True
     for sig, grace in ((signal.SIGTERM, _POLITE_GRACE), (signal.SIGKILL, _FORCE_GRACE)):
         _signal_group_posix(pid, sig)
