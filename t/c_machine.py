@@ -585,6 +585,7 @@ class Record:
     union: bool
     members: list = None
     bad: str = None
+    may_alias: bool = False    # its objects may be those of any other type, for this tag or a typedef name of it
 
 
 FOLD = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "&": int.__and__, "|": int.__or__, "^": int.__xor__}
@@ -653,6 +654,15 @@ class CParser(Parser):
             or t.text in ("struct", "union", "enum") or t.text in self.typedefs \
             or OTHER_FLOATS.fullmatch(t.text) is not None or self.logic_mode and t.text in ("integer", "boolean", "real")
 
+    def attribute(self, flags: set) -> None:
+        """Past the parentheses of an attribute whose word was read. may_alias is kept: it changes which objects are
+        apart, and not only this declaration."""
+        first = self.i
+        if self.is_("("):
+            self.group()
+        if any(t.text in ("may_alias", "__may_alias__") for t in self.toks[first:self.i]):
+            flags.add("may-alias")
+
     def group(self) -> None:
         """Past one balanced (), [] or {}."""
         depth = 0
@@ -670,8 +680,7 @@ class CParser(Parser):
             word = self.next().text
             if word in ANNOTATING:
                 flags.add(ANNOTATING[word])
-                if self.is_("("):
-                    self.group()
+                self.attribute(flags)
             elif QUALIFIERS[word]:
                 flags.add(QUALIFIERS[word])
 
@@ -695,8 +704,7 @@ class CParser(Parser):
                 while self.peek().text in ANNOTATING:
                     self.next()
                     flags.add("type-attribute")
-                    if self.is_("("):
-                        self.group()
+                    self.attribute(flags)
                 name = self.next().text if self.peek().kind == "id" else ""
                 if t.text == "enum":
                     named = self.enum_type(name, flags, t)
@@ -724,7 +732,13 @@ class CParser(Parser):
             if flags & {"attribute", "type-attribute"}:
                 flags.add("unnamed-attribute")        # refused where the struct is an unnamed member
             flags.discard("attribute")
+            self.aliasing(named, flags)
         return named, flags
+
+    def aliasing(self, ty: CType, flags: set) -> None:
+        """Marks the struct that an attribute lets overlap any other object."""
+        if ty.kind == "struct" and "may-alias" in flags:
+            self.tags[ty.name].may_alias = True
 
     def record(self, union: bool, name: str) -> CType:
         """The type of `struct name` or `union name`, reading its members when they follow."""
@@ -1353,6 +1367,7 @@ class CProgram(Program):
                 derived, array = True, array or p.is_("[")
                 p.next() if p.is_(")") else p.group()
             p.annotations(more)
+            p.aliasing(ty, more)
             if derived:
                 # an array typedef may hold structs by value, which the memory form must know (Memory.held)
                 ty = opaque("function-or-array-typedef")
@@ -4661,8 +4676,13 @@ class Memory(Machine):
         two sharing a union, is such a way when both have tables. A union that is not fully read, or whose members
         may hold one of the tables more than once or at a place not read, is refused too. The other ways are refused
         where they appear: a cast between pointers, a scalar pointer, a file-scope variable and the address of
-        anything."""
+        anything. That two struct types are apart is C's own rule for the types an object is accessed by (C11 6.5p7),
+        so a struct with the attribute may_alias, or one that holds such a struct, may have the only tables."""
         kinds = {tag_ for tag_, _ in self.unit.tables}
+        if len(kinds) > 1:
+            for tag_ in sorted(kinds.union(*(self.held(k)[0] for k in kinds))):
+                if tag_ in self.prog.tags and self.prog.tags[tag_].may_alias:
+                    self.refuse("attribute", f"may_alias: a struct {tag_} may be the same object as another struct")
         if kinds and self.prog.unread_unions > 0:
             self.refuse("union", f"{self.prog.unread_unions} union body in this file is not read as a record")
         for tag_, record in self.prog.tags.items():

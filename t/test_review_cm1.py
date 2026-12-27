@@ -27,12 +27,13 @@ STORES = r"""/*@ requires \valid(p) && \valid(q); assigns p->a, q->b; ensures \r
 int f(struct S *p, TA *q) { struct S *r = p; r->a = 1; q->b = 2; return p->a; }"""
 
 
-@pytest.mark.xfail(strict=True, reason="may_alias on a struct is dropped, so two pointers that may overlap get two tables")
 @pytest.mark.parametrize("declared", [
     "struct T { int b; }; typedef struct T __attribute__((may_alias)) TA;\n",
     "struct T { int b; }; typedef struct T TA __attribute__((__may_alias__));\n",
     "struct __attribute__((may_alias)) T { int b; }; typedef struct T TA;\n",
     "typedef struct { int b; } __attribute__((may_alias)) TA;\n",
+    "struct T { int b; }; __attribute__((may_alias)) typedef struct T TA;\n",
+    "struct T { int b; }; typedef struct T *TP, TA __attribute__((may_alias));\n",
 ])
 def test_a_struct_that_may_alias_is_not_a_memory_of_its_own(declared):
     # gcc-13 and clang-18, -O0 and -O2: f(&s, (TA *)&s) is 2
@@ -79,3 +80,19 @@ def test_a_weak_constant_has_no_known_value(source):
 ])
 def test_a_weak_function_beside_a_constant_leaves_its_value(source):
     assert run(translate(*pair(source + r"/*@ ensures \result == 3; */ int f(void) { return K; }"))) == 3
+
+
+def test_a_struct_that_holds_one_that_may_alias_is_not_a_memory_of_its_own():
+    # f(&s, (struct T *)&s) is 2 with clang-18 at -O2, as at -O0; gcc-13 at -O2 returns 1
+    source = TWO + """struct I { int b; } __attribute__((may_alias)); struct T { struct I i; }; typedef struct T TA;
+""" + STORES.replace("q->b", "q->i.b")
+    with pytest.raises(c_machine.Refused) as r:
+        translate(*pair(source))
+    assert "may_alias" in r.value.detail
+
+
+def test_may_alias_on_a_struct_the_function_does_not_use_changes_nothing():
+    source = TWO + "struct T { int b; }; typedef struct T TA; struct __attribute__((may_alias)) other { int c; };\n"
+    out = translate(*pair(source + STORES))
+    live = {x["name"]: LIVE for x in out.task["params"] if x["name"].endswith("_live")}
+    assert mem_run(out, p=1, q=1, **live) == (1, {1: 1}, {1: 2})
