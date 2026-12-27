@@ -182,9 +182,10 @@ a reader reaching a particular paragraph. The headline is in
   (`dt_Point`, `Hreq3`, `abs_t`). A datatype or constructor whose name holds a
   word a prover's adapter bans (`magic` in F\*, `admit` in Verus, Lean and F\*)
   makes a right answer read `vacuous`. Neither can make a wrong answer pass.
-- The well-formed check refuses a task that is nested too deep and gives the
-  end of the text as the place. It accepts a specification function with the
-  task's own name.
+- An expression nested too deep is refused, but the place named is not where
+  the nesting starts: a sum of 4,000 terms on line 5 is reported at the end of
+  the text, or at line 1. A specification function may have the task's own name;
+  only an `ensures` that calls it directly is refused.
 - Seven recorded answers under `t/runs` declare one parameter twice and are
   ill-formed since that is refused. The records and their tables are not
   changed: counted again, the well-formed and novel counts of two rounds in
