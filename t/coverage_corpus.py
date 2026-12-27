@@ -37,6 +37,8 @@ CORPORA = {"apps": (200000, 300000, "APPS"), "humaneval": (100000, 200000, "Huma
 
 def short(cell: str) -> str:
     """The reason a cell is not verified, in a word or two."""
+    if cell == "verified / refuted (FLAKED)":
+        return "flaked"                                 # the runs disagreed, so it is not counted verified
     real = (cell or "").split(" / ", 1)[0].strip().replace(" (FLAKED)", "")
     return real or "?"
 
@@ -92,7 +94,7 @@ def main() -> int:
             if n not in names:
                 continue
             graded_names.add(n)
-            ok = [k for k in KERNELS if row.get(k, "").startswith("verified / refuted")]
+            ok = [k for k in KERNELS if row.get(k) == "verified / refuted"]
             if len(ok) == len(KERNELS) and tests.get(n) == "pass":
                 clean.add(names[n])
                 continue

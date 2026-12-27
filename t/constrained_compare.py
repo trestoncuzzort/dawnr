@@ -49,7 +49,7 @@ def load(tag: str) -> dict:
         _cols, cells = se.parse_kernel_table(d / "kernels.md")
         passing = {v.get("name") for v in out["tests"].values() if v.get("overall") == "pass"}
         out["clean"] = {n for n, r in cells.items()
-                        if n in passing and all(r.get(k, "").startswith("verified / refuted") for k in KERNELS)}
+                        if n in passing and all(r.get(k) == "verified / refuted" for k in KERNELS)}
         out["graded"] = set(cells)
     else:
         out["graded"] = set()
