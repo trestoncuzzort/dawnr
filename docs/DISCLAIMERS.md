@@ -131,8 +131,8 @@ dawnr is research software. Read this before relying on anything it does.
   per-program way). `./install.sh` and `dawnr doctor` detect this and print the command; on GitHub's Ubuntu 24.04
   runner the sandbox's tests fail before it and pass after it. WSL2's Ubuntu needs no such step: its kernel
   has no such restriction, and the sandbox ran there as installed.
-- **It does not yet solve most problems.** On held-out problems the published model is proved correct on 18 of
-  182, one in ten. It refuses the rest rather than guessing, which is the design, but it means most questions get a
+- **It does not yet solve most problems.** On held-out problems the published model is proved correct on 17 of
+  182, about one in eleven. It refuses the rest rather than guessing, which is the design, but it means most questions get a
   refusal.
 
 ## Where it stands (2026-10-02)
@@ -156,6 +156,10 @@ list two longer than the longest example, a number twice the example), so a spec
 and says nothing after them read as complete. Each row is counted a third time with every specification also held
 to larger inputs, which is the reading of record from now on; the two earlier readings follow it in brackets
 ([what was found, and every row](../t/LARGER-INPUTS-2026-10-05.md)).
+
+**Not counted again since 2026-12-27.** The specification check, the gate without a reference and the reward changed that day. The rows below, the gate's
+counts after them and the reinforcement learning rewards further down are what the code of their day measured, and are not comparable with a count made now
+([LIMITS](LIMITS.md#on-numbers-measured-before-27-december-2026)).
 
 | on the clean 182, specifications held to larger inputs (the clean 182 before that; the 200 as first published) | proved by at least one prover | proved by all seven |
 |---|---:|---:|
