@@ -41,9 +41,9 @@ permissions:
   contents: read
 
 env:
-  ENGINE: ${{ inputs.engine || '777b9424a50141dc0386612c1da573eed026a73d' }}
-  LABEL: ${{ inputs.label || 'after2' }}
-  PROJECT_ROOT: ${{ github.event_name == 'push' && 'true' || inputs.project_root }}
+  ENGINE: ${{ inputs.engine || '68fc20b95716294fa5608dc289384b791dd06af3' }}
+  LABEL: ${{ inputs.label || 'base2' }}
+  PROJECT_ROOT: ${{ github.event_name == 'push' && 'false' || inputs.project_root }}
   PLANS: ${{ github.event_name == 'push' && 'libuv-1' || inputs.plans }}
 
 jobs:
