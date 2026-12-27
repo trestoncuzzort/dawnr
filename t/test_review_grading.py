@@ -29,8 +29,10 @@ def signals(text: str, entry: dict) -> dict:
 
 # ------------------------------------------------------------- the strength of a specification --
 
-# True of every positive answer. A wrong one makes the interpreter walk the range, and it runs out of steps.
-ACCEPTS_ANY_POSITIVE = "  ensures r == x + 1 or (r > 0 and (forall k in [0, 100000) . k >= 0))"
+# True of every positive answer. On a wrong one the interpreter follows the recursion and runs out of steps. Dafny 4
+# reads `verified / refuted` for this contract over `r := x + 1`, so nothing after this check would have stopped it.
+ACCEPTS_ANY_POSITIVE = ("  ensures r == x + 1 or (r > 0 and slow(100000) >= 0)\n"
+                        "spec fun slow(n: int): int\n  decreases n\n= if n <= 0 then 0 else slow(n - 1)")
 
 
 def test_wrong_answers_the_check_could_not_judge_are_not_counted_as_rejected():
