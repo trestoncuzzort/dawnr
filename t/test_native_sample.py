@@ -675,7 +675,8 @@ def test_a_word_is_decoded_as_the_compiler_does_and_one_a_string_cannot_hold_is_
 
 @needs_compiler
 def test_the_sampler_holds_the_words_of_the_code_as_numbers_and_none_of_its_text(tmp_path):
-    root = make_case(tmp_path / "case", WORD, function="is_enable", prelude="#include <string.h>\n", inputs=[{"name": "s", "type": "char", "string": {"max": 20}}])
+    root = make_case(tmp_path / "case", WORD, function="is_enable", prelude="#include <string.h>\n", inputs=[{"name": "s", "type": "char", "string": {"max": 20}}],
+                     harness="    (void)is_enable(s);\n")
     _, _, parts = cases.build_unit(cases.load(root), "fixed", root)
     assert "dawnr_word_0[] = {101, 110, 97, 98, 108, 101};" in parts["sample"] and "enable" not in parts["sample"]
     assert not [line for line in parts["sample"].splitlines() if line.lstrip().startswith("#")], "it follows GCC's output, so nothing preprocesses it"
