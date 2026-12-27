@@ -45,7 +45,6 @@ def test_a_struct_that_may_alias_is_not_a_memory_of_its_own(declared):
 NODE = "struct S { int a; struct S *n; }; typedef struct S *SP;\n"
 
 
-@pytest.mark.xfail(strict=True, reason="restrict on a typedef'd pointer is dropped, so an undefined overlap has a value")
 @pytest.mark.parametrize("source", [
     # C11 6.7.3.1p4: undefined when p == q; gcc-13 and clang-18 return 1 at -O2
     r"/*@ requires \valid(p) && \valid(q) && p == q; assigns p->a, q->a; ensures \result == 2; */ "

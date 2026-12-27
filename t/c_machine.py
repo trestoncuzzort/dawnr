@@ -718,6 +718,8 @@ class CParser(Parser):
         if "const" in flags:
             # on a pointer this is the pointer object's own const; the const of what it points to is on its elem
             named = replace(named, const=True)
+        if "restrict" in flags and named.kind == "ptr":       # `SP restrict p`, SP a typedef name of a pointer
+            named = RestrictPtr(**vars(named))
         if named.kind == "struct":
             if flags & {"attribute", "type-attribute"}:
                 flags.add("unnamed-attribute")        # refused where the struct is an unnamed member
