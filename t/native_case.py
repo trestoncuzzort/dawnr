@@ -578,7 +578,13 @@ def local_compiler_identity(compiler: str, root: Path, timeout: float = 30) -> d
 LINE_MARKER = re.compile(r'^#\s+(\d+)\s+"((?:[^"\\]|\\.)*)"((?:\s+\d+)*)\s*$')
 DIRECTIVE_RECORD = re.compile(r"^\s*(?:#|%:)\s*([A-Za-z_][A-Za-z0-9_]*)\b")
 NUMERIC_RECORD = re.compile(r"^\s*(?:#|%:)\s*\d")
-ESCAPED_NEWLINE = re.compile(r"\\[ \t]*\r?\n")
+# GCC joins a line to the next over any of these after the backslash (`is_nvspace` in its libcpp/lex.cc).
+ESCAPED_NEWLINE = re.compile(r"\\[ \t\f\v\0]*\r?\n")
+# A raw string with any other delimiter is an error to GCC, in skipped text too.
+RAW_STRING = re.compile(r'(?<![\w$])(?:u8|[uUL])?R"[^ ()\\\t\v\f\n]{0,16}\(')
+TRIGRAPH = re.compile(r"\?\?([=/'()!<>-])")
+TRIGRAPHS = dict(zip("=/'()!<>-", "#\\^[]|{}~"))
+PRAGMA_OPERATOR = re.compile(r'_Pragma\s*\(\s*(?:u8|[uUL])?"((?:[^"\\]|\\.)*)"\s*\)')
 ALLOWED_CANDIDATE_DIRECTIVES = {
     "if", "ifdef", "ifndef", "elif", "elifdef", "elifndef", "else", "endif", "define", "undef",
 }
@@ -657,11 +663,18 @@ def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]
     candidate wrote comes back as text to be judged, and the only markers left are the ones GCC adds for long gaps.
     The copy is named from the candidate's SHA-256 and ends with an identifier the candidate cannot contain. A
     marker that names another file, moves the count backward, or leaves the identifier off its line is refused.
+    GCC leaves the lines of a raw string apart, so a joined copy would end one elsewhere: a text with both is refused.
+    GNU C11 reads no trigraph, and a text that has one is held to the rule in the reading that does as well.
     The `trusted` part of a linked file may also include headers and use the pragmas a declaration needs.
     """
+    replaced = TRIGRAPH.sub(lambda match: TRIGRAPHS[match.group(1)], text)
+    if replaced != text:
+        audit_candidate_directives(flags, root, env, replaced, trusted)
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     audited = f"audit-{digest[:24]}.c"
-    joined = ESCAPED_NEWLINE.sub("", text.removeprefix("\ufeff"))
+    joined, splices = ESCAPED_NEWLINE.subn("", text.removeprefix("\ufeff"))
+    if splices and RAW_STRING.search(joined):
+        raise ValueError("candidate preprocessing control is unsupported: raw string in a text with joined lines")
     identifier, salt = f"DAWNR_AUDIT_END_{digest[:24]}", 0
     while identifier in joined:
         salt += 1
@@ -691,7 +704,8 @@ def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]
             next_line += 1
             continue
         if directive and directive.group(1) not in ALLOWED_CANDIDATE_DIRECTIVES:
-            raise ValueError(f"candidate preprocessing control is unsupported: {directive.group(1)}")
+            name = " ".join(re.sub(r"^\s*(?:#|%:)", "", line).split())[:80] if directive.group(1) == "pragma" else directive.group(1)
+            raise ValueError(f"candidate preprocessing control is unsupported: {name}")
         if NUMERIC_RECORD.match(line):
             raise ValueError("candidate preprocessing control is unsupported: line")
         if line.strip() == identifier:
@@ -701,6 +715,53 @@ def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]
         next_line += 1
     if not found:
         raise ValueError("candidate preprocessing control is unsupported: line")
+
+
+def refuse_pragma_operators(flags: list[str], root: Path, env: dict[str, str], before: str, trusted: bool = False) -> None:
+    """Refuse every pragma the candidate has GCC run through `_Pragma`, whether or not GCC writes a line for it.
+
+    GCC runs `once`, `push_macro`, `GCC system_header` and others itself and leaves no record of them in any mode. `_Pragma`
+    is a built-in macro, though, and here it is defined as itself. A macro is not expanded inside its own expansion (C11
+    6.10.3.4), so each operator the real run would execute stays in the output as text, at the place where it would have
+    run, after every macro, paste and conditional. `#ifdef`, `#` and `##` see the same word as in the real run. Up to the
+    first operator the two runs are the same, so nothing one does can hide it, and any is refused.
+    `before` is the unit up to the candidate. For a linked file the definition stands before its `trusted` part, which may
+    use the pragmas a declaration needs and no other.
+    """
+    keep, trusted_include = "#define _Pragma _Pragma\n", '#include "prelude.h"\n'
+    (root / "pragma-kept.c").write_text(before + (keep + trusted_include if trusted else trusted_include + keep) + '#include "candidate.c"\n')
+    try:
+        kept = subprocess.run([*flags, "-E", "pragma-kept.c"], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("candidate pragma audit timed out") from error
+    for file in ("prelude.h", "candidate.c") if trusted else ("candidate.c",):
+        text = attributed_text(kept.stdout, file)
+        if file == "prelude.h":
+            text = PRAGMA_OPERATOR.sub(lambda match: "" if LINKED_PRAGMA.match(f"#pragma {destringized(match.group(1))}") else match.group(), text)
+        # the bare word, inside quotes too: a quote GCC left open on one line may close on another in its output
+        if "_Pragma" in text:
+            named = PRAGMA_OPERATOR.match(text, text.index("_Pragma"))
+            name = " ".join(destringized(named.group(1)).split())[:80] if named else "that _Pragma names"
+            raise ValueError(f"candidate preprocessing control is unsupported: pragma {name}")
+    if kept.returncode:
+        raise ValueError(f"candidate preprocessing failed: {kept.stderr[:800]}")
+
+
+def destringized(operand: str) -> str:
+    """The pragma a `_Pragma` operand spells (C11 6.10.9)."""
+    return re.sub(r'\\(["\\])', r"\1", operand)
+
+
+def attributed_text(output: str, file: str) -> str:
+    """The lines GCC attributes to `file`, by its line markers, and nothing when it never entered the file."""
+    current, body = False, []
+    for line in source_lines(output):
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            current = Path(marker_name(marker)).name == file
+        elif current:
+            body.append(line)
+    return "\n".join(body)
 
 
 def gcc_poisoned_identifiers(source: Path, tag: str, flags: list[str], root: Path, env: dict[str, str]) -> set[str]:
@@ -1265,6 +1326,7 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
         audit_candidate_directives(compiler_common, root, env, prelude, trusted=True)   # nothing there may call itself another file or a system header
     for name, configuration in configurations.items():
         compiler_flags = [*compiler_common, *configuration]
+        refuse_pragma_operators(compiler_flags, root, env, prefix, trusted=not allocator)
         output, deps = root / f"{name}.i", root / f"{name}.d"
         try:
             done = subprocess.run([*common, *configuration, "-MF", deps.name, "-o", output.name, "unit.c"], cwd=root,
