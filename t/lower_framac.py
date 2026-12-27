@@ -4848,7 +4848,11 @@ def defs(e: dict, ctx: Ctx):
         # "bound variable in of_term" (measured 2026-09-02, with and
         # without the rename); that lands as TOOL_ERROR, which is ok=False
         # and never evidence, so the witness still cannot score VERIFIED.
-        fresh = q["var"] + "_d"
+        # Nor may it be a name the clause or its surroundings use: with a parameter `k_d` the bounds of k would be
+        # read against the binder itself, `0 <= k_d && k_d < k_d`, and the obligation would hold of nothing.
+        fresh, used = q["var"] + "_d", t_names._collect_names(q) | set(ctx.env)
+        while fresh in used:
+            fresh += "_d"
         c2 = ctx.bind(fresh, "int")
         db = defs(subst(q["body"], {q["var"]: {"var": fresh}}), c2)
         rng = (f"({term(q['lo'], ctx)}) <= {fresh} "

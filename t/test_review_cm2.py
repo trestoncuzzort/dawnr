@@ -440,7 +440,6 @@ def test_a_local_named_like_the_temporary_of_the_verus_lowering():
     assert len(re.findall(r"\blet (?:mut )?t_tmp0\b", text)) <= 1, text
 
 
-@pytest.mark.xfail(strict=True, reason="the Frama-C text binds k_d in the definedness of a clause that names a C k_d")
 def test_a_parameter_named_like_the_definedness_binder_of_the_framac_lowering():
     """The clause reads s[k] for every k < k_d, past the array when n < k_d. The obligation that it does not is written
     `\\forall integer k_d; 0 <= k_d && k_d < k_d ==> ...`, which holds of nothing."""
