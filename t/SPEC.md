@@ -279,7 +279,9 @@ undefined, and the definedness rules above say who must guard it.
 
 Scope rule (v0 had it implicitly): `requires` sees params; `ensures` sees
 params and returns; body expressions see params, returns, and locals declared
-above them; invariants see all of those.
+above them; invariants see all of those. Two parameters of a task or of a spec
+function never share a name, and neither do two spec functions
+(`name-twice`).
 
 ### Gate 2: loops + invariants
 
@@ -768,8 +770,11 @@ each with the definedness of its arguments only:
 
 - `split(s)` : seq -> seq<seq>, Python's `s.split()`: runs of whitespace
   separate, leading and trailing whitespace is dropped, no row is empty;
-  `split("") == []`. Measured 2026-09-11 (`test_strlib.py`'s parity test):
-  "whitespace" is the 10 ASCII code points Python's own `str.isspace()`
+  `split("") == []`. Whitespace is ASCII only, by name, here and in every
+  member below (`strip`, `isspace`): Python's `str.isspace()` also holds for
+  19 code points outside ASCII (133 and 160 among them), which separate
+  nothing in t. Measured 2026-09-11 (`test_strlib.py`'s parity test):
+  it is the 10 ASCII code points Python's own `str.isspace()`
   holds for, 9-13 and 28-32 (FS/GS/RS/US alongside tab/LF/VT/FF/CR/space),
   not the 6-point guess an earlier draft of this line named; a `chr()`-
   free interpreter still has to enumerate them, since it never calls

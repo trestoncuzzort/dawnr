@@ -982,8 +982,9 @@ def chat(host: str, model: str, messages: list[dict], options: dict, timeout: fl
             body["min_p"] = 0.0
         req = urllib.request.Request(base.rstrip("/") + "/chat/completions",
                                      data=json.dumps(body).encode("utf-8"),
-                                     headers={"Content-Type": "application/json",
-                                              "Authorization": "Bearer " + os.environ.get("T_API_KEY", "none")})
+                                     headers={"Content-Type": "application/json"})
+        # not repeated when the server answers with a redirect: urllib sends a request's other headers on to any host
+        req.add_unredirected_header("Authorization", "Bearer " + os.environ.get("T_API_KEY", "none"))
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             d = json.loads(resp.read().decode("utf-8"))
         ch = (d.get("choices") or [{}])[0]

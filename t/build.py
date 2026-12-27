@@ -34,6 +34,7 @@ sys.path.insert(0, str(HERE))
 
 import harness  # noqa: E402
 import interp  # noqa: E402
+import names  # noqa: E402
 import tasks_io  # noqa: E402
 import tlib  # noqa: E402
 from verifiers.discover import find  # noqa: E402
@@ -114,13 +115,15 @@ def c_program(task: dict, ref, pts, wide: bool = False) -> tuple[str, list]:
         raise Unsupported("no C function in the lowering")
     name = fn.group(1)
     cparams = [x.strip().rsplit(None, 1)[-1].lstrip("*") for x in fn.group(2).split(",") if x.strip()]
-    # the names pass renames a C keyword (`char` -> `t_char`) and says so in a comment: read C names back as t's
-    back = {}
+    # the names pass renames a C keyword (`char` -> `t_char`) and says so in a comment: read C names back as t's. A word
+    # Frama-C's ban matches is respelled in that comment (`axiom` as `a_xiom`)
+    back, said = {}, {names.respelled(n, "framac"): n for n in names._declared_names(task, task["body"])}
     m = re.search(r"t renames:\s*([^\n*]*)", src)
     if m:
         for pair in m.group(1).split(","):
             if "->" in pair:
                 old_n, new_n = (x.strip() for x in pair.split("->"))
+                old_n = said.get(old_n, old_n)
                 back[new_n] = old_n
                 back[new_n + "_n"] = old_n + "_n"
     rt, rname = task["returns"][0]["type"], task["returns"][0]["name"]

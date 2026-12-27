@@ -2127,7 +2127,7 @@ def _rename_reserved_map(task: dict, body: list, own: frozenset | set = frozense
     `lower()` can record it in the emitted source (NAMES, 2026-09-11,
     ROADMAP 13.2, `names.rename_comment`)."""
     work = task if body is task.get("body") else {**task, "body": body}
-    return names.sanitize(work, RESERVED | own, uppercase_ok=False)
+    return names.sanitize(work, RESERVED, uppercase_ok=False, kernel="fstar", clash=own)
 
 
 def _noting(render):
@@ -6782,7 +6782,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
-    own = names.like_invented(task, body, "fstar")
+    own = names.clashes(task, "fstar", body)
     from return_flow import require_assigned_return
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
@@ -6972,7 +6972,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
             cert = _certificate(cx, task, body, witness, mapping=renames, r_task=r_task)
         if cert is not None:
             parts.append(cert)
-    rc = names.rename_comment(renames)
+    rc = names.rename_comment(renames, "fstar")
     if rc:
         parts.append(f"// {rc}")
     parts[comp_slot:comp_slot] = _comp_defs_f()

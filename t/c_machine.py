@@ -1126,6 +1126,97 @@ def split(toks: list):
         i = j + 1
 
 
+# Words whose parentheses hold no part of the declarator beside them, and the digraphs, which the scanner splits.
+ASIDE = {"__attribute__", "__attribute", "asm", "__asm", "__asm__", "typeof", "__typeof__", "__typeof",
+         "typeof_unqual", "_Atomic", "_Alignas", "alignas", "_BitInt", "_Static_assert", "static_assert"}
+DIGRAPHS = {("<", "%"): "{", ("%", ">"): "}", ("<", ":"): "[", (":", ">"): "]"}
+
+
+def closing(words: list, i: int) -> int:
+    """The index of the bracket that closes the one at words[i], or the last index."""
+    depth = 0
+    for j in range(i, len(words)):
+        depth += (words[j] in ("(", "[", "{")) - (words[j] in (")", "]", "}"))
+        if depth == 0:
+            return j
+    return len(words) - 1
+
+
+def own_symbols(toks: list, names) -> set:
+    """Those of `names` that the tokens of a file define at file scope: as a function, as a variable, or as a second
+    name of something else. A call the compiler makes up reaches whatever has the name in the assembler, so this asks
+    for the declared name alone and reads every declarator, the ones CProgram skips too: a name in parentheses, a
+    typeof, old-style parameters. A prototype, an `extern` variable, a typedef, a tag, a member, a parameter and
+    anything inside a body define no such symbol."""
+    code: list = []
+    for t in toks:
+        if t.kind != "annot":
+            pair = DIGRAPHS.get((code[-1], t.text)) if code else None
+            code[len(code) - bool(pair):] = [pair or t.text]
+    if not set(names) & set(code):
+        return set()
+    words, second, i = [], [], 0          # without attributes, typeof and array sizes; where an alias was named
+    while i < len(code):
+        group = i + (code[i] in ASIDE)
+        if group < len(code) and code[group] == ("(" if group > i else "["):
+            end = closing(code, group)
+            if (ALIASES | {"ifunc", "__ifunc__"}) & set(code[i:end]):         # a symbol with no body beside it
+                second.append(len(words))
+            i = end + 1
+        else:
+            words.append(code[i])
+            i += 1
+    found, head, start, i = set(), [], 0, 0             # head: the declaration so far, `{}` for a list of members
+    while i < len(words):
+        end = closing(words, i) if words[i] in ("(", "{") else i
+        if words[i] == "{":
+            tag = max((k for k, w in enumerate(head) if w in ("struct", "union", "enum")), default=len(head))
+            if "=" in head or tag < len(head) and all(w == ":" or w.isidentifier() for w in head[tag:]):
+                head.append("{}")
+            else:                                       # a function's body; an old-style one has no head left
+                found |= declared_symbols(head, True, names)
+                head, start = [], end + 1
+        elif words[i] == ";":
+            alias = any(start <= k <= i for k in second)
+            found |= declared_symbols(head, alias, names)
+            head, start = [], i + 1
+        else:
+            head += words[i:end + 1]
+        i = end + 1
+    return found
+
+
+def declared_symbols(head: list, defined: bool, names) -> set:
+    """own_symbols for one declaration, from its words; `defined` says that it has a body or an alias attribute."""
+    found = set()
+    for k, name in enumerate(head):
+        if name not in names or "typedef" in head or k and head[k - 1] in ("struct", "union", "enum"):
+            continue
+        initializer, around = False, []                 # around: the parentheses open at the name
+        for j, w in enumerate(head[:k]):
+            if w == "(":
+                around.append(j)
+            elif w == ")" and around:
+                around.pop()
+            elif not around and w in ("=", ","):
+                initializer = w == "="
+        # parentheses of a declarator begin with `*`, `(` or the name; those of a parameter list with a type
+        if initializer or any(head[j + 1] not in ("*", "^", "(") and j + 1 != k for j in around):
+            continue
+        a, b = k - 1, k + 1
+        while a >= 0 and head[a] == "(" and head[b:b + 1] == [")"]:
+            a, b = a - 1, b + 1
+        if head[b:b + 1] == ["("]:                      # a function; a word after its parameters declares one of them
+            while b < len(head) and head[b] in ("(", ")"):
+                b = closing(head, b) + 1 if head[b] == "(" else b + 1
+            mine = b < len(head) and head[b].isidentifier()
+        else:                                           # a variable
+            mine = "extern" not in head or "=" in head
+        if mine or defined:
+            found.add(name)
+    return found
+
+
 class CProgram(Program):
     """The declarations of one preprocessed file, as far as one function needs them: its own declarations and
     contracts, the types, the constant globals and the logic definitions. lift_acsl's statement parser reads the
@@ -1437,6 +1528,10 @@ class CProgram(Program):
             if any(t.kind == "id" and t.text == name for t in code):
                 return True
         return False
+
+    def own_symbols(self, names) -> set:
+        """Those of `names` that this file gives a symbol of its own, however the reader took the declaration."""
+        return own_symbols([t for item in self.items for t in ([item] if isinstance(item, Tok) else item)], names)
 
     def has_body(self, name: str) -> bool:
         return any(d.parts[4] is not None for d in self.found.get(name, []))
@@ -5314,8 +5409,8 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
         # after the function's own checks, so their reasons stand; a function that translates is checked here
         mentions(prog.items, function, prog.typedefs, [d.toks for d in prog.declarations])
         own = [d.parts[3] for name in (function, *machine.unit.done) for d in prog.found[name]]
-        for name in IMPLIED_CALLS:
-            if prog.has_body(name) and may_imply_call(machine.unit.c_bodies):
+        if may_imply_call(machine.unit.c_bodies):
+            for name in sorted(prog.own_symbols(IMPLIED_CALLS)):
                 raise Refused("builtin-name", f"the compiler may call {name} for a loop or for memory accesses, and "
                                               "the file defines it")
         for name in machine.unit.done:

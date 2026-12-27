@@ -362,6 +362,8 @@ def ck(e, env, funs, fuel):
     if o == "fill":
         # seq(n, v): DEFINED IFF n >= 0.
         n, v = vs
+        if n > 1 << 16:                     # interp.MAX_SEQ
+            raise CkBudget("seq length cap")
         return (v,) * n if n >= 0 else UNDEF
     if o == "seq":
         # SPEC.md "Sequences: literals, concatenation, slices" (2026-09-09):
