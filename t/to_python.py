@@ -1057,8 +1057,11 @@ def _shape(v, kinds: tuple[str, ...]):
     return tuple(inner) if kinds and kinds[0] == "tuple" else inner
 
 
-def _t_value_to_py(v, kind: str):
-    """An interpreter value as the question's own Python writes it (the boundary's form)."""
+def _t_value_to_py(v, kind: str, native: bool = False):
+    """An interpreter value as the question's own Python writes it (the boundary's form). With `native`, a map or a
+    product that no form carries (one with a float in it) is written as the dict or the tuple the translation takes.
+    `check` below asks for that. The probe archive (verify_probes) does not: it declines a value whose Python
+    spelling the question has not shown, and must go on declining it."""
     if kind.startswith("form:"):
         return _t_out(_native(v), json.loads(kind[5:]))
     if kind == "str":
@@ -1074,11 +1077,11 @@ def _t_value_to_py(v, kind: str):
     if kind.startswith("shape:"):
         return _shape(v, tuple(kind[6:].split(",")))
     if isinstance(v, interp.Pair):
-        return (_t_value_to_py(v.a, "value"), _t_value_to_py(v.b, "value"))
+        return (_t_value_to_py(v.a, "value", native), _t_value_to_py(v.b, "value", native))
     if isinstance(v, tuple):
-        return [_t_value_to_py(x, "value") for x in v]     # an "array" too: the caller's list
-    if isinstance(v, (interp.MapV, interp.Tup)):
-        return _native(v)                                  # a dict or a tuple, of a type no form carries (a float in it)
+        return [_t_value_to_py(x, "value", native) for x in v]     # an "array" too: the caller's list
+    if native and isinstance(v, (interp.MapV, interp.Tup)):
+        return _native(v)
     return v
 
 
@@ -1273,22 +1276,22 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
             return
         if refusal and len(refusals) < outside:
             try:
-                refusals.append(f"assert _t_refuses({fn}, *{[_t_value_to_py(env[p], k) for (p, _t), k in zip(names, ins)]!r})")
+                refusals.append(f"assert _t_refuses({fn}, *{[_t_value_to_py(env[p], k, True) for (p, _t), k in zip(names, ins)]!r})")
             except (ValueError, TypeError, OverflowError):
                 pass
         if refusal or got is None:
             return
         try:
-            args = [_t_value_to_py(env[p], k) for (p, _t), k in zip(names, ins)]
+            args = [_t_value_to_py(env[p], k, True) for (p, _t), k in zip(names, ins)]
             checked = typed_values.runtime_value(got, task["returns"][0]["type"], typed_values.datatypes_of(task))
-            want = _t_value_to_py(checked, out)
+            want = _t_value_to_py(checked, out, True)
         except (ValueError, TypeError, OverflowError, typed_values.Unreadable):
             return                                            # not a value a Python caller could pass (a bad code point)
         mods = interp.heap_mods(task)
         if mods:
             # SPEC.md "Heap (v1)": the call's result and each modified list's contents afterwards
             idx = [i for i, (p, _t) in enumerate(names) if p in mods]
-            finals = [_t_value_to_py(heap[names[i][0]], "array") for i in idx]
+            finals = [_t_value_to_py(heap[names[i][0]], "array", True) for i in idx]
             asserts.append(f"assert _t_call_heap({fn}, {args!r}, {idx!r}) == ({want!r}, {finals!r})")
             strict.append(f"assert _t_same(_t_call_heap({fn}, {args!r}, {idx!r}), ({want!r}, {finals!r}))")
             return
