@@ -571,3 +571,15 @@ def test_an_upper_bound_in_a_pure_conjunction_still_cuts_the_window(tmp_path):
 def test_an_exact_length_inside_the_window_is_not_listed_twice(tmp_path):
     result = run(tmp_path, [item("buf_len == 10 || buf_len >= 9")], redraft=redrafted([]))
     assert "buf: lengths 9 to 14 explored" in result["note"]
+
+
+@pytest.mark.parametrize("drawn", [fake_sample("timeout", draws=None), fake_sample("resource_limit", draws=None), fake_sample("no_failure")])
+def test_a_native_run_that_does_not_end_holds_nothing(tmp_path, drawn):
+    def sample(*args, **options):
+        found = drawn(*args, **options)
+        return {**found, "jobs": {"execute": {"limit_exhausted": "cpu_time"}}}
+    result = run(tmp_path, sample=sample)
+    if result["sample"]["status"] == "no_failure":
+        assert result["outcome"] == "held_by_domain"
+    else:
+        assert result["outcome"] == "unknown_at_bound" and "disagree" in result["note"] and result["receipt"]["verdict"] == "complete"
