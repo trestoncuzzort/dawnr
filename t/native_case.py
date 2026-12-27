@@ -648,7 +648,7 @@ def source_lines(text: str) -> list[str]:
     return lines
 
 
-def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str], text: str) -> None:
+def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str], text: str, trusted: bool = False) -> None:
     """Ask GCC to retain candidate directives, then enforce the allowed complement and the line record GCC keeps.
 
     In this mode GCC keeps backslash-newlines as written and does not join them, so the audit copy joins them
@@ -657,6 +657,7 @@ def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]
     candidate wrote comes back as text to be judged, and the only markers left are the ones GCC adds for long gaps.
     The copy is named from the candidate's SHA-256 and ends with an identifier the candidate cannot contain. A
     marker that names another file, moves the count backward, or leaves the identifier off its line is refused.
+    The `trusted` part of a linked file may also include headers and use the pragmas a declaration needs.
     """
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     audited = f"audit-{digest[:24]}.c"
@@ -686,6 +687,9 @@ def audit_candidate_directives(flags: list[str], root: Path, env: dict[str, str]
             next_line = int(marker.group(1))
             continue
         directive = DIRECTIVE_RECORD.match(line)
+        if trusted and directive and (directive.group(1) == "include" or LINKED_PRAGMA.match(line)):
+            next_line += 1
+            continue
         if directive and directive.group(1) not in ALLOWED_CANDIDATE_DIRECTIVES:
             raise ValueError(f"candidate preprocessing control is unsupported: {directive.group(1)}")
         if NUMERIC_RECORD.match(line):
@@ -1094,18 +1098,22 @@ def harness_apart(output: str, apart: str) -> str:
 # What a declaration in a linked file's trusted part may carry besides: none of these names, places or runs anything.
 DECLARATION_ATTRIBUTES = ATTRIBUTES | frozenset("""packed aligned may_alias transparent_union noreturn const pure nonnull nothrow leaf
     malloc alloc_size alloc_align returns_nonnull sentinel format_arg""".split())
-LINKED_PRAGMA = re.compile(r"\s*#\s*pragma\s+(?:pack|GCC\s+diagnostic|STDC)\b")
+LINKED_PRAGMA = re.compile(r"\s*(?:#|%:)\s*pragma\s+(?:pack|GCC\s+diagnostic|STDC)\b")
 
 
 def check_linked_prelude(output: str) -> None:
     """The trusted part of a linked file holds its includes and types. It may not define a function, name anything of the gate's or the
     checker's, or give a symbol another name (an `asm` label, an alias, a pragma) or a time to run (a constructor)."""
-    lines, current = [], False
+    lines, whole, inside, current = [], [], False, False
     for line in source_lines(output):
         marker = LINE_MARKER.fullmatch(line)
         if marker:
-            current = Path(marker_name(marker)).name == "prelude.h" and "3" not in marker.group(3).split()
-        elif current and line.lstrip().startswith("#"):
+            inside = Path(marker_name(marker)).name == "prelude.h"
+            current = inside and "3" not in marker.group(3).split()
+            continue
+        if inside and not line.startswith("#"):
+            whole.append(line)   # a system header's macro may write an attribute here, but nothing may define a function
+        if current and line.lstrip().startswith("#"):
             if not LINKED_PRAGMA.match(line):
                 raise ValueError(f"its trusted part uses a pragma that is not allowed: {line.strip()[:60]}")
         elif current:
@@ -1118,7 +1126,7 @@ def check_linked_prelude(output: str) -> None:
             check_attributes(words[index + 1:group_end(words, index + 1)], False, DECLARATION_ATTRIBUTES)
         elif word == "[" and words[index + 1:index + 2] == ["["]:
             check_attributes(words[index:group_end(words, index)], True, DECLARATION_ATTRIBUTES)
-    for name in sorted(defined_functions(words)):
+    for name in sorted(defined_functions([text for line in whole for _, text in lexemes(line)])):
         raise ValueError(f"its trusted part defines a function: {name}")
 
 
@@ -1134,7 +1142,8 @@ def prepared_linked(entry: dict, data: bytes, machine: str, root: Path, compiler
     root.mkdir(parents=True, exist_ok=True)
     try:
         result = preprocess_pair("".join(lines[end:]), "".join(lines[:end]), machine, root, "", compiler_identity, stop_builtins, allocator=False)
-        check_linked_prelude(result["native"])
+        for configuration in ("checker", "native"):
+            check_linked_prelude(result[configuration])
         refuse_object_names(unit_words(result["native"]))
         if "harness" in defined_functions(unit_words(result["native"])):
             raise ValueError("it defines a function called harness, as the unit does")
@@ -1215,6 +1224,8 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
     env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
     env.update(LC_ALL="C", SOURCE_DATE_EPOCH="0")
     audit_candidate_directives(compiler_common, root, env, text)
+    if not allocator:
+        audit_candidate_directives(compiler_common, root, env, prelude, trusted=True)   # nothing there may call itself another file or a system header
     for name, configuration in configurations.items():
         compiler_flags = [*compiler_common, *configuration]
         output, deps = root / f"{name}.i", root / f"{name}.d"

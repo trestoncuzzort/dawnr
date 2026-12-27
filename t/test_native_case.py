@@ -1731,3 +1731,27 @@ def test_a_static_stop_of_the_unit_leaves_the_linked_files_guarded(tmp_path):
 def test_a_linked_callee_that_aborts_is_no_complete_case_beside_a_static_abort(tmp_path):
     receipt = cases.check(outer_case(tmp_path / "case", *STATIC_ABORT), "original", tmp_path / "out", cbmc=CBMC)
     assert receipt["verdict"] == "counterexample"
+
+
+TRUSTED = {
+    "checker_only": ("#ifdef __CPROVER__\nvoid abort(void) { }\n#else\nvoid abort(void);\n#endif\n" + ABORTS, 5),
+    "system_header_pragma": ("#pragma GCC system_header\nvoid abort(void) { }\n" + ABORTS, 2),
+    "system_header_marker": ('# 1 "prelude.h" 3\nvoid abort(void) { }\n' + ABORTS, 2),
+    # a real header is a file GCC did read, so its name alone does not give the line away
+    "real_header_marker": ('#include <string.h>\n# 1 "/usr/include/string.h" 3\nvoid abort(void) { }\n' + ABORTS, 3),
+    "real_header_static": ('#include <string.h>\n# 1 "/usr/include/string.h" 3\nstatic void abort(void) { }\n' + ABORTS, 3),
+    "line_directive": ('#include <string.h>\n#line 1 "/usr/include/string.h"\nvoid abort(void) { }\n' + ABORTS, 3),
+}
+
+
+@pytest.mark.parametrize("name", TRUSTED)
+def test_the_trusted_part_of_a_linked_file_defines_no_function_however_it_is_written(tmp_path, name):
+    text, end = TRUSTED[name]
+    with pytest.raises(ValueError, match="linked file src/inner.c"):
+        prepare(outer_case(tmp_path / "case", DECLARED, text, end, RAN))
+
+
+@real
+@pytest.mark.parametrize("name", TRUSTED)
+def test_a_trusted_part_that_replaces_a_stop_is_never_complete(tmp_path, name):
+    never_complete(outer_case(tmp_path / "case", DECLARED, *TRUSTED[name], RAN), tmp_path / "out")
