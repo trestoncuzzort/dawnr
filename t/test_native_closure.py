@@ -581,6 +581,99 @@ def test_a_path_is_followed_as_the_job_would_follow_it(tmp_path):
         assert "is unavailable" in follow(name), name
 
 
+ASKS_ONLY = """int table[4];
+#if __has_include("wide.h")
+#define LAST 8
+#else
+#define LAST 4
+#endif
+int at(int i)
+{
+	if (i < 0 || i >= LAST)
+		return 0;
+	return table[i];
+}
+"""
+
+
+@needs_native
+@pytest.mark.parametrize("action", ["expand", "preprocess", "load_unit"])
+def test_a_unit_that_only_asks_about_a_header_is_not_judged_on_another_text(tmp_path, action):
+    """The tree's at() reads past its table. The staged files lack wide.h, so the scan used to check i >= 4 and call at() complete."""
+    (tmp_path / "wide.h").write_text("\n")
+    source = tmp_path / "unit.c"
+    source.write_text(ASKS_ONLY)
+    with pytest.raises(ValueError, match=r"the staged text is not the tree's, from project/unit.c line 3: the tree gives '#define LAST 8'"):
+        getattr(scaffold, action)(source, [], [])
+
+
+@needs_native
+def test_a_question_the_staged_files_answer_as_the_tree_does_is_no_reason_to_refuse(tmp_path):
+    """No such header, a header that is then included, a system header, and an answer that changes nothing."""
+    (tmp_path / "wide.h").write_text("#define WIDE 1\n")
+    (tmp_path / "unused.h").write_text("\n")
+    source = tmp_path / "unit.c"
+    source.write_text('#if __has_include("none.h")\n#error none\n#endif\n#if __has_include("wide.h")\n#include "wide.h"\n#endif\n'
+                      '#if __has_include(<stdint.h>)\n#include <stdint.h>\n#endif\n#if __has_include("unused.h")\n#endif\n'
+                      "int width(void) { return WIDE; }\n")
+    assert "return 1" in scaffold.preprocess(source, [], [])
+
+
+@needs_native
+def test_include_next_asked_about_and_not_read_is_refused(tmp_path):
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir(), second.mkdir()
+    (first / "a.h").write_text('#if __has_include_next("a.h")\n#define NEXT 1\n#else\n#define NEXT 0\n#endif\n')
+    (second / "a.h").write_text("\n")
+    source = tmp_path / "unit.c"
+    source.write_text("#include <a.h>\nint next(void) { return NEXT; }\n")
+    with pytest.raises(ValueError, match="the staged text is not the tree's, from include-2/a.h|from project/first/a.h"):
+        scaffold.preprocess(source, [str(first), str(second)], [])
+
+
+@needs_native
+def test_what_a_macro_says_of_the_file_the_clock_or_the_count_is_the_same_in_both_jobs(tmp_path):
+    (tmp_path / "sub").mkdir()
+    header, source = tmp_path / "sub" / "a.h", tmp_path / "unit.c"
+    macros = "__FILE__ __BASE_FILE__ __DATE__ __TIME__ __TIMESTAMP__"
+    header.write_text(f"const char *h = {macros};\nint hc = __COUNTER__ + __INCLUDE_LEVEL__ + __LINE__;\n")
+    source.write_text(f'#include "sub/a.h"\nconst char *u = {macros};\nint uc = __COUNTER__ + __INCLUDE_LEVEL__ + __LINE__;\n')
+    for path in (header, source):
+        os.utime(path, (10 ** 9, 10 ** 9))   # 9 September 2001 in UTC
+    text = scaffold.expand(source, [], [])
+    assert '"project/sub/a.h" "project/unit.c" "Jan  1 1970" "00:00:00"' in text and text.count(" 2001\"") == 2
+    assert "int uc = 1 + 0 + 3" in text
+
+
+@needs_native
+def test_pragma_once_goes_by_the_times_the_files_have_in_the_tree(tmp_path):
+    """GCC takes two files of one time, size and content for one file, so a copy that loses its time can lose its text."""
+    (tmp_path / "sub").mkdir()
+    twins = tmp_path / "a.h", tmp_path / "sub" / "a.h"
+    for path, seconds in zip(twins, (10 ** 9, 10 ** 9 + 5)):
+        path.write_text("#pragma once\nextern int twin;\n")
+        os.utime(path, (seconds, seconds))
+    source = tmp_path / "unit.c"
+    source.write_text('#include "a.h"\n#include "sub/a.h"\nint end;\n')
+    assert scaffold.expand(source, [], []).count("extern int twin;") == 2
+
+
+@needs_native
+def test_bytes_that_are_not_ascii_and_dos_line_ends_compare_equal(tmp_path):
+    (tmp_path / "latin.h").write_bytes(b'static const char l[] = "\xe9\xe8";\r\n')
+    source = tmp_path / "unit.c"
+    source.write_bytes('#include "latin.h"\r\nstatic const char u[] = "\u00e9\u2028\x0c#include <x>";\r\nint end;\r\n'.encode())
+    assert "#include <x>" in scaffold.expand(source, [], [])
+
+
+def test_the_first_difference_is_named_by_file_and_line():
+    tree = '# 0 "project/unit.c"\n# 1 "project/unit.c"\nint a;\nint b;\n'
+    scaffold.refuse_another_text(tree, tree)
+    for staged, line in ((tree.replace("int b", "int c"), 2), (tree[:-7], 2), (tree + "int d;\n", 3), (tree.replace("int a;\n", ""), 1)):
+        with pytest.raises(ValueError, match=f"from project/unit.c line {line}:"):
+            scaffold.refuse_another_text(tree, staged)
+
+
 @needs_native
 def test_a_used_header_below_a_directory_link_is_staged_as_a_regular_input(tmp_path):
     project = tmp_path / "project"
