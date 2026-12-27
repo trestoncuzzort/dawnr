@@ -71,6 +71,32 @@ def test_the_names_the_lifter_gives_keep_their_spelling():
     assert re.search(WORD.format("t_v2"), lowered(task, "dafny"))
 
 
+def test_a_reserved_word_is_not_renamed_to_a_name_the_lowering_writes():
+    """`sort` is reserved for Lean, whose text defines t_sort: the renaming itself made the two meet."""
+    task = {"t": 1, "name": "f", "params": [{"name": "sort", "type": "seq"}], "returns": [{"name": "r", "type": "seq"}],
+            "ensures": [{"op": "==", "args": [{"var": "r"}, {"op": "sort", "args": [{"var": "sort"}]}]}],
+            "requires": [], "body": [{"assign": ["r", {"op": "sort", "args": [{"var": "sort"}]}]}]}
+    text = lowered(task, "lean")
+    assert "(t_sort t_t_sort)" in text and "(t_sort t_sort)" not in text
+
+
+@pytest.mark.parametrize("kernel", sorted(set(KERNELS) - {"rocq"}))
+def test_no_renaming_of_a_reserved_word_meets_the_lowerings_own_text(kernel):
+    """Every reserved word as a parameter, and every name the lowering writes. Rocq's renaming has a prefix of its own."""
+    module = __import__(f"lower_{kernel}")
+    fold = str.lower if kernel == "spark" else str
+    made = names.written(kernel)
+    assert {"t_pow", "t_gcd"} <= made and not any(re.fullmatch(r"t_v\d*", n) for n in made)
+    reserved = names.KEYWORDS[kernel] | getattr(module, "RESERVED", frozenset())
+    task = json.loads(json.dumps(tasks_io.load_task(HERE / "tasks" / "clamp.t")))
+    task["params"] = [{"name": w, "type": "int"} for w in sorted(reserved | {n for n in made if n.isidentifier()})]
+    own = names.like_invented(task, task["body"], kernel)
+    _, renames = names.sanitize(task, reserved | own, True, check_task_name=False, kernel=kernel)
+    assert {fold(p["name"]) for p in task["params"]} >= made
+    assert not {fold(new) for new in renames.values()} & made
+    assert not {fold(p["name"]) for p in task["params"] if p["name"] not in renames} & made
+
+
 def test_a_twin_is_renamed_with_its_task():
     task = renamed("count_matches", "i", "t_tmp0")
     twin = json.loads(json.dumps(task["body"]).replace('{"int": 1}', '{"int": 2}'))

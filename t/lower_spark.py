@@ -7243,7 +7243,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     orig_task, orig_body = task, body
     twin_body = body if body is not task.get("body") else None
     task, renames = t_names.sanitize(task, t_names.KEYWORDS["spark"] | RESERVED | own,
-                                     uppercase_ok=True, check_task_name=False)
+                                     uppercase_ok=True, kernel="spark", check_task_name=False)
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]

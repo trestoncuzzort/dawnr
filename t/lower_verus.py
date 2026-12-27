@@ -7625,7 +7625,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     # (`names.remap_witness`) -- see that function's own docstring.
     twin_body = body if body is not task.get("body") else None
     task, renames = names.sanitize(task, names.KEYWORDS["verus"] | own,
-                                    uppercase_ok=True)
+                                    uppercase_ok=True, kernel="verus")
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = names.rename_body(twin_body, renames) if twin_body is not None else task["body"]

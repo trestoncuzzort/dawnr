@@ -2127,7 +2127,7 @@ def _rename_reserved_map(task: dict, body: list, own: frozenset | set = frozense
     `lower()` can record it in the emitted source (NAMES, 2026-09-11,
     ROADMAP 13.2, `names.rename_comment`)."""
     work = task if body is task.get("body") else {**task, "body": body}
-    return names.sanitize(work, RESERVED | own, uppercase_ok=False)
+    return names.sanitize(work, RESERVED | own, uppercase_ok=False, kernel="fstar")
 
 
 def _noting(render):

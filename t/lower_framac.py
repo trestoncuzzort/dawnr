@@ -12532,7 +12532,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     twin_body = body if body is not task.get("body") else None
     if _unit is None:
         task, renames = t_names.sanitize(task, t_names.KEYWORDS["framac"] | own,
-                                         uppercase_ok=True)
+                                         uppercase_ok=True, kernel="framac")
     else:
         renames = {}                   # the enclosing task's, already done
     # the twin body renamed under the same mapping, kept a separate
