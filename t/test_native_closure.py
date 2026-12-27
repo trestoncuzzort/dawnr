@@ -1319,3 +1319,107 @@ def test_a_service_without_a_session_finds_its_user_manager(monkeypatch):
     assert "XDG_RUNTIME_DIR" not in native_run.session_environment()
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/kept")
     assert native_run.session_environment()["XDG_RUNTIME_DIR"] == "/kept"
+
+
+# The pragmas GCC 13 registers with a handler of its own (`_cpp_init_internal_pragmas` in libcpp/directives.cc). It runs them while
+# preprocessing and writes nothing for them. Only the tests list them: the gate refuses every pragma.
+CONSUMED_PRAGMAS = {
+    "once": "once", "push_macro": 'push_macro("X")', "pop_macro": 'pop_macro("X")', "system_header": "GCC system_header",
+    "warning": 'GCC warning "w"', "error": 'GCC error "w"', "dependency": 'GCC dependency "candidate.c"', "poison": "GCC poison unused_name",
+}
+PLAIN = "int f(void) { return 0; }\n"
+
+
+def operator(pragma: str) -> str:
+    """The `_Pragma` operator that runs a pragma."""
+    return '_Pragma("' + pragma.replace("\\", "\\\\").replace('"', '\\"') + '")'
+
+
+PRAGMA_SPELLINGS = {
+    "directive": lambda pragma: f"#pragma {pragma}\n",
+    "digraph": lambda pragma: f"%:pragma {pragma}\n",
+    "spliced_directive": lambda pragma: f"#pra\\\ngma \\\n{pragma}\n",
+    "operator": lambda pragma: operator(pragma) + "\n",
+    "operator_in_a_macro": lambda pragma: f"#define RUN {operator(pragma)}\nRUN\n",
+    "operator_from_an_argument": lambda pragma: f"#define RUN(...) _Pragma(#__VA_ARGS__)\nRUN({pragma})\n",
+    "pasted_operator": lambda pragma: f"#define CAT(a, b) a##b\nCAT(_Pra, gma){operator(pragma).removeprefix('_Pragma')}\n",
+    "spliced_operator": lambda pragma: "_Pra\\\ngma\\\n" + operator(pragma).removeprefix("_Pragma") + "\n",
+    "operator_across_lines": lambda pragma: "_Pragma\n(\n" + operator(pragma).removeprefix("_Pragma(") + "\n",
+    "wide_operand": lambda pragma: operator(pragma).replace("(", "(L", 1) + "\n",
+}
+
+
+@pytest.mark.parametrize("spelling", PRAGMA_SPELLINGS)
+@pytest.mark.parametrize("name", CONSUMED_PRAGMAS)
+@needs_native
+def test_a_pragma_gcc_consumes_is_refused_by_name(name, spelling, tmp_path):
+    pragma = CONSUMED_PRAGMAS[name]
+    candidate = "#define X 1\n" + PRAGMA_SPELLINGS[spelling](pragma) + PLAIN
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: pragma " + re.escape(pragma)):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+PRAGMA_DODGES = {
+    # Expanded on its own, an argument keeps its `_Pragma` unread, so a paste sees the word itself. A record that put another
+    # name in its place would paste something else here and lose the operator.
+    "word_pasted_after_expansion": ('#define SECOND_(a, b, ...) b\n#define SECOND(...) SECOND_(__VA_ARGS__)\n#define CAT_(a, b) a##b\n'
+                                    '#define CAT(a, b) CAT_(a, b)\n#define _Pragmax ~, _Pragma("once")\nSECOND(CAT(_Pragma, x), )\n' + PLAIN),
+    "asked_with_ifdef": '#ifdef _Pragma\n_Pragma("once")\n#endif\n' + PLAIN,
+    "inside_a_body": 'int f(void) { _Pragma("once") return 0; }\n',
+    "between_quotes": "#define SAME(x) x\nint c = SAME('\n _Pragma(\"once\") '\n);\n" + PLAIN,
+    # GCC joins lines over any white space after the backslash, a form feed included.
+    "comment_joined_over_form_feeds": "/\\\f\n* text *\\\f\n/ #pragma once\n" + PLAIN,
+    "comment_joined_over_vertical_tabs": "/\\\v\n* text *\\\v\n/ #pragma once\n" + PLAIN,
+    # GCC does not join lines inside a raw string. With them joined this one ends early and a comment opens.
+    "raw_string_with_a_joined_line": '#define TEXT R"x()x\\\n" /* )x"\n#pragma once\n/* */\n' + PLAIN,
+    "prefixed_raw_string_with_a_joined_line": '#define TEXT u8R"x()x\\\n" /* )x"\n#pragma once\n/* */\n' + PLAIN,
+    "trigraph_hash": "??=pragma once\n" + PLAIN,
+    "trigraph_hash_and_splice": "??=pra??/\ngma once\n" + PLAIN,
+}
+
+
+@pytest.mark.parametrize("candidate", list(PRAGMA_DODGES.values()), ids=list(PRAGMA_DODGES))
+@needs_native
+def test_a_consumed_pragma_cannot_be_hidden(candidate, tmp_path):
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: (?:pragma once|raw string)"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_no_directive_hides_behind_a_raw_string_with_a_joined_line(tmp_path):
+    candidate = '#define TEXT R"x()x\\\n" /* )x"\n#include <limits.h>\n/* */\n' + PLAIN
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: raw string"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_a_trusted_macro_does_not_run_a_pragma_for_the_candidate(tmp_path):
+    prelude = '#define RUN _Pragma("GCC system_header")\n'
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: pragma GCC system_header"):
+        cases.frozen_definitions("RUN\n" + PLAIN, prelude, "LP64", tmp_path, "")
+
+
+PRAGMAS_NOT_RUN = {
+    "inactive_operator": ("", '#if 0\n_Pragma("once")\n#endif\n' + PLAIN),
+    "macro_nobody_uses": ("", '#define RUN _Pragma("once")\n' + PLAIN),
+    "argument_thrown_away": ("", '#define NONE(x)\n#define DROP(x) NONE(x)\nDROP(_Pragma("once"))\n' + PLAIN),
+    "comment": ("", '/* _Pragma("once") */ // #pragma once\n' + PLAIN),
+    "trusted_prelude": ('#define X 1\n_Pragma("push_macro(\\"X\\")")\n#undef X\n#pragma pop_macro("X")\n', "int f(void) { return X; }\n"),
+    "trigraph_in_a_string": ("", 'const char *text = "what??=";\n' + PLAIN),
+    "string_that_ends_in_r": ("", '#define VALUE 1 \\\n + 2\nconst char *text = "mode=R" " (x)";\n' + PLAIN),
+    "raw_string_on_one_line": ("", '#define TEXT R"x(a)x"\n' + PLAIN),
+    "form_feed_after_a_backslash": ("", "#define VALUE 1 \\\f\n + 2\nint f(void) { return VALUE; }\n"),
+}
+
+
+@pytest.mark.parametrize("prelude, candidate", list(PRAGMAS_NOT_RUN.values()), ids=list(PRAGMAS_NOT_RUN))
+@needs_native
+def test_a_pragma_gcc_does_not_run_for_the_candidate_is_no_control(prelude, candidate, tmp_path):
+    checker, native_unit = cases.frozen_definitions(candidate, prelude, "LP64", tmp_path, "")
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native_unit)
+
+
+@needs_native
+def test_an_inactive_pragma_directive_is_refused_like_every_inactive_directive(tmp_path):
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: pragma once"):
+        cases.frozen_definitions("#if 0\n#pragma once\n#endif\n" + PLAIN, "", "LP64", tmp_path, "")
