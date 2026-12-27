@@ -52,7 +52,9 @@ What the audit distinguishes, all MEASURED on this install:
     also a definite defect: it is the one high without a countermodel that
     still rules REFUTED.
 
-Hence: REFUTED needs severity "high" (plus a cntexmp for a prover check);
+Hence: REFUTED needs severity "high" (plus a cntexmp for a prover check, in
+F or in a function that states a contract: a spec function states none, and
+its counterexample may be an input the task never passes, _states_nothing);
 "limit" is TIMEOUT; everything else unproved is UNPROVED. See
 _classify_unproved. The flags that make this measurable,
 --counterexamples=on --check-counterexamples=on --ce-steps=<steps>, are
@@ -662,16 +664,40 @@ def _havoc_source(src: str) -> tuple[str | None, str]:
     return src[:m.start()] + body + src[end:], ""
 
 
-def _unproved(entry: dict, how: str) -> dict:
-    """One undischarged check, reduced to the four fields the verdict turns
+def _states_nothing(src: str, name: str) -> bool:
+    """Whether the function `name`, in active code, is declared with neither a
+    Pre nor a Post. t's spec functions are lowered so: t gives them no
+    `requires`, so SPARK checks their bodies for every value of the parameter
+    types (its default precondition is True), and a counterexample there may
+    be an input that the task's own `requires` excludes. F is the task: with no
+    Pre it admits every input, so it never counts."""
+    if not name or name.lower() == "f":
+        return False
+    decls = [src[m.start():_end_of_expression(src, m.end())] for m in
+             re.finditer(rf"\bfunction\s+{re.escape(name)}\b", src, re.IGNORECASE)]
+    return bool(decls) and not any(re.search(r"\b(Pre|Post)\s*=>", d, re.IGNORECASE) for d in decls)
+
+
+def _unproved(entry: dict, how: str, uncontracted: bool = False) -> dict:
+    """One undischarged check, reduced to the fields the verdict turns
     on. `cntexmp` is presence-only: the values are the user's witness, not
     the adapter's evidence, and copying them into a Result would put source
-    text into a record that must stay hash-bound."""
+    text into a record that must stay hash-bound. `uncontracted`: the check is
+    in a function that states no contract (_states_nothing)."""
     return {"how": how, "rule": entry.get("rule", ""),
             "severity": entry.get("severity", ""),
             "status": (entry.get("unproved_status") or {}).get("status", ""),
-            "cntexmp": "cntexmp" in entry,
+            "cntexmp": "cntexmp" in entry, "uncontracted": uncontracted,
             "at": f"{entry.get('file')}:{entry.get('line')}"}
+
+
+def _countermodels(un: list[dict]) -> list[dict]:
+    """The checks among `un` that refute: severity "high" from flow analysis,
+    or with a confirmed counterexample to something the text states. One inside
+    a function with no contract shows an input that function is undefined on,
+    not that the task ever passes it."""
+    return [u for u in un if u["severity"] == "high"
+            and (u["how"] == "flow" or (u["cntexmp"] and not u.get("uncontracted")))]
 
 
 def _classify_unproved(un: list[dict]) -> tuple[str, str]:
@@ -680,8 +706,7 @@ def _classify_unproved(un: list[dict]) -> tuple[str, str]:
     was generated and RAC-confirmed, and for a flow check by the complete
     flow analysis. Everything else undischarged is ignorance, and ignorance
     is never a refutation."""
-    ce = [u for u in un if u["severity"] == "high"
-          and (u["cntexmp"] or u["how"] == "flow")]
+    ce = _countermodels(un)
     if ce:
         return Outcome.REFUTED, "; ".join(
             f"{u['rule']} at {u['at']}: gnatprove severity high"
@@ -695,8 +720,11 @@ def _classify_unproved(un: list[dict]) -> tuple[str, str]:
             "budget exhausted, NOT refuted: "
             + "; ".join(f"{u['rule']} at {u['at']} severity {u['severity']}"
                         f"/limit" for u in limit[:4]))
+    partial = [u for u in un if u["cntexmp"] and u.get("uncontracted")]
     return Outcome.UNPROVED, (
-        "could not prove, no countermodel and no budget exhaustion: "
+        ("could not prove; the only counterexample is to a function with no "
+         "contract, at an input the task need not pass: " if partial else
+         "could not prove, no countermodel and no budget exhaustion: ")
         + "; ".join(f"{u['rule']} at {u['at']} severity {u['severity']}"
                     f"/{u['status'] or 'no-status'}" for u in un[:4]))
 
@@ -718,6 +746,10 @@ def _read_audit(work: Path) -> tuple[dict | None, str]:
             d = json.loads(f.read_bytes().decode("utf-8", errors="replace"))
         except (json.JSONDecodeError, OSError) as e:
             return None, f"unreadable audit {f.name}: {e}"
+        try:
+            text = _active_code(safe_text(work / f"{f.stem}.ads"))
+        except OSError:
+            text = ""                   # no text to read a contract off: every counterexample counts, as before
         a["assumes"] += len(d.get("pragma_assume", []))
         a["skips"] += (len(d.get("skip_proof", []))
                        + len(d.get("skip_flow_proof", [])))
@@ -768,7 +800,8 @@ def _read_audit(work: Path) -> tuple[dict | None, str]:
                     if rule == "VC_POSTCONDITION":
                         a["cert"]["post_proved"] += 1
             elif entry.get("severity") != "info":
-                a["unproved"].append(_unproved(entry, "prover"))
+                a["unproved"].append(_unproved(
+                    entry, "prover", _states_nothing(text, owner.rsplit(".", 1)[-1])))
             else:
                 a["proved"] += 1
                 if rule == "VC_POSTCONDITION":
@@ -830,9 +863,7 @@ def _classify_audit(a: dict) -> tuple[str, str]:
     # "high" is the kernel's own executed evidence about the program's very
     # obligation, so a cell that has it (abs, max) keeps the evidence
     # signature it had before the certificate channel existed (10.8).
-    ce = [u for u in a["unproved"] if u["severity"] == "high"
-          and (u["cntexmp"] or u["how"] == "flow")]
-    if ce:
+    if _countermodels(a["unproved"]):
         return _classify_unproved(a["unproved"])
     cert = a["cert"]
     if cert["proved"] or cert["unproved"]:
