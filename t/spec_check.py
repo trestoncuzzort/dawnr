@@ -175,7 +175,8 @@ def keep_witnesses(old: dict, new: dict) -> dict:
 def complete(result: dict, floor: float = MIN_COMPLETENESS) -> bool | None:
     """Does an agreeing specification also pin the answer down? False when either mutant family
     measured (outputs near the right one; other inputs' answers) is rejected less than `floor` of
-    the time, True when every reported rate clears it, None when a usable measurement is missing.
+    the time, True when every reported rate clears it, None when a usable measurement is missing or
+    the wrong answers left unjudged could take a rate below the floor.
 
     None is not a pass. A specification none of whose wrong answers could be judged (`ensures true` on a task whose
     answer has no mutant, or every wrong answer undefined) has shown nothing about pinning the answer down, so a gate,
@@ -187,6 +188,15 @@ def complete(result: dict, floor: float = MIN_COMPLETENESS) -> bool | None:
         return False
     if not valid or len(valid) != len(shares):
         return None
+    # A wrong answer nobody could judge may be one the specification accepts, so the rejections shown must clear the
+    # floor with it in the total: a contract that is cheap on the right answer and runs out of steps on the wrong ones
+    # read as rejecting all of them.
+    for family in ("mutants", "cross"):
+        unjudged = result.get(f"{family}_unjudged")
+        if unjudged:
+            rejected, accepted = (result.get(f"{family}_{k}") or 0 for k in ("rejected", "accepted"))
+            if rejected < floor * (rejected + accepted + unjudged):
+                return None
     return True
 
 
@@ -272,6 +282,8 @@ def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: 
         return "spec-examples-unchecked"
     if "exploited_by" not in result:
         return "spec-exploit-unchecked"
+    if result.get("oracle_refuses_domain"):
+        return "spec-oracle-refuses-domain"             # recorded by spec_gate.judge, where the oracle is a model's program
     floor = max(MIN_COMPLETENESS, floor)
     _, refusal = draw_assessment(result, MIN_DRAWS, floor)
     if refusal:
@@ -453,7 +465,7 @@ def larger_reason(larger: dict | None, floor: float = MIN_COMPLETENESS, ordinary
 
 _LARGER_KEEP = ("status", "draws", "outside_requires", "unjudged_draws", "completeness", "cross_completeness", "mutants_rejected",
                 "mutants_accepted", "cross_rejected", "cross_accepted", "skipped", "args", "reference_said", "ensures",
-                "weak_witness", "cross_witness")
+                "weak_witness", "cross_witness", "mutants_unjudged", "cross_unjudged", "oracle_refused_admitted")
 
 
 def larger_inputs(task: dict, entry: dict, seed, n: int = LARGER_DRAWS, oracle=None, drawer=None, *, evidence=None) -> dict:
@@ -1011,7 +1023,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
     # to the last CROSS_PER_DRAW earlier draws, where they differ from this one's, are put to the
     # ensures as wrong answers for this input, and counted apart (`cross_completeness`).
     answered = []
-    cross_rejected = cross_accepted = 0
+    cross_rejected = cross_accepted = cross_unjudged = 0
     cross_witness = None
     # 2026-10-01: inputs the solution answers and the task's `requires` excludes. They say nothing
     # about the `ensures`, and they were not counted, so a task whose `requires` admits little more
@@ -1126,6 +1138,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                 rejected += 1            # undefined on a wrong answer is a rejection by refusal, and counts as one
                 continue
             except Exception:            # noqa: BLE001
+                unjudged_mutants += 1
                 continue
             if holds:
                 accepted += 1
@@ -1142,9 +1155,10 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             st3 = interp.St(memo=True)
             try:
                 holds = all(interp.ev(e, probe, funs, st3) is True for e in task.get("ensures", []))
-            except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+            except (interp.Undef, ZeroDivisionError):
                 continue
-            except Exception:            # noqa: BLE001
+            except Exception:            # noqa: BLE001  (out of steps, as for the mutants above)
+                cross_unjudged += 1
                 continue
             if holds:
                 cross_accepted += 1
@@ -1172,6 +1186,10 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             result["weak_witness"] = weak_witness
     if unjudged_mutants:
         result["mutants_unjudged"] = unjudged_mutants
+    if cross_unjudged:
+        result["cross_unjudged"] = cross_unjudged
+    if domain_admitted:
+        result["oracle_refused_admitted"] = domain_admitted     # inputs the requires admits and the oracle refused
     if cross_rejected or cross_accepted:
         result.update(cross_rejected=cross_rejected, cross_accepted=cross_accepted,
                       cross_completeness=round(cross_rejected / (cross_rejected + cross_accepted), 3))

@@ -130,6 +130,16 @@ def mutant_report(near: float | None, cross: float | None) -> str:
     return "rejects " + " and ".join(rates) if rates else "has no measured mutant rejection rate"
 
 
+def refuses_domain(result: dict) -> bool:
+    """Did the second program refuse more than half of the inputs the specification covers? Those draws are in no
+    other count. A table of cases beside a specification that is the same table agreed on every input the table
+    held, and the 47 of 60 larger inputs it raised on were not mentioned. Half is MIN_DOMAIN, the share of the
+    answered inputs a `requires` must admit."""
+    refused = result.get("oracle_refused_admitted") or 0
+    answered = sum(result.get(k) or 0 for k in ("draws", "outside_requires", "unjudged_draws"))
+    return refused > MIN_DOMAIN * (refused + answered)
+
+
 def passes(result: dict) -> bool:
     """Does the independent comparison supply all the evidence for admission?"""
     return spec_check.admission(result) is None
@@ -155,6 +165,7 @@ def reason(result: dict) -> str:
         "spec-contradicts-example": "the specification contradicts a supplied example",
         "spec-refuses-every-example": "the requires excludes every supplied example",
         "spec-larger-unmeasured": "too little comparison evidence on larger inputs",
+        "spec-oracle-refuses-domain": "the Python refuses most of the inputs the requires admits",
     }
     return reasons.get(refusal, refusal).replace("the solution's answer", "the Python's answer")
 
@@ -181,6 +192,8 @@ def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRA
                                            evidence=evidence)
             if beyond and passes(result):
                 result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence)
+            if refuses_domain(result) or refuses_domain(result.get("larger") or {}):
+                result["oracle_refuses_domain"] = True
     except py_sandbox.LoadError as e:
         return dict(out, passes=False, why=f"the Python does not load: {e}"[:160])
     except (() if subject is None else subject.LoadError) as e:
