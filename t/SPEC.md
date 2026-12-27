@@ -3061,7 +3061,8 @@ and the two sizes never mix.
   overflow's witness), the smallest normal and the smallest subnormal. The step above the largest finite value is
   2^128, which is not finite, so no finite input stands for it.
 - **The hand-back** rounds each float32 operation by the same exact rule (its helper is copied from the interpreter),
-  and a float32 argument must be a binary32 value; a double that is not one is refused as an input.
+  and a float32 argument must be a binary32 value; a double that is not one is refused as an input. The elements of a
+  `seq<float32>` argument are not checked.
 - **SPARK:** `Float`, the 32-bit IEEE type that GNAT has in Standard, as `Long_Float` is the 64-bit one (no
   `with`-clause needed; `Interfaces.IEEE_Float_32` was the other choice). A literal is written as the exact decimal
   value of its binary32, written through the identity function `T_F32` (and `T_F64` for binary64), so that the

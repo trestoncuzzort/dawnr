@@ -157,6 +157,10 @@ and says nothing after them read as complete. Each row is counted a third time w
 to larger inputs, which is the reading of record from now on; the two earlier readings follow it in brackets
 ([what was found, and every row](../t/LARGER-INPUTS-2026-10-05.md)).
 
+**Not counted again since 2026-12-27.** The specification check, the gate without a reference and the reward changed that day. The rows below, the gate's
+counts after them and the reinforcement learning rewards further down are what the code of their day measured, and are not comparable with a count made now
+([LIMITS](LIMITS.md#on-numbers-measured-before-27-december-2026)).
+
 | on the clean 182, specifications held to larger inputs (the clean 182 before that; the 200 as first published) | proved by at least one prover | proved by all seven |
 |---|---:|---:|
 | the 4B on v5's rows, training seed 1 | 12 (13; 18) | 5 (5; 7) |

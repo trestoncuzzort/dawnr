@@ -68,6 +68,49 @@ a reader reaching a particular paragraph. The headline is in
   list it iterates), and the stage cannot catch an edge case that the English,
   the tests and the Python all miss
   ([`t/PREDICT-2026-10-01-gate-without-reference.md`](../t/PREDICT-2026-10-01-gate-without-reference.md)).
+  The gate refuses more since 2026-12-27, and these shares were not measured
+  again on it.
+- **The specification check is a sample, and these gaps in it are known.**
+  - A wrong answer the interpreter runs out of steps on is counted as not
+    judged, never as rejected. Three cases are still open. Where only a few
+    results are unjudged, they stay under the floor and the answer can still
+    read as proved. A contract that is false only on larger inputs, and runs
+    out of steps exactly there, earns a reward of 0.75 where the same contract,
+    judged, earns 0.50. And after a clause that ran out, a false clause that
+    needs more than about 3,000 steps is left unjudged; the costliest of 1,122
+    stored clauses takes 2,406 on its example.
+  - A right `requires` that longer random inputs seldom meet, such as "every
+    character is a digit", can be refused. The floor that refuses it is also
+    what stops a `requires` that closes off size in a form the check does not
+    read (`x * x <= 100`), so it stays, as an expected failure in
+    `t/test_review_grading.py`.
+  - Whether a problem's input is sorted, or sorted and rotated, is read from
+    its statement by its wording. "Ordered list", "lists of sorted and distinct
+    integers" and "an array that was sorted and then rotated" are not
+    recognised. MBPP 108 says "sorted inputs" and its first example is not
+    sorted, which is what tells the check to draw unsorted ones; with a sorted
+    example first it would not.
+  - A right answer can miss the top reward by the draw: the right programs for
+    MBPP 225 and 550 did on 16 and 27 of 40 seeds, because the bounds are drawn
+    apart from the array.
+  - The problem's own solution can be the one that is wrong. MBPP 371's is, on
+    arrays with a repeated element (7 of 81 judged draws). MBPP+'s corrected
+    solution fails the drawn tests on 25 of the 196 problems compared.
+  - A second program that gives no value on most of the inputs the `requires`
+    admits (it raises, does not finish, or returns another type) supports
+    nothing, and the gate refuses the answer. A slow honest program looks the
+    same as a table that hangs. With the reference solution as the second
+    program, counting the last two as no answer refuses 4 more of 704 stored
+    answers. How many answers of a real run it refuses is not known, since no
+    model-written second program is kept. `dawnr verify` does not apply this
+    rule, because there the second program is your own function: it would have
+    withdrawn 7 of the 34 Rust matches shown.
+  - A counterexample that holds a map is remembered and not replayed. One is
+    dropped when the reference changes to a program that does not run. A
+    reference that calls `exit()` ends the check.
+  - When `dawnr verify` refuses a specification for an input larger than the
+    examples, the line it prints does not show that input. The record written
+    by `--json` has it.
 - **A fine-tuned student writes weak specifications where it cannot write the
   right one**, which the from-scratch models did not: five of the first
   student's eight counted dev problems rested on one, and the counts now ask
@@ -114,13 +157,64 @@ a reader reaching a particular paragraph. The headline is in
 - A proof covers the specification, not the intent. Hence the tests, the
   proven-but-wrong column and the specification check.
 - t covers integers, booleans, sequences, pairs, strings as character
-  sequences, loops with invariants and recursive specification functions. No
-  heap, no floats, no concurrency.
-- The Python hand-back takes a set argument only when its elements are integers:
+  sequences, sets, maps, datatypes, exact rationals (`real`), binary64 and
+  binary32 floats, arrays written in place, parallel loops, loops with
+  invariants and recursive specification functions. Not every prover carries
+  each of them: floats are proved by SPARK and Frama-C only, and a prover that
+  cannot carry a form refuses the task by name. [`t/SPEC.md`](../t/SPEC.md)
+  says which does what.
+- **An undecided verdict can hide a true or a false contract.** Known cases:
+  - SPARK says `unproved` for a true task whose specification function can
+    overflow at an input the task never passes. It says the same for a false
+    one where the contract calls such a function under a condition, on an
+    expression or through another function, and where a specification function
+    divides by 0 or reads past a sequence, since gnatprove then gives no
+    counterexample.
+  - Of 62 true float contracts a review put to Frama-C, 48 were proved, 6 refused by
+    name, 2 timed out and 6 ended in `tool_error` ("the solver could not read
+    N checks"). The cause of the six was not looked for. A quantified float
+    `requires` is used only when the `ensures` repeats it word for word.
+- **Some of the engine's own checks do not pass on the PC they were last run
+  on (2026-12-27).** Two cases of `t/test_lower_rocq.py` (`t_conj`, `t_rech`)
+  run past their 120 s limit on a loaded machine. Three Frama-C scripts that
+  pytest does not collect fail in part: `test_framac_while_cert` (1 of 5),
+  `test_framac_measure_axiom` (2 of 5) and `test_framac_seq4` (1 of 7). All did
+  the same before that day's changes. Nobody has looked at why.
+
+## On the Python handed back
+
+The Python comes from the proved program by rule and is compared with it on
+drawn inputs. That comparison is a test and not a proof. Where it cannot tell,
+`prove` and `ask` show the reason in place of the Python; the program and its
+proofs stand.
+
+- **A right function with 32-bit floats can be withheld.** When every compared
+  input gives the same answers with the float32 operations done in binary64,
+  nothing showed that the rounding is right, and the check says "no input told
+  the sizes apart". `x * float32(2)` is such a case, exact at both sizes. Of
+  125 recorded float tasks this happens to one. A certificate that holds such a
+  function is undecided, not failed. The other direction, a `float` operation
+  done in binary32 by mistake, is looked for only through the inputs.
+- A `requires` that states no usable number (`x * x >= 50 and x * x <= 60`,
+  `5 in m`, `len(s) == 200`) gives the comparison no input, and it says so.
+- **Exact rationals are hardly carried.** Sums and products of `real`
+  arguments come back. A division is written as an integer division, which the
+  comparison catches, so no Python is shown. A real literal or `real(n)` is
+  refused, with a reason that does not help ("Unsupported operator").
+- The function does not test every argument. A Python float is accepted for a
+  `real` parameter, for which nothing was proved, and the elements of a
+  `seq<float32>` are not checked to be binary32 values, as a single `float32`
+  argument is.
+- A set argument is taken only when its elements are integers:
   for a `set<float>`, `set<bool>` or any other set parameter the function raises
   a `TypeError`, so `prove` shows no Python, though the program and its proofs
   stand. Declare the parameter as a sequence (`s: seq<float>`), use `toset(s)`
   in the program, and prove it again.
+- A pair comes back as a tuple. Where your tests write pairs as lists
+  (`[[1, 2]]`) the comparison disagrees and no Python is shown. A result that
+  needs a list and a tuple at one depth, such as `(seq<(int, int)>, seq<seq>)`,
+  is refused by name, and so is a field `b.v` where two datatypes hold `v` at
+  different places in constructors of one name.
 
 ## On the native gate
 
@@ -148,16 +242,53 @@ their counts. The guide is `t/NATIVE-CASES.md`.
     prelude is trusted and may use them, so a struct there with `aligned` can have another layout in the model.
   - `#include` or `#error` inside an inactive `#if` (0, since a draft is preprocessed before it is cut): the gate judges every directive the text
     holds and does not decide which branch is active.
+- The extracted text is also refused, though harmless, when it holds the word `_Pragma` inside a string literal, or a raw string and a joined line
+  together. No published case has either. The rules for pragmas were measured with GCC 13.3 only.
+- The harness is trusted text. The guide says it may hold no pragma, and the gate does not catch the ones GCC runs itself: `#pragma once` and
+  `_Pragma("once")` there are accepted.
+- A linked file ("Callees in other files" in the guide) that defines a stop such as `abort` or `exit`, or any function with one of the gate's names, is
+  refused, also when it is `static` and could not meet the gate's. Then the callee has no body and the verdict is `incomplete`.
 - CBMC and GCC can differ inside ordinary C: the order an expression is evaluated in, what a library function does, whether a call returns.
   A `complete` that the sampler contradicts is reported as a `disagreement` and is no verdict. One that no drawn input contradicts still reads
-  `complete`, and a run of the gate without the sampler has nothing to contradict it.
+  `complete`, and a run of the gate without the sampler has nothing to contradict it. A machine too slow for the draws reads as a disagreement too.
+  A sampler that ran out of memory (it may use 384 MiB), did not compile or reached a stub says nothing, and `complete` stays. In the last benchmark's
+  397 stored `complete` rows, 9 have a sample of the kind that can contradict them (5 sanitizer reports, 4 stopped early). They were not judged again.
+- A failure whose trace holds an input the replay cannot carry, such as a `long double`, is neither confirmed nor ruled out. A scan names it in `not_replayed`.
 - Each stop this gate knows of is made a failing property, and the list came from reading CBMC's library at the pinned
   tag. A stop found in no such list, or a stop a case allows by name, ends an execution with no property.
 - A draft from `t/native_scaffold.py` guesses what its inputs mean and knows nothing of what callers promise, and no person has
   read it. A candidate from a scan is not a bug until it has been read, and a reading can be wrong: of 15 measured, 9 read as false
-  alarms, 6 of those by reading alone, and one first read as a false alarm turned out real. No maintainer has seen them. A scan has no
-  recall figure: 115 of 199 functions were refused for taking a struct pointer before anything looked at them, and a defect behind the
-  project's own `assert` is not listed. A scan runs what it drafts, and its list of refused system calls is not a sandbox.
+  alarms, 6 of those by reading alone, and one first read as a false alarm turned out real. No maintainer has seen them. A defect behind the
+  project's own `assert` is not listed.
+- **A scan has no recall figure, and its counts are from older engines.** In the measurement of 2026-11-05, 115 of 199 functions were refused for taking a
+  struct pointer before anything looked at them. Since 2026-12-27 a draft builds structs, unions and pointers to them and links callees from the
+  project's other files (`--project-root`), under stricter rules for the text. What share of real functions it drafts now, and what it finds, has not been
+  measured on this engine. The 1,547 drafts counted above are from the engine before it.
+- A draft still refuses by name a function pointer, variable arguments, a pointer to a pointer to a pointer, a `void *` with no length, a type the file does not
+  define, an old-style definition (`int f(a, b) int a; int b; {`) and more than 256 input values. Callees are linked to a depth of 2 and from at most 6 files.
+- A scan of a tree that holds a link leading out of it stops with "resolves outside the staged roots". Autotools makes such links, into
+  `/usr/share/automake` for one.
+- A scan runs what it drafts, inside the gate's confined job. The list of refused system calls keeps drafts away from the operating system and is not the sandbox.
+
+## On the C translator
+
+`t/c_machine.py` turns a C function with a contract into t, so that the seven provers can judge it. The provers judge the t text; that it says what the C says
+rests on tests against compiled C and on review.
+
+- **It was compared with gcc-13, clang-17 and clang-18 on x86-64, and with no other compiler.** Reviews on 2026-12-27 compared 1,004 functions on 29,680
+  inputs, 480 random programs in 2,735 runs and 1,002 float functions on 21,120 inputs, and no value differed. The wrong results they did find
+  ([`CORRECTIONS.md`](CORRECTIONS.md)) came from reading the code, so a clean comparison is not a proof that there are no more.
+- **A file that defines its own `memset`, `memcpy`, `memmove`, `memcmp`, `bcmp`, `strlen` or `wcslen` is refused for any function with a loop or a memory access.** A
+  compiler may turn a loop into a call of such a function: gcc -O2 did for `strlen`, clang 18 for `memset`; the other five are a precaution. C libraries and
+  kernels define these and build with options that stop such calls, which the translator does not read. A definition in another file is not seen, and neither is
+  one in this file written in a way the reader skips, such as a name in parentheses.
+- Two pointers to different struct types are taken not to overlap, and the translation says so. Called with one address for both, the compiled C gives another answer
+  at `-O0` than at `-O2`.
+- Floats translate through gcc only: with `T_CC` set to clang every float function is refused. t has no infinity and no NaN, so where C gives one, nothing is proved. The sign
+  of zero is not compared. `sqrt` and conversions between int and float at run time are refused.
+- Ordinary C it refuses, met in those reviews: a shift by a variable, `&`, `|` and `^` of two variables, character constants, `while (n-- > 0)`, `while (1)` left only by
+  `return`, `goto`, a `switch` list that falls into the next, `break` or `continue` of a `do ... while`, a call in a loop condition or after `&&` and `||`, an enumeration
+  defined inside a function, and bit-fields of `long` or of an enumeration type.
 
 ## On the training side
 
@@ -188,3 +319,18 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   `t/loop_dataset.py` reads its pool from the split file and skips any id in
   neither half, and there is no `split-v6.json`, so all 1,030 are invisible to
   the dataset builder no matter how they grade.
+
+## On numbers measured before 27 December 2026
+
+Reviews of the path from a model's answer to a verdict changed what that path accepts on 2026-12-27 ([`CORRECTIONS.md`](CORRECTIONS.md) says what was
+wrong). The published numbers were not changed. Each stands as what the code of its day measured, and these are not comparable with a count made now:
+
+- **Counts of answers "proved with a checked specification"** (the 182 held-out problems, the development panels, and the older table of 232). The answer sets are not in this
+  repository, so they were not counted again. Inputs are drawn another way on MBPP 108, 550 and 793 of the 182 and on no problem of the 95 or of the 206; the
+  rule for results nobody could judge applies everywhere. The one set that is here, the student run of 2026-10-11, gives the same 5 and 4 of 182 under the old code and the new.
+- **Rewards.** `REWARD_VERSION` is 11, was 8 before that day, and a cached reward of another version is measured again. On MBPP 108, 195, 225, 316, 382, 550, 733 and
+  793 right answers were failed or wrong ones passed by earlier draws.
+- **The gate without a reference** (76% and 94.4% above, and the shown and right counts in [`DISCLAIMERS.md`](DISCLAIMERS.md)): not measured again.
+- **Scans and triage.** Their numbers are from engines that did not draft structs. The gate behind `dawnr triage` also held a finding when the sampler had run out of time,
+  which it no longer does. Not measured again.
+- **What was measured again:** the 12 published C cases ran whole and none of the 44 rows compared moved, and all 55 programs that the four kept `dawnr verify` runs showed still pass.

@@ -36,6 +36,9 @@ run, good and bad, is in [DISCLAIMERS.md](DISCLAIMERS.md); what was corrected an
 
 ## Proofs on held-out problems
 
+*Note of 2026-12-27:* the specification check behind this table has changed since, and the rows were not counted again
+([LIMITS](LIMITS.md#on-numbers-measured-before-27-december-2026)).
+
 On 182 programming problems no training row touches (from MBPP), a problem counts only when the
 program passes its tests, a prover verifies it, and its specification agrees with the problem's reference solution
 and rejects most wrong answers, on inputs larger than the problem's examples as well as on ones their size:
