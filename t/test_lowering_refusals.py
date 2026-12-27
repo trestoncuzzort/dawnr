@@ -654,7 +654,7 @@ def test_spark_refuses_by_name_what_it_cannot_render(body):
 
 
 def test_a_specification_alone_is_read_and_a_missing_body_is_still_refused():
-    import verify_py
+    verify_py = pytest.importorskip("verify_py")
     task = surface.parse("t 1\ntask p(n: int) returns (r: int)\n  ensures r == n\n{\n}\n")
     assert verify_py._rule_broken(task) is None
     assert any("never assigns return" in error for error in tlib.check_task(task))
