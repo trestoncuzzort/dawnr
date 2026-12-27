@@ -11,13 +11,11 @@ import native_scaffold as scaffold
 def project(action: str, request: dict):
     if action == "draft":
         unit = request.pop("unit")
-        types = scaffold.Types([])
-        types.typedefs = unit["types"]
-        unit["types"] = types
+        unit["types"] = scaffold.Types.restored(unit["types"])
         folder = Path("draft")
         result = scaffold.draft_staged(unit, root=folder, **request)
         if "case" in result:
-            result.update({name: (folder / name).read_text() for name in ("case.json", "original.c")})
+            result["files"] = {path.name: path.read_text() for path in sorted(folder.iterdir())}
         return result
     request["source"] = Path(request["source"])
     expected = sorted(request.pop("expected_project_dependencies", []))
@@ -32,7 +30,7 @@ def project(action: str, request: dict):
     if action == "preprocess":
         return stripped
     unit = scaffold.analyse(stripped, expanded)
-    return {**unit, "types": unit["types"].typedefs, "own": sorted(scaffold.own_functions(expanded))}
+    return {**unit, "types": unit["types"].state(), "own": sorted(scaffold.own_functions(expanded))}
 
 
 def main(action: str) -> None:

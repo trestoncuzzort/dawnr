@@ -198,7 +198,10 @@ python3 t/native_scaffold.py SOURCE.c --scan --out NEW_DIR -I include/ --cbmc CB
 A draft gives each parameter an input from its type: a `char *` with no length beside it is a `string`, a pointer with a length after it is an `array`, an array parameter has the size it declares, and any other
 pointer to a scalar is one element. Pointers side by side share the length after them, unless the length is named after one of them (`dst, src, dst_size`), or one is a `const char *` beside a writable pointer, which is then a string.
 A pointer named as the end of the one before it makes one array (`s, se`). Every such guess is written into the case's `input_domain`, because **any of them can be wrong**. A
-function taking a struct, a function pointer or a pointer to a pointer is refused by name, as yet. The text is the file preprocessed, with project headers expanded
+struct, a union or a pointer to one is an object the harness builds, zeroed and then filled member by member from scalar inputs: a pointer member takes the length member beside it, a struct pointer
+member is one more object and one inside that is NULL, a union is filled through its first member, and a pointer to a pointer is one slot. A
+function taking a function pointer, variable arguments or a type with no definition in the file is refused by name, and so is a definition whose shape the draft cannot read (the old
+style `int f(a, b) int a; int b; {`, or a function returning a function pointer). The text is the file preprocessed, with project headers expanded
 and system headers kept as includes, so a case needs no project header, but the tree does need its generated headers: pass a configured build's directories with `-I`. It holds the functions the target reaches in that file, and links the C library models it needs.
 
 Staging preserves source-directory and `-I` order and keeps quote and angle lookup distinct. GCC
@@ -217,6 +220,9 @@ operating system by name. `--allow-system` drafts one such case for inspection. 
 also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
+A failure whose trace has no input the replay can carry, such as a `long double`, is neither confirmed nor ruled out: it is named in `not_replayed`.
+
+Plain `char` is signed, as it is on x86. Code for a machine where it is unsigned, such as Arm, is checked as x86 would read it, and an index by a plain `char` can fail here and not there.
 
 **A candidate is not a bug.** The harness knows nothing of what a caller promises, so `strcpy` looks broken to it whenever it draws a destination shorter than the source. A candidate's `doubt` says when a failure can be explained by what the draft guessed, or by state it did not set up: that is the first thing to look at, and it does not remove the row.
 Read the function and its callers. Read the project's own contract, then **assume it in the harness and run the gate and the sampler again**: a reading can be wrong, and this is what shows it. Search upstream. The next step for a real one is a

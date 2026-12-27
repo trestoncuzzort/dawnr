@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 import pytest
@@ -364,8 +365,9 @@ def test_a_file_with_each_name_on_its_own_line_is_still_scanned(tmp_path):
 
 
 @pytest.mark.parametrize("parameters, reason", [
-    ("int (*cb)(int)", "function pointer"), ("char **argv", "pointer to a pointer"), ("pair_t p", "aggregate by value"), ("struct node *n", "pointer to an aggregate"),
-    ("const char *fmt, ...", "variable arguments"), ("void *opaque", "void pointer with no length"), ("_Bool *flag", "pointer to a bool"), ("pair_t *p, size_t n", "pointer to an aggregate"),
+    ("int (*cb)(int)", "function pointer"), ("void **argv", "pointer to a pointer"), ("missing_t p", "aggregate by value"), ("struct missing *n", "pointer to an aggregate"),
+    ("const char *fmt, ...", "variable arguments"), ("void *opaque", "void pointer with no length"), ("_Bool *flag", "pointer to a bool"), ("missing_t *p, size_t n", "pointer to an aggregate"),
+    ("char ***argv", "pointer to a pointer"),
 ])
 def test_what_a_draft_cannot_fill_in_is_refused_by_name(parameters, reason):
     assert reason in scaffold.plan_inputs(parameters, TYPES, 4)["refused"]
@@ -485,3 +487,461 @@ def test_a_draft_with_system_headers_compiles_natively_and_its_witness_replays(t
     row = report["rows"][0]
     assert row["function"] == "first" and row["verdict"] == "counterexample" and row["candidate"]
     assert "memory_error" in row["witness_statuses"] and row["sample"]["status"] == "sanitizer_report"
+
+
+OLD = """typedef unsigned char u8;
+int kr(a, b) int a; int b; { return a / b; }
+/* after it */
+int next_one(int a) { return a + 1; }
+static u8 *
+two_lines(buf, n)
+\tu8 *buf;
+\tunsigned long n;
+{
+\tstruct { int x; } s = { 1 };
+\treturn buf + n + s.x;
+}
+int (*pick(void))(int) { return 0; }
+int (quiet)(int a) { return -a; }
+struct s { int a; } one = { 1 };
+int last(int a) { return kr(a, one.a); }
+"""
+
+
+def test_an_old_style_definition_is_one_item_and_takes_no_other_function_with_it():
+    """`int kr(a, b) int a; int b; {` ended at its first `;`, and its body then ran on over every function up to the next
+    top-level `;`: a scan of three functions said it had found none and refused none."""
+    items = scaffold.split_items(OLD)
+    assert [item.split("{")[0].strip() for item in items if item.endswith("}")] == [
+        "int kr(a, b) int a;\nint b;", "/* after it */\nint next_one(int a)", "static u8 *\ntwo_lines(buf, n)\n\tu8 *buf;\nunsigned long n;",
+        "int (*pick(void))(int)", "int (quiet)(int a)", "int last(int a)"]
+    unit = scaffold.analyse(OLD)
+    assert list(unit["functions"]) == ["kr", "next_one", "two_lines", "pick", "quiet", "last"] and set(unit["globals"]) == {"one"}
+    assert unit["items"][unit["functions"]["kr"]] in [unit["items"][index] for index in scaffold.closure(unit, "last")]
+    assert scaffold.old_style("int f(a, b) int a;").groups() == ("f", "a, b")
+    for other in ("int f(int a) ;", "int f(void);", "int x = g(a) + 1;", "int f(a);", "struct s { int a; } one;"):
+        assert scaffold.old_style(other) is None, other
+
+
+@needs_gcc
+def test_a_definition_a_draft_cannot_read_is_refused_by_name(tmp_path):
+    unit = {**scaffold.analyse(OLD), "own": set(scaffold.analyse(OLD)["functions"])}
+    for name in ("kr", "two_lines", "pick", "quiet"):
+        assert scaffold.draft(unit, name, tmp_path / name, "old.c") == {"function": name, "refused": "the definition's shape was not understood"}
+    assert "case" in scaffold.draft(unit, "next_one", tmp_path / "next_one", "old.c")
+    assert scaffold.own_functions('# 1 "old.c"\n' + OLD) == unit["own"]
+
+
+@real
+@needs_gcc
+def test_a_failure_the_replay_cannot_carry_is_named_in_the_scan(tmp_path):
+    source = tmp_path / "wide.c"
+    source.write_text("int wide(long double x) { int t[2] = {0}; if (x > 3.0L) return t[3]; return 0; }\nint kr(a, b) int a; int b; { return a / b; }\n")
+    report = scaffold.scan(source, scan_args(tmp_path / "scan"))
+    assert report["functions"] == 2 and [row["function"] for row in report["refused"]] == ["kr"]
+    assert report["verdicts"] == {"counterexample": 1} and not report["candidates"] and report["not_replayed"] == ["wide"]
+
+
+# --- a function that takes a struct, a union or a pointer to one: the harness builds the object from scalars ---
+
+AGG = """typedef unsigned long size_t;
+typedef unsigned char u8;
+enum color { RED, GREEN };
+struct node { struct node *next; int value; };
+typedef struct { int left; int right; } pair_t;
+typedef struct tagged { int a; } tagged_t;
+struct scalars { int id; unsigned flag : 3; _Bool ok; enum color c; double ratio; };
+struct texts { char name[8]; char tiny[1]; char *text; };
+struct arrays { int vals[3]; unsigned short big[100]; };
+struct sized { u8 *data; size_t data_len; };
+struct sized_first { size_t len; char *buf; };
+struct shared { char *a; char *b; size_t n; };
+struct ptrs { int *one; void *opaque; void *blob; size_t blob_size; char **pp; int (*cb)(int); };
+struct nested {
+    struct node *link;
+    pair_t in;
+    struct { int x; int y; } named;
+    struct { int p; int q; };
+    union { int i; float f; } u;
+    union { long w; char c; };
+};
+struct constant { const int id; char *const name; const char *label; };
+struct opaque;
+struct has_opaque { struct opaque *o; int v; };
+struct unknown_size { int a[LIMIT]; };
+struct constant_size { int a[2 + 3]; int b[1 << 2]; };
+struct two_arrays { int a[60]; int b[60]; int c[60]; int d[60]; int e[60]; };
+struct ring { struct ring *next; struct ring *prev; int v; };
+struct list { struct node *head; int count; };
+struct self_by_name { int tag; struct self_by_name *next; };
+"""
+AGG_TYPES = scaffold.Types(scaffold.split_items(AGG))
+
+
+def plan_of(parameters, body=""):
+    return scaffold.plan_inputs(parameters, AGG_TYPES, 4, body)
+
+
+def lines(*text):
+    return "".join(f"    {line}\n" for line in text)
+
+
+def heap(base, variable, first=False):
+    """The lines that allocate a built object on the heap, zeroed, and say it exists."""
+    return [*(["void *calloc(__SIZE_TYPE__, __SIZE_TYPE__);"] if first else []), f"{base} *dawnr_{variable} = calloc(1, sizeof *dawnr_{variable});", f"__CPROVER_assume(dawnr_{variable} != 0);"]
+
+
+def test_scalar_members_are_assigned_from_inputs_of_their_own_type():
+    plan = plan_of("struct scalars *s")
+    assert plan["inputs"] == [{"name": "s_id", "type": "int"}, {"name": "s_flag", "type": "unsigned int"}, {"name": "s_ok", "type": "unsigned char"},
+                              {"name": "s_c", "type": "enum color"}, {"name": "s_ratio", "type": "double"}]
+    assert plan["setup"] == lines(*heap("struct scalars", "s", True), "dawnr_s->id = s_id;", "dawnr_s->flag = s_flag;", "dawnr_s->ok = (s_ok != 0);", "dawnr_s->c = s_c;", "dawnr_s->ratio = s_ratio;")
+    assert plan["arguments"] == ["dawnr_s"] and plan["built"] == ["s"] and plan["assumptions"] == []
+
+
+def test_an_aggregate_by_value_is_the_object_itself():
+    plan = plan_of("pair_t p, int n")
+    assert plan["setup"] == lines("pair_t dawnr_p = {0};", "dawnr_p.left = p_left;", "dawnr_p.right = p_right;")
+    assert plan["arguments"] == ["dawnr_p", "n"] and [item["name"] for item in plan["inputs"]] == ["p_left", "p_right", "n"]
+    assert plan_of("tagged_t t")["setup"] == lines("tagged_t dawnr_t = {0};", "dawnr_t.a = t_a;")
+    assert plan_of("pair_t *p")["setup"] == lines(*heap("pair_t", "p", True), "dawnr_p->left = p_left;", "dawnr_p->right = p_right;")
+    assert plan_of("struct tagged t")["arguments"] == ["dawnr_t"]
+
+
+def test_a_char_array_member_takes_a_string_that_fits_and_the_rest_stays_zero():
+    plan = plan_of("struct texts *t")
+    assert plan["inputs"][0] == {"name": "t_name", "type": "char", "string": {"max": 4}}
+    assert plan["setup"].startswith(lines(*heap("struct texts", "t", True), *(f"if (t_name_len > {index}) dawnr_t->name[{index}] = t_name_e{index};" for index in range(4))))
+    assert not any(item["name"].startswith("t_tiny") for item in plan["inputs"]), "a one-element char array holds only its terminator"
+    assert {"name": "t_text", "type": "char", "string": {"max": 4}} in plan["inputs"] and "dawnr_t->text = (char *)t_text;" in plan["setup"]
+    short = scaffold.plan_inputs("struct texts *t", AGG_TYPES, 20)
+    assert short["inputs"][0]["string"] == {"max": 7}, "min(N - 1, max_length)"
+
+
+def test_a_scalar_array_member_is_copied_in_whole_and_a_large_one_is_left_zero():
+    plan = plan_of("struct arrays *a")
+    assert plan["inputs"] == [{"name": "a_vals", "type": "int", "array": {"min": 3, "max": 3}}]
+    assert plan["setup"] == lines(*heap("struct arrays", "a", True), *(f"dawnr_a->vals[{index}] = a_vals_e{index};" for index in range(3)))
+    assert any("a.big" in guess and "100" in guess and "zero" in guess for guess in plan["guesses"])
+
+
+def test_a_pointer_member_takes_the_length_beside_it_before_or_after():
+    after = plan_of("struct sized *s")
+    assert after["inputs"] == [{"name": "s_data", "type": "u8", "array": {"max": 4}}]
+    assert after["setup"] == lines(*heap("struct sized", "s", True), "dawnr_s->data = (u8 *)s_data;", "dawnr_s->data_len = (size_t)s_data_len;")
+    assert any("s.data_len is the length of s.data" in guess for guess in after["guesses"])
+    before = plan_of("struct sized_first *s")
+    assert before["inputs"] == [{"name": "s_buf", "type": "char", "array": {"max": 4}}]
+    assert before["setup"] == lines(*heap("struct sized_first", "s", True), "dawnr_s->len = (size_t)s_buf_len;", "dawnr_s->buf = (char *)s_buf;")
+
+
+def test_two_pointer_members_share_the_length_they_are_given():
+    plan = plan_of("struct shared *s")
+    assert [item["name"] for item in plan["inputs"]] == ["s_a", "s_b"]
+    assert plan["assumptions"] == ["    __CPROVER_assume(s_b_len == s_a_len);\n"]
+    assert "dawnr_s->n = (size_t)s_a_len;" in plan["setup"]
+
+
+def test_a_pointer_member_with_no_length_is_one_element_or_null_and_each_is_a_guess():
+    plan = plan_of("struct ptrs *p")
+    assert plan["inputs"][0] == {"name": "p_one", "type": "int", "array": {"min": 1, "max": 1}}
+    assert {"name": "p_blob", "type": "unsigned char", "array": {"max": 4}} in plan["inputs"]
+    assert "dawnr_p->one = (int *)p_one;" in plan["setup"] and "dawnr_p->blob = (void *)p_blob;" in plan["setup"] and "dawnr_p->blob_size = (size_t)p_blob_len;" in plan["setup"]
+    assert "opaque" not in plan["setup"] and "pp" not in plan["setup"] and "cb" not in plan["setup"]
+    for member in ("p.one points to one element", "p.opaque is NULL", "p.pp is NULL", "p.cb is NULL"):
+        assert member in plan["guesses"], member
+
+
+def test_a_struct_pointer_member_is_a_second_object_whose_own_struct_pointers_are_null():
+    plan = plan_of("struct node *n")
+    assert plan["setup"] == lines(*heap("struct node", "n", True), *heap("struct node", "n_next"), "dawnr_n_next->value = n_next_value;", "dawnr_n->next = dawnr_n_next;", "dawnr_n->value = n_value;")
+    assert [item["name"] for item in plan["inputs"]] == ["n_next_value", "n_value"]
+    assert "n.next.next is NULL" in plan["guesses"] and "n points to one object" in plan["guesses"]
+    plan = plan_of("struct list *l")
+    assert plan["setup"] == lines(*heap("struct list", "l", True), *heap("struct node", "l_head"), "dawnr_l_head->value = l_head_value;", "dawnr_l->head = dawnr_l_head;", "dawnr_l->count = l_count;")
+    assert [item["name"] for item in plan["inputs"]] == ["l_head_value", "l_count"]
+    assert "l.head.next is NULL" in plan["guesses"]
+
+
+def test_a_struct_with_two_self_pointers_builds_one_object_for_each():
+    plan = plan_of("struct ring *r")
+    assert plan["setup"].count("= calloc(1,") == 3 and "dawnr_r->next = dawnr_r_next;" in plan["setup"] and "dawnr_r->prev = dawnr_r_prev;" in plan["setup"]
+    assert "dawnr_r_next->next" not in plan["setup"] and "dawnr_r_prev->prev" not in plan["setup"] and "dawnr_r->v = r_v;" in plan["setup"]
+
+
+def test_a_nested_struct_is_filled_member_by_member_and_an_anonymous_one_is_flattened():
+    plan = plan_of("struct nested *n")
+    names = [item["name"] for item in plan["inputs"]]
+    assert names == ["n_link_value", "n_in_left", "n_in_right", "n_named_x", "n_named_y", "n_p", "n_q", "n_u_i", "n_w"]
+    for text in ("dawnr_n->in.left = n_in_left;", "dawnr_n->named.y = n_named_y;", "dawnr_n->p = n_p;", "dawnr_n->u.i = n_u_i;", "dawnr_n->w = n_w;", "dawnr_n->link = dawnr_n_link;"):
+        assert text in plan["setup"], text
+    assert "n_u_f" not in names and "n_c" not in names, "a union fills its first member only"
+    assert "n.u is a union: only its first member, i, is filled" in plan["guesses"]
+
+
+def test_a_const_member_is_set_through_a_cast_and_a_pointer_to_const_is_set_as_is():
+    plan = plan_of("struct constant *c")
+    assert "*(int *)&dawnr_c->id = c_id;" in plan["setup"]
+    assert "*(char **)&dawnr_c->name = (char *)c_name;" in plan["setup"]
+    assert "dawnr_c->label = (char *)c_label;" in plan["setup"]
+
+
+def test_a_pointer_to_a_pointer_is_a_slot_that_holds_what_one_pointer_would():
+    plan = plan_of("struct tagged **pp")
+    assert plan["setup"] == lines(*heap("struct tagged", "pp", True), "dawnr_pp->a = pp_a;", "struct tagged *dawnr_pp_slot = dawnr_pp;")
+    assert plan["arguments"] == ["(void *)&dawnr_pp_slot"] and "pp points to one pointer" in plan["guesses"]
+    argv = plan_of("char **argv, int argc")
+    assert argv["inputs"][0] == {"name": "argv", "type": "char", "string": {"max": 4}}
+    assert argv["setup"] == lines("char *dawnr_argv_slot = (char *)argv;") and argv["arguments"] == ["(void *)&dawnr_argv_slot", "argc"]
+    ints = plan_of("int **q")
+    assert ints["inputs"] == [{"name": "q", "type": "int", "array": {"min": 1, "max": 1}}] and ints["setup"] == lines("int *dawnr_q_slot = (int *)q;")
+    assert "pointer to a pointer" in plan_of("void **v")["refused"] and "pointer to a pointer" in plan_of("char ***v")["refused"]
+
+
+@pytest.mark.parametrize("body", ["struct tagged *n = ctx; return n->a;", "return ((struct tagged *)ctx)->a;", "const struct tagged *n = (const struct tagged *)ctx; return n->a;"])
+def test_a_void_pointer_the_body_converts_to_a_struct_pointer_is_that_struct(body):
+    plan = plan_of("void *ctx", body)
+    assert plan["setup"] == lines(*heap("struct tagged", "ctx", True), "dawnr_ctx->a = ctx_a;") and plan["arguments"] == ["dawnr_ctx"]
+    assert "ctx is a struct tagged: the body converts it" in plan["guesses"]
+
+
+def test_a_void_pointer_converted_through_a_typedef_name_is_that_type():
+    assert plan_of("void *ctx", "pair_t *v = ctx; return v->left;")["arguments"] == ["dawnr_ctx"]
+    assert plan_of("void *ctx", "tagged_t *v = (tagged_t *)ctx; return v->a;")["arguments"] == ["dawnr_ctx"]
+    assert plan_of("void *ctx", "char *s = ctx; return s[0];")["refused"].startswith("takes a void pointer with no length")
+    assert plan_of("void *ctx", "return 0;")["refused"].startswith("takes a void pointer with no length")
+
+
+@pytest.mark.parametrize("parameters, reason", [
+    ("struct opaque *o", "no definition"), ("struct has_opaque *h", None), ("struct unknown_size *u", "not an integer"), ("struct two_arrays *t", "more than 256 input values"),
+    ("pair_t *p, struct two_arrays *t", "more than 256 input values"), ("int (*cb)(int)", "function pointer"), ("const char *fmt, ...", "variable arguments"),
+    ("size_t_unknown_t v", "no definition"),
+])
+def test_what_an_object_cannot_be_built_from_is_refused_by_name(parameters, reason):
+    plan = plan_of(parameters)
+    assert ("refused" not in plan) if reason is None else reason in plan["refused"], plan
+
+
+def test_a_pointer_to_a_type_with_no_definition_is_null_inside_a_struct_and_refused_as_a_parameter():
+    plan = plan_of("struct has_opaque *h")
+    assert plan["setup"] == lines(*heap("struct has_opaque", "h", True), "dawnr_h->v = h_v;") and "h.o is NULL" in plan["guesses"]
+
+
+def test_an_array_size_may_be_a_constant_expression_of_integers():
+    plan = plan_of("struct constant_size *c")
+    assert [item["name"] for item in plan["inputs"]] == ["c_a", "c_b"] and plan["inputs"][0]["array"] == {"min": 5, "max": 5}
+    assert scaffold.array_size("2 + 3") == 5 and scaffold.array_size("(1 << 4) - 0x10 + 3u") == 3 and scaffold.array_size("7 / 2") == 3
+    for text in ("N", "sizeof(int)", "1 / 0", "", "2 ** 3", "__import__('os')"):
+        assert scaffold.array_size(text) is None, text
+
+
+def test_an_input_name_never_meets_another_input_or_a_name_derived_from_one():
+    types = scaffold.Types(scaffold.split_items("struct s { char *p; int len; int p_len; };\n"))
+    plan = scaffold.plan_inputs("struct s *v, int v_p", types, 4)
+    names = [item["name"] for item in plan["inputs"]]
+    derived = [name for item in plan["inputs"] for name in ([item["name"] + "_len"] if "array" in item or "string" in item else [])]
+    assert len(set(names + derived)) == len(names + derived)
+
+
+def test_a_parameter_pointing_at_a_struct_is_one_object_whatever_follows_it():
+    plan = plan_of("pair_t *n, size_t count")
+    assert [item["name"] for item in plan["inputs"]] == ["n_left", "n_right", "count"] and plan["arguments"] == ["dawnr_n", "count"]
+
+
+@needs_gcc
+def test_what_a_draft_builds_is_returned_and_runs_before_the_call(tmp_path):
+    unit = scaffold.analyse(AGG + "int get(struct node *n, int k)\n{\n\treturn n->value + k;\n}\n")
+    result = scaffold.draft(unit, "get", tmp_path / "case", "x.c")
+    assert result["built"] == ["n"] and "n.next.next is NULL" in result["guesses"]
+    case = cases.load(tmp_path / "case")
+    assert case["harness"].index("dawnr_n->value = n_value;") < case["harness"].index("(void)get(dawnr_n, k);")
+    assert [item["name"] for item in case["inputs"]] == ["n_next_value", "n_value", "k"]
+    assert scaffold.draft(unit, "get", tmp_path / "again", "x.c")["built"] == ["n"]
+    assert scaffold.draft(scaffold.analyse("int f(int a)\n{\n\treturn a;\n}\n"), "f", tmp_path / "plain", "x.c")["built"] == []
+
+
+@needs_gcc
+def test_the_declared_assumptions_match_the_harness_when_pointer_members_share_a_length(tmp_path):
+    unit = scaffold.analyse(AGG + "int both(struct shared *s)\n{\n\treturn s->a[0] + s->b[0];\n}\n")
+    assert "refused" not in scaffold.draft(unit, "both", tmp_path / "case", "x.c")
+    assert cases.load(tmp_path / "case")["assumptions"] == 2, "the one that equates the lengths and the one that says the object was allocated"
+
+
+def test_a_failure_in_a_function_with_a_built_parameter_is_doubted_when_nothing_stronger_is_known():
+    row = {"unsized_strings": [], "single_elements": [], "built": ["db", "ctx"]}
+    assert scaffold.doubt(row, [witness_of("memory_error", "READ")]) == "a guess about what db, ctx holds"
+    assert scaffold.doubt(row, [witness_of("undefined_behavior")]) is None, "only a memory failure"
+    assert "one element" in scaffold.doubt({**row, "single_elements": ["out"]}, [witness_of("memory_error", "READ")])
+    assert scaffold.doubt({"unsized_strings": [], "single_elements": []}, [witness_of("memory_error", "READ")]) is None
+
+
+def test_a_typedef_of_a_struct_with_pointers_and_arrays_still_names_its_body():
+    types = scaffold.Types(scaffold.split_items("typedef struct { char *name; int v[2]; } rec_t, *rec_p;\ntypedef struct S { int *a; } s_t;\ntypedef s_t s2_t;\n"))
+    assert types.find_aggregate("rec_t")[0] == "struct" and types.find_aggregate("s_t")[1] == "S" and types.find_aggregate("s2_t")[0] == "struct"
+    assert types.find_aggregate("struct S")[0] == "struct" and types.find_aggregate("struct missing") is None and types.find_aggregate("int") is None
+    assert types.kind("rec_t") == "aggregate"
+
+
+@needs_gcc
+def test_a_struct_found_only_in_a_system_header_has_no_definition_to_build_from(tmp_path):
+    source = tmp_path / "x.c"
+    source.write_text("#include <stdio.h>\n#include <time.h>\nint year(struct tm *t)\n{\n\treturn t->tm_year;\n}\nint put(FILE *f)\n{\n\treturn f != 0;\n}\n")
+    unit = scaffold.load_unit(source, [], [])
+    assert "no definition" in scaffold.draft(unit, "year", tmp_path / "a", "x.c")["refused"]
+    assert "no definition" in scaffold.draft(unit, "put", tmp_path / "b", "x.c")["refused"]
+
+
+# The gate, end to end.
+SEGMENTS = """#include <stddef.h>
+struct vec { int *items; size_t len; };
+/* writes one past the end: i <= len */
+void clear_all(struct vec *v)
+{
+    for (size_t i = 0; i <= v->len; i++) v->items[i] = 0;
+}
+void clear_right(struct vec *v)
+{
+    for (size_t i = 0; i < v->len; i++) v->items[i] = 0;
+}
+struct node { struct node *next; int value; };
+int total(struct node *p)
+{
+    int t = 0;
+    for (struct node *n = p->next; n; n = n->next) t += n->value < 0;
+    return t + (p->value < 0);
+}
+"""
+
+
+@real
+@needs_gcc
+def test_a_struct_pointer_function_with_a_real_overrun_ends_with_a_native_witness(tmp_path):
+    source = tmp_path / "vec.c"
+    source.write_text(SEGMENTS)
+    report = scaffold.scan(source, scan_args(tmp_path / "scan"))
+    rows = {row["function"]: row for row in report["rows"]}
+    assert report["drafted"] == 3 and rows["clear_all"]["verdict"] == "counterexample" and "memory_error" in rows["clear_all"]["witness_statuses"], json.dumps(rows["clear_all"])[:600]
+    assert rows["clear_all"]["candidate"] and rows["clear_all"]["built"] == ["v"] and "a guess about what v holds" in rows["clear_all"]["doubt"]
+    assert rows["clear_all"]["witness"]["v_items"]["length"] <= 4 and len(rows["clear_all"]["witness"]["v_items"]["elements"]) == rows["clear_all"]["witness"]["v_items"]["length"]
+
+
+@real
+@needs_gcc
+def test_the_correct_twin_and_a_list_walk_over_built_objects_end_complete(tmp_path):
+    source = tmp_path / "vec.c"
+    source.write_text(SEGMENTS)
+    report = scaffold.scan(source, scan_args(tmp_path / "scan"))
+    rows = {row["function"]: row for row in report["rows"]}
+    assert rows["clear_right"]["verdict"] == "complete" and not rows["clear_right"]["candidate"], json.dumps(rows["clear_right"])[:600]
+    assert rows["total"]["verdict"] == "complete" and not rows["total"]["candidate"], json.dumps(rows["total"])[:600]
+
+
+def test_the_types_of_a_file_come_back_from_the_confined_job_as_they_went():
+    state = json.loads(json.dumps(AGG_TYPES.state()))
+    back = scaffold.Types.restored(state)
+    assert vars(back) == vars(AGG_TYPES)
+
+
+def test_a_type_with_no_plain_name_never_puts_its_text_in_the_harness():
+    types = scaffold.Types(scaffold.split_items("typedef enum { ONE = sizeof(int) } *one_p;\nstruct holder { one_p link; };\n"))
+    for parameters in ("one_p p", "one_p *p", "struct holder *h"):
+        plan = scaffold.plan_inputs(parameters, types, 4)
+        assert "refused" in plan or "ONE" not in plan["setup"] + "".join(plan["arguments"]) + json.dumps(plan["inputs"]), plan
+
+
+@real
+@needs_gcc
+def test_a_by_value_struct_and_a_slot_go_through_the_gate(tmp_path):
+    source = tmp_path / "byvalue.c"
+    source.write_text("typedef struct { int lo; int hi; } range_t;\nstruct node { struct node *next; int value; };\n"
+                      "int span(range_t r)\n{\n\treturn r.hi < r.lo ? 0 : 1;\n}\nint first(struct node **slot)\n{\n\treturn (*slot)->value;\n}\n")
+    report = scaffold.scan(source, scan_args(tmp_path / "scan"))
+    rows = {row["function"]: row for row in report["rows"]}
+    assert rows["span"]["verdict"] == "complete" and rows["first"]["verdict"] == "complete", json.dumps(rows)[:800]
+
+
+SCANBENCH = Path.home() / "src/dawnr-review/scanbench"
+PLANS = Path.home() / "src/oss-campaign/lab/plans"
+
+
+def plan_values(plan):
+    script = f'REPO="" REF="" FILES="" INCLUDES="" DEFINES="" MACHINE="LP64"; . "{PLANS / plan}"; printf "%s\\n" "$FILES" "$INCLUDES" "$DEFINES" "$MACHINE"'
+    done = cases.native.run_process(["bash", "-c", script], Path("/"), 30)
+    files, includes, defines, machine = done["stdout"].split("\n")[:4]
+    return files.split(), includes.split(), defines.split(), machine
+
+
+@needs_gcc
+@pytest.mark.skipif(not (SCANBENCH / "src/cronie-1").is_dir(), reason="the scan benchmark's clones are not here")
+@pytest.mark.parametrize("plan, count", [("cronie-1", 3), ("json-c-1", 3), ("libcoap-1", 3), ("rsync-1", 2)])
+def test_every_case_drafted_from_real_files_loads_and_compiles(tmp_path, plan, count):
+    """The gate may refuse a function's own text (an enum type, an attribute). Whatever it takes has to compile as it gives it to the compiler."""
+    if not (SCANBENCH / "src" / plan).is_dir():
+        pytest.skip("the clone is not here")
+    patterns, includes, defines, machine = plan_values(plan)
+    root = SCANBENCH / "src" / plan
+    paths = [path for pattern in patterns for path in sorted(root.glob(pattern))][:count]
+    built, refused = 0, []
+    for path in paths:
+        unit = scaffold.load_unit(path, [str(root / item) for item in includes], defines, "gcc", machine)
+        for name in [name for name in unit["functions"] if name in unit["own"]]:
+            case_root = tmp_path / f"{path.stem}-{name}"
+            result = scaffold.draft(unit, name, case_root, path.name, machine)
+            if "refused" in result:
+                continue
+            case = cases.load(case_root)
+            if result["built"]:
+                try:
+                    _, _, parts = cases.build_unit(case, "original", case_root)
+                except ValueError as error:
+                    assert str(error).startswith("candidate "), f"{path.name}:{name}: {error}"
+                    refused.append(name)
+                    continue
+                built += 1
+                (case_root / "syntax.i").write_text(parts["native_unit"])
+                done = cases.native_run.tool(["gcc", "-fsyntax-only", "-w", "-std=gnu11", "syntax.i"], case_root, 120)
+                assert done["exit"] == 0, f"{path.name}:{name}: {done['stderr'][:600]}"
+    assert built or not paths, refused
+
+
+def test_an_atomic_member_and_a_name_in_parentheses_are_read_as_what_they_declare():
+    types = scaffold.Types(scaffold.split_items("typedef unsigned char bitstr_t;\nstruct s { _Atomic(char *) mount; _Atomic int refs; bitstr_t (minute)[(((((59 - 0 + 1)) - 1)) >> 3) + 1]; };\n"))
+    plan = scaffold.plan_inputs("struct s *p", types, 4)
+    assert plan["inputs"] == [{"name": "p_mount", "type": "char", "string": {"max": 4}}, {"name": "p_refs", "type": "int"}, {"name": "p_minute", "type": "bitstr_t", "string": {"max": 4}}]
+    assert "dawnr_p->mount = (char *)p_mount;" in plan["setup"] and "dawnr_p->refs = p_refs;" in plan["setup"] and "if (p_minute_len > 3) dawnr_p->minute[3] = p_minute_e3;" in plan["setup"]
+
+
+def test_an_array_size_may_name_an_enumerator():
+    types = scaffold.Types(scaffold.split_items("enum { FIRST, SECOND = 5, THIRD };\nenum layers { LAST = THIRD + 1 };\nstruct t { int a[THIRD]; int b[FIRST + 2]; int c[LAST]; int d[UNKNOWN]; };\nstruct u { int a[THIRD]; int b[LAST]; };\n"))
+    assert types.constants == {"FIRST": 0, "SECOND": 5, "THIRD": 6, "LAST": 7}
+    assert scaffold.plan_inputs("struct t *p", types, 4)["refused"].startswith("an array size that is not an integer (p.d[UNKNOWN])")
+    plan = scaffold.plan_inputs("struct u *p", types, 4)
+    assert [item["array"] for item in plan["inputs"]] == [{"min": 6, "max": 6}, {"min": 7, "max": 7}]
+
+
+def test_a_typedef_of_a_pointer_is_a_pointer_in_a_parameter_and_in_a_member():
+    types = scaffold.Types(scaffold.split_items("typedef struct tagged { int a; } tagged_t, *tagged_p;\ntypedef struct S { int v; } *s_p;\ntypedef const char *cstr_t;\ntypedef int vec_t[3];\nstruct holder { tagged_p link; cstr_t name; vec_t vec; };\n"))
+    assert scaffold.plan_inputs("tagged_p t", types, 4)["setup"] == lines(*heap("struct tagged", "t", True), "dawnr_t->a = t_a;")
+    plan = scaffold.plan_inputs("s_p s, cstr_t text", types, 4)
+    assert plan["arguments"] == ["dawnr_s", "(char *)text"] and plan["inputs"][0] == {"name": "s_v", "type": "int"}
+    holder = scaffold.plan_inputs("struct holder *h", types, 4)
+    assert "dawnr_h->link = dawnr_h_link;" in holder["setup"] and "dawnr_h->name = (char *)h_name;" in holder["setup"]
+    assert "h.vec is left zero" in holder["guesses"], "an array typedef is not a pointer"
+
+
+@needs_gcc
+def test_a_compile_that_times_out_refuses_one_function_and_not_the_scan(tmp_path, monkeypatch):
+    source = tmp_path / "a.c"
+    source.write_text("int one(int a)\n{\n\treturn a + 1;\n}\n")
+    def hang(*args, **kwargs):
+        raise subprocess.TimeoutExpired("gcc", 1)
+    monkeypatch.setattr(scaffold, "draft", hang)
+    report = scaffold.scan(source, scan_args(tmp_path / "out"))
+    assert report["drafted"] == 0 and "could not draft: TimeoutExpired" in report["refused"][0]["refused"]
+
+
+def test_a_memory_failure_with_an_empty_array_in_the_witness_carries_a_doubt():
+    row = {"witness": {"str": {"length": 1, "elements": ["30"]}, "val": {"length": 0}},
+           "sample": {"status": "sanitizer_report", "report": "AddressSanitizer: use-after-poison", "access": "WRITE", "reset_bytes": 4096}}
+    text = scaffold.doubt(row, [])
+    assert text and "val" in text and "empty" in text
