@@ -24,9 +24,12 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import check_wf                      # noqa: E402
 import harness                       # noqa: E402
 import fuzz_lower as fz              # noqa: E402
 import lower_framac                  # noqa: E402
+import spec_experiment               # noqa: E402
+import surface                       # noqa: E402
 import tasks_io                      # noqa: E402
 
 UNIT_TESTS = []
@@ -34,7 +37,14 @@ UNIT_TESTS = []
 
 def test(fn):
     UNIT_TESTS.append(fn)
+    globals()["test_" + fn.__name__] = fn        # the name pytest collects (pytest.ini)
     return fn
+
+
+def _refutes(caller, callee):
+    """The certificate's assertion: the rule a call must keep, false at these two measures."""
+    return (f"assert t_refutation_certificate: !(\\let t_refutation_clause = ((({caller} >= 0) && "
+            f"({callee} < {caller}))); t_refutation_clause);")
 
 
 def _probe(name):
@@ -93,7 +103,79 @@ def certificate_still_refutes_with_the_definition_withheld():
     w = harness.real_witness(task)
     src = lower_framac.lower(task, task["body"], witness=w)
     assert "t_refutation_certificate" in src, src
-    assert "!((0 >= 0) && (0 < 0))" in src, src
+    # since 66be29b4 the clause has a name, so that Frama-C keeps the negation in sight
+    assert _refutes(0, 0) in src, src
+
+
+# What a measure witness may certify, on tasks of two specification functions: `g` breaks its measure or has none, `h` is
+# in order. (requires, spec functions, ensures)
+GOOD_H = "spec fun h(n: int): int\n  decreases n\n= if n <= 0 then 0 else h(n - 1)\n"
+BAD_G = "spec fun g(n: int): int\n  decreases {}\n= if n <= 0 then 0 else g({})\n"
+
+
+def _task(funs, ensures, body="r := 0;"):
+    task = surface.parse("t 1\ntask q(n: int) returns (r: int)\n  requires n >= 0\n"
+                         f"  ensures {ensures}\n{funs}{{\n  {body}\n}}\n")
+    assert check_wf.check_wf(task) == []
+    return task
+
+
+def _certified(task, **witness):
+    w = {"n": 1, "_kind": "measure", "_caller_measure": 1, "_callee_measure": 1, **witness}
+    return "t_refutation_certificate" in lower_framac.lower(task, task["body"], witness=w)
+
+
+@test
+def a_wrong_measure_is_certified_beside_a_right_one():
+    """The witness names the function whose measure breaks, first or second
+    of the two, and only that one's definition is withheld."""
+    for measure, arg in (("0", "n - 1"), ("n", "n"), ("n", "n + 1"), ("0 - n", "n - 1")):
+        g = BAD_G.format(measure, arg)
+        for funs in (g + GOOD_H, GOOD_H + g):
+            task = _task(funs, "g(n) == g(n) and h(n) == h(n)")
+            w = harness.real_witness(task)
+            assert w is not None and (w["_kind"], w["_site"]) == ("measure", "g"), (measure, arg, w)
+            src = lower_framac.lower(task, task["body"], witness=w)
+            assert _refutes(*(lower_framac._int_lit(w[k]) for k in ("_caller_measure", "_callee_measure"))) in src, src
+            assert "logic integer g(integer n);" in src and "logic integer h(integer n) =" in src, src
+
+
+@test
+def a_right_measure_gives_no_witness_and_no_certificate():
+    """Two functions in order, nested calls and a call of the other one
+    between: nothing breaks, so nothing is refuted."""
+    funs = GOOD_H + "spec fun g(n: int): int\n  decreases n\n= if n <= 0 then 0 else g(h(n - 1)) + h(n + 5)\n"
+    task = _task(funs, "r == 0 or g(n) == h(n)")
+    w = harness.real_witness(task)
+    assert w is None, w
+    assert "t_refutation_certificate" not in lower_framac.lower(task, task["body"], witness=w)
+
+
+@test
+def a_wrong_measure_the_task_never_uses_is_no_witness():
+    """`g` breaks its measure and nothing calls it."""
+    task = _task(BAD_G.format("0", "n - 1") + GOOD_H, "h(n) == h(n)")
+    assert harness.real_witness(task) is None
+
+
+@test
+def a_measure_somewhere_else_does_not_certify_the_site_named():
+    """A witness is certified by the measure of the site it names and by no
+    other: not by another function's, a loop's or the task's own."""
+    flat = "spec fun f(n: int): int = n + 1\n"
+    loop = ("var i: int := 0; while i < n invariant 0 <= i and i <= n decreases n - i { i := i + 1; } r := 0;")
+    calls_f = flat + GOOD_H.replace("h(n - 1)", "h(n - 1) + f(n)")
+    two = _task(calls_f, "f(n) == f(n) and h(n) == h(n)")
+    looped = _task(calls_f, "f(n) == f(n) and h(n) == h(n)", loop)
+    for task in (two, looped):
+        assert not _certified(task, _site="f")                    # no measure, beside a function and a loop with one
+        assert not _certified(task, _site="missing")
+        assert _certified(task, _site="h")                        # the control: the site has one
+    assert _certified(looped, _site=0) and not _certified(two, _site=0)          # a loop's, and there is no loop
+    own = {**two, "decreases": {"var": "n"}}
+    assert _certified(own, _site="q") and not _certified(own, _site=0) and not _certified(own, _site="f")
+    once = _task("spec fun f(n: int): int\n  decreases n\n= n + 1\n", "f(n) == f(n)")
+    assert not _certified(once, _site="f")                        # a measure, and no call it could be broken at
 
 
 @test
@@ -105,11 +187,13 @@ def committed_recursive_tasks_are_byte_identical():
     never merely through having a spec_fun."""
     taskdir = HERE / "tasks"
     names = sorted(p.stem for p in taskdir.glob("*.t"))
-    # 35 since 2026-09-18: has_duplicate.t, the nested-`while` task
-    # (ROADMAP WS-20 move 1), joined the committed set. The count is
-    # pinned so a task appearing without this test seeing it is a
-    # failure, not a silent shrink of what "every committed task" means.
-    assert len(names) == 35, len(names)
+    # Every file there is read, so a new task is seen without a change here.
+    # What must not happen is a silent shrink of what "every committed
+    # task" means: each task t/AGREEMENT.md records is among them. (Until
+    # 2026-12-27 the count was pinned at 35 for that, and failed from the
+    # next task on.)
+    _cols, recorded = spec_experiment.parse_kernel_table(HERE / "AGREEMENT.md")
+    assert recorded and set(recorded) <= set(names), sorted(set(recorded) - set(names))
     checked_a_spec_fun_task = False
     for name in names:
         task = tasks_io.load_task(taskdir / f"{name}.t")

@@ -371,9 +371,24 @@ def test_a_pair_comes_back_as_a_tuple_and_a_sequence_as_a_list_at_every_depth(pa
     assert wrong != source and not to_python.check(task, wrong, fn)["agrees"]
 
 
-def test_a_result_with_a_list_and_a_tuple_at_one_depth_is_refused_by_name():
-    with pytest.raises(to_python.Unsupported, match="lists and tuples at one depth"):
-        to_python.translate(_one("s: seq", "(seq<(int, int)>, seq<seq>)", "([(x, 1) for x in s], [s])"))
+@pytest.mark.parametrize("params,ret,body,args,want,handed", [
+    ("s: seq", "(seq<(int, int)>, seq<seq>)", "([(x, 1) for x in s], [s])", [[4]], ([(4, 1)], [[4]]),
+     "([*_t_result[0]], [[*_t_x1] for _t_x1 in _t_result[1]])"),
+    ("x: ((int, int), seq)", "(seq, (int, int))", "([a for a in x.1], x.0)", [((1, 2), [3])], ([3], (1, 2)),
+     "([*_t_result[0]], _t_result[1])"),
+    ("s: seq", "seq<(seq<(int, seq)>, int)>", "[([(x, s)], x) for x in s]", [[4]], [([(4, [4])], 4)],
+     "[([(_t_x2[0], [*_t_x2[1]]) for _t_x2 in _t_x1[0]], _t_x1[1]) for _t_x1 in _t_result]"),
+    ("x: float, s: seq", "(seq, (float, seq, int))", "(s, (x, s, 2))", [0.5, [4]], ([4], (0.5, (4,), 2)),
+     "([*_t_result[0]], _t_result[1])"),
+    ("list: seq", "(seq, seq)", "(list, list)", [[4]], ([4], [4]), "([*_t_result[0]], [*_t_result[1]])")])
+def test_each_part_of_a_result_is_written_by_its_own_type(params, ret, body, args, want, handed):
+    # one kind for each depth cannot write these; until 2026-12-27 they were refused by name
+    task = _one(params, ret, body)
+    source, fn = to_python.translate(task)
+    assert f"return {handed}\n" in source and run(source, fn, *args) == want
+    assert to_python.check(task, source, fn)["agrees"]
+    flat = source.replace(f"return {handed}\n", "return _t_result\n")
+    assert not to_python.check(task, flat, fn)["agrees"]
 
 
 @pytest.mark.parametrize("params,ret,body,right,wrong", [

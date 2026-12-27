@@ -11575,6 +11575,35 @@ def _reads_len_of(body, name: str) -> bool:
     return any(_reads_len_of(v, name) for v in body.values())
 
 
+def _calls(e, name: str) -> bool:
+    """Is the function `name` called anywhere in `e`?"""
+    if isinstance(e, list):
+        return any(_calls(x, name) for x in e)
+    if not isinstance(e, dict):
+        return False
+    if isinstance(e.get("call"), dict) and e["call"].get("fun") == name:
+        return True
+    return any(_calls(v, name) for v in e.values())
+
+
+def _has_measure_at(task: dict, body: list, site) -> bool:
+    """Is there a `decreases` at the site a measure witness names
+    (interp.MeasureViolation)? A name is a function's: the measure must be
+    that function's own, and the function must call itself, since the rule
+    broken compares a call with the call it is made from. Another
+    function's measure, or a loop's, says nothing of it. An int is a
+    loop's index. No site at all: any measure of the task's own."""
+    if isinstance(site, str):
+        if site == task.get("name"):
+            return task.get("decreases") is not None
+        return any(f["name"] == site and f.get("decreases") is not None
+                   and _calls(f.get("body"), site)
+                   for f in task.get("spec_funs", []))
+    if isinstance(site, int):
+        return _has_loop_measure(body)
+    return task.get("decreases") is not None or _has_loop_measure(body)
+
+
 def _measure_certificate(task: dict, twin_body: list, w: dict,
                          env: dict, funs: dict, used: set) -> str | None:
     """ROADMAP 13.4, framac-measure, 2026-09-11: the certificate for a
@@ -11606,14 +11635,17 @@ def _measure_certificate(task: dict, twin_body: list, w: dict,
     the fact it proves.
 
     None (no certificate, honestly) when the witness is not this kind, a
-    name collides, or the two measures are not both plain ints (a
-    malformed witness this file did not build and will not certify)."""
+    name collides, the site it names has no measure (`_has_measure_at`;
+    2026-12-27: from 110fb046 until then a specification function's own
+    `decreases` was not counted, and fz_p_badrec and fz_p_badrec2 read
+    TIMEOUT), or the two measures are not both plain ints (a malformed
+    witness this file did not build and will not certify)."""
     if w.get("_kind") != "measure":
         return None
     if CERT_FN in used or CERT_GOAL in used:
         return None
-    if task.get("decreases") is None and not _has_loop_measure(twin_body):
-        return None                    # no measure anywhere: two numbers certify nothing about this task
+    if not _has_measure_at(task, twin_body, w.get("_site")):
+        return None                    # no measure there: two numbers certify nothing about this task
     caller_m, callee_m = w.get("_caller_measure"), w.get("_callee_measure")
     if (not isinstance(caller_m, int) or isinstance(caller_m, bool)
            or not isinstance(callee_m, int) or isinstance(callee_m, bool)):

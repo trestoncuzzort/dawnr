@@ -28,6 +28,8 @@ def project(action: str, request: dict):
         return result
     request["source"] = Path(request["source"])
     expected = sorted(request.pop("expected_project_dependencies", []))
+    if "tree" in request:
+        request["tree"] = Path(request["tree"]).read_text(encoding="utf-8")
     expanded, dependencies = scaffold.expand_staged(**request)
     # GCC writes one dependency per spelling it opened, so one header can be named twice; the staged set names it once.
     actual = sorted({name for name in dependencies if not Path(name).is_absolute()})
