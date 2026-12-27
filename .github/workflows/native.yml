@@ -37,8 +37,9 @@ permissions:
 jobs:
   real-tool:
     runs-on: ubuntu-24.04
-    # Measured 2026-12-27: the controls take about 19 minutes (1,058 tests) and the published cases about 26, of
-    # which open62541 alone takes nearly 10. At 45 the job was cancelled in the last long case.
+    # Two runs on 2026-12-27. On eb55726c the controls took 1,112 s and ten of the twelve published cases 846 s before
+    # the job was cancelled at 45 minutes; on c941d5e6 the controls took 796 s and all twelve cases 20 minutes, 35
+    # minutes in all. So 35 minutes and more than 45: hence the limit of 75.
     timeout-minutes: 75
     steps:
       - name: check out the repository
