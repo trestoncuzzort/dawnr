@@ -15,9 +15,12 @@ sys.path.insert(0, str(HERE))
 import c_machine  # noqa: E402
 import check_wf  # noqa: E402
 import interp  # noqa: E402
+import py_sandbox  # noqa: E402
 import surface  # noqa: E402
 import to_python  # noqa: E402
 from test_c_machine import pair, run, translate  # noqa: E402
+
+needs_sandbox = pytest.mark.skipif(not py_sandbox.available(), reason="no sandbox for translated Python here")
 
 
 def f32(v):
@@ -132,6 +135,7 @@ CHECKED = {**{k: ELEMENTS[k][0] for k in ELEMENTS}, "nested-sequence": TYPED["ne
            "float32-result": "t 1\ntask q(x: float32) returns (r: float32)\n  ensures true\n{\n  r := -x * abs(-x);\n}\n"}
 
 
+@needs_sandbox
 @pytest.mark.parametrize("source", CHECKED.values(), ids=CHECKED)
 def test_the_check_agrees_with_a_right_float32_hand_back(source):
     task = surface.parse(source)
@@ -139,6 +143,7 @@ def test_the_check_agrees_with_a_right_float32_hand_back(source):
     assert report["agrees"] and report["inputs"] > 0, report
 
 
+@needs_sandbox
 @pytest.mark.parametrize("source", CHECKED.values(), ids=CHECKED)
 def test_the_check_notices_float32_operations_done_in_binary64(source, monkeypatch):
     monkeypatch.setattr(to_python._Writer, "_is32", lambda self, e: False)
@@ -149,6 +154,7 @@ def test_the_check_notices_float32_operations_done_in_binary64(source, monkeypat
     assert not report["agrees"] and report.get("first", "").startswith("assert q("), report
 
 
+@needs_sandbox
 def test_the_check_notices_an_int_rounded_to_binary32():
     task = surface.parse("t 1\ntask q(s: seq, y: float32) returns (r: seq)\n  ensures true\n{\n  r := [a + 0 for a in s];\n}\n")
     text, name = to_python.translate(task)
@@ -181,6 +187,7 @@ BOUNDED = {
 }
 
 
+@needs_sandbox
 @pytest.mark.parametrize("case", BOUNDED.values(), ids=BOUNDED)
 def test_the_check_reads_the_rounding_inside_the_bounds_requires_states(case, monkeypatch):
     params, requires, body = case
@@ -190,6 +197,7 @@ def test_the_check_reads_the_rounding_inside_the_bounds_requires_states(case, mo
     assert not wrong["agrees"] and wrong.get("first", "").startswith("assert q("), wrong
 
 
+@needs_sandbox
 def test_the_check_says_when_no_input_told_the_sizes_apart(monkeypatch):
     # x == 2 admits one input, whose square is exact at both sizes: nothing is known of the rounding, in either text
     for report in _pair("t 1\ntask q(x: float32) returns (r: float32)\n  requires x == float32(2)\n  ensures true\n"
@@ -197,6 +205,7 @@ def test_the_check_says_when_no_input_told_the_sizes_apart(monkeypatch):
         assert not report["agrees"] and report["abstained"] and "no input told the sizes apart" in report["why"], report
 
 
+@needs_sandbox
 @pytest.mark.parametrize("task_parts", [("  requires x + x <= float32(9)\n", "", "x"),
                                         ("", "spec fun g(a: float32): float32 = a * a\n", "x")], ids=["requires", "ensures"])
 def test_a_float32_operation_the_body_never_does_does_not_withhold_the_hand_back(task_parts):
@@ -206,6 +215,7 @@ def test_a_float32_operation_the_body_never_does_does_not_withhold_the_hand_back
     assert to_python.check(task, *to_python.translate(task))["agrees"]
 
 
+@needs_sandbox
 def test_an_abstention_is_told_as_one_and_not_as_a_wrong_translation():
     import answer
     import prove
@@ -215,6 +225,7 @@ def test_an_abstention_is_told_as_one_and_not_as_a_wrong_translation():
         assert told["source"] is None and "no input told the sizes apart" in told["why"], told
 
 
+@needs_sandbox
 def test_a_certificate_whose_python_is_abstained_on_is_undecided_and_not_failed(monkeypatch):
     # one made before check could abstain: it holds the Python, as `prove` then showed it
     import certificate
@@ -296,6 +307,7 @@ EACH = {                                                        # task, operatio
 }
 
 
+@needs_sandbox
 @pytest.mark.parametrize("parts,operations,shown", EACH.values(), ids=EACH)
 def test_no_hand_back_with_one_operation_in_binary64_is_agreed_to(parts, operations, shown, monkeypatch):
     task = _float_task(*parts)
@@ -307,12 +319,14 @@ def test_no_hand_back_with_one_operation_in_binary64_is_agreed_to(parts, operati
         assert not to_python.check(task, text, "q")["agrees"], words
 
 
+@needs_sandbox
 def test_the_abstention_names_the_operation():
     task = _float_task("x: float32", "", "r := g(x) + float32(0.3);", spec="spec fun g(a: float32): float32 = a * float32(2)\n")
     why = to_python.check(task, *to_python.translate(task))["why"]
     assert why.endswith("give the same answers with `a * float32(2)` in `g` done in binary64"), why
 
 
+@needs_sandbox
 def test_a_cast_is_an_operation_and_an_exact_constant_is_none():
     def versions(*parts):
         out = []
@@ -328,6 +342,7 @@ def test_a_cast_is_an_operation_and_an_exact_constant_is_none():
     assert not to_python.check(dropped, text.replace("_t_r32(y)", "y"), name)["agrees"]
 
 
+@needs_sandbox
 def test_past_a_number_of_operations_nothing_is_agreed(monkeypatch):
     task = _float_task("x: float32", "", "r := x * x * x;")
     assert to_python.check(task, *to_python.translate(task))["agrees"]
@@ -336,6 +351,7 @@ def test_past_a_number_of_operations_nothing_is_agreed(monkeypatch):
     assert not report["agrees"] and report["abstained"] and "it has 2 float32 operations" in report["why"], report
 
 
+@needs_sandbox
 def test_a_version_that_fails_with_every_operation_as_proved_tells_nothing(monkeypatch):
     # the switched text is deeper by a call at each operation: a comparison it cannot run at all is not a difference
     monkeypatch.setattr(to_python, "_ONE", to_python._ONE.replace("    if k in _t_wide:\n", "    raise ArithmeticError\n    if k in _t_wide:\n", 1))

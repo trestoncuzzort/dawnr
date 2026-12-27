@@ -1404,7 +1404,9 @@ def test_function_of_skips_keywords_and_type_words():
 # ----- in WSL only: the sandbox and a real scan -----
 
 BWRAP, CBMC_PATH = shutil.which("bwrap"), shutil.which("cbmc")
-in_wsl = pytest.mark.skipif(sys.platform != "linux" or not BWRAP or not CBMC_PATH or not shutil.which("gcc"), reason="needs linux with bwrap, cbmc and gcc (WSL)")
+NATIVE_REASON = native_run.unavailable()
+in_wsl = pytest.mark.skipif(sys.platform != "linux" or not BWRAP or not CBMC_PATH or not shutil.which("gcc") or bool(NATIVE_REASON),
+                            reason=f"needs linux with bwrap, cbmc, gcc (WSL) and native jobs ({NATIVE_REASON or 'ready'})")
 needs_sandbox = pytest.mark.skipif(sys.platform != "linux" or not BWRAP, reason="needs linux with bwrap (WSL)")
 
 
@@ -2092,7 +2094,6 @@ def test_sample_reads_the_limit_every_hundred_and_threads_does_too(tmp_path, cap
     assert counts["written"] == 102 and seen[0] == "rate_limit" and seen.count("rate_limit") == 2 and sleeps.times == [1010, 1010]
 
 
-NATIVE_REASON = native_run.unavailable()
 needs_gcc = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
 
 
