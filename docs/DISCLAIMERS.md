@@ -131,8 +131,8 @@ dawnr is research software. Read this before relying on anything it does.
   per-program way). `./install.sh` and `dawnr doctor` detect this and print the command; on GitHub's Ubuntu 24.04
   runner the sandbox's tests fail before it and pass after it. WSL2's Ubuntu needs no such step: its kernel
   has no such restriction, and the sandbox ran there as installed.
-- **It does not yet solve most problems.** On held-out problems the published model is proved correct on 18 of
-  182, one in ten. It refuses the rest rather than guessing, which is the design, but it means most questions get a
+- **It does not yet solve most problems.** On held-out problems the published model is proved correct on 17 of
+  182, about one in eleven. It refuses the rest rather than guessing, which is the design, but it means most questions get a
   refusal.
 
 ## Where it stands (2026-10-02)
