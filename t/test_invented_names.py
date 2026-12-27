@@ -96,3 +96,21 @@ TABLE_LIKE_G = {
     "requires": [{"op": "!=", "args": [{"var": "p"}, {"null": True}]}],
     "ensures": [{"op": "==", "args": [{"var": "r"}, {"call": {"fun": "g", "args": [{"var": "x"}]}}]}],
     "body": [{"assign": ["r", {"op": "+", "args": [{"var": "x"}, INT]}]}]}
+
+
+def test_a_table_named_like_leans_name_of_a_method():
+    """The same for a method g, whose definition is g_t: the call g(x) was the entry of a table g_t."""
+    task = json.loads(json.dumps(TABLE_LIKE_G).replace('"g_s"', '"g_t"'))
+    del task["spec_funs"]
+    task["methods"] = [{"name": "g", "params": [{"name": "y", "type": "ref"}], "returns": [{"name": "z", "type": "int"}],
+                        "requires": [], "ensures": [{"op": "==", "args": [{"var": "z"}, INT]}],
+                        "body": [{"assign": ["z", INT]}]}]
+    task["params"][2]["type"] = "ref"
+    task["ensures"] = [{"op": "==", "args": [{"var": "r"}, {"op": "at", "args": [{"var": "g_t"}, {"var": "x"}]}]}]
+    task["requires"].append({"op": "!=", "args": [{"var": "x"}, {"null": True}]})
+    task["body"] = [{"var": {"name": "c", "type": "int", "init": {"call": {"fun": "g", "args": [{"var": "x"}]}}}},
+                    {"assign": ["r", {"var": "c"}]}]
+    assert not tlib.check_task(task)
+    text = lowered(task, "lean")
+    params = re.search(r"theorem look_t_spec \((\w+) :", text)[1]
+    assert params != "g_t" and "(g_t x)" in text, text
