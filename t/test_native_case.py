@@ -1682,7 +1682,8 @@ def test_undefined_names_are_read_from_three_linkers():
     assert cases.undefined_references(text) == ["bar", "baz", "foo"]
 
 
-# A case whose outer() calls inner() in a linked file. These build the unit without the confined job: GCC reads and compiles the text written here, and nothing runs.
+# A case whose outer() calls inner() in a linked file. `prepare` starts no confined job of its own: GCC reads and compiles the text
+# written here and nothing runs. It wants the GCC and the nm of the machine the job runs on, so its tests carry the same mark.
 OUTER = "int outer(int a)\n{\n\treturn inner(a);\n}\n"
 DECLARED = "int inner(int);\n"
 SOUND = "int inner(int a)\n{\n\treturn a;\n}\n"
@@ -1716,11 +1717,13 @@ def never_complete(root, out):
     assert receipt["verdict"] != "complete"
 
 
+@needs_native
 def test_a_plain_linked_file_is_prepared_and_every_stop_is_guarded(tmp_path):
     _, _, parts = prepare(outer_case(tmp_path / "case", DECLARED, SOUND, 0, RAN))
     assert parts["linked"][0]["defines"] == ["inner"] and "void abort(" in parts["stops"][0]
 
 
+@needs_native
 def test_a_static_stop_of_the_unit_leaves_the_linked_files_guarded(tmp_path):
     """A static abort is the unit's alone. Without the gate's, a linked file's abort was the checker's own, which ends the path with no failure."""
     _, _, parts = prepare(outer_case(tmp_path / "case", *STATIC_ABORT))
@@ -1744,6 +1747,7 @@ TRUSTED = {
 }
 
 
+@needs_native
 @pytest.mark.parametrize("name", TRUSTED)
 def test_the_trusted_part_of_a_linked_file_defines_no_function_however_it_is_written(tmp_path, name):
     text, end = TRUSTED[name]
@@ -1760,6 +1764,7 @@ def test_a_trusted_part_that_replaces_a_stop_is_never_complete(tmp_path, name):
 NOT_C = (DECLARED, "int inner(int a)\n{\n\tswitch (a) { case 1: return 1; case 1: return 2; }\n\treturn a;\n}\n", 0, RAN)
 
 
+@needs_native
 def test_a_linked_file_gcc_does_not_compile_is_refused(tmp_path):
     """The checker takes a duplicate case, and a complete case is never compiled natively afterwards."""
     with pytest.raises(ValueError, match="linked file src/inner.c: GCC does not compile it"):
@@ -1775,6 +1780,7 @@ OBJECTS = {"parentheses": ("int (dprintf);\n" + SOUND, 0), "function_pointer": (
            "trusted_function_pointer": ("int (*dprintf)(int, const char *, ...);\n" + SOUND, 1), "harness": ("int (harness);\n" + SOUND, 0)}
 
 
+@needs_native
 @pytest.mark.parametrize("name", OBJECTS)
 def test_a_linked_file_declares_no_object_with_a_name_the_wrappers_call(tmp_path, name):
     text, end = OBJECTS[name]
@@ -1815,12 +1821,14 @@ APART = {
 }
 
 
+@needs_native
 @pytest.mark.parametrize("name", TWICE)
 def test_no_name_the_linker_and_the_checker_would_read_apart_reaches_the_checker(tmp_path, name):
     with pytest.raises(ValueError, match="linked file src/inner.c (defines|calls) (limit|size), which the unit"):
         prepare(outer_case(tmp_path / "case", *TWICE[name]))
 
 
+@needs_native
 @pytest.mark.parametrize("name", APART)
 def test_a_name_each_file_keeps_to_itself_is_no_double_definition(tmp_path, name):
     _, _, parts = prepare(outer_case(tmp_path / "case", *APART[name]))
