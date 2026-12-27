@@ -3771,6 +3771,10 @@ class Machine:
             word = "true" if a[0] else "false"
             if word in self.prog.poison:              # the file gives the word a value of its own
                 raise self.prog.poison[word]
+            # an ordinary name before C23, so a parameter or a local of that name is what it means (C11 6.2.1p4); the
+            # contract may stand on a prototype, whose parameters have names of their own
+            if word in self.local_names or any(word == p for d in self.prog.declarations for _, p in d.params or []):
+                self.refuse("contract-names", f"{word} is a constant here and a variable of the function")
             return {"bool": a[0]}
         if k == "var":
             name = a[0]
@@ -4128,6 +4132,8 @@ class Machine:
             self.refuse("logic-function", name)
         if any(self.floating(x, "ensures") for x in args):
             self.refuse("logic-function", f"{name} is over integers and is given a float")
+        if any(p in ("true", "false") for _, p in d.params):       # its body would read the constant
+            self.refuse("contract-names", f"{name} has a parameter named like a constant")
         calls = []
         walk(d.body, lambda x: calls.append(x.a[0]) if x.k == "call" else None)
         if calls:

@@ -380,7 +380,6 @@ def test_a_loop_the_compiler_may_replace_by_a_call_of_the_files_own_function():
 
 
 @pytest.mark.parametrize("word, value", [("true", 1), ("false", 0)])
-@pytest.mark.xfail(strict=True, reason="`true` and `false` in a contract are the constants though a parameter has the name")
 def test_a_parameter_named_true_or_false_in_a_contract(word, value):
     """Before C23 both are ordinary names (6.4.1p1), and the parameter's scope hides any other meaning (6.2.1p4)."""
     try:
@@ -389,6 +388,22 @@ def test_a_parameter_named_true_or_false_in_a_contract(word, value):
         return                                           # a refusal is right too
     assert run(out, value) == value
     false_ensures(out, 5)                                # f(5) returns the constant, and the parameter is 5
+
+
+@pytest.mark.parametrize("source", [
+    # the contract stands on a prototype, whose own parameter has the name
+    "/*@ ensures \\result == true; */ int f(int true); int f(int x) { return 1; }",
+    "/*@ requires false; ensures \\result == 1; */ int f(int false); int f(int x) { return 2; }",
+    # a parameter of a logic definition, which the definition's body names
+    "/*@ predicate P(integer true) = true == 1; */ /*@ ensures P(x); */ int f(int x) { return x; }",
+])
+def test_a_contract_that_names_a_parameter_true_or_false_of_its_own(source):
+    assert refusal(*pair(source)) == "contract-names"
+
+
+def test_true_and_false_stay_the_constants_where_no_variable_has_the_name():
+    out = translate(*pair("/*@ ensures \\result == true; */ int f(int x) { return 1; }"))
+    assert run(out, 5) == 1
 
 
 @pytest.mark.xfail(strict=True, reason="the Verus text declares t_tmp0 for a loop's result over a C local of that name")
