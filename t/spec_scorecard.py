@@ -79,8 +79,11 @@ def score(tag: str, pool, draws: int, root: Path) -> dict:
     not_scored = Counter()
     for name, row in cells.items():
         proven = len(cols) == 7 and all(
-            str(row.get(k, "")).startswith("verified / refuted") for k in KERNELS)
+            row.get(k) == "verified / refuted" for k in KERNELS)        # not `... (FLAKED)`: the runs disagreed
         if not proven:
+            continue
+        if tests.get(name) is None:
+            not_scored["no test result"] += 1                 # neither passing nor wrong: nobody ran its tests
             continue
         try:
             task = harness.load(d / "tasks" / f"{name}.json")

@@ -157,3 +157,90 @@ def test_a_program_that_refuses_a_few_admitted_inputs_still_passes_the_gate():
         return x ** 3
     v = spec_gate.judge(CUBE_FULL, CUBE, "", subject=Second(cube))
     assert v["passes"], v["why"]
+
+
+# ------------------------------------------------------------------------- the saved verdicts --
+
+FOUND = {"status": "disagrees", "task_sha256": "x", "reference_tests": "pass", "reference_input": "r", "args": [3]}
+
+
+def test_a_counterexample_outlives_a_run_that_could_not_check_the_task():
+    between = spec_check.keep_witnesses({"a": FOUND}, {"a": {"status": "problem not in pool", "task_sha256": "x"}})
+    after = spec_check.keep_witnesses(between, {"a": dict(FOUND, status="agrees")})
+    assert after["a"]["status"] == "disagrees"
+
+
+def test_a_counterexample_is_dropped_when_the_task_or_the_reference_changed():
+    for changed in ({"task_sha256": "y"}, {"reference_input": "other"}):
+        new = {"status": "reference does not run", "task_sha256": "x", "reference_input": "r", **changed}
+        assert spec_check.keep_witnesses({"a": FOUND}, {"a": new})["a"] == new
+
+
+def answer_set(root, task, tests=None, cell="verified / refuted"):
+    """One answer on disk as extract, tests and run_par leave it; returns its folder."""
+    d = root / "out" / "spec-experiment" / "arm"
+    (d / "tasks").mkdir(parents=True)
+    name = task["name"]
+    (d / "tasks" / f"{name}.json").write_text(json.dumps(task))
+    (d / "extract.json").write_text("{}")
+    (d / "tests.json").write_text(json.dumps({"1": {"name": name, "overall": "pass"}} if tests is None else tests))
+    kernels = spec_check.KERNELS
+    (d / "kernels.md").write_text("| task | " + " | ".join(kernels) + " |\n| " + name + " | "
+                                  + " | ".join([cell] + ["verified / refuted"] * 6) + " |\n")
+    return d
+
+
+INC = surface.parse(rl_reward.se.find_block(ADD_ONE))
+
+
+def run_main(root, pool, *argv):
+    with patch.object(spec_check, "HERE", root), patch.object(spec_check.se, "pool", return_value=pool), \
+            patch("sys.argv", ["spec_check.py", "--n", "20", "--out", str(root / "r.md"), *argv, "arm"]):
+        assert spec_check.main() == 0
+    return json.loads((root / "out" / "spec-disagree.json").read_text())
+
+
+def test_a_proof_the_prover_did_not_repeat_is_not_clean(tmp_path):
+    answer_set(tmp_path, INC, cell="verified / refuted (FLAKED)")
+    assert run_main(tmp_path, {1: ENTRY})["results"] == {}
+    score = spec_scorecard.score("arm", {1: ENTRY}, 20, tmp_path / "out" / "spec-experiment")
+    assert score["populations"] == {}
+
+
+def test_a_counterexample_json_cannot_carry_is_not_forgotten(tmp_path):
+    # a map's int keys come back from JSON as text, so the input that showed the disagreement cannot be replayed
+    task = surface.parse("t 1\ntask mbpp_1__f(m: map<int, int>) returns (r: int)\n  ensures r == card(m)\n"
+                         "{\n  r := card(m);\n}\n")
+    typed = rl_reward.typed_values
+    entry = {"fn": "f", "rec": {"code": "def f(m):\n    return len(m) + 1\n"},
+             "points": typed.settle([{"args": [(typed.PENDING, {1: 2})], "expected": ("int", 2),
+                                      "raw": {"args": [{1: 2}], "expected": 2}}])}
+    assert typed.is_typed(entry["points"][0]["args"][0][0])
+    answer_set(tmp_path, task)
+    assert run_main(tmp_path, {1: entry})["results"]["arm/mbpp_1__f"]["status"] == "disagrees"
+    fixed = {**entry, "rec": {"code": "def f(m):\n    return len(m)\n"},
+             "points": [dict(entry["points"][0], expected=("int", 1))]}
+    again = run_main(tmp_path, {1: fixed})["results"]["arm/mbpp_1__f"]
+    assert again["status"] != "agrees", again
+
+
+def test_an_answer_with_no_test_result_is_not_called_wrong(tmp_path):
+    answer_set(tmp_path, INC, tests={})
+    score = spec_scorecard.score("arm", {1: ENTRY}, 20, tmp_path / "out" / "spec-experiment")
+    assert score["populations"] == {} and score["not_scored"] == {"no test result": 1}
+
+
+# --------------------------------------------------------------------------------- not fixed --
+
+@pytest.mark.xfail(strict=True, reason="a right specification is refused; dropping the floor would admit a requires "
+                                       "that closes off size in a form caps_size does not read (x * x <= 100)")
+def test_a_right_precondition_longer_inputs_seldom_meet_is_not_refused():
+    task = surface.parse("t 1\ntask f(s: seq) returns (r: int)\n"
+                         "  requires forall i in [0, len(s)) . s[i] >= 48 and s[i] <= 57\n  ensures r == len(s)\n"
+                         "{\n  r := len(s);\n}\n")
+    entry = {"fn": "f", "rec": {"code": "def f(s):\n    return len(s)\n", "test_list": ["assert f('5678') == 4"]},
+             "points": [{"args": [("seq", [ord(c) for c in s])], "expected": ("int", len(s))} for s in ("5678",)]}
+    result = spec_check.comparison(task, entry, 100, random.Random(1))
+    assert spec_check.admission(result) is None, "the case needs a specification the ordinary draws admit"
+    result["larger"] = spec_check.larger_inputs(task, entry, 1)
+    assert spec_check.admission(result) is None

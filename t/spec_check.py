@@ -155,19 +155,23 @@ def keep_witnesses(old: dict, new: dict) -> dict:
     A `disagrees` verdict carries an input at which the specification is false of the
     problem's own answer: a counterexample, and it does not expire because a later check drew
     other inputs. EvalPlus grows a problem's tests and never drops one (gen/mut_gen.py appends
-    to the seed pool). So where `new` reads `agrees` and `old` held a disagreement for the SAME
-    task contents (task_sha256), the old verdict stands, marked as kept. Everything else is
-    `new`'s."""
+    to the seed pool). So where `new` reads `agrees`, or could not check the task, and `old` held
+    a disagreement for the SAME task contents (task_sha256), the old verdict stands, marked as
+    kept. Everything else is `new`'s."""
     out = dict(new)
     for key, n in new.items():
         o = old.get(key) or {}
-        if (n.get("status") != "agrees" or o.get("reference_tests") != "pass"
-                or not o.get("reference_input") or o["reference_input"] != n.get("reference_input")
+        checked = n.get("status") == "agrees"
+        # a run that never reached the reference (the wrong pool) names none, and says nothing against the old verdict
+        same_reference = o.get("reference_input") == n.get("reference_input") or not (checked or n.get("reference_input"))
+        if (n.get("status") == "disagrees" or o.get("reference_tests") != "pass"
+                or not o.get("reference_input") or not same_reference
                 or not o.get("task_sha256") or o["task_sha256"] != n.get("task_sha256")):
             continue
-        if o.get("status") == "disagrees":
+        larger = (o.get("larger") or {}).get("status") == "disagrees"
+        if o.get("status") == "disagrees" or (larger and not checked):
             out[key] = dict(o, kept_from_an_earlier_check=True)
-        elif (o.get("larger") or {}).get("status") == "disagrees":
+        elif larger:
             out[key] = dict(n, larger=o["larger"], kept_from_an_earlier_check=True)
     return out
 
@@ -1272,7 +1276,7 @@ def main() -> int:
             tests = {}
         for name, row in cells.items():
             clean = (tests.get(name) == "pass"
-                     and all(row.get(k, "").startswith("verified / refuted") for k in KERNELS))
+                     and all(row.get(k) == "verified / refuted" for k in KERNELS))       # not `... (FLAKED)`
             if a.only == "clean" and not clean:
                 continue
             path = d / "tasks" / f"{name}.json"
@@ -1310,6 +1314,9 @@ def main() -> int:
                 # Replay stored counterexamples when their oracle identity is missing or changes.
                 for sample in (prior, prior.get("larger") or {}):
                     args = sample.get("args")
+                    if sample.get("status") == "disagrees" and "args_omitted" in sample:
+                        r["status"] = "an earlier counterexample cannot be replayed"
+                        break
                     if sample.get("status") != "disagrees" or not isinstance(args, list) or len(args) != len(task["params"]):
                         continue
                     values = iter(args)
@@ -1392,7 +1399,9 @@ def main() -> int:
     # score_heldout.py was silently reading the second as the first: every tag absent from the disagreement
     # list scored full marks in its "clean, spec checked" column, checked or not (2026-09-19).
     checked_tags = sorted(set(prev.get("tags", [])) | ({tag for tag, _n, _r in rows} & set(tags)))
-    results = {f"{tag}/{name}": result for tag, name, result in rows}
+    from spec_gate import export_result           # imported here: spec_gate imports this module
+    # A witness JSON would change (a map's int keys come back as text) or refuse (a set) is named as omitted.
+    results = {f"{tag}/{name}": export_result(result) for tag, name, result in rows}
     results = keep_witnesses(prev.get("results") or {}, results)     # an earlier counterexample on the same task stands
     kept = [k for k, r in results.items() if r.get("kept_from_an_earlier_check") and r["status"] == "disagrees"]
     disagree = sorted(set(disagree) | set(kept))
