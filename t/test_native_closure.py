@@ -1343,6 +1343,7 @@ def settled(text, root):
 
 
 @pytest.mark.parametrize("name", list(ENUMS))
+@needs_native
 @needs_gate
 def test_cbmc_computes_with_an_enum_type_as_gcc_does_once_the_gate_has_settled_it(name, tmp_path):
     kind, small = "e_t" if name == "typedef" else "enum e", name.startswith("packed") or name == "negative"
@@ -1422,6 +1423,7 @@ STATEMENT_EXPRESSIONS = {
 STATEMENT_VALUES = ["0", "1", "2", "3", "5", "6", "255", "256", "-1", "-6", "300", "70000"]
 
 
+@needs_native
 @needs_gate
 def test_cbmc_gives_a_statement_expression_the_value_gcc_gives_it(tmp_path):
     unit = "".join(f"static long long f{index}(int x) {{ {body} }}\n" for index, body in enumerate(STATEMENT_EXPRESSIONS.values()))
