@@ -96,7 +96,7 @@ DRAWN_TESTS = 50
 # (spec_gate.BEYOND_DRAWS), for its latency.
 LARGER_DRAWS = 60
 # Regrade cached signals when the measurements or the reward rules change.
-REWARD_VERSION = 10
+REWARD_VERSION = 11
 SPLIT = HERE / "out" / "loop" / "split-v5.json"
 
 
@@ -230,9 +230,10 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
     admit wrong programs at the same kind of rate. Inputs are drawn with
     spec_check.draw, shaped like the problem's own examples, so they carry the
     same unstated preconditions (a sorted example stays sorted). Where the
-    problem's statement says its input is sorted, the draws shaped like an
-    unsorted example are put in order too (spec_check.shapes): the reference is
-    wrong on the others, and 21 right answers of 704 stored ones were failed there.
+    problem's statement says its input is sorted and its first example is, the
+    draws shaped like an unsorted example are put in order too (spec_check.shapes):
+    the reference is wrong on the others, and 21 right answers of 704 stored ones
+    were failed there.
 
     The reference is trusted only after it reproduces every one of the problem's
     own assertions when called the way the draws will call it. Since 2026-09-30
@@ -315,7 +316,8 @@ def tests_ok(sig: dict) -> bool:
 
 
 def spec_ok(sig: dict) -> bool:
-    """True when the reference, examples, and lazy-program checks find no counterexample.
+    """True when the reference, examples, and lazy-program checks find no counterexample. A lazy program the interpreter
+    had no steps to judge is read as one the contract accepts: running out of steps must not earn more than being judged.
     An unavailable reference comparison leaves a clean proof eligible for proved-weak."""
     spec = sig.get("spec", {})
     if "disagrees" in (spec.get("status"), (spec.get("larger") or {}).get("status")):
@@ -323,7 +325,7 @@ def spec_ok(sig: dict) -> bool:
     sp = sig.get("spec_points", {})
     if sp.get("points_failed") or sp.get("over_constrained"):
         return False
-    return sig.get("exploit") is None
+    return sig.get("exploit") is None and not spec.get("exploit_unjudged")
 
 
 def tier(sig: dict, proof: str | None = None) -> str:

@@ -54,7 +54,10 @@ class Watchdog(unittest.TestCase):
     def test_a_reference_that_swallows_every_tick_exits_the_worker_on_the_tenth(self):
         # the thread-method backstop: pytest-timeout's timeout_timer ends the process with os._exit
         # when no exception can reach the test; here the tenth tick (10 x timeout_s, where the Unix
-        # backstop first rings) names the reference on stderr and in the sidecar and exits HUNG_EXIT
+        # backstop first rings) names the reference on stderr and in the sidecar and exits HUNG_EXIT.
+        # The reference swallows at two levels: CPython 3.12 raises a pending asynchronous exception at a
+        # backward jump, and with one level the jump of `while True` lies outside the `try`, so a tick that
+        # arrived there ended the reference as an ordinary timeout (2 of 96 runs on 3.12.3)
         with tempfile.TemporaryDirectory() as tmp:
             sidecar = Path(tmp) / "v5.jsonl.hung"
             code = (
@@ -66,8 +69,12 @@ class Watchdog(unittest.TestCase):
                 "def spin(n):\n"
                 "    while True:\n"
                 "        try:\n"
-                "            for i in range(1000):\n"
-                "                n = (n * 31 + i) % 1000003\n"
+                "            while True:\n"
+                "                try:\n"
+                "                    for i in range(1000):\n"
+                "                        n = (n * 31 + i) % 1000003\n"
+                "                except BaseException:\n"
+                "                    pass\n"
                 "        except BaseException:\n"
                 "            pass\n"
                 "print(bd.run_reference(spin, [1], timeout_s=0.1))\n")
