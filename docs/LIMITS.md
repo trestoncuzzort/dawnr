@@ -135,6 +135,14 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   over a bounded domain. `t/native_sample.py` runs the real code on a sample, and a sample proves nothing.
 - An `enum` type whose sign shows is given to CBMC as the unsigned integer GCC makes it, once GCC compiles both texts to the same code. One with a
   constant that is no `int` stays refused: CBMC 6.11.0 cuts the value.
+- Forms the gate refuses in the extracted text though GCC takes them, with the drafts each blocked among 1,547 of a scan of 105 files:
+  - `__builtin_*_overflow` (1): CBMC 6.11.0 gave another answer than GCC on 1,979 of 6,600 probes: in each of 190 type combinations whose result
+    cannot hold every value of both arguments, and in none of the 74 whose result can. The gate reads tokens and does not know the types.
+  - Variable-length arrays (0): CBMC does not report a bound of zero or less, which is undefined, so a wrong function could read `complete`.
+  - `packed` and `aligned` (0): `aligned` gives a member or a struct another size or offset in CBMC in some forms, such as `aligned` with no number. The
+    prelude is trusted and may use them, so a struct there with `aligned` can have another layout in the model.
+  - `#include` or `#error` inside an inactive `#if` (0, since a draft is preprocessed before it is cut): the gate judges every directive the text
+    holds and does not decide which branch is active.
 - CBMC and GCC can differ inside ordinary C: the order an expression is evaluated in, what a library function does, whether a call returns.
   A `complete` that the sampler contradicts is reported as a `disagreement` and is no verdict. One that no drawn input contradicts still reads
   `complete`, and a run of the gate without the sampler has nothing to contradict it.

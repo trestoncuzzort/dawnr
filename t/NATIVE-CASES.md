@@ -85,7 +85,7 @@ refuses, by name:
   change what GCC does, or what is undefined, without CBMC knowing;
 - any builtin but the bit counts (not parity), `bswap`, `expect`, `offsetof`, the `va_` family, `isnan`,
   `isinf`, `isnormal`, `signbit`, `fpclassify`, `huge_val`, `inf`, `nan`, `fabs`, and the three stops. The
-  `overflow` builtins are refused: CBMC gives another answer for an unsigned result of signed arguments;
+  `overflow` builtins are refused: CBMC gives another answer when the result's type cannot hold every value of both arguments;
 - a reserved identifier (`__x` or `_X`) that the prelude's preprocessed text does not hold;
 - the gate's own names: `dawnr_`, the sanitizer prefixes, and `main` unless an item has that name;
 - a definition of a stop function, of a function the replay wrapper calls, or of a function that is not
