@@ -929,7 +929,8 @@ fuzz-nested-residual-fstar.txt. Four causes, three fixed here:
   param in a ground certificate is a concrete witness value). THE FIX:
   `Ctx.__init__` takes `check: bool = True`; `check=False` keys `self.tys`/
   `self.funs` by the raw name instead of `_ck`-validating it, and `lower()`
-  now builds `cert_cx = Ctx(task, check=False)`. Costs nothing on every
+  now builds `cert_cx = Ctx(task, check=False)`. (Gone since 2026-12-27: the certificate is
+  rendered from the renamed task, with the witness renamed to match.) Costs nothing on every
   other call site (`check=True` default, unchanged) and nothing on the
   formula side (build and lookup both use the same raw key when unrenamed).
     NAMED REFUSAL TOO BROAD (fz_v1nested_026/fz_p_nest_eq, both `r := (m ==
@@ -2154,42 +2155,19 @@ def _noting(render):
 
 class Ctx:
     """Per-task rendering context: name->t-type for everything in scope,
-    the spec_fun/task call table, and a fresh-name supply.
+    the spec_fun/task call table, and a fresh-name supply. The task is the
+    renamed one, for the certificate too: every name goes through `_ck`."""
 
-    `check=False` (2026-09-10, NESTED SEQUENCES RESIDUAL fix below) skips
-    every `_ck` call here, keying `self.tys`/`self.funs` by the RAW names
-    instead. `lower()`'s certificate path is the one caller that needs
-    this: it deliberately builds a SECOND `Ctx` over the ORIGINAL,
-    un-renamed task (the keyword-rename note above `_rename_reserved`
-    explains why: `w`'s keys are param names the harness computed against
-    the pristine task) whenever a rename actually happened, and this
-    constructor used to run `_ck` on that unrenamed task's names anyway --
-    so a task whose OWN param needs a rename (not just a body-local like
-    `val`) crashed building the very Ctx meant to render it un-renamed,
-    exactly backwards from the rename mechanism's purpose. MEASURED
-    (fz_v1nested_007/fz_p_nest_rowlen, param `L`): the real body lowers
-    fine (`t_L`, via `_rename_reserved`), but the twin -- the only body
-    `_certificate` ever runs on -- raised the same `_ck` NotImplementedError
-    from `Ctx(task)` before `_certificate` could even render the ground,
-    fully-substituted formula that never needs `L` typed as an identifier
-    at all (every param in a ground certificate is a concrete witness
-    value, never a rendered F* name). `check=False` costs nothing on the
-    common path (`check=True` default, identical to before) and nothing on
-    the formula side either: build and lookup both use the same raw key
-    when unrenamed, so a `{"var": ...}` node the formula does leave
-    unsubstituted still resolves correctly."""
-
-    def __init__(self, task: dict, check: bool = True):
+    def __init__(self, task: dict):
         self.task = task
-        ck = _ck if check else (lambda n: n)
         self.tys: dict[str, str] = {}
         for p in task["params"]:
-            self.tys[ck(p["name"])] = p["type"]
+            self.tys[_ck(p["name"])] = p["type"]
         for r in task["returns"]:
-            self.tys[ck(r["name"])] = r["type"]
+            self.tys[_ck(r["name"])] = r["type"]
         self.funs: dict[str, dict] = {}
         for sf in task.get("spec_funs", []):
-            self.funs[ck(sf["name"])] = {"params": sf["params"],
+            self.funs[_ck(sf["name"])] = {"params": sf["params"],
                                           "result": sf["result"]}
         # SPEC.md "Methods (v1)" (2026-09-26): every method is callable by
         # name with its params and its one return's type, exactly like a
@@ -2201,11 +2179,11 @@ class Ctx:
         # methods, which changes nothing it emits.
         self.methods: set[str] = set()
         for m in task.get("methods", []):
-            self.funs[ck(m["name"])] = {"params": m["params"],
+            self.funs[_ck(m["name"])] = {"params": m["params"],
                                          "result": m["returns"][0]["type"], "requires": m.get("requires", [])}
-            self.methods.add(ck(m["name"]))
+            self.methods.add(_ck(m["name"]))
         self.method_calls: list[str] = []
-        self.funs[ck(task["name"])] = {"params": task["params"],
+        self.funs[_ck(task["name"])] = {"params": task["params"],
                                         "result": task["returns"][0]["type"]}
         self._used = _collect_names(task)
         self._n = 0
@@ -6248,8 +6226,7 @@ def _long_literals(e, out=None) -> list:
     return out
 
 
-def _certificate(cx: Ctx, task: dict, twin_body: list, w: dict, mapping: dict | None = None,
-                 r_task: dict | None = None) -> str | None:
+def _certificate(cx: Ctx, task: dict, twin_body: list, w: dict) -> str | None:
     """The appended t_refutation_certificate lemma for a measured twin
     witness, or None when the witness is not ground-certificatable.
 
@@ -6271,12 +6248,6 @@ def _certificate(cx: Ctx, task: dict, twin_body: list, w: dict, mapping: dict | 
         return None
     if formula is None:
         return None
-    if mapping:
-        # the formula is built from the original task, whose witness keys it reads; its spec fun calls
-        # are then renamed with the file's own names (tree_sum's `total` is F*'s keyword, `t_total` in the file),
-        # and `cx` is the renamed context
-        formula = names._rename_walk(formula, mapping)
-        task = r_task
     try:
         body = cx.prop(formula, {}, {})
         uneq = _seq_uneq_ground_pairs(cx, formula)
@@ -6951,25 +6922,11 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # Twin call sites pass the measured witness; real ones pass None, so a
     # real program never carries the name and can never be demoted by it.
     if witness is not None:
-        # The certificate reads the witness `w` and the ORIGINAL task/body
-        # -- never the renamed ones (see the module note above): `w`'s
-        # keys are param/local names the harness computed against the
-        # pristine task, and `_certificate`'s own except-clauses already
-        # turn any mismatch into a safe flip, never a fake one, but a
-        # rename would only ever cost that flip for no reason when the
-        # un-renamed Ctx it needs is one cheap extra construction away.
-        # `check=False` (Ctx's own 2026-09-10 residual-fix docstring):
-        # this Ctx is built over the UN-renamed task on purpose, so its
-        # param/return/spec_fun names must not be run through `_ck` here
-        # -- a task whose own param needs a rename (fz_v1nested_007's `L`)
-        # would otherwise raise building this Ctx before `_certificate`
-        # ever got to render its ground, fully-substituted formula.
-        cert_cx = cx if r_task is task else Ctx(task, check=False)
-        cert = _certificate(cert_cx, task, body, witness)
-        if cert is not None and r_task is not task and r_task.get("datatypes"):
-            # for a datatype task the formula's calls are renamed to the file's own names and rendered
-            # in the renamed context (the un-renamed one names functions the file does not define)
-            cert = _certificate(cx, task, body, witness, mapping=renames, r_task=r_task)
+        # From the task the file is written from, with the witness under the same names, as in the other lowerings. The
+        # task before the renaming called a spec function by a name the file does not define, and gave no certificate
+        # at all for a renamed local, field or `match` binder.
+        real = {**r_task, "body": names.rename_body(task["body"], renames)}
+        cert = _certificate(cx, real, r_body, names.remap_witness(witness, renames))
         if cert is not None:
             parts.append(cert)
     rc = names.rename_comment(renames, "fstar")

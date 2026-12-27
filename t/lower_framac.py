@@ -3985,10 +3985,12 @@ def typ(e: dict, env: dict, funs: dict):
         # add. The first operand's type decides which (ill-typed mixes are
         # not this lowering's job to reject; t's own well-formedness check
         # is).
-        if typ(e["args"][0], env, funs) == "seq":
+        t = typ(e["args"][0], env, funs)
+        if t == "seq":
             return "seq"
-        # SPEC.md "Floats (v1): binary32": a sum over floats is a float of their size, never an int
-        return fsize(e, env, funs) or "int"
+        # SPEC.md "Floats (v1): binary32": a sum over floats is a float of their size, never an int. Not `fsize`, which
+        # asks for the same operand's type again: a sum of 40 terms, each `+` inside the next, then never ended.
+        return t if isinstance(t, str) and t in FLOAT_C else "int"
     if op == "pair":
         return {"pair": [typ(e["args"][0], env, funs),
                          typ(e["args"][1], env, funs)]}
@@ -12443,7 +12445,9 @@ def _tb_subst(e, sub: dict):
 
 
 def lower(task: dict, body: list, witness: dict | None = None,
-          _unit: dict | None = None) -> str:
+          _unit: dict | None = None, renamed: dict | None = None) -> str:
+    """The C text. `renamed`, if given, receives the new spelling of each name of the task that has one (`names.sanitize`),
+    for a caller that has to find the task's parameters in the C signature (build.py)."""
     # the task's datatype declarations, for the module-level helpers, for exactly this call
     if _unit is not None:
         return _lower(task, body, witness, _unit)
@@ -12453,7 +12457,7 @@ def lower(task: dict, body: list, witness: dict | None = None,
     prev, prev_flat, prev_ro = dict(_DTS), dict(_DT_FLAT), set(_RO_SEQ)
     _register_tables(task)
     try:
-        return _lower(task, body, witness, _unit)
+        return _lower(task, body, witness, _unit, renamed)
     finally:
         _DTS.clear()
         _DTS.update(prev)
@@ -12464,7 +12468,7 @@ def lower(task: dict, body: list, witness: dict | None = None,
 
 
 def _lower(task: dict, body: list, witness: dict | None = None,
-           _unit: dict | None = None) -> str:
+           _unit: dict | None = None, renamed: dict | None = None) -> str:
     import tshape
     own = t_names.clashes(task, "framac", body)
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
@@ -12476,6 +12480,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     if _unit is None and tshape.uses_memory(task, body):
         if tshape.has_heap(task):
             _tb_no("an array parameter beside refs or tables")
+        for n in sorted(x if isinstance(x, str) else x[1] for x in own):
+            _tb_no(f"the name {n!r}, which the C text reserves,")
         return _lower_tables(task, body)                 # SPEC.md "Memory (v1)": no certificate is written
     # SPEC.md "Heap (v1)": carried natively since 2026-10-07 (C pointers)
     tshape.refuse_float_elements(task, body, "framac")     # SPEC.md "Floats (v1): binary32": no float in a sequence
@@ -12539,6 +12545,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
     witness = t_names.remap_witness(witness, renames)
+    if renamed is not None:
+        renamed.update(renames)
     if renames:
         _register_tables(task)   # the tables were loaded under the spelling before the rename
     name, ret = task["name"], task["returns"][0]["name"]

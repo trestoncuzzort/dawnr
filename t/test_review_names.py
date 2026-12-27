@@ -1,6 +1,6 @@
 """What a fresh review of the names a lowering writes (pull request 111) found: a place where a name of the task still
-means something else in the prover text, and places a rename does not reach. Each test states what must hold and is a
-strict expected failure until it does. Only the first asks a prover, and is skipped without F*."""
+meant something else in the prover text, and places a rename did not reach. Each test states what must hold. Only the
+first asks a prover, and is skipped without F*. The rule they follow from is tested in test_vocabulary.py."""
 import importlib
 import json
 import re
@@ -22,10 +22,6 @@ import tlib                                                     # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 KERNELS = ("dafny", "verus", "framac", "spark", "rocq", "fstar", "lean")
-
-
-def fails(reason):
-    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
 
 def renamed(task, old, new):
@@ -58,7 +54,6 @@ spec fun fst(q: (int, int)): int
 
 
 @pytest.mark.skipif(shutil.which("fstar.exe") is None, reason="F* is not installed")
-@fails("F* calls the task's own `fst` for p.0: real verified, twin refuted")
 def test_fstar_does_not_prove_a_false_contract_beside_a_spec_function_fst(tmp_path):
     task = surface.parse(FIRST)
     assert check_wf.check_wf(task) == []
@@ -67,7 +62,6 @@ def test_fstar_does_not_prove_a_false_contract_beside_a_spec_function_fst(tmp_pa
 
 
 @pytest.mark.parametrize("name, part", [("fst", 0), ("snd", 1)])
-@fails("names.helpers knows the names F*'s text declares, not the ones of F*'s prelude it calls")
 def test_a_spec_function_does_not_hide_the_projection_fstar_calls(name, part):
     task = surface.parse(f"t 1\ntask wanted(p: (int, int)) returns (r: int)\n  ensures r == {name}(p)\n"
                          f"spec fun {name}(q: (int, int)): int\n= 0\n{{\n  r := p.{part};\n}}\n")
@@ -86,7 +80,6 @@ def certificate(task):
 
 
 @pytest.mark.parametrize("name", ["val", "t_sum", "is_ws"])
-@fails("the certificate is rendered from the task before the renaming unless the task has a datatype")
 def test_a_certificate_calls_the_spec_function_by_the_name_the_file_gives_it(name):
     """F* said malformed for `val` and unproved for the others, and refuted for `sum_of`. On main `is_ws` was not
     renamed here and its twin was refuted."""
@@ -96,14 +89,12 @@ def test_a_certificate_calls_the_spec_function_by_the_name_the_file_gives_it(nam
 
 
 @pytest.mark.parametrize("task, old", [("some_negative", "k"), ("bag_size", "items")])
-@fails("no certificate is written at all once this name is renamed, so the twin reads unproved")
 def test_a_renamed_local_or_field_keeps_its_certificate(task, old):
     assert certificate(renamed(task, old, "plain"))[1]
     assert certificate(renamed(task, old, "val"))[1]
 
 
 @pytest.mark.parametrize("name", ["Count", "refines"])
-@fails("the witness keeps the final contents of a modified array under the array's old name")
 def test_a_renamed_array_keeps_the_certificate_of_dafny(name):
     """Dafny refuted the twin with the array named `a`, and `Count` too on main, where it was not renamed; both names
     read unproved now."""
@@ -115,7 +106,6 @@ def test_a_renamed_array_keeps_the_certificate_of_dafny(name):
 
 @pytest.mark.parametrize("task, old, name", [("all_nonneg", "i", "hinv1"), ("clamp", "x", "hpre"),
                                              ("clamp_all", "a", "hfr1")])
-@fails("names.helpers does not know the names the Lean text gives its hypotheses")
 def test_a_hypothesis_of_the_lean_text_does_not_hide_a_variable(task, old, name):
     """Lean verified each of these true contracts with the name the task gives and with `zed`, and said unproved for
     these: `theorem clamp_t_spec (hpre : Int) ... (hpre : (lo ≤ hi))`. The same on main."""
@@ -126,7 +116,6 @@ def test_a_hypothesis_of_the_lean_text_does_not_hide_a_variable(task, old, name)
 
 # ------------------------------------------------------- the list of renamed names, read back by build.py --
 
-@fails("`axiom` is written `a_xiom` in the list, which is the other parameter's name")
 def test_build_passes_each_parameter_its_own_value(monkeypatch):
     """Which of the two wins hangs on the order of a set, so on PYTHONHASHSEED: wrong for 4 of the 8 seeds tried."""
     task = surface.parse("t 1\ntask wanted(axiom: int, a_xiom: int) returns (r: int)\n  ensures r == axiom - a_xiom\n"
@@ -153,7 +142,6 @@ def test_build_passes_each_parameter_its_own_value(monkeypatch):
 
 # ------------------------------------------------------------------------------- too-deep --
 
-@fails("five lowerings need more of the stack than check_wf does")
 def test_an_expression_the_check_can_follow_does_not_end_a_lowering_in_a_recursion_error():
     def accepted(terms):
         try:

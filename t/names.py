@@ -78,6 +78,8 @@ t/tasks/*.json.
 import ast
 import functools
 import importlib
+import itertools
+import json
 import re
 from pathlib import Path
 
@@ -427,31 +429,138 @@ def respelled(name: str, kernel: str | None) -> str:
     return _ban(kernel).sub(lambda m: m.group(0)[0] + "_" + m.group(0)[1:], name) if kernel else name
 
 
-def clashes(task: dict, kernel: str, body: list | None = None) -> set[str]:
-    """The declared names of the task, and of a twin `body`, that meet a name the lowering makes up. The prover refuses
-    a file that declares one name twice, for a task that is right: Dafny's method for a task `count` is `Count`, and so
-    is the function `s.count(t)` lowers to. A variable that starts with `t_`, the prefix of the lowerings' own names
-    (`t_tmp0`, `t_k`, `t_init`), counts whether or not `helpers` reads that name: a variable `t_tmp0` was overwritten by
-    the Verus text's own, and a parameter `t_k` was captured by a binder of the Frama-C text. `sanitize` takes the
-    result and spells those `t_t_...`, which no lowering makes. Call it on the task as it is given: the rewrites before
-    a lowering make up `t_` names too, already fresh in the task.
+# ------------------------------------------------------------ the words of a text --
+# Every identifier of a lowered text is one of the task's names, in one of the FORMS its kernel writes that kind of name
+# in (`sf_{f}` for a spec function in Rocq, `{v}_n` for the length of a sequence in Frama-C), or a word of the lowering:
+# what the text declares, what it binds, and what it uses of the prover's library without a path. vocabulary.py finds
+# both by lowering the committed tasks with a placeholder for each name, and keeps them in vocabulary.json.
+#
+# The kinds: v a variable, d a field, l a lemma, m a method, f a spec function, c a constructor, t a datatype, k the task.
+# Where two names of a task meet, the one that comes first here is respelled.
+_RANK = "vdlmfctk"
 
-    Left alone: `t_v`, `t_v2` and so on, which the lifter gives and no lowering makes without looking (Dafny's `t_v<k>`
-    is chosen against the task's names); and `t_` before a reserved word of the kernel, which `sanitize` itself makes of
-    that word, unless the lowering writes that name: `sort` is reserved for Lean, whose text defines `t_sort`. The
-    task's own name counts only where the text declares it as it is (Verus, F*) or capitalized (Dafny); the other
-    lowerings put something before or after it."""
+# Words beside a variable that cannot be read in its place, so that a variable may keep the name:
+# - Rocq's pattern variables (`context [?a <? ?b] => destruct (Z.ltb_spec a b)`, `let v := fresh`) and Lean's `| succ n ih`
+#   and `with h | h` are bound in one branch of a proof, by the tactic that uses them there; `done` is a tactic of Lean;
+# - `t0`, `t1`, ... in Dafny and F* come from `fresh()`, which passes over every name of the task, and F*'s `r` and `j`
+#   are taken by `_quant_helper` only after it has looked for them in the quantifier it writes.
+# Tasks of this repository use each of them as a variable and are verified. A function of that name is respelled all the
+# same. A new word is not in here, so it is reserved until someone shows as much for it.
+_HARMLESS = {"rocq": frozenset("a b c v".split()), "lean": frozenset("done h n".split()),
+             "fstar": frozenset("j r t#".split()), "dafny": frozenset({"t#"})}
+
+
+@functools.lru_cache(maxsize=None)
+def _words(kernel: str) -> tuple[frozenset[str], frozenset[str], tuple]:
+    """(words beside a variable, all words, forms) of a kernel's texts; a number in a word or a form is `#`. A form is
+    (its text, its kinds, a pattern that reads the names back)."""
+    said = json.loads(Path(__file__).with_name("vocabulary.json").read_text(encoding="utf-8"))["kernels"][kernel]
+    forms = []
+    for text in said["forms"]:
+        kinds = re.findall(r"\{\^?(\w)\}", text)
+        pattern = re.sub(r"\\\{(?:\\\^)?\w\\\}", "(.+)", re.escape(text)).replace("\\#", r"\d+")
+        forms.append((text, tuple(kinds), re.compile(pattern)))
+    near = frozenset(said["near"])
+    return near - _HARMLESS.get(kernel, frozenset()), near | frozenset(said["far"]), tuple(forms)
+
+
+def _kinds(task: dict, body: list | None = None) -> dict[str, set[str]]:
+    """The task's names by kind (`_RANK`), those of a twin `body` included."""
+    funs, methods, lemmas = (task.get(k, []) for k in ("spec_funs", "methods", "lemmas"))
+    dts = task.get("datatypes", [])
+    out = {"k": {task["name"]}, "f": {f["name"] for f in funs}, "m": {m["name"] for m in methods},
+           "l": {x["name"] for x in lemmas}, "t": {d["name"] for d in dts},
+           "c": {c["name"] for d in dts for c in d["ctors"]},
+           "d": {f["name"] for d in dts for c in d["ctors"] for f in c.get("fields") or []}}
+    out["v"] = _declared_in([body or [], *(v for k, v in task.items() if k != "datatypes")])
+    for unit in (task, *funs, *methods, *lemmas):
+        out["v"] |= {p["name"] for p in unit["params"] + unit.get("returns", [])}
+    return out
+
+
+def _fill(form: str, given: tuple, kernel: str) -> str:
+    """The word a form makes of names: `{^k}` of `count` is Dafny's `Count`."""
+    rest = iter(given)
+
+    def one(m):
+        n = next(rest)
+        return n if m[1] != "^" else n.capitalize() if kernel == "dafny" else n[:1].upper() + n[1:]
+    word = re.sub(r"\{(\^?)\w\}", one, form)
+    return word.lower() if kernel == "spark" else word
+
+
+def _meets(kinds: dict[str, set[str]], kernel: str) -> set[tuple[str, str]]:
+    """(kind, name) of each name of a task whose word in the kernel's text would be a word of the lowering, or the word
+    of another name of the task. A variable or a field meets only the words of the declarations that hold a variable; the
+    other names stand in the whole file. A field stands behind a dot or in its own constructor, and a datatype and its
+    constructor may share a name in t and in every kernel, so those pairs are left alone."""
+    near, every, forms = _words(kernel)
+    out, said = set(), {}
+    for text, slots, _ in forms:
+        if "#" in text:
+            continue
+        for given in itertools.product(*(sorted(kinds[k]) for k in slots)):
+            word, one = _fill(text, given, kernel), tuple(zip(slots, given))
+            said.setdefault(word, {})[one] = text
+            if re.sub(r"\d+", "#", word) in (near if {"v", "d"} & set(slots) else every):
+                out.add(min(one, key=lambda x: _RANK.index(x[0])))
+    numbered = [f for f in forms if "#" in f[0]]
+    for word, ones in said.items():
+        ones = dict(ones)
+        for text, slots, pattern in numbered:
+            m = pattern.fullmatch(word)
+            if m and all(g in kinds[k] for k, g in zip(slots, m.groups())):
+                ones[tuple(zip(slots, m.groups()))] = text
+        for a, b in itertools.combinations(ones, 2):
+            bare = {ones[x].strip("{^}") for x in (a, b)}
+            if set(a) == set(b) or ("d" in bare) or bare == {"t", "c"}:
+                continue
+            apart = set(a) ^ set(b)
+            # of two of one kind, the one whose own word it is (`x_1` beside `x`), else the longer
+            out.add(min(apart, key=lambda x: (_RANK.index(x[0]), -len(x[1]), x[1])))
+    return out
+
+
+def clashes(task: dict, kernel: str, body: list | None = None) -> set:
+    """The names of the task, and of a twin `body`, that the kernel's text would read as something else (`_meets`). A
+    datatype, a constructor, and a variable that shares its spelling with a function are given as (kind, name), the
+    others as the name alone. The prover refuses a file that declares one name twice, for a task that is right: Dafny's
+    method for a task `count` is `Count`, and so is the function `s.count(t)` lowers to. Worse, F* writes `p.0` as
+    `(fst p)`, and a spec function `fst` took its place: a false contract was proved. `sanitize` takes the result. Call
+    it on the task as it is given: the rewrites before a lowering make up `t_` names too, already fresh in the task.
+
+    `helpers` adds the words of the lowering's source that no committed task reaches. A name that starts with `t_`, the
+    prefix of the lowerings' own names (`t_tmp0`, `t_k`, `t_init`), counts whether or not anything reads it there, and
+    `sanitize` spells those `t_t_...`, which no lowering makes. Left alone: `t_v`, `t_v2` and so on, which the lifter
+    gives and no lowering makes without looking (Dafny's `t_v<k>` is chosen against the task's names); and `t_` before a
+    reserved word of the kernel, which `sanitize` itself makes of that word, unless the lowering writes that name: `sort`
+    is reserved for Lean, whose text defines `t_sort`. The task's own name counts only where the text declares it as it
+    is (Verus, F*) or capitalized (Dafny)."""
     words = {w.lower() for w in KEYWORDS[kernel]}
-    out = set()
-    for n in _declared_names(task, task.get("body") or [], False) | _declared_in(body or []):
+    kinds = _kinds(task, [task.get("body") or [], body or []])
+    out: set = set()
+    for kind, n in _meets(kinds, kernel):
+        shared = kind == "v" and n in kinds["f"] | kinds["m"] | kinds["l"] | kinds["k"]
+        out.add((kind, n) if kind in "tc" or shared else n)
+    if kernel == "rocq":                   # its own pass reserves every `t_` name
+        return out
+
+    def own(n: str) -> bool:
         name = n.lower() if kernel == "spark" else n
         prefixed = name.startswith("t_") and not re.fullmatch(r"t_v\d*", n) and name[2:].lower() not in words
-        if prefixed or _is_own(n, kernel) or (kernel in _NUMBERED and _NUMBERED[kernel].fullmatch(n)):
-            out.add(n)
+        return prefixed or _is_own(n, kernel) or bool(kernel in _NUMBERED and _NUMBERED[kernel].fullmatch(n))
+    out |= {n for n in _declared_names(task, task.get("body") or [], False) | _declared_in(body or []) if own(n)}
+    out |= {(k, n) for k in "tc" if "{%s}" % k in {f[0] for f in _words(kernel)[2]} for n in kinds[k] if own(n)}
     if kernel in ("verus", "fstar") and _is_own(task["name"], kernel) \
             or kernel == "dafny" and _is_own(task["name"].capitalize(), kernel):
         out.add(task["name"])
     return out
+
+
+def _of(mapping: dict, kind: str, name: str) -> str:
+    """The new spelling of a name: a map says (kind, name) where only that kind is respelled, else the name alone.
+    Datatypes and constructors are always said with their kind."""
+    return mapping.get((kind, name), name if kind in "tc" else mapping.get(name, name))
 
 
 def _rename_walk(node, mapping: dict[str, str]):
@@ -474,48 +583,45 @@ def _rename_walk(node, mapping: dict[str, str]):
         # The node keeps its own key order: surface.py reads the first key to tell the kind of node.
         v = node["var"]
         if isinstance(v, dict):
-            new_v = dict(v)
-            new_v["name"] = mapping.get(v["name"], v["name"])
-            if "init" in new_v:
-                new_v["init"] = _rename_walk(new_v["init"], mapping)
+            new_v = {k: (_of(mapping, "v", x) if k == "name" else _rename_walk(x, mapping)) for k, x in v.items()}
         else:
-            new_v = mapping.get(v, v)
+            new_v = _of(mapping, "v", v)
         return {k: (new_v if k == "var" else _rename_walk(x, mapping)) for k, x in node.items()}
     if "assign" in node:
         tgt, expr = node["assign"]
-        return {**node, "assign": [mapping.get(tgt, tgt),
+        return {**node, "assign": [_of(mapping, "v", tgt),
                                    _rename_walk(expr, mapping)]}
     if "return" in node:
         tgt, expr = node["return"]
-        return {**node, "return": [mapping.get(tgt, tgt),
+        return {**node, "return": [_of(mapping, "v", tgt),
                                    _rename_walk(expr, mapping)]}
     if "aset" in node and isinstance(node["aset"], list):
         # SPEC.md "Heap (v1)": `a[i] := e` names the array `a` first
         tgt, *rest = node["aset"]
-        return {**node, "aset": [mapping.get(tgt, tgt) if isinstance(tgt, str) else tgt,
+        return {**node, "aset": [_of(mapping, "v", tgt) if isinstance(tgt, str) else tgt,
                                  *(_rename_walk(x, mapping) for x in rest)]}
     if "for" in node and isinstance(node["for"], dict):
         # a for loop's own variables, then its range, sequence and body
         f = node["for"]
         return {**node, "for": {**{k: _rename_walk(x, mapping) for k, x in f.items()
                                    if k != "names"},
-                                **({"names": [mapping.get(n, n) for n in f["names"]]}
+                                **({"names": [_of(mapping, "v", n) for n in f["names"]]}
                                    if "names" in f else {})}}
     if "lam" in node and isinstance(node["lam"], dict):
         # a lambda's parameters, then its body
         lam = node["lam"]
         return {**node, "lam": {**{k: _rename_walk(x, mapping) for k, x in lam.items()
                                    if k != "vars"},
-                                "vars": [mapping.get(x, x) for x in lam["vars"]]}}
+                                "vars": [_of(mapping, "v", x) for x in lam["vars"]]}}
     if "unchanged" in node and isinstance(node["unchanged"], dict):
         # SPEC.md "Memory (v1)": the clause names its table as a plain string
         u = node["unchanged"]
-        return {**node, "unchanged": {k: (mapping.get(v, v) if k == "table" else _rename_walk(v, mapping))
+        return {**node, "unchanged": {k: (_of(mapping, "v", v) if k == "table" else _rename_walk(v, mapping))
                                       for k, v in u.items()}}
     if "forall" in node or "exists" in node:
         kind = "forall" if "forall" in node else "exists"
         q = dict(node[kind])
-        q["var"] = mapping.get(q["var"], q["var"])
+        q["var"] = _of(mapping, "v", q["var"])
         for k in ("lo", "hi", "in", "body"):   # "in": SPEC.md "Quantifiers over a collection"
             if k in q:
                 q[k] = _rename_walk(q[k], mapping)
@@ -529,12 +635,20 @@ def _rename_walk(node, mapping: dict[str, str]):
         m = node["match"]
         return {**node, "match": {
             "scrutinee": _rename_walk(m["scrutinee"], mapping),
-            "arms": [{**a, "binders": [mapping.get(b, b) for b in a.get("binders") or []],
+            "arms": [{**a, **({"ctor": _of(mapping, "c", a["ctor"])} if "ctor" in a else {}),
+                      "binders": [_of(mapping, "v", b) for b in a.get("binders") or []],
                       "body": _rename_walk(a["body"], mapping)} for a in m["arms"]]}}
     if "lemma" in node and isinstance(node["lemma"], dict):
         c = node["lemma"]
         return {**node, "lemma": {"name": mapping.get(c["name"], c["name"]),
                                   "args": _rename_walk(c["args"], mapping)}}
+    if "ctor" in node and isinstance(node["ctor"], dict):
+        # SPEC.md "Datatypes (v1)": a value names its datatype and its constructor
+        c = node["ctor"]
+        return {**node, "ctor": {**{k: _rename_walk(x, mapping) for k, x in c.items()},
+                                 "dtype": _of(mapping, "t", c["dtype"]), "name": _of(mapping, "c", c["name"])}}
+    if isinstance(node.get("datatype"), str):              # a type
+        return {**node, "datatype": _of(mapping, "t", node["datatype"])}
     if "call" in node:
         c = dict(node["call"])
         c["fun"] = mapping.get(c["fun"], c["fun"])
@@ -568,6 +682,9 @@ def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
     A new spelling is no reserved name itself, nor, with `kernel`, one that
     kernel's lowering writes: a variable `sort` was `t_sort` in Lean, which
     is the text's own sorting function. The prefix is put before it again.
+    The names as they come out are looked at once more, and a task that
+    still has a name the text would read as something else is refused by
+    name.
 
     `task["body"]` is renamed in place (the returned task carries its own
     renamed `body`); callers pass `task["body"]` again as `body` only
@@ -588,75 +705,92 @@ def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
         return False
 
     body = task.get("body", [])
-    bad = sorted(n for n in _declared_names(task, body, check_task_name)
-                if needs_rename(n))
+    bad: list = [n for n in _declared_names(task, body, check_task_name) if needs_rename(n)]
+    if kernel:
+        bare = {f[0] for f in _words(kernel)[2]}
+        bad += [("v", n) for k, n in (c for c in clash if isinstance(c, tuple)) if k == "v" and n not in bad]
+        for d in task.get("datatypes", []):
+            for k, n in {("t", d["name"]), *(("c", c["name"]) for c in d["ctors"])}:
+                if (k, n) in clash or respelled(n, kernel) != n or "{%s}" % k in bare and n.lower() in reserved_lc:
+                    bad.append((k, n))
     if not bad:
         return task, {}
 
-    used = _collect_names(task)
-    mapping: dict[str, str] = {}
-    for n in bad:
+    fold = str.lower if kernel == "spark" else str          # Ada reads `t_T_Arg` and `t_t_arg` as one name
+    used = {fold(n) for n in _collect_names(task)}
+    before = _meets(_kinds(task), kernel) if kernel else set()
+    mapping: dict = {}
+    for key in sorted(set(bad), key=lambda b: (b[1], b[0]) if isinstance(b, tuple) else (b, "")):
+        n = key[1] if isinstance(key, tuple) else key
         cand = f"{prefix}{n}"
         if respelled(cand, kernel) != cand:
             cand = prefix + respelled(n, kernel)
-        while cand.lower() in reserved_lc or cand in clash or _is_own(cand, kernel):
+        while cand.lower() in reserved_lc or cand in clash or _is_own(cand, kernel) or kernel and _is_word(cand, kernel):
             cand = prefix + cand
-        if cand in used or cand in mapping.values():
-            k = 1
-            while f"{cand}{k}" in used or f"{cand}{k}" in mapping.values():
-                k += 1
-            cand = f"{cand}{k}"
-        mapping[n] = cand
-        used.add(cand)
+        first, k = cand, 0
+        while fold(cand) in used or kernel and _joins(fold(cand), used, kernel):
+            k += 1
+            cand = f"{first}{k}"
+        mapping[key] = cand
+        used.add(fold(cand))
+    new_task = _renamed(task, mapping)
+    if kernel:
+        # a name that no spelling keeps apart: the text would read it as something else, so there is no text
+        for kind, n in sorted(_meets(_kinds(new_task), kernel) - before):
+            raise NotImplementedError(f"{kernel} lowering: the name {n!r} would be read as another name of the text")
+    return new_task, mapping
 
-    def rn(n: str) -> str:
-        return mapping.get(n, n)
 
-    new_task = dict(task)
-    new_task["name"] = rn(task["name"])
-    new_task["params"] = [{**p, "name": rn(p["name"])} for p in task["params"]]
-    new_task["returns"] = [{**r, "name": rn(r["name"])} for r in task["returns"]]
-    new_task["spec_funs"] = [
-        {**sf, "name": rn(sf["name"]),
-         "params": [{**p, "name": rn(p["name"])} for p in sf["params"]],
-         "body": _rename_walk(sf["body"], mapping),
-         **({"decreases": _rename_walk(sf["decreases"], mapping)}
-            if "decreases" in sf else {})}
-        for sf in task.get("spec_funs", [])]
-    if "lemmas" in task:
-        new_task["lemmas"] = [
-            {**l, "name": rn(l["name"]),
-             "params": [{**p, "name": rn(p["name"])} for p in l["params"]],
-             "requires": _rename_walk(l["requires"], mapping),
-             "ensures": _rename_walk(l["ensures"], mapping),
-             "body": _rename_walk(l["body"], mapping),
-             **({"decreases": _rename_walk(l["decreases"], mapping)}
-                if "decreases" in l else {})}
-            for l in task["lemmas"]]
-    if "methods" in task:
-        new_task["methods"] = [
-            {**m, "name": rn(m["name"]),
-             "params": [{**p, "name": rn(p["name"])} for p in m["params"]],
-             "returns": [{**r, "name": rn(r["name"])} for r in m["returns"]],
-             "requires": _rename_walk(m["requires"], mapping),
-             "ensures": _rename_walk(m["ensures"], mapping),
-             "body": _rename_walk(m["body"], mapping),
-             **({"decreases": _rename_walk(m["decreases"], mapping)}
-                if "decreases" in m else {})}
-            for m in task["methods"]]
+def _is_word(name: str, kernel: str) -> bool:
+    """Whether a kernel's text writes `name` as a word of its own, anywhere."""
+    return re.sub(r"\d+", "#", name.lower() if kernel == "spark" else name) in _words(kernel)[1]
+
+
+def _joins(name: str, used: set[str], kernel: str) -> bool:
+    """Whether `name` is a word the kernel makes of one of `used`, or `used` has one it makes of `name`."""
+    for text, slots, pattern in _words(kernel)[2]:
+        if len(slots) != 1 or text.strip("{^vdlmfctk}") == "":
+            continue
+        m = pattern.fullmatch(name)
+        if m and m[1] in used or any((o := pattern.fullmatch(u)) and o[1] == name for u in used):
+            return True
+    return False
+
+
+def _renamed(task: dict, mapping: dict) -> dict:
+    """`task` with every declaration and use of a name in `mapping` spelled as it says (`_of`)."""
+    def walk(x):
+        return _rename_walk(x, mapping)
+
+    def variables(ps: list) -> list:
+        return [{**p, "name": _of(mapping, "v", p["name"]), **({"type": walk(p["type"])} if "type" in p else {})}
+                for p in ps]
+
+    def unit(u: dict, kind: str) -> dict:
+        new = {**u, "name": _of(mapping, kind, u["name"]), "params": variables(u["params"])}
+        if "returns" in u:
+            new["returns"] = variables(u["returns"])
+        for k in ("requires", "ensures", "body", "decreases", "result"):
+            if k in u:
+                new[k] = walk(u[k])
+        return new
+    new_task = unit(task, "k")
+    new_task["spec_funs"] = [unit(f, "f") for f in task.get("spec_funs", [])]
+    for key, kind in (("lemmas", "l"), ("methods", "m")):
+        if key in task:
+            new_task[key] = [unit(u, kind) for u in task[key]]
     if "datatypes" in task:
         new_task["datatypes"] = [
-            {**d, "ctors": [{**c, "fields": [{**f, "name": rn(f["name"])} for f in c["fields"]]}
-                            if c.get("fields") else c for c in d["ctors"]]}
+            {**d, "name": _of(mapping, "t", d["name"]),
+             "ctors": [{**c, "name": _of(mapping, "c", c["name"]),
+                        **({"fields": [{**f, "name": _of(mapping, "d", f["name"]), "type": walk(f["type"])}
+                                       for f in c["fields"]]} if c.get("fields") else {})} for c in d["ctors"]]}
             for d in task["datatypes"]]
-    new_task["requires"] = _rename_walk(task.get("requires", []), mapping)
-    new_task["ensures"] = _rename_walk(task.get("ensures", []), mapping)
-    if "decreases" in task:
-        new_task["decreases"] = _rename_walk(task["decreases"], mapping)
-    new_task["body"] = _rename_walk(body, mapping)
+    for k in ("requires", "ensures", "body"):
+        new_task[k] = walk(task.get(k, []))
     if "modifies" in task:                 # the arrays the task may write (SPEC.md "Heap (v1)")
-        new_task["modifies"] = [mapping.get(x, x) for x in task["modifies"]]
-    return new_task, mapping
+        new_task["modifies"] = [_of(mapping, "v", x) for x in task["modifies"]]
+    return new_task
 
 
 def rename_body(body: list, mapping: dict[str, str]) -> list:
@@ -697,7 +831,24 @@ def remap_witness(witness: dict | None, mapping: dict[str, str]) -> dict | None:
     Ctx/Lower/env at all."""
     if not witness or not mapping:
         return witness
-    out = {(mapping[k] if k in mapping else k): v for k, v in witness.items()}
+    types = {k[1]: v for k, v in mapping.items() if isinstance(k, tuple) and k[0] == "t"}
+    ctors = {k[1]: v for k, v in mapping.items() if isinstance(k, tuple) and k[0] == "c"}
+
+    def value(v):
+        """A datatype value is written `Tree.Node(1, Tree.Leaf)`, alone or inside a list."""
+        if isinstance(v, str) and (types or ctors):
+            return re.sub(r"\b([A-Za-z]\w*)\.([A-Za-z]\w*)",
+                          lambda m: f"{types.get(m[1], m[1])}.{ctors.get(m[2], m[2])}", v)
+        if isinstance(v, (list, tuple)) and type(v) in (list, tuple):
+            return type(v)(value(x) for x in v)
+        return v
+    out = {k if k.startswith("_") else _of(mapping, "v", k): v if k == "_kind" else value(v)
+           for k, v in witness.items()}
+    # What the run left in each array it may write is kept under the array's name (`_real_heap`, `_twin_heap`): with
+    # the old name there, Dafny's lowering found no value for the renamed array and wrote no certificate.
+    for k in ("_real_heap", "_twin_heap"):
+        if isinstance(out.get(k), dict):
+            out[k] = {_of(mapping, "v", a): value(v) for a, v in out[k].items()}
     # The expression an undefined-ensures witness names (`_expr`) is read
     # against the renamed task too, so its variables are renamed as well.
     if isinstance(out.get("_expr"), dict):
@@ -717,5 +868,6 @@ def rename_comment(mapping: dict[str, str], kernel: str | None = None) -> str:
     here too, because the ban reads comments."""
     if not mapping:
         return ""
-    body = ", ".join(f"{respelled(old, kernel)} -> {new}" for old, new in sorted(mapping.items()))
+    said = sorted((old[1] if isinstance(old, tuple) else old, new) for old, new in mapping.items())
+    body = ", ".join(f"{respelled(old, kernel)} -> {new}" for old, new in said)
     return f"t renames: {body}"
