@@ -1755,3 +1755,17 @@ def test_the_trusted_part_of_a_linked_file_defines_no_function_however_it_is_wri
 @pytest.mark.parametrize("name", TRUSTED)
 def test_a_trusted_part_that_replaces_a_stop_is_never_complete(tmp_path, name):
     never_complete(outer_case(tmp_path / "case", DECLARED, *TRUSTED[name], RAN), tmp_path / "out")
+
+
+NOT_C = (DECLARED, "int inner(int a)\n{\n\tswitch (a) { case 1: return 1; case 1: return 2; }\n\treturn a;\n}\n", 0, RAN)
+
+
+def test_a_linked_file_gcc_does_not_compile_is_refused(tmp_path):
+    """The checker takes a duplicate case, and a complete case is never compiled natively afterwards."""
+    with pytest.raises(ValueError, match="linked file src/inner.c: GCC does not compile it"):
+        prepare(outer_case(tmp_path / "case", *NOT_C))
+
+
+@real
+def test_a_case_with_a_linked_file_gcc_does_not_compile_is_never_complete(tmp_path):
+    never_complete(outer_case(tmp_path / "case", *NOT_C), tmp_path / "out")

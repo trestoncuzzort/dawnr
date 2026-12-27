@@ -384,7 +384,7 @@ records the file under `linked` and the hashes of both outputs under `scope.link
 command it always ran.
 
 **A linked file is held to the rules of the extracted text**: the same directives, builtins, attributes and types, both outputs the same, no
-name of the gate's, the checker's or the wrappers', and no function that the unit or another linked file defines too. Lines 1 to `prelude_end`,
+name of the gate's, the checker's or the wrappers', and no function that the unit or another linked file defines too. GCC has to compile it. Lines 1 to `prelude_end`,
 0 when unset, are its trusted part, as a case's prelude is: includes, types and declarations. That part may not define a function, use an
 `asm` label, name anything of the gate's, or carry an attribute or pragma that gives a symbol another name or a time to run. A file that breaks a
 rule makes the case an `input_error`, with the file and the reason.

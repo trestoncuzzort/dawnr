@@ -1130,6 +1130,30 @@ def check_linked_prelude(output: str) -> None:
         raise ValueError(f"its trusted part defines a function: {name}")
 
 
+def compiled_names(text: str, stem: str, machine: str, root: Path, compiler_identity: dict) -> dict[str, set[str]]:
+    """Compile preprocessed text to `stem`.o and say which names the object defines for other files and which it needs from them. The
+    compiler reads every declarator, so no spelling of one hides a name. In nm's portable format a line is the name and then its type,
+    and `U` is a name the object needs."""
+    (root / f"{stem}.i").write_text(text)
+    env = {key: os.environ[key] for key in ("PATH", "SystemRoot", "TMP", "TMPDIR", "TEMP") if key in os.environ}
+    env.update(LC_ALL="C")
+    flags = [*native_run.compiler_options(machine, compiler_identity["target"]), "-std=gnu11", "-O0", "-w"]
+    try:
+        done = subprocess.run(["gcc", *flags, "-c", f"{stem}.i", "-o", f"{stem}.o"], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+        if done.returncode:
+            raise ValueError(f"GCC does not compile it: {done.stderr[:800]}")
+        listed = subprocess.run(["nm", "-P", "-g", f"{stem}.o"], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError(f"its names could not be read: {error}") from error
+    if listed.returncode:
+        raise ValueError(f"its names could not be read: {listed.stderr[:300]}")
+    names = {"defined": set(), "needed": set()}
+    for line in listed.stdout.splitlines():
+        name, kind = line.split()[:2]
+        names["needed" if kind in "Uvw" else "defined"].add(name)
+    return names
+
+
 def prepared_linked(entry: dict, data: bytes, machine: str, root: Path, compiler_identity: dict, stop_builtins: tuple[str, ...] = STOP_BUILTINS) -> dict:
     """One linked project file as CBMC and the compiler get it. Only GCC reads its text, once for each configuration, in the job that reads
     the unit, and what stands after its `prelude_end` lines is held to every rule of the extracted text."""
@@ -1147,6 +1171,7 @@ def prepared_linked(entry: dict, data: bytes, machine: str, root: Path, compiler
         refuse_object_names(unit_words(result["native"]))
         if "harness" in defined_functions(unit_words(result["native"])):
             raise ValueError("it defines a function called harness, as the unit does")
+        compiled_names(result["native"], "whole", machine, root, compiler_identity)
     except ValueError as error:
         raise ValueError(f"linked file {entry['path']}: {error}") from error
     return {**{key: entry[key] for key in ("file", "sha256", "path")}, "source": text, "checker": result["checker"], "native": result["native"],
