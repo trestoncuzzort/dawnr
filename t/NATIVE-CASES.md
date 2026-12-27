@@ -223,8 +223,12 @@ Staging preserves source-directory and `-I` order and keeps quote and angle look
 runs dependency discovery inside a confined job with the original roots mounted read-only. Only
 the source and dependencies GCC reports are then copied into the preprocessing job. A symlinked
 file or a path below an internal directory link is copied at its include spelling only when its
-resolved regular target stays inside an explicit staged root. Broken and escaping links are
-refused by name, so a skipped project header cannot silently expose a same-named system header.
+resolved regular target stays inside an explicit staged root. An include that could land on a
+broken or escaping link is refused by name, so a skipped project header cannot silently expose a
+same-named system header: every include directive GCC reaches is looked up beside its file and in
+every `-I` directory. Links no include can land on, such as the helper scripts `automake --add-missing`
+links into a tree, do not stop a scan. A header that is only asked about with `__has_include` is not
+staged, whether it is a link or a regular file, and the question is then answered no.
 GCC, rather than a directive parser, decides comment extent, preprocessing whitespace, computed
 header names and quote or angle search.
 
