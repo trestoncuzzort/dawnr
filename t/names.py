@@ -77,6 +77,7 @@ t/tasks/*.json.
 
 import ast
 import functools
+import importlib
 import re
 from pathlib import Path
 
@@ -106,6 +107,7 @@ KEYWORDS: dict[str, frozenset[str]] = {
         "yield", "yields",
         # the array type names and `inductive`: dafny's parser rejects each as an identifier
         "array", "array2", "array3", "inductive",
+        "hide", "reveals",
     }),
     # Verus (verus! macro, Rust keywords Verus turns into DSL syntax) plus
     # Rust's own reserved words, since generated code is still a Rust
@@ -359,57 +361,102 @@ def _declared_names(task: dict, body: list, check_task_name: bool = True) -> set
     return declared
 
 
+# Words that are reserved with a number after them: Dafny's array types and bit vectors. `array1` and `bv02` are ordinary
+# identifiers (reference manual 2.6.1).
+_NUMBERED = {"dafny": re.compile(r"array(?:[2-9]|[1-9]\d+)|bv(?:0|[1-9]\d*)")}
+
+# The lowerings whose own names a task's can meet. Rocq's pass reserves every `t_` name itself and renames to `tn_`.
+_OWN_NAMES = ("dafny", "verus", "spark", "framac", "fstar", "lean")
+
+# How a lowering's strings declare a name that has no `t_`: Dafny's preludes (`Count`, `SplitWs`), the `main` that ends
+# a Verus file, F*'s own definitions (`is_ws`).
+_DECLARES = {"dafny": r"\b(?:function|predicate|lemma) +(?:\{[^}]*\} *)*([A-Z]\w*)", "verus": r"\bfn (\w+)\(",
+             "fstar": r"(?m)^let (?:rec )?(\w+) *[(:]"}
+
+
 @functools.lru_cache(maxsize=None)
-def written(kernel: str) -> frozenset:
-    """The names with the prefix `t_` that a kernel's lowering can write, read from its own source: each one its
-    strings spell, comments and docstrings aside, and each one an f-string puts together, `t_{'rd' if ... else 'wr'}`
-    or `t_{op}` with `op` an operator of the library. Not `t_v`, `t_v2` and so on: those are chosen against the
-    task's names. SPARK's are in lower case, since Ada does not distinguish case."""
+def helpers(kernel: str) -> frozenset[str]:
+    """The names a kernel's lowering writes into a file itself, read from its own source, so that a helper added there is
+    reserved here: each `t_` name its strings spell, comments and docstrings aside; each one an f-string puts together,
+    `t_{'rd' if ... else 'wr'}` or `t_{op}` with `op` an operator of the library; and what `_DECLARES` finds. A name the
+    lowering numbers (`t_comp1`) is in here without its number. Not `t_v`, `t_v2` and so on: those are chosen against
+    the task's names. SPARK's are in lower case, since Ada does not distinguish case."""
     import tshape
-    tree = ast.parse(Path(__file__).with_name(f"lower_{kernel}.py").read_text(encoding="utf-8"))
-    docs = {id(x.value) for x in ast.walk(tree) if isinstance(x, ast.Expr)}
     said = []
-    for x in ast.walk(tree):
-        if isinstance(x, ast.Constant) and isinstance(x.value, str) and id(x) not in docs:
-            said.append(x.value)
-        for before, after in zip(x.values, x.values[1:]) if isinstance(x, ast.JoinedStr) else ():
-            if isinstance(before, ast.Constant) and re.search(r"\b[tT]_$", before.value) \
-                    and isinstance(after, ast.FormattedValue):
-                if isinstance(after.value, ast.Name):
-                    said += ["t_" + o for o in tshape.LIB_OPS]
-                elif isinstance(after.value, ast.IfExp):
-                    said += ["t_" + w.value for w in (after.value.body, after.value.orelse) if isinstance(w, ast.Constant)]
+    for path in (Path(__file__).with_name(f"lower_{kernel}.py"), Path(__file__).with_name(f"{kernel}_lib.py")):
+        if not path.exists():
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        prose = {id(x.value) for x in ast.walk(tree) if isinstance(x, ast.Expr)}
+        for x in ast.walk(tree):
+            if isinstance(x, ast.Constant) and isinstance(x.value, str) and id(x) not in prose:
+                said.append(x.value)
+            for before, after in zip(x.values, x.values[1:]) if isinstance(x, ast.JoinedStr) else ():
+                if isinstance(before, ast.Constant) and re.search(r"\b[tT]_$", before.value) \
+                        and isinstance(after, ast.FormattedValue):
+                    if isinstance(after.value, ast.Name):
+                        said += ["t_" + o for o in tshape.LIB_OPS]
+                    elif isinstance(after.value, ast.IfExp):
+                        said += ["t_" + w.value for w in (after.value.body, after.value.orelse)
+                                 if isinstance(w, ast.Constant)]
     text = "\n".join(said)
-    return frozenset(n for n in re.findall(r"\bt_\w+", text.lower() if kernel == "spark" else text)
-                     if not re.fullmatch(r"t_v\d*", n))
+    found = {n for n in re.findall(r"\bt_\w+", text.lower() if kernel == "spark" else text)
+             if not re.fullmatch(r"t_v\d*", n)}
+    return frozenset(found | set(re.findall(_DECLARES[kernel], text) if kernel in _DECLARES else ()))
 
 
-def like_invented(task: dict, body: list, kernel: str) -> set[str]:
-    """The declared names of the task, or of a twin body, that start with `t_`: the prefix the lowerings give the
-    names they make up (`t_tmp0`, `t_q0`, `t_k`, `t_init`). A lowering adds these to its reserved words, so that
-    `sanitize` spells them `t_t_...`, which no lowering makes. Without it a variable `t_tmp0` was overwritten by the
-    Verus text's own, and a parameter `t_k` was captured by a binder of the Frama-C text. Call it on the task as it
-    is given: the rewrites before a lowering make up `t_` names too, already fresh in the task. Ada does not
-    distinguish case, so for SPARK `T_K` is such a name too.
+def _is_own(name: str, kernel: str | None) -> bool:
+    """Whether a kernel's lowering writes `name` itself; a `t_` name also with a number after it (`t_comp1`)."""
+    if kernel not in _OWN_NAMES:
+        return False
+    name = name.lower() if kernel == "spark" else name
+    return name in helpers(kernel) or (name.startswith("t_") and re.sub(r"\d+\Z", "", name) in helpers(kernel))
 
-    Left alone: the task's own name, which is no variable; `t_v`, `t_v2` and so on, which the lifter gives and no
-    lowering makes without looking (Dafny's `t_v<k>` is chosen against the task's names); and `t_` before a reserved
-    word of the kernel, which `sanitize` itself makes of that word, unless the lowering writes that name (`written`):
-    `sort` is reserved for Lean, whose text defines `t_sort`."""
-    declared = _declared_names(task, task.get("body") or [], False) | _declared_in(body or [])
+
+@functools.lru_cache(maxsize=None)
+def _ban(kernel: str) -> re.Pattern:
+    """The words verifiers/<kernel>.py refuses a file for, because they could admit a false fact. It reads the raw text
+    on purpose, comments too."""
+    module = importlib.import_module("verifiers." + kernel)
+    return getattr(module, "BANNED_RE", None) or module.BANNED
+
+
+def respelled(name: str, kernel: str | None) -> str:
+    """`name` without a word its verifier's ban matches: `magic_square` as `m_agic_square` for F*, which called a right
+    answer with a parameter of that name vacuous."""
+    return _ban(kernel).sub(lambda m: m.group(0)[0] + "_" + m.group(0)[1:], name) if kernel else name
+
+
+def clashes(task: dict, kernel: str, body: list | None = None) -> set[str]:
+    """The declared names of the task, and of a twin `body`, that meet a name the lowering makes up. The prover refuses
+    a file that declares one name twice, for a task that is right: Dafny's method for a task `count` is `Count`, and so
+    is the function `s.count(t)` lowers to. A variable that starts with `t_`, the prefix of the lowerings' own names
+    (`t_tmp0`, `t_k`, `t_init`), counts whether or not `helpers` reads that name: a variable `t_tmp0` was overwritten by
+    the Verus text's own, and a parameter `t_k` was captured by a binder of the Frama-C text. `sanitize` takes the
+    result and spells those `t_t_...`, which no lowering makes. Call it on the task as it is given: the rewrites before
+    a lowering make up `t_` names too, already fresh in the task.
+
+    Left alone: `t_v`, `t_v2` and so on, which the lifter gives and no lowering makes without looking (Dafny's `t_v<k>`
+    is chosen against the task's names); and `t_` before a reserved word of the kernel, which `sanitize` itself makes of
+    that word, unless the lowering writes that name: `sort` is reserved for Lean, whose text defines `t_sort`. The
+    task's own name counts only where the text declares it as it is (Verus, F*) or capitalized (Dafny); the other
+    lowerings put something before or after it."""
     words = {w.lower() for w in KEYWORDS[kernel]}
     out = set()
-    for n in declared:
+    for n in _declared_names(task, task.get("body") or [], False) | _declared_in(body or []):
         name = n.lower() if kernel == "spark" else n
-        if name.startswith("t_") and not re.fullmatch(r"t_v\d*", n) \
-                and (name[2:].lower() not in words or name in written(kernel)):
+        prefixed = name.startswith("t_") and not re.fullmatch(r"t_v\d*", n) and name[2:].lower() not in words
+        if prefixed or _is_own(n, kernel) or (kernel in _NUMBERED and _NUMBERED[kernel].fullmatch(n)):
             out.add(n)
+    if kernel in ("verus", "fstar") and _is_own(task["name"], kernel) \
+            or kernel == "dafny" and _is_own(task["name"].capitalize(), kernel):
+        out.add(task["name"])
     return out
 
 
 def _rename_walk(node, mapping: dict[str, str]):
     """`node` with every identifier `mapping` renames substituted at
-    exactly the six shapes a declaration or a use of a name can take: a
+    exactly the shapes a declaration or a use of a name can take: a
     `{"var": ...}` reference or declaration, an `assign`/`return`
     statement's target, a `call`'s `fun`, a `forall`/`exists`'s bound
     `var`. A STRUCTURAL rewrite (matched by JSON shape), never a blind
@@ -500,7 +547,8 @@ def _rename_walk(node, mapping: dict[str, str]):
 def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
              prefix: str = "t_",
              check_task_name: bool = True,
-             kernel: str | None = None) -> tuple[dict, dict[str, str]]:
+             kernel: str | None = None,
+             clash: set[str] | frozenset[str] = frozenset()) -> tuple[dict, dict[str, str]]:
     """(task2, renames): `task` with every user identifier that collides
     with `reserved` (matched case-insensitively -- see the module
     docstring) or, when `uppercase_ok` is False, starts with anything but
@@ -511,6 +559,11 @@ def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
     rename, so `sanitize(task, ...) is task` holds for every task with no
     colliding identifier -- every previously-committed task, for every
     kernel's KEYWORDS entry, since none of the 26 collides.
+
+    `clash` is what `clashes` found in the task as it was given; those names
+    are matched exactly, since Dafny's `Count` says nothing about a variable
+    `count`. With `kernel`, a name that kernel's verifier bans is renamed
+    too (`respelled`), one a rewrite made (`t_cur_magic`) included.
 
     A new spelling is no reserved name itself, nor, with `kernel`, one that
     kernel's lowering writes: a variable `sort` was `t_sort` in Lean, which
@@ -528,7 +581,7 @@ def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
     reserved_lc = {r.lower() for r in reserved}
 
     def needs_rename(name: str) -> bool:
-        if name.lower() in reserved_lc:
+        if name.lower() in reserved_lc or name in clash or respelled(name, kernel) != name:
             return True
         if not uppercase_ok and not (name[:1].islower()):
             return True
@@ -541,11 +594,12 @@ def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
         return task, {}
 
     used = _collect_names(task)
-    taken = reserved_lc | ({w.lower() for w in written(kernel)} if kernel else set())
     mapping: dict[str, str] = {}
     for n in bad:
         cand = f"{prefix}{n}"
-        while cand.lower() in taken:
+        if respelled(cand, kernel) != cand:
+            cand = prefix + respelled(n, kernel)
+        while cand.lower() in reserved_lc or cand in clash or _is_own(cand, kernel):
             cand = prefix + cand
         if cand in used or cand in mapping.values():
             k = 1
@@ -651,7 +705,7 @@ def remap_witness(witness: dict | None, mapping: dict[str, str]) -> dict | None:
     return out
 
 
-def rename_comment(mapping: dict[str, str]) -> str:
+def rename_comment(mapping: dict[str, str], kernel: str | None = None) -> str:
     """`t renames: a -> t_a, b -> t_b` (or `""` when `mapping` is empty),
     the plain-text record `lower()` puts in the emitted source, wrapped in
     whatever comment syntax the target language uses, so a graded table
@@ -659,8 +713,9 @@ def rename_comment(mapping: dict[str, str]) -> str:
     the page is not the task's own. Each lowering wraps this text in its
     own comment token (`// `, `-- `, `(* ... *)`) rather than this
     function choosing one, since no single token is a comment in all
-    seven target languages."""
+    seven target languages. A word `kernel`'s verifier bans is respelled
+    here too, because the ban reads comments."""
     if not mapping:
         return ""
-    body = ", ".join(f"{old} -> {new}" for old, new in sorted(mapping.items()))
+    body = ", ".join(f"{respelled(old, kernel)} -> {new}" for old, new in sorted(mapping.items()))
     return f"t renames: {body}"

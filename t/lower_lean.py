@@ -11797,7 +11797,7 @@ def _uses_sets(obj) -> bool:
 def lower(task: dict, body: list | None, witness: dict | None = None) -> str:
     if body is None:
         body = task["body"]
-    own = names.like_invented(task, body, "lean") | _like_definitions(task, body)
+    own = names.clashes(task, "lean", body) | _like_definitions(task, body)
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
     return _lower(task, body, witness, own)
@@ -11865,8 +11865,8 @@ def _lower(task: dict, body: list, witness: dict | None, own: set) -> str:
     # original one, is what a certificate that declares its own locals
     # needs.
     twin_body = body if body is not task.get("body") else None
-    task, renames = names.sanitize(task, names.KEYWORDS["lean"] | own,
-                                    uppercase_ok=True, kernel="lean")
+    task, renames = names.sanitize(task, names.KEYWORDS["lean"],
+                                    uppercase_ok=True, kernel="lean", clash=own)
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
@@ -11883,7 +11883,7 @@ def _lower(task: dict, body: list, witness: dict | None, own: set) -> str:
         cert = lw.certificate(witness)
         if cert is not None:
             src += "\n" + cert
-    rc = names.rename_comment(renames)
+    rc = names.rename_comment(renames, "lean")
     if rc:
         src += f"\n-- {rc}\n"
     return src

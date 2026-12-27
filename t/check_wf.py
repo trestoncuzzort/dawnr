@@ -126,6 +126,8 @@ RULES: dict[str, str] = {
                   "(Lemmas)",
     "lemma-order": "a lemma body calls only EARLIER lemmas, or itself with "
                    "a decreases; its contract calls no lemma or method (Lemmas)",
+    "name-twice": "two parameters of a task or a spec function, or two spec functions, never share a name (Gate 1 scope rule)",
+    "too-deep": "an expression nests no deeper than the checker can follow (What the notation refuses)",
     "local-shadow": "a local must not shadow a name already in scope (Gate 1 scope rule)",
     "local-v0": "locals are a v1 construct (Gate 2)",
     "datatype-name": "a datatype name matches [A-Za-z][A-Za-z0-9_]* (Datatypes)",
@@ -1330,9 +1332,14 @@ def expression_type(expr: dict, variables: dict, functions: dict | None = None,
     return result, errors
 
 
+def _twice(names: list) -> list:
+    """The names that stand in `names` more than once."""
+    return sorted({n for n in names if names.count(n) > 1})
+
+
 def check_wf(task: dict, positions: dict | None = None,
-            file: str = "<string>", *, expression_funs: dict | None = None,
-            task_body_pending: bool = False) -> list:
+             file: str = "<string>", *, expression_funs: dict | None = None,
+             task_body_pending: bool = False) -> list:
     """Well-formedness errors in `task` (SYNTAX.md's grammar plus SPEC.md's
     scope, typing and gate rules). With no `positions` argument (the default)
     the return is a list[str], each `"message [SPEC: rule]"`, byte-identical
@@ -1350,7 +1357,21 @@ def check_wf(task: dict, positions: dict | None = None,
     it does not add definitions to the task or authorize new backend nodes.
     The elaborator checks again without it after expansion. A contract with
     an empty task body can defer that body's assignment and recursion checks
-    until implementation. Method and spec-function bodies are checked in full."""
+    until implementation. Method and spec-function bodies are checked in full.
+    An expression nested deeper than Python's stack lets this recursive check follow is one error, `too-deep`: a sum of
+    300 terms is, since each `+` nests the ones before it."""
+    try:
+        return _check_wf(task, positions, file, expression_funs=expression_funs, task_body_pending=task_body_pending)
+    except RecursionError:
+        pass
+    errs = _Errs(positions, file)
+    _e(errs, task, "an expression is nested too deeply to check", "too-deep")
+    return errs
+
+
+def _check_wf(task: dict, positions: dict | None, file: str, *, expression_funs: dict | None,
+              task_body_pending: bool) -> list:
+    """`check_wf` without its answer for an expression that is too deep."""
     errs = _Errs(positions, file)
     ver = task["t"]
     if not NAME_RE.match(task["name"]):
@@ -1442,6 +1463,13 @@ def check_wf(task: dict, positions: dict | None = None,
     penv = {p["name"]: ("seq" if p["type"] == "array" else p["type"]) for p in task["params"]}
     _check_heap(task, errs)
     _check_memory(task, errs)
+    for n in _twice([p["name"] for p in task["params"]]):
+        _e(errs, task, f"two parameters are named {n}", "name-twice")
+    for n in _twice([f["name"] for f in task.get("spec_funs", [])]):
+        _e(errs, task, f"two spec functions are named {n}", "name-twice")
+    for f in task.get("spec_funs", []):
+        for n in _twice([p["name"] for p in f["params"]]):
+            _e(errs, f, f"two parameters of {f['name']} are named {n}", "name-twice")
     # v0 is int only (SPEC.md v0; `bool` and `seq` are v1 types), for the return as for the parameters: a `t 0`
     # task returning bool passed this check and the Verus and Rocq v0 lowerings emitted it as int (2026-10-03)
     if ver == 0 and any(t != "int" for t in list(penv.values()) + [r["type"] for r in task["returns"]]):
