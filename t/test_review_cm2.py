@@ -2,7 +2,7 @@
 
 Two parts. A generator of C functions that declare one name again in nested blocks, loops and switch bodies: each is
 translated, run in t/interp.py and compared with the same function compiled (`python3 test_review_cm2.py COUNT SEED`
-for a larger run). Then one test for each wrong result the review found, `xfail(strict=True)` until it is repaired."""
+for a larger run). Then tests for each wrong result the review found."""
 import os
 import random
 import re

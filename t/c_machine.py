@@ -440,6 +440,7 @@ FLOAT_ENVIRONMENT = {"fesetround", "fegetround", "fesetenv", "fegetenv", "fehold
                      "fexcept_t", "feclearexcept", "feraiseexcept", "fetestexcept", "fegetexceptflag",
                      "fesetexceptflag", "feenableexcept", "fedisableexcept", "_mm_setcsr", "__builtin_ia32_ldmxcsr",
                      "__builtin_set_flt_rounds"}
+NARROWED = "implementation-defined: a conversion to a narrower signed type reduces modulo 2^width (GCC)"
 FLOAT_NOTE = "floating point: the result holds for round to nearest and a build with the same options and no " \
              "fused operations; a range that requires gives a float is read as excluding NaN"
 
@@ -2571,7 +2572,7 @@ class Machine:
         out = convert_expr(x, src, dst)
         if out is not x and dst.signed and dst != BOOL and high(src) > high(dst):
             self.site("implementation-defined-conversion", e, "")
-            self.note("implementation-defined: a conversion to a narrower signed type reduces modulo 2^width (GCC)")
+            self.note(NARROWED)
         return out
 
     # -- struct fields
@@ -3042,8 +3043,7 @@ class Machine:
             return t, rounded(t, self.const_value(init)[0])        # an integer is negated in its own type
 
         def value(x):
-            v, vt = self.const_value(x)
-            return convert_expr(I(v), vt, t)["int"]
+            return self.narrowed(*self.const_value(x), t)
         if not array:
             return t, value(init)
         values = [value(x) for x in init]
@@ -3053,6 +3053,13 @@ class Machine:
                 self.refuse("global-initializer", f"{name}[{n}]")
             values += [0] * (n - len(values))
         return t, values
+
+    def narrowed(self, v: int, src: IT, dst: IT) -> int:
+        """The constant v of type src converted to dst, with the note the same conversion has in code."""
+        out = convert_expr(I(v), src, dst)["int"]
+        if dst.signed and dst != BOOL and out != v:
+            self.note(NARROWED)
+        return out
 
     def const_value(self, e: E):
         return constant_value(e, lambda: self.refuse("global-initializer", ctext(e)), self.prog.enum_named)
@@ -3590,7 +3597,7 @@ class Machine:
                     cv, ct = self.const_value(x)
                 except Refused:
                     self.refuse("switch-label", f"case {ctext(x)} is not a constant")
-                cv = convert_expr(I(cv), ct, pt)["int"]       # the label has the controlling value's promoted type
+                cv = self.narrowed(cv, ct, pt)                # the label has the controlling value's promoted type
                 if cv in seen:
                     self.refuse("switch-duplicate-case", f"case {cv}")
                 seen.add(cv)
@@ -5131,7 +5138,9 @@ class Memory(Machine):
         if keys:
             self.note("memory: a field f of struct S is the table S_f, and S_live is 1 for a writable object; "
                       "nothing but this function writes these objects while it runs; assumed: two pointers to one "
-                      "struct type are to the same object or to objects that do not overlap, pointers that are "
+                      "struct type are to the same object or to objects that do not overlap, "
+                      + ("objects of two struct types do not overlap, "
+                         if len({tag_ for tag_, _ in self.unit.tables}) > 1 else "") + "pointers that are "
                       "compared are null or point to objects that exist, and a field's stored bytes are a value of "
                       "its type")
         type_ = ttype(self.ret or INT)

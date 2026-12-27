@@ -1,7 +1,6 @@
-"""Second review of t/c_machine.py, numbers and memory: C functions whose translation proves something C does not
-give. Each test says what must hold and fails today (strict xfail); the fix makes it pass and removes the mark. The
-contracts here are ones the compiled function breaks, so the translation must refuse the function, or stop the
-contract from holding."""
+"""Second review of t/c_machine.py, numbers and memory: C functions whose translation proved something C does not
+give. Each test says what must hold; it failed before the change that repaired it. The contracts here are ones the
+compiled function breaks, so the translation must refuse the function, or stop the contract from holding."""
 import sys
 from pathlib import Path
 
@@ -107,3 +106,26 @@ def test_a_volatile_pointer_is_refused_in_each_spelling(source):
     # each read of it is an access of its own, which may give another value (C11 6.7.3p7); `volatile` was refused
     with pytest.raises(c_machine.Refused):
         translate(*pair(NODE + r"/*@ requires \valid(p); */ " + source))
+
+
+NARROWS = "implementation-defined: a conversion to a narrower signed type"
+
+
+@pytest.mark.parametrize("source, noted", [
+    ("static const signed char K = 200;\nint f(void) { return K; }", True),
+    ("static const signed char K = 100;\nint f(void) { return K; }", False),
+    ("static const unsigned char K = 300;\nint f(void) { return K; }", False),     # C defines this one (6.3.1.3p2)
+    ("static const signed char K[2] = {1, 200};\nint f(void) { return K[1]; }", True),
+    ("int f(int x) { switch (x) { case 4294967295u: return 1; default: return 0; } }", True),
+    ("int f(int x) { switch (x) { case 7u: return 1; default: return 0; } }", False),
+])
+def test_a_narrowed_constant_has_the_note_of_the_conversion(source, noted):
+    assert any(n.startswith(NARROWS) for n in translate(*pair(source)).notes) == noted
+
+
+def test_the_note_says_that_two_struct_types_are_taken_to_be_apart():
+    said = "objects of two struct types do not overlap"
+    two = translate(*pair(TWO + "struct T { int b; }; typedef struct T TA;\n" + STORES))
+    assert any(said in n for n in two.notes)
+    one = translate(*pair(NODE + r"/*@ requires \valid(p); */ int f(SP p) { SP q = p; return q->a; }"))
+    assert any(n.startswith("memory:") for n in one.notes) and not any(said in n for n in one.notes)
