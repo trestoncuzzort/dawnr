@@ -183,7 +183,6 @@ OWN = {
 }
 
 
-@fails("has_body knows only the definitions the reader read, and these are skipped")
 @pytest.mark.parametrize("spelling", OWN)
 def test_the_files_own_strlen_is_seen_in_each_spelling(spelling):
     # gcc 13.3 -O2: f("abc", 4) is 201 with the first, the second and the last; the translation says 3
@@ -197,7 +196,6 @@ def test_the_files_own_strlen_is_seen_in_each_spelling(spelling):
 
 # ------------------------------------------------------------------------------ the t_ names --
 
-@fails("like_invented looks for `t_` as it is spelled, and Ada reads T_K and t_k as one name")
 def test_a_variable_named_like_a_name_of_the_spark_lowering_in_capitals_is_renamed():
     # gnatprove: `verified` with the variable named c, `timeout` with T_K; the contract is true
     task = surface.parse("""t 1
@@ -216,7 +214,6 @@ task f(s: seq, T_K: int) returns (r: seq)
     assert not re.search(r"(?i)\bt_k : Big_Integer", text)      # a parameter the binder above hides
 
 
-@fails("like_invented leaves `t_` before a reserved word alone, since no lowering may make it; Lean's makes t_sort")
 def test_a_variable_named_like_leans_sort_is_renamed():
     # `sort` is reserved for Lean, so t_sort is kept: Lean says "Function expected at t_sort" for this true contract
     task = surface.parse("t 1\ntask f(t_sort: seq) returns (r: seq)\n  ensures r == sort(t_sort)\n"

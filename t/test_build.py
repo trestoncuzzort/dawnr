@@ -54,6 +54,15 @@ def test_a_renamed_keyword_parameter_is_mapped_back():
 
 
 @needs_gcc
+def test_a_parameter_whose_name_the_ban_respells_is_mapped_back(tmp_path):
+    """Frama-C's ban reads comments, so the comment that lists the renamed names says `a_xiom` for `axiom`."""
+    f = tmp_path / "wanted.t"
+    f.write_text("t 1\ntask wanted(axiom: int) returns (r: int)\n  ensures r == axiom + 1\n{\n  r := axiom + 1;\n}\n")
+    r = build.build_file(str(f), "c")
+    assert r["status"] in ("agrees", "agrees within int32") and r["points"] > 0, r
+
+
+@needs_gcc
 def test_c_int_width_is_named_not_counted_as_a_lowering_bug():
     narrow, wide = run("clamp"), run("clamp", "c64")
     assert narrow["status"] == "agrees within int32" and narrow["beyond_int32"] > 0, narrow
