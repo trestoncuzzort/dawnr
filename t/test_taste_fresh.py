@@ -614,6 +614,22 @@ def test_scan_pair_drops_no_finding_at_base_and_never_scans_the_head(tmp_path, m
     assert (folder / "base" / "_dawnr_scan" / "scan.json").is_file()
 
 
+def test_a_base_failure_that_could_not_be_replayed_is_not_called_no_finding(tmp_path, monkeypatch):
+    """The gate has a failure that nothing confirmed and nothing ruled out: the pair is dropped under its own reason, and scan.json names the function."""
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, scans=[{**candidate_row(False, verdict="counterexample"), "not_replayed": "the native replay did not compile or link"}])
+    result = run_pair(folder)
+    assert (result["status"], result["reason"], result["detail"]) == ("dropped", "base_failure_not_replayed", "the native replay did not compile or link")
+    assert json.loads((folder / "base" / "_dawnr_scan" / "scan.json").read_text())["not_replayed"] == ["f"] and not (folder / "head" / "_dawnr_scan").exists()
+
+
+def test_a_head_failure_that_could_not_be_replayed_is_not_clean_and_says_so(tmp_path, monkeypatch):
+    folder = make_pair(tmp_path)
+    Scripted(monkeypatch, scans=[candidate_row(True), {**candidate_row(False, verdict="counterexample"), "not_replayed": "wider than 64 bits"}])
+    result = run_pair(folder)
+    assert (result["reason"], result["detail"]) == ("head_not_clean", "head verdict counterexample, sample status no_failure, not replayed: wider than 64 bits")
+
+
 def test_scan_pair_drops_a_head_that_cannot_be_prepared_or_drafted(tmp_path, monkeypatch):
     folder = make_pair(tmp_path)
     Scripted(monkeypatch, loads=["ok", ValueError("gone"), ValueError("gone")], scans=[candidate_row(True)])

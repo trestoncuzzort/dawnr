@@ -54,7 +54,7 @@ def model_size(root: Path, out: Path, cbmc: str, unwind: int, bounds: dict, time
     (out / "unit.i").write_text(unit)
     stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
-    linked, _ = cases.link_models(case, out)
+    linked = [*cases.link_project(parts, out)[0], *cases.link_models(case, out)[0]]
     model = cases.model_options(case, unwind, bounds)
     args = ["unit.i", *linked, cases.STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
             "--json-ui", "--verbosity", "8",
@@ -98,7 +98,7 @@ def original_formula(root: Path, out: Path, args) -> dict:
     (out / "unit.i").write_text(unit)
     stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
-    linked, _ = cases.link_models(case, out)
+    linked = [*cases.link_project(parts, out)[0], *cases.link_models(case, out)[0]]
     # The same command as the gate's certificate (native_case.check), on the original.
     formula = ["unit.i", *linked, cases.STOP_FILE, *defines, *cases.model_options(case, case.get("unwind", 4), case.get("unwindset", {})),
                *cases.CHECKS, *case.get("checks", []), "--unwinding-assertions"]

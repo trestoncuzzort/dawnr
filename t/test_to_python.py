@@ -122,6 +122,13 @@ def test_division_and_modulo_are_euclidean_not_pythons_floor():
     assert -7 // -2 * 1000 + -7 % -2 != run(source, fn, -7, -2)      # Python's own answer differs here
 
 
+def test_a_negative_base_keeps_its_sign_under_a_power():
+    # Python's unary minus binds less tightly than `**` (docs.python.org/3/reference/expressions.html#the-power-operator)
+    task = parse("t 1\ntask alt(n: int) returns (r: int)\n  requires n >= 0\n  ensures true\n{\n  r := pow(-1, n);\n}")
+    source, fn = to_python.translate(task)
+    assert [run(source, fn, n) for n in range(4)] == [1, -1, 1, -1]
+
+
 def test_a_string_in_the_questions_tests_is_a_string_at_the_boundary():
     tests = ['assert count_upper("PYthon") == 2']
     source, fn = to_python.translate(parse(UPPER_COUNT), tests, "count_upper")

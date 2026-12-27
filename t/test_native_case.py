@@ -1435,3 +1435,414 @@ def test_a_memcpy_expanded_in_place_gets_the_controls_of_any_case(tmp_path):
     assert summary["ok"] and [row["verdict"] for row in summary["rows"]] == ["counterexample", "complete", "vacuous"], summary["rows"]
     receipt = json.loads((tmp_path / "suite" / "fixed" / "receipt.json").read_text())
     assert len(receipt["coverage_goals_that_are_not_assumptions"]) == 3 and len(receipt["assumption_goals"]) == 2
+
+
+# A callee defined in another file of the project: `linked` names project files that are compiled as units of their own beside unit.c.
+CALLER = "int twice_plus(int a)\n{\n\treturn twice(a) + 1;\n}\n"
+CALLEE = "int twice(int a)\n{\n\treturn a < 0 ? 0 : a > 1000 ? 2000 : a * 2;\n}\n"
+FAULTY_CALLEE = "int twice(int a)\n{\n\tint table[4] = {0, 1, 2, 3};\n\treturn table[a & 7];\n}\n"
+LINKED_HARNESS = '    __CPROVER_assume(a >= 0 && a < 1000);\n    __CPROVER_assert(twice_plus(a) == 2 * a + 1, "twice.value");\n'
+
+
+def linked_case(root: Path, callees: dict | None = None, **changes) -> Path:
+    """A caller whose callee `twice` is declared in the prelude and defined, when asked, in a file linked beside the unit."""
+    root.mkdir()
+    (root / "original.c").write_bytes(CALLER.encode())
+    entries = []
+    for index, (path, text) in enumerate((callees or {}).items()):
+        (root / f"linked_{index}.c").write_bytes(text.encode())
+        entries.append({"file": f"linked_{index}.c", "sha256": native.digest(text), "path": path})
+    case = {"format": cases.FORMAT, "id": "synthetic-linked", "repository": "example/synthetic", "path": "caller.c", "machine": "LP64",
+            "sources": {"original": {"file": "original.c", "sha256": native.digest(CALLER), "revision": "synthetic", "definitions": [{"name": "twice_plus", "line": 1, "end_line": 4}]}},
+            "prelude": "int twice(int);\n", "inputs": [{"name": "a", "type": "int"}], "harness": LINKED_HARNESS, "assertions": ["twice.value"], "assumptions": 1, "loops": 0}
+    if callees is not None:
+        case["linked"] = entries
+    case.update(changes)
+    (root / "case.json").write_text(json.dumps(case))
+    return root
+
+
+@real
+def test_a_callee_in_a_linked_file_has_its_body_and_the_verdict_is_complete(tmp_path):
+    without = cases.check(linked_case(tmp_path / "without"), "original", tmp_path / "without-out", cbmc=CBMC)
+    assert without["verdict"] == "incomplete" and "twice" in without["reason"]
+    root = linked_case(tmp_path / "with", {"src/twice.c": CALLEE})
+    receipt = cases.check(root, "original", tmp_path / "with-out", cbmc=CBMC)
+    assert receipt["verdict"] == "complete", receipt["reason"]
+    assert receipt["linked"] == [{"file": "linked_0.c", "sha256": native.digest(CALLEE), "path": "src/twice.c"}]
+    for stage in ("inventory", "coverage", "checking"):
+        arguments = receipt["stages"][stage]["arguments"]
+        assert arguments[:2] == ["unit.i", "linked_0.i"], (stage, arguments)
+    assert (tmp_path / "with-out" / "linked_0.c").read_text() == CALLEE
+
+
+@real
+def test_a_fault_in_a_linked_callee_is_a_witness_the_native_replay_confirms_through_the_linked_file(tmp_path):
+    root = linked_case(tmp_path / "case", {"src/twice.c": FAULTY_CALLEE})
+    receipt = cases.check(root, "original", tmp_path / "out", cbmc=CBMC)
+    assert receipt["verdict"] == "counterexample", receipt["reason"]
+    statuses = {witness["status"] for witness in receipt["native_replay"]["witnesses"]}
+    # UBSan reports the index before AddressSanitizer reports the object; a witness that stays in range fails the harness's own assertion.
+    assert "undefined_behavior" in statuses and statuses <= {"undefined_behavior", "assertion_failed"} and cases.confirmed(receipt) > 0
+    assert receipt["native_replay"]["compile"]["arguments"][-4:-1] == ["replay.i", "linked_0.native.i", "-o"]
+
+
+@pytest.mark.parametrize("entries", [
+    {"file": "linked_0.c"}, "linked_0.c", [{"file": "linked_0.c", "sha256": "0" * 64}], [{"file": "linked_0.c", "sha256": "0" * 64, "path": "a.c", "extra": 1}],
+    [{"file": "../linked_0.c", "sha256": "0" * 64, "path": "a.c"}], [{"file": "unit.c", "sha256": "0" * 64, "path": "a.c"}], [{"file": "model_string.c", "sha256": "0" * 64, "path": "a.c"}],
+    [{"file": "linked_0.c", "sha256": "0" * 64, "path": 7}], [{"file": "linked_0.c", "sha256": "0" * 64, "path": "a.c", "prelude_end": -1}],
+    [{"file": "linked_0.c", "sha256": "0" * 64, "path": "a.c", "prelude_end": True}],
+])
+def test_a_malformed_list_of_linked_files_is_refused(tmp_path, entries):
+    root = linked_case(tmp_path / "case", {"a.c": CALLEE}, linked=entries)
+    with pytest.raises(ValueError, match="linked"):
+        cases.load(root)
+
+
+def test_two_linked_entries_may_not_name_one_file(tmp_path):
+    root = linked_case(tmp_path / "case", {"a.c": CALLEE})
+    case = json.loads((root / "case.json").read_text())
+    case["linked"] = case["linked"] * 2
+    (root / "case.json").write_text(json.dumps(case))
+    with pytest.raises(ValueError, match="linked"):
+        cases.load(root)
+
+
+def test_load_refuses_a_linked_file_that_is_not_the_pinned_one(tmp_path):
+    root = linked_case(tmp_path / "case", {"src/twice.c": CALLEE})
+    assert cases.load(root)["linked"][0]["path"] == "src/twice.c"
+    (root / "linked_0.c").write_bytes((CALLEE + "/* changed */\n").encode())
+    with pytest.raises(ValueError, match="source mismatch: linked_0.c"):
+        cases.load(root)
+    (root / "linked_0.c").unlink()
+    with pytest.raises(OSError):
+        cases.load(root)
+
+
+@needs_native
+def test_a_case_with_no_linked_field_builds_what_it_always_built(tmp_path):
+    root = linked_case(tmp_path / "case")
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "original", root)
+    text = cases.replay_unit(case, parts)
+    assert "dawnr_no_body" not in text and "no body" not in text
+    assert "linked" not in parts and cases.link_project(parts, tmp_path) == ([], [])
+    assert "linked" not in cases.check(root, "original", tmp_path / "out", cbmc="no-such-cbmc")
+
+
+@real
+def test_the_bounds_search_and_the_certificate_export_get_the_linked_files_too(tmp_path, monkeypatch):
+    root = linked_case(tmp_path / "case", {"src/twice.c": CALLEE})
+    bounds = cases.find_bounds(root, tmp_path / "bounds", cbmc=CBMC)
+    assert bounds["found"], bounds["reason"]
+    assert (tmp_path / "bounds" / "linked_0.c").exists()
+    seen = []
+    monkeypatch.setattr(cases, "certify", lambda executable, args, *rest: seen.append(args) or {"status": "verified"})
+    receipt = cases.check(root, "original", tmp_path / "out", cbmc=CBMC, certify_with=("solver", "checker"))
+    assert receipt["verdict"] == "complete" and seen[0][:2] == ["unit.i", "linked_0.i"]
+
+
+@needs_native
+@pytest.mark.parametrize("text, prelude_end, reason", [
+    # a linked file could once define its own `abort`; now it may define no name the gate relies on, as the extracted text may not
+    ("void abort(void)\n{\n}\n" + CALLEE, 0, "a name the gate relies on: abort"),
+    ("int dprintf(int file, const char *format, ...)\n{\n\treturn 0;\n}\n" + CALLEE, 0, "a name the gate relies on: dprintf"),
+    ("int dprintf;\n" + CALLEE, 0, "an object with a name the gate relies on: dprintf"),
+    ("int dawnr_failed;\n" + CALLEE, 0, "a name of the gate's own"), ("int dawnr_failed;\n" + CALLEE, 1, "a name that is not allowed"),
+    ("int harness(void)\n{\n\treturn 0;\n}\n" + CALLEE, 0, "called harness"), ("int main(void)\n{\n\treturn 0;\n}\n" + CALLEE, 0, "main"),
+    ("int twice_plus(int a)\n{\n\treturn a;\n}\n" + CALLEE, 0, "defines twice_plus, which the unit defines too"),
+    (CALLEE.replace("return a", "__CPROVER_assume(a == 0); return a"), 0, "reserved checker namespace"),
+    ("#define CAT(a, b) a##b\n" + CALLEE.replace("return a", "CAT(__CPRO, VER_assume)(a == 0); return a"), 0, "reserved checker identifier"),
+    ("int say(void) __asm__(\"dprintf\");\n" + CALLEE, 1, "a name that is not allowed: __asm__"), ("int say(void) __asm__(\"dprintf\");\n" + CALLEE, 0, "assembler"),
+    ("static void first(void) __attribute__((constructor));\n" + CALLEE, 1, "constructor"), ("#pragma weak twice = dprintf\n" + CALLEE, 1, "pragma"),
+    ("#include <string.h>\n" + CALLEE, 0, "include"), (CALLEE, 4, "its trusted part defines a function: twice"), (CALLEE, 99, "past its last line"),
+    (CALLEE.replace("{\n", "{\n#ifdef __SANITIZE_ADDRESS__\n\ta = 0;\n#endif\n", 1), 0, "behaves differently"),
+])
+def test_a_linked_file_shares_nothing_with_the_gate(tmp_path, text, prelude_end, reason):
+    entry = {"file": "linked_0.c", "sha256": native.digest(text), "path": "src/twice.c", "prelude_end": prelude_end}
+    root = linked_case(tmp_path / "case", {"src/twice.c": text}, linked=[entry])
+    with pytest.raises(ValueError, match="linked file src/twice.c.*" + re.escape(reason)):
+        cases.build_unit(cases.load(root), "original", root)
+
+
+@needs_native
+def test_the_checker_and_the_compiler_get_a_linked_file_as_gcc_wrote_it(tmp_path):
+    text = "#include <string.h>\ntypedef enum { LOW, HIGH } level_t;\nstatic int own(level_t level)\n{\n\tif (level > 7) { __builtin_unreachable(); }\n\treturn level == HIGH;\n}\n" + CALLEE
+    entry = {"file": "linked_0.c", "sha256": native.digest(text), "path": "src/twice.c", "prelude_end": 2}
+    root = linked_case(tmp_path / "case", {"src/twice.c": text}, linked=[entry])
+    case = cases.load(root)
+    _, scope, parts = cases.build_unit(case, "original", root)
+    linked = parts["linked"][0]
+    assert linked["defines"] == ["twice"] and linked["source"] == text
+    assert "dawnr_stop__builtin_unreachable()" in linked["checker"] and "dawnr_stop__builtin_unreachable()" in linked["native"]
+    assert scope["linked_preprocessed"] == [{"file": "linked_0.c", "checker_sha256": native.digest(linked["checker"]), "native_sha256": native.digest(linked["native"])}]
+    names, identities = cases.link_project(parts, tmp_path)
+    assert names == ["linked_0.i"] and (tmp_path / "linked_0.i").read_text() == linked["checker"] and (tmp_path / "linked_0.native.i").read_text() == linked["native"]
+    assert identities == [{"file": "linked_0.c", "sha256": native.digest(text), "path": "src/twice.c"}]
+
+
+STUBBED = "int twice_plus(int a)\n{\n\treturn a == 1 ? missing(a) : a;\n}\n"
+STUBBED_HARNESS = '    (void)twice_plus(a);\n    __CPROVER_assert(1 == 1, "stub.ran");\n'
+
+
+def stubbed_case(root: Path, **changes) -> Path:
+    root = linked_case(root, {}, **{"prelude": "int missing(int);\n", "harness": STUBBED_HARNESS, "assertions": ["stub.ran"], "assumptions": 0, **changes})
+    (root / "original.c").write_bytes(STUBBED.encode())
+    case = json.loads((root / "case.json").read_text())
+    case["sources"]["original"]["sha256"] = native.digest(STUBBED)
+    (root / "case.json").write_text(json.dumps(case))
+    return root
+
+
+@real
+@pytest.mark.skipif(not have_sanitizers(), reason="needs a native compiler with sanitizers")
+def test_a_callee_with_no_body_anywhere_is_incomplete_and_the_native_replay_says_no_body(tmp_path):
+    root = stubbed_case(tmp_path / "case")
+    receipt = cases.check(root, "original", tmp_path / "out", cbmc=CBMC)
+    assert receipt["verdict"] == "incomplete" and "missing" in receipt["reason"] and receipt["linked"] == []
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "original", root)
+    out = tmp_path / "replay"
+    out.mkdir()
+    witness = lambda value: {"property": "x", "inputs": {"a": {"width": 32, "hex": value}}}
+    report = cases.replay(case, parts, [witness("0"), witness("1")], out, "gcc", 60)
+    assert [item["status"] for item in report["witnesses"]] == ["not_reproduced", "no_body"], report
+    assert report["witnesses"][1]["detail"]["no_body"] == "missing" and report["stubbed"] == ["missing"]
+    assert cases.confirmed({"native_replay": report}) == 0
+    assert "native: no body: missing\n" in (out / "replay-1.stdout").read_text()
+    assert report["witnesses"][1]["process"]["exit"] == cases.NO_BODY_EXIT
+    assert (out / "nobody.c").exists() and report["stubs_sha256"] == native.digest((out / "nobody.c").read_text())
+
+
+@pytest.mark.skipif(not have_sanitizers(), reason="needs a native compiler with sanitizers")
+def test_with_no_linked_field_a_callee_with_no_body_still_does_not_link_natively(tmp_path):
+    root = stubbed_case(tmp_path / "case")
+    case = json.loads((root / "case.json").read_text())
+    del case["linked"]
+    (root / "case.json").write_text(json.dumps(case))
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "original", root)
+    out = tmp_path / "replay"
+    out.mkdir()
+    report = cases.replay(case, parts, [{"property": "x", "inputs": {"a": {"width": 32, "hex": "1"}}}], out, "gcc", 60)
+    assert report["compile"]["exit"] != 0 and report["witnesses"] == [] and "stubbed" not in report and not (out / "nobody.c").exists()
+
+
+@pytest.mark.skipif(not have_sanitizers(), reason="needs a native compiler with sanitizers")
+def test_an_undefined_data_symbol_is_not_stubbed(tmp_path):
+    """A stub for `limit` would be code where the program reads an int: the link is left to fail."""
+    root = stubbed_case(tmp_path / "case", prelude="int missing(int);\nextern int limit;\n")
+    text = STUBBED.replace("return a == 1 ? missing(a) : a;", "return a == 1 ? missing(a) + limit : a;")
+    (root / "original.c").write_bytes(text.encode())
+    case = json.loads((root / "case.json").read_text())
+    case["sources"]["original"]["sha256"] = native.digest(text)
+    (root / "case.json").write_text(json.dumps(case))
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "original", root)
+    out = tmp_path / "replay"
+    out.mkdir()
+    report = cases.replay(case, parts, [{"property": "x", "inputs": {"a": {"width": 32, "hex": "1"}}}], out, "gcc", 60)
+    assert report["compile"]["exit"] != 0 and report["witnesses"] == [] and report["undefined_data"] == ["limit"]
+
+
+@pytest.mark.parametrize("stderr, found", [
+    ("/usr/bin/ld: /tmp/cc.o: in function `main':\nreplay.c:(.text+0x1a): undefined reference to `missing'\n"
+     "/usr/bin/ld: replay.c:(.text+0x2b): undefined reference to `limit'\n/usr/bin/ld: replay.c:(.text+0x3c): undefined reference to `missing'\ncollect2: error: ld returned 1 exit status\n",
+     ["limit", "missing"]),
+    ("replay.c:3:1: error: unknown type name 'foo'\n", []),
+])
+def test_the_undefined_names_come_from_the_linkers_own_lines(stderr, found):
+    assert cases.undefined_references(stderr) == found
+
+
+@pytest.mark.parametrize("text, name, kind", [
+    ("int missing(int);\nint f(int a)\n{\n    return missing(a);\n}\n", "missing", "function"),
+    ("static int f(int a)\n{\n    return missing(a);\n}\nextern int missing();\n", "missing", "function"),
+    ("extern long limit;\nint f(void)\n{\n    return (int)limit;\n}\n", "limit", "data"),
+    ("extern int (*hook)(int);\nint f(int a)\n{\n    return hook(a);\n}\n", "hook", "data"),
+    # a function pointer through a typedef is a variable, and it is called as a function is
+    ("typedef void *(*alloc_t)(unsigned long);\nextern alloc_t allocate;\nvoid *f(void)\n{\n    return allocate(8);\n}\n", "allocate", "data"),
+    ("extern int first, second;\nint f(void)\n{\n    return first + second;\n}\n", "second", "data"),
+    ("extern int table[4];\nint f(void)\n{\n    return table[1];\n}\n", "table", "data"),
+    # nothing declares it as a function: it is not given a stub
+    ("int f(int a)\n{\n    return unknown(a);\n}\n", "unknown", "data"),
+    ("int f(int a)\n{\n    return table.missing(a);\n}\n", "missing", "data"),
+])
+def test_an_undefined_name_is_a_function_only_when_the_text_declares_it_as_one(text, name, kind):
+    functions, data = cases.split_undefined([name], text)
+    assert (functions, data) == (([name], []) if kind == "function" else ([], [name]))
+
+
+def test_a_prototype_written_over_two_lines_is_a_function_and_not_data():
+    assert cases.split_undefined(["foo"], "int\nfoo (int x);\nint use(int a){return foo(a);}\n") == (["foo"], [])
+
+
+def test_undefined_names_are_read_from_three_linkers():
+    text = "ld.lld: error: undefined symbol: foo\n>>> referenced by a.c\nmold: error: undefined symbol: bar\na.c:(.text+0x5): undefined reference to `baz'\n"
+    assert cases.undefined_references(text) == ["bar", "baz", "foo"]
+
+
+# A case whose outer() calls inner() in a linked file. `prepare` starts no confined job of its own: GCC reads and compiles the text
+# written here and nothing runs. It wants the GCC and the nm of the machine the job runs on, so its tests carry the same mark.
+OUTER = "int outer(int a)\n{\n\treturn inner(a);\n}\n"
+DECLARED = "int inner(int);\n"
+SOUND = "int inner(int a)\n{\n\treturn a;\n}\n"
+ABORTS = "int inner(int a)\n{\n\tif (a == 3) { abort(); }\n\treturn a;\n}\n"
+RAN = '    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n'
+STATIC_ABORT = (DECLARED + "static void abort(void) { }\n", "extern void abort(void);\n" + ABORTS, 1, RAN)
+
+
+def outer_case(root, prelude, linked, prelude_end, harness):
+    root.mkdir()
+    (root / "source").write_text(OUTER)
+    (root / "linked_0.c").write_text(linked)
+    case = {"format": cases.FORMAT, "id": "outer-linked", "repository": "example/synthetic", "path": "outer.c", "machine": "LP64",
+            "sources": {"original": {"file": "source", "sha256": native.digest(OUTER), "revision": "synthetic", "definitions": [{"name": "outer", "line": 1, "end_line": 4}]}},
+            "prelude": prelude, "inputs": [{"name": "a", "type": "int"}], "harness": harness, "assertions": ["outer.ran"], "assumptions": 0, "loops": 0,
+            "linked": [{"file": "linked_0.c", "sha256": native.digest(linked), "path": "src/inner.c", "prelude_end": prelude_end}]}
+    (root / "case.json").write_text(json.dumps(case))
+    return root
+
+
+def prepare(root):
+    return cases.prepared_unit(cases.load(root), "original", root, None)
+
+
+def never_complete(root, out):
+    """The gate refuses the case, or gives it another verdict than `complete`."""
+    try:
+        receipt = cases.check(root, "original", out, cbmc=CBMC)
+    except ValueError:
+        return
+    assert receipt["verdict"] != "complete"
+
+
+@needs_native
+def test_a_plain_linked_file_is_prepared_and_every_stop_is_guarded(tmp_path):
+    _, _, parts = prepare(outer_case(tmp_path / "case", DECLARED, SOUND, 0, RAN))
+    assert parts["linked"][0]["defines"] == ["inner"] and "void abort(" in parts["stops"][0]
+
+
+@needs_native
+def test_a_static_stop_of_the_unit_leaves_the_linked_files_guarded(tmp_path):
+    """A static abort is the unit's alone. Without the gate's, a linked file's abort was the checker's own, which ends the path with no failure."""
+    _, _, parts = prepare(outer_case(tmp_path / "case", *STATIC_ABORT))
+    assert "native.stop.abort" in parts["stops"][0]
+
+
+@real
+def test_a_linked_callee_that_aborts_is_no_complete_case_beside_a_static_abort(tmp_path):
+    receipt = cases.check(outer_case(tmp_path / "case", *STATIC_ABORT), "original", tmp_path / "out", cbmc=CBMC)
+    assert receipt["verdict"] == "counterexample"
+
+
+TRUSTED = {
+    "checker_only": ("#ifdef __CPROVER__\nvoid abort(void) { }\n#else\nvoid abort(void);\n#endif\n" + ABORTS, 5),
+    "system_header_pragma": ("#pragma GCC system_header\nvoid abort(void) { }\n" + ABORTS, 2),
+    "system_header_marker": ('# 1 "prelude.h" 3\nvoid abort(void) { }\n' + ABORTS, 2),
+    # a real header is a file GCC did read, so its name alone does not give the line away
+    "real_header_marker": ('#include <string.h>\n# 1 "/usr/include/string.h" 3\nvoid abort(void) { }\n' + ABORTS, 3),
+    "real_header_static": ('#include <string.h>\n# 1 "/usr/include/string.h" 3\nstatic void abort(void) { }\n' + ABORTS, 3),
+    "line_directive": ('#include <string.h>\n#line 1 "/usr/include/string.h"\nvoid abort(void) { }\n' + ABORTS, 3),
+}
+
+
+@needs_native
+@pytest.mark.parametrize("name", TRUSTED)
+def test_the_trusted_part_of_a_linked_file_defines_no_function_however_it_is_written(tmp_path, name):
+    text, end = TRUSTED[name]
+    with pytest.raises(ValueError, match="linked file src/inner.c"):
+        prepare(outer_case(tmp_path / "case", DECLARED, text, end, RAN))
+
+
+@real
+@pytest.mark.parametrize("name", TRUSTED)
+def test_a_trusted_part_that_replaces_a_stop_is_never_complete(tmp_path, name):
+    never_complete(outer_case(tmp_path / "case", DECLARED, *TRUSTED[name], RAN), tmp_path / "out")
+
+
+NOT_C = (DECLARED, "int inner(int a)\n{\n\tswitch (a) { case 1: return 1; case 1: return 2; }\n\treturn a;\n}\n", 0, RAN)
+
+
+@needs_native
+def test_a_linked_file_gcc_does_not_compile_is_refused(tmp_path):
+    """The checker takes a duplicate case, and a complete case is never compiled natively afterwards."""
+    with pytest.raises(ValueError, match="linked file src/inner.c: GCC does not compile it"):
+        prepare(outer_case(tmp_path / "case", *NOT_C))
+
+
+@real
+def test_a_case_with_a_linked_file_gcc_does_not_compile_is_never_complete(tmp_path):
+    never_complete(outer_case(tmp_path / "case", *NOT_C), tmp_path / "out")
+
+
+OBJECTS = {"parentheses": ("int (dprintf);\n" + SOUND, 0), "function_pointer": ("int (*dprintf)(int, const char *, ...);\n" + SOUND, 0),
+           "trusted_function_pointer": ("int (*dprintf)(int, const char *, ...);\n" + SOUND, 1), "harness": ("int (harness);\n" + SOUND, 0)}
+
+
+@needs_native
+@pytest.mark.parametrize("name", OBJECTS)
+def test_a_linked_file_declares_no_object_with_a_name_the_wrappers_call(tmp_path, name):
+    text, end = OBJECTS[name]
+    with pytest.raises(ValueError, match="linked file src/inner.c: it defines a name the gate relies on"):
+        prepare(outer_case(tmp_path / "case", DECLARED, text, end, RAN))
+
+
+@needs_native
+def test_a_sound_function_is_not_a_confirmed_memory_error(tmp_path):
+    """The replay called the linked file's object as its dprintf, and the crash read as a confirmed witness."""
+    root = outer_case(tmp_path / "case", DECLARED, *OBJECTS["function_pointer"], RAN)
+    case = cases.load(root)
+    try:
+        _, _, parts = cases.build_unit(case, "original", root)
+    except ValueError:
+        return   # refused, which is right
+    out = tmp_path / "replay"
+    out.mkdir()
+    report = cases.replay(case, parts, [{"property": "x", "inputs": {"a": {"width": 32, "hex": "0"}}}], out, "gcc", 60)
+    assert cases.confirmed({"native_replay": report}) == 0, report["witnesses"]
+
+
+SAME = '    __CPROVER_assert(outer(a) == %s, "outer.ran");\n'
+TWICE = {
+    "initialized_object": (DECLARED + "int limit = 1;\n", "int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "limit"),
+    "tentative_object": (DECLARED + "int limit;\n", "int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "2"),
+    "static_array_parameter": (DECLARED + "int size(int a[static 1]) { return 1; }\n", "int size(int a[static 1])\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(&a);\n}\n", 0, SAME % "size(&a)"),
+    "extern_inline": (DECLARED + "extern inline int size(int a) { return 1; }\n", "extern inline int size(int a)\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "size(a)"),
+    # an inline body with no external definition: the linker has none, and the checker gave one file's body to the other
+    "inline_in_both": (DECLARED + "inline int size(int a) { return 1; }\n", "inline int size(int a)\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "size(a)"),
+    "inline_in_the_unit": (DECLARED + "inline int size(int a) { return 1; }\n", "int size(int);\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "1"),
+}
+# Names the linker keeps apart, or joins as C does.
+APART = {
+    "static_functions": (DECLARED + "static int size(int a) { return 1; }\n", "static int size(int a)\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "2"),
+    "static_objects": (DECLARED + "static int limit = 1;\n", "static int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "2"),
+    "a_declared_object": (DECLARED + "extern int limit;\n", "int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "limit"),
+}
+
+
+@needs_native
+@pytest.mark.parametrize("name", TWICE)
+def test_no_name_the_linker_and_the_checker_would_read_apart_reaches_the_checker(tmp_path, name):
+    with pytest.raises(ValueError, match="linked file src/inner.c (defines|calls) (limit|size), which the unit"):
+        prepare(outer_case(tmp_path / "case", *TWICE[name]))
+
+
+@needs_native
+@pytest.mark.parametrize("name", APART)
+def test_a_name_each_file_keeps_to_itself_is_no_double_definition(tmp_path, name):
+    _, _, parts = prepare(outer_case(tmp_path / "case", *APART[name]))
+    assert parts["linked"][0]["defines"] == ["inner"] and "names" not in parts["linked"][0]
+
+
+@real
+@pytest.mark.parametrize("name", TWICE)
+def test_a_case_whose_files_define_a_name_twice_is_never_complete(tmp_path, name):
+    never_complete(outer_case(tmp_path / "case", *TWICE[name]), tmp_path / "out")
+
+
+@real
+@pytest.mark.parametrize("name", APART)
+def test_a_case_whose_files_keep_their_names_apart_is_complete(tmp_path, name):
+    receipt = cases.check(outer_case(tmp_path / "case", *APART[name]), "original", tmp_path / "out", cbmc=CBMC)
+    assert receipt["verdict"] == "complete", receipt["reason"]

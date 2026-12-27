@@ -330,7 +330,8 @@ class _Writer:
         if op == "gcd":
             return f"_t_gcd({x[0]}, {x[1]})"
         if op == "pow":
-            return f"({x[0]} ** {x[1]})"
+            base = f"({x[0]})" if x[0].startswith("-") else x[0]     # Python reads -1 ** n as -(1 ** n)
+            return f"({base} ** {x[1]})"
         if op == "isqrt":
             return f"_t_isqrt({x[0]})"
         if op == "rev":
