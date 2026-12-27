@@ -144,6 +144,8 @@ def test_one_unjudged_ordinary_draw_is_held_against_the_contract_at_the_gate():
     task = surface.parse(inc(f"if x == 3 or x == 4 then ({RUNS_OUT} and r == 0) else r == x + 1"))
     v = spec_gate.judge(task, INC, "", subject=Second(lambda x: x + 1))
     assert not v["passes"] and "could not be judged" in v["why"]
+    # it is still asked whether it is false further out, and no wrong answer is tried there: nothing hangs on them
+    assert v["larger"]["draws"] and "completeness" not in v["larger"]
 
 
 @pytest.mark.parametrize("ordinary", [True, False])

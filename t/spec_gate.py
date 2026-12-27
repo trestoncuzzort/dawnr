@@ -197,8 +197,10 @@ def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRA
         with session:
             result = spec_check.comparison(task, entry, n, random.Random(seed), oracle=oracle, tests_passed=tested,
                                            evidence=evidence)
-            if beyond and (spec_check.admission(result) is None or spec_check.refused_unjudged(result)):
-                result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence)
+            admitted = spec_check.admission(result) is None
+            if beyond and (admitted or spec_check.refused_unjudged(result)):
+                result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence,
+                                                               wrong=admitted)
             if truth:
                 # The body is compared with this function before it is shown (verify_probes), so a contract with larger
                 # draws nobody could judge admits no program that differs there. Refusing it turned away right contracts:

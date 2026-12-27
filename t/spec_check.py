@@ -692,12 +692,14 @@ _LARGER_KEEP = ("status", "draws", "outside_requires", "unjudged_draws", "comple
                 "weak_witness", "cross_witness", "mutants_unjudged", "cross_unjudged", "oracle_refused_admitted")
 
 
-def larger_inputs(task: dict, entry: dict, seed, n: int = LARGER_DRAWS, oracle=None, drawer=None, *, evidence=None) -> dict:
+def larger_inputs(task: dict, entry: dict, seed, n: int = LARGER_DRAWS, oracle=None, drawer=None, *, evidence=None,
+                  wrong: bool = True) -> dict:
     """The check on `n` inputs larger than the examples, from a generator of its own (seeded by `seed`), so asking
-    for it moves no other draw. What a verdict stores under "larger"."""
+    for it moves no other draw. What a verdict stores under "larger". Without `wrong` no wrong answer is tried: a contract
+    refused already for what could not be judged is only asked whether it is false further out."""
     try:
         r = check_task(task, entry, n, random.Random(f"larger:{seed}"), oracle=oracle,
-                       drawer=drawer or beyond_drawer(len(task["params"])), evidence=evidence)
+                       drawer=drawer or beyond_drawer(len(task["params"])), evidence=evidence, wrong=wrong)
     except Exception as error:
         # Keep a failed probe local to the larger population so the ordinary evidence survives.
         return {"status": f"not measured ({type(error).__name__})"}
@@ -1191,7 +1193,8 @@ def comparison(task: dict, entry: dict, n: int, rnd: random.Random, *, oracle=No
     return dict(result, **check_task(task, entry, n, rnd, oracle=oracle, evidence=evidence))
 
 
-def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None, drawer=None, *, evidence=None) -> dict:
+def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None, drawer=None, *, evidence=None,
+               wrong: bool = True) -> dict:
     """One task against its problem's solution: how many draws agreed, and the first that did not.
 
     `oracle`, when given, is called in place of the problem's reference solution, with the same
@@ -1200,7 +1203,8 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
     Nothing else changes: the draws, the mutants and the statuses are the reference check's.
 
     `drawer`, when given, makes the inputs in place of `draw` (`draw_beyond`: the same check on inputs
-    larger than the examples). Without it every draw is the one it has always been."""
+    larger than the examples). Without it every draw is the one it has always been. `wrong` is off where only the
+    solution's own answers are to be asked about."""
     draw_one = drawer or draw
     fn = oracle if oracle is not None else reference(entry["rec"], entry["fn"])
     if fn is None:
@@ -1342,20 +1346,22 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             return {"status": "disagrees", "ensures": bad, "args": args,
                     "reference_said": out, "agreed_before": agreed}
         agreed += 1
+        if not wrong:
+            continue
         # The ensures is true of the right answer. Is it also true of a wrong
         # one? Nothing else in this project asks, and a specification that
         # cannot tell them apart is what the proven-but-wrong column is made of.
-        for wrong in wrong_answers(env[task["returns"][0]["name"]], dts,
-                                   task["returns"][0]["type"]):
+        for mutant in wrong_answers(env[task["returns"][0]["name"]], dts,
+                                    task["returns"][0]["type"]):
             probe = dict(env)
-            probe[task["returns"][0]["name"]] = wrong
+            probe[task["returns"][0]["name"]] = mutant
             verdict = holds(task, probe, funs)   # undefined on a wrong answer is a rejection by refusal
             if verdict is None:
                 unjudged_mutants += 1
             elif verdict:
                 accepted += 1
                 if weak_witness is None:
-                    weak_witness = {"args": args, "reference_said": out, "also_accepts": wrong}
+                    weak_witness = {"args": args, "reference_said": out, "also_accepts": mutant}
             else:
                 rejected += 1
         right = env[task["returns"][0]["name"]]

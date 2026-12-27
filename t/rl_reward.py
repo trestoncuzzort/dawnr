@@ -196,12 +196,13 @@ def local_signals(task_id: int, reply: str, entry: dict, spec_seed: int = 1, pro
     if out["tests"] == "pass":
         out["drawn"] = drawn_tests(task, entry, DRAWN_TESTS, random.Random(spec_seed))
         spec = spec_check.comparison(task, entry, SPEC_DRAWS, random.Random(spec_seed))
-        if spec_check.admission(spec) is None or spec_check.refused_unjudged(spec):
+        admitted = spec_check.admission(spec) is None
+        if admitted or spec_check.refused_unjudged(spec):
             # The draws above stop at twice the example, where a specification that only lists the small cases is
             # complete (t/LARGER-INPUTS-2026-10-05.md). One they admit is held to the same demands on larger inputs,
             # as the gate and the scored verdicts are, and so is one refused only for what could not be judged: it may
             # be false there, and running out of steps must not hide that. The measurement has a generator of its own: no draw above moves.
-            spec["larger"] = spec_check.larger_inputs(task, entry, spec_seed, LARGER_DRAWS)
+            spec["larger"] = spec_check.larger_inputs(task, entry, spec_seed, LARGER_DRAWS, wrong=admitted)
         out["spec"] = spec
         out["spec"]["weak"] = not spec_check.pins_down(spec)
         out["spec_points"] = {k: spec[k] for k in ("points_held", "points_failed", "points_excluded",
