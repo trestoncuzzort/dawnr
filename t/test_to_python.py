@@ -345,3 +345,57 @@ def test_check_holds_the_guard_to_the_interpreter_on_inputs_the_requires_exclude
     assert unguarded != source
     report = to_python.check(task, unguarded, fn, ["assert head([4, 5], 1) == 5"])
     assert not report["agrees"], report
+
+
+# ---- a result of pairs, and reals: what the check compares is written as the declared type says (2026-12-27) ----
+
+def _one(params, ret, body):
+    return parse(f"t 1\ntask q({params}) returns (r: {ret})\n  ensures true\n{{\n  r := {body};\n}}\n")
+
+
+@pytest.mark.parametrize("params,ret,body,args,want", [
+    ("s: seq", "seq<(int, int)>", "[(x, x + 1) for x in s]", [[4, 5]], [(4, 5), (5, 6)]),
+    ("s: seq<float>", "seq<(float, int, int)>", "[(x, 1, 2) for x in s]", [[0.5]], [(0.5, 1, 2)]),
+    ("s: seq", "(seq, int)", "(s, 1)", [[4, 5]], ([4, 5], 1)),
+    ("s: seq", "(seq<(int, int)>, int)", "([(x, 1) for x in s], 2)", [[4]], ([(4, 1)], 2)),
+    ("s: seq", "(set<(int, int)>, seq)", "(toset([(x, 1) for x in s]), s)", [[4]], ({(4, 1)}, [4])),
+    ("s: seq", "set<(int, int)>", "toset([(x, 1) for x in s])", [[4]], {(4, 1)})])
+def test_a_pair_comes_back_as_a_tuple_and_a_sequence_as_a_list_at_every_depth(params, ret, body, args, want):
+    task = _one(params, ret, body)
+    source, fn = to_python.translate(task)
+    got = run(source, fn, *args)
+    assert got == want and type(got) is type(want)
+    report = to_python.check(task, source, fn)
+    assert report["agrees"], report
+    wrong = source.replace("_t_result = _t_core(s)", "_t_result = _t_core(s[1:])")
+    assert wrong != source and not to_python.check(task, wrong, fn)["agrees"]
+
+
+def test_a_result_with_a_list_and_a_tuple_at_one_depth_is_refused_by_name():
+    with pytest.raises(to_python.Unsupported, match="lists and tuples at one depth"):
+        to_python.translate(_one("s: seq", "(seq<(int, int)>, seq<seq>)", "([(x, 1) for x in s], [s])"))
+
+
+@pytest.mark.parametrize("params,ret,body,right,wrong", [
+    ("x: real", "real", "x + x", "(x + x)", "(x + x + 1)"), ("s: seq<real>", "int", "len(s)", "len(s)", "len(s[1:])")])
+def test_the_check_reads_a_real_argument(params, ret, body, right, wrong):
+    task = _one(params, ret, body)
+    source, fn = to_python.translate(task)
+    assert to_python.check(task, source, fn)["agrees"]
+    assert right in source and not to_python.check(task, source.replace(right, wrong), fn)["agrees"]
+
+
+def test_the_check_does_not_lend_the_function_the_name_its_own_assertions_use():
+    task = _one("x: real", "real", "x + x")
+    source, fn = to_python.translate(task)
+    needs = source.replace("(x + x)", "Fraction(x + x)")          # a hand-back that forgot to load what it calls
+    assert needs != source and not to_python.check(task, needs, fn)["agrees"]
+
+
+def test_a_set_of_anything_but_ints_is_refused_as_an_argument_and_a_sequence_of_them_is_not():
+    source, fn = to_python.translate(_one("s: set<float>", "int", "card(s)"))     # docs/LIMITS.md
+    with pytest.raises(TypeError, match="a set of integers"):
+        run(source, fn, {0.5})
+    task = _one("s: seq<float>", "int", "card(toset(s))")
+    source, fn = to_python.translate(task)
+    assert run(source, fn, [0.5, 0.5]) == 1 and to_python.check(task, source, fn)["agrees"]
