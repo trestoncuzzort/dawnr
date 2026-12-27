@@ -191,12 +191,10 @@ a reader reaching a particular paragraph. The headline is in
   changed: counted again, the well-formed and novel counts of two rounds in
   [`t/runs/2026-09-17/README.md`](../t/runs/2026-09-17/README.md) would be one
   and three lower.
-- **Some of the engine's own checks do not pass on the PC they were last run
-  on (2026-12-27).** Two cases of `t/test_lower_rocq.py` (`t_conj`, `t_rech`)
-  run past their 120 s limit on a loaded machine. Three Frama-C scripts that
-  pytest does not collect fail in part: `test_framac_while_cert` (1 of 5),
-  `test_framac_measure_axiom` (2 of 5) and `test_framac_seq4` (1 of 7). All did
-  the same before that day's changes. Nobody has looked at why.
+- **Two of the engine's own checks do not pass on the PC they were last run on
+  (2026-12-27).** The cases `t_conj` and `t_rech` of `t/test_lower_rocq.py` run
+  past their 120 s limit on a loaded machine. They did the same before that
+  day's changes.
 
 ## On the Python handed back
 

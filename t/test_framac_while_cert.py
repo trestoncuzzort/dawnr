@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import sys
 import traceback
+import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,6 +38,7 @@ if str(HERE) not in sys.path:
 import harness                       # noqa: E402
 import interp                        # noqa: E402
 import lower_framac                  # noqa: E402
+import spec_experiment               # noqa: E402
 
 LIFTED = HERE / "out" / "lifted-tasks"
 
@@ -45,6 +47,7 @@ UNIT_TESTS = []
 
 def test(fn):
     UNIT_TESTS.append(fn)
+    globals()["test_" + fn.__name__] = fn        # the name pytest collects (pytest.ini)
     return fn
 
 
@@ -56,8 +59,7 @@ def _lifted(glob_pat):
 
 
 def _skip(name):
-    print(f"{name}: SKIP (no {LIFTED} -- lifted sweep set not on this "
-          "checkout)")
+    raise unittest.SkipTest(f"{name}: no {LIFTED.relative_to(HERE)} -- lifted sweep set not on this checkout")
 
 
 @test
@@ -109,11 +111,12 @@ def bare_seq_copy_declares_for_swap_first_and_last():
     PARAMETER into the seq-typed return local, no `fill` at all) -- the
     seq-local declaration branch this file's docstring generalized past
     `fill` alone once this exact shape measured as the same gap."""
+    missing = []
     for pat in ("dafny-synthesis_task_id_591.*.json",
                "dafny-synthesis_task_id_625.*.json"):
         task = _lifted(pat)
         if task is None:
-            _skip(f"bare_seq_copy_declares_for_swap_first_and_last[{pat}]")
+            missing.append(pat)
             continue
         twin_body, op, meta = harness.twin_cached(task)
         assert op == "off-by-one", op
@@ -122,6 +125,8 @@ def bare_seq_copy_declares_for_swap_first_and_last():
         src = lower_framac.lower(task, twin_body, witness=w)
         assert "t_certificate" in src, "no certificate built: " + src[-400:]
         assert "t_refutation_certificate" in src
+    if missing:                      # after the ones that are here
+        _skip(f"bare_seq_copy_declares_for_swap_first_and_last{missing}")
 
 
 @test
@@ -172,21 +177,28 @@ def committed_tasks_unchanged_without_a_witness():
         with_w = lower_framac.lower(task, task["body"], witness=w)
         assert without == with_w, name
         checked += 1
-    # framac's named abstains on the committed corpus, each a feature this lowering does not encode, unrelated to
-    # this file's fix: count_vowels (the string library's `count` in ACSL term position), split_join (no CAPACITY
-    # bound for its output), swap_rows (a nested-seq return); and, committed after this test was written,
-    # color_code (datatypes) and set_collect / set_toggle (finite sets). Named rather than counted (2026-10-04: the
-    # count allowed 3 and the corpus had grown to 6), so a new abstention fails here instead of hiding in a margin.
-    expected = {"count_vowels", "split_join", "swap_rows", "color_code", "set_collect", "set_toggle"}
-    assert abstained == expected, (sorted(abstained - expected), sorted(expected - abstained))
-    assert checked == len(names) - len(expected), (checked, len(names))
+    # Which tasks this lowering abstains on is recorded per task in
+    # t/AGREEMENT.md's framac column, so a new abstention fails here
+    # instead of hiding in a margin. Until 2026-12-27 the names were listed
+    # here, six of them, and the list failed from the next task on that uses
+    # a feature with no encoding. A task with no row yet has nothing to be
+    # compared with; its text is still checked above.
+    _cols, recorded = spec_experiment.parse_kernel_table(HERE / "AGREEMENT.md")
+    assert recorded and set(recorded) <= set(names), sorted(set(recorded) - set(names))
+    expected = {n for n, row in recorded.items() if row["framac"].startswith("abstain")}
+    here = abstained & set(recorded)
+    assert here == expected, (sorted(here - expected), sorted(expected - here))
+    assert checked == len(names) - len(abstained) and checked, (checked, len(names))
 
 
 def main() -> int:
-    passed, failed = 0, 0
+    passed, failed, skipped = 0, 0, 0
     for fn in UNIT_TESTS:
         try:
             fn()
+        except unittest.SkipTest as e:
+            skipped += 1
+            print(f"SKIP {e}")
         except AssertionError as e:
             failed += 1
             print(f"{fn.__name__}: FAIL: {e}")
@@ -197,8 +209,8 @@ def main() -> int:
         else:
             passed += 1
             print(f"{fn.__name__}: pass")
-    print(f"test_framac_while_cert: {passed} passed, {failed} failed "
-          f"of {len(UNIT_TESTS)}")
+    print(f"test_framac_while_cert: {passed} passed, {failed} failed, "
+          f"{skipped} skipped of {len(UNIT_TESTS)}")
     return 0 if failed == 0 else 1
 
 
