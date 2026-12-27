@@ -559,7 +559,7 @@ class SpecificationCalls:
 def measure(task, entry, code, recorded=None, subject=None):
     import spec_gate
     evidence = SpecificationCalls(recorded)
-    result = spec_gate.judge(task, entry, code, evidence=evidence, subject=subject)
+    result = spec_gate.judge(task, entry, code, evidence=evidence, subject=subject, truth=True)
     evidence.finish()
     if evidence.unrecordable:
         return {**result, "passes": False, "why": evidence.unrecordable}

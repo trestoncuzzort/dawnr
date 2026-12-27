@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -1117,7 +1118,10 @@ def test_every_case_drafted_from_real_files_loads_and_compiles(tmp_path, plan, c
     if not (SCANBENCH / "src" / plan).is_dir():
         pytest.skip("the clone is not here")
     patterns, includes, defines, machine = plan_values(plan)
-    root = SCANBENCH / "src" / plan
+    clone, root = (SCANBENCH / "src" / plan).resolve(), tmp_path / "clone"
+    # A tree that autotools prepared has links into /usr/share, and the confined job takes no tree with a link that leaves it.
+    shutil.copytree(clone, root, symlinks=True, ignore=lambda folder, names: [name for name in names if name == ".git" or (
+        (Path(folder) / name).is_symlink() and not (Path(folder) / name).resolve().is_relative_to(clone))])
     paths = [path for pattern in patterns for path in sorted(root.glob(pattern))][:count]
     built, refused = 0, []
     for path in paths:
