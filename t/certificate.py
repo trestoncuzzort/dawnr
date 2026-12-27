@@ -258,6 +258,21 @@ def _same(a, b) -> bool:
     return a == b
 
 
+def _may_be_the_same(said: dict, again: dict) -> bool:
+    """Can two measurements of one specification differ only in what was left unjudged? The step rule has changed, and a
+    wrong result judged under one may be unjudged under the other. It cannot be rejected under one and accepted under the
+    other, so what each rejected and accepted must fit in what the other did or left open. A forged share does not."""
+    def counts(m: dict) -> tuple | None:
+        rejected, judged, left = m.get("rejected"), m.get("mutants"), m.get("unjudged", 0)
+        whole = all(type(n) is int and n >= 0 for n in (rejected, judged, left)) and rejected <= judged
+        share = rejected / judged if whole and judged else None
+        return (rejected, judged - rejected, left) if whole and m.get("completeness") in (None, share) else None
+    one, other = counts(said), counts(again)
+    if one is None or other is None or sum(one) != sum(other) or not one[2] + other[2]:
+        return False
+    return all(a[k] <= b[k] + b[2] for a, b in ((one, other), (other, one)) for k in (0, 1))
+
+
 def _measured_again(predicate: dict, task: dict, entry: dict | None) -> tuple[str, str]:
     """(result, detail) for what the certificate says about the specification."""
     said = predicate.get("measured") or {}
@@ -278,12 +293,18 @@ def _measured_again(predicate: dict, task: dict, entry: dict | None) -> tuple[st
             v = spec_gate.judge(task, entry, code)
         a = v.get("agreement") or {}
         if not v.get("passes"):
+            if spec_check.refused_unjudged(a) and not v.get("reply differs"):
+                return SKIPPED, f"it cannot be measured again under today's step rule: {spec_gate.reason(a)}"
             return BAD, f"the specification is not supported by the recorded Python: {v.get('why')}"
         detail = (f"the specification holds at the recorded Python's answer on {a.get('draws')} drawn inputs and "
                   + spec_gate.mutant_report(a.get("completeness"), a.get("cross_completeness")))
-        for key, mine in (("agrees with the Python on", a.get("draws")), ("mutated outputs rejected", a.get("completeness")),
-                          ("cross outputs rejected", a.get("cross_completeness"))):
+        for key, mine, left in (("agrees with the Python on", a.get("draws"), a.get("unjudged_draws")),
+                                ("mutated outputs rejected", a.get("completeness"), a.get("mutants_unjudged")),
+                                ("cross outputs rejected", a.get("cross_completeness"), a.get("cross_unjudged"))):
             if key in said and not _same(said[key], mine):
+                if left:
+                    return SKIPPED, (f"{detail}, with {left} results not judged under today's step rule; "
+                                     f"the certificate says {said[key]!r} for \"{key}\"")
                 return BAD, f"{detail}; the certificate says {said[key]!r} for \"{key}\""
         return OK, detail
     import prove
@@ -292,6 +313,9 @@ def _measured_again(predicate: dict, task: dict, entry: dict | None) -> tuple[st
     detail = (again.get("why") or "no wrong result could be judged" if c is None else
               f"the specification rejects {100 * c:.0f}% of {again['mutants']} wrong results on {again['inputs']} inputs")
     if "completeness" in said and not _same(said.get("completeness"), c):
+        if _may_be_the_same(said, again):
+            return SKIPPED, (f"{detail}; the certificate says {said.get('completeness')!r}, and the two differ in which "
+                             "wrong results the interpreter had the steps to judge")
         return BAD, f"{detail}; the certificate says {said.get('completeness')!r}"
     return OK, detail
 

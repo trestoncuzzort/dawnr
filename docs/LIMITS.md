@@ -71,14 +71,25 @@ a reader reaching a particular paragraph. The headline is in
   The gate refuses more since 2026-12-27, and these shares were not measured
   again on it.
 - **The specification check is a sample, and these gaps in it are known.**
-  - A wrong answer the interpreter runs out of steps on is counted as not
-    judged, never as rejected. Three cases are still open. Where only a few
-    results are unjudged, they stay under the floor and the answer can still
-    read as proved. A contract that is false only on larger inputs, and runs
-    out of steps exactly there, earns a reward of 0.75 where the same contract,
-    judged, earns 0.50. And after a clause that ran out, a false clause that
-    needs more than about 3,000 steps is left unjudged; the costliest of 1,122
-    stored clauses takes 2,406 on its example.
+  - Each clause of a contract is true, false or not judged at an input: the
+    interpreter ran out of steps or of recursion, crashed, or the clause has no
+    value there. The contract is false if any clause is, else not judged if any
+    is not, in every order of the clauses. One drawn input where the contract
+    is not judged at the solution's own answer costs full pay and admission.
+    So a right contract that is dear on large inputs loses them: 7 of the 870
+    stored answers that had full pay, none of which Dafny finished a proof of
+    when asked again.
+  - A part inside an `if`, an `or` or a quantifier is not looked at apart. A
+    contract that runs out there, and would have been false, earns a reward of
+    0.75 where the same contract, judged, earns 0.50. A wrong answer nobody
+    could judge counts as accepted, so while such answers are few the floor of
+    60% can still be met.
+  - `dawnr verify` accepts a contract that was not judged on some larger
+    inputs, because there the proved program itself is compared with your
+    function. Inputs that comparison does not try stay untried.
+  - A contract whose clauses never end is slow to check, since each clause is
+    tried on its own: 30 seconds of processor time with one such clause, 85
+    with three, 336 with twelve.
   - A right `requires` that longer random inputs seldom meet, such as "every
     character is a digit", can be refused. The floor that refuses it is also
     what stops a `requires` that closes off size in a form the check does not

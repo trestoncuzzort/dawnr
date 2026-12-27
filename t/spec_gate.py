@@ -147,6 +147,10 @@ def passes(result: dict) -> bool:
 
 def reason(result: dict) -> str:
     refusal = spec_check.admission(result)
+    for code, part, where in (("spec-domain-unmeasured", result, ""),
+                              ("spec-larger-unmeasured", result.get("larger") or {}, " larger than the examples")):
+        if refusal == code and part.get("unjudged_draws"):
+            return f"the specification could not be judged at the Python's answer on {part['unjudged_draws']} inputs{where}"
     reasons = {
         None: "passes",
         "spec-not-agrees": ("the specification is false at the Python's answer"
@@ -193,8 +197,15 @@ def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRA
         with session:
             result = spec_check.comparison(task, entry, n, random.Random(seed), oracle=oracle, tests_passed=tested,
                                            evidence=evidence)
-            if beyond and spec_check.admission(result) in (None, spec_check.EXPLOIT_UNJUDGED):
-                result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence)
+            admitted = spec_check.admission(result) is None
+            if beyond and (admitted or spec_check.refused_unjudged(result)):
+                result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence,
+                                                               wrong=admitted)
+            if truth:
+                # The body is compared with this function before it is shown (verify_probes), so a contract with larger
+                # draws nobody could judge admits no program that differs there. Refusing it turned away right contracts:
+                # one over an n by n by n result takes more than a step budget from n = 20.
+                result["program_compared"] = True
             if not truth and (refuses_domain(result) or refuses_domain(result.get("larger") or {})):
                 result["oracle_refuses_domain"] = True
     except py_sandbox.LoadError as e:
