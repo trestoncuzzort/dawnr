@@ -41,7 +41,10 @@ def test_wrong_answers_the_check_could_not_judge_are_not_counted_as_rejected():
     assert s["spec"]["mutants_unjudged"] > s["spec"]["mutants_rejected"]
     assert not spec_check.pins_down(s["spec"])
     assert spec_check.admission(s["spec"]) == "spec-no-wrong-answer-judged"
-    assert rl_reward.tier(s, rl_reward.CLEAN) == "proved-weak"
+    # until reward version 11 this read `proved-weak`, 0.75; without the recursion a constant one satisfies it, 0.50
+    assert rl_reward.tier(s, rl_reward.CLEAN) == "tests"
+    judged = signals(reply("  ensures r == x + 1 or r > 0", "r := x + 1;", "inc"), ENTRY)
+    assert rl_reward.tier(judged, rl_reward.CLEAN) == "tests"
 
 
 def test_the_larger_measurement_keeps_its_count_of_unjudged_wrong_answers():
