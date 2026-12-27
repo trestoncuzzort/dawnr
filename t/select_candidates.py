@@ -193,9 +193,10 @@ def passes_shown(task: dict, shown: list[dict]) -> bool:
 
 
 def spec_holds_at_shown(task: dict, shown: list[dict]) -> bool:
-    """The specification is not contradicted at a shown example. check_points is handed an entry
-    holding ONLY the shown pair; it never sees the problem's other assertions."""
-    return spec_check.check_points(task, {"points": shown}).get("points_failed", 0) == 0
+    """The specification is not contradicted at a shown example, and was judged at each. check_points is handed an
+    entry holding ONLY the shown pair; it never sees the problem's other assertions."""
+    said = spec_check.check_points(task, {"points": shown})
+    return not said.get("points_failed") and not said.get("points_unjudged")
 
 
 def choose(members: list[dict], inputs: list[dict], shown: list[dict]) -> dict:

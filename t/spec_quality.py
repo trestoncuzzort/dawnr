@@ -56,8 +56,9 @@ EVAL_SECONDS = 10
 SPEC_SECONDS = 120
 
 
-class Overtime(Exception):
-    """An evaluation that ran past EVAL_SECONDS: decides nothing, like interp.Budget."""
+class Overtime(spec_check.Timeout):
+    """An evaluation that ran past EVAL_SECONDS: decides nothing, like interp.Budget. A `Timeout`, so that
+    spec_check.judge passes it on: the clock rings once, for the contract and not for one clause."""
 
 
 @contextlib.contextmanager
@@ -93,7 +94,7 @@ def scores(task: dict, entry: dict) -> dict:
     except Exception as e:                                      # noqa: BLE001
         return {"unscorable": f"{type(e).__name__}: {e}"[:120]}
     ret = task["returns"][0]["name"]
-    held = tests = rejected = mutants = 0
+    held = tests = rejected = mutants = unjudged = 0
     t_end = time.monotonic() + SPEC_SECONDS
 
     def clock() -> float:
@@ -105,16 +106,14 @@ def scores(task: dict, entry: dict) -> dict:
         env[ret] = se.expected_value(task, point)
         if clock() <= 0:
             return {"unscorable": f"scoring over {SPEC_SECONDS} s"}
-        st = interp.St(memo=True)
         try:
             with time_limit(clock()):
-                if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
+                inside = spec_check.judge(task.get("requires", []), env, funs)[0]
+                if inside is False:
                     continue                                    # outside the precondition: says nothing
-                ok = all(interp.ev(e, env, funs, st) is True for e in task.get("ensures", []))
-        except _SKIP:
+                ok = inside is True and spec_check.judge(task.get("ensures", []), env, funs)[0] is True
+        except Overtime:
             ok = False                                          # undefined, or past a limit, is not shown to hold
-        except Exception as e:                                  # noqa: BLE001
-            return {"unscorable": f"{type(e).__name__}: {e}"[:120]}
         tests += 1
         held += ok
         typed_result = task["returns"][0]["type"]
@@ -123,20 +122,26 @@ def scores(task: dict, entry: dict) -> dict:
             probe[ret] = wrong
             if clock() <= 0:
                 return {"unscorable": f"scoring over {SPEC_SECONDS} s"}
-            st2 = interp.St(memo=True)
             try:
                 with time_limit(clock()):
-                    accepts = all(interp.ev(e, probe, funs, st2) is True for e in task.get("ensures", []))
-            except _LIMIT:                                      # past a limit nobody knows what it says of this one
+                    accepts = spec_check.holds(task, probe, funs)       # undefined on a wrong answer rejects it
+            except Overtime:
+                accepts = None
+            if accepts is None:                                 # past a limit nobody knows what it says of this one
+                unjudged += 1
                 continue
-            except Exception:                                   # noqa: BLE001  (undefined on a wrong answer rejects it)
-                accepts = False
             mutants += 1
             rejected += not accepts
     if tests == 0:
         return {"unscorable": "no test inside the requires"}
-    return {"correctness": held / tests, "completeness": (rejected / mutants) if mutants else None,
-            "tests": tests, "mutants": mutants}
+    out = {"correctness": held / tests, "completeness": (rejected / mutants) if mutants else None,
+           "tests": tests, "mutants": mutants}
+    if unjudged:                                                # and where they could take the share below the line, there is none
+        out["unjudged"] = unjudged
+        if spec_check.complete({"completeness": out["completeness"], "mutants_rejected": rejected,
+                                "mutants_accepted": mutants - rejected, "mutants_unjudged": unjudged}, MIN_COMPLETENESS) is None:
+            out["completeness"] = None
+    return out
 
 
 def keeps(s: dict, min_correctness: float = MIN_CORRECTNESS, min_completeness: float = MIN_COMPLETENESS) -> bool:
@@ -252,6 +257,7 @@ def witnesses(task: dict, entry: dict, limit: int = 3) -> list[str]:
             continue                                            # outside the precondition: says nothing
         inside += 1
         if rejected is None:
+            others = None                                       # a false clause is named before one that decides nothing
             for e in task.get("ensures", []):
                 try:
                     with time_limit(clock()):
@@ -261,8 +267,11 @@ def witnesses(task: dict, entry: dict, limit: int = 3) -> list[str]:
                 except Exception as err:                        # noqa: BLE001
                     return [f"the specification cannot be evaluated on `{call}`: {type(err).__name__}: {err}"[:200]]
                 if why:
-                    rejected = f"the test `{call}` is rejected: `ensures {surface.pexpr(e)}` {why} on it"
+                    others = others or f"the test `{call}` is rejected: `ensures {surface.pexpr(e)}` {why} on it"
+                if why == "is false":
+                    others = f"the test `{call}` is rejected: `ensures {surface.pexpr(e)}` is false on it"
                     break
+            rejected = others
         if accepted is None:
             for wrong in spec_check.wrong_answers(env[ret], typed_values.datatypes_of(task),
                                                   task["returns"][0]["type"]):

@@ -45,7 +45,6 @@ def tier(source, seed=1):
 WRONG_PAST_TEN = inc(f"(x <= 10 or {RUNS_OUT}) and {SAYS_TEN}", body=TEN)
 
 
-@fails("larger inputs nobody could judge are not held against a contract while they are under half")
 def test_a_program_wrong_on_every_larger_input_is_not_paid_in_full_because_its_contract_runs_out_there():
     # the same contract without the recursion is false at the solution's answer for 11, and gets `tests`
     if tier(inc(SAYS_TEN, body=TEN)) != "tests":
@@ -57,7 +56,6 @@ def orders(first, last, body="r := x + 1;"):
     return [surface.parse(inc(*ensures, body=body)) for ensures in ((first, last), (last, first))]
 
 
-@fails("a false clause of more than 3,000 steps is not judged after one that ended at the recursion limit")
 def test_the_order_of_the_clauses_does_not_decide_whether_a_disagreement_is_found():
     dear_last, dear_first = (spec_check.larger_inputs(t, INC, 1, 10)["status"] for t in
                              orders(f"x <= 10 or {RUNS_OUT}", f"{DEAR} and {SAYS_TEN}", TEN))
@@ -66,7 +64,6 @@ def test_the_order_of_the_clauses_does_not_decide_whether_a_disagreement_is_foun
     assert dear_last == "disagrees"
 
 
-@fails("the clauses after one that ran out share half of the steps it took, 3,000 here, and had a budget each before")
 def test_the_order_of_the_clauses_does_not_leave_a_lazy_program_unjudged():
     # `exploit_unjudged` refuses the contract at the gate and, since reward version 11, costs it the reward of its proof
     dear_last, dear_first = (spec_check.exploit(t, INC) for t in orders(f"r == x + 1 or {RUNS_OUT}", f"{DEAR} and r == x + 1"))
@@ -89,7 +86,6 @@ def holds_before_110(task, env, funs):
     return None if unjudged else True
 
 
-@fails("the replay compares the recorded share with one that the new step rule can no longer measure")
 def test_a_certificate_made_before_the_step_rule_changed_does_not_fail(monkeypatch):
     def proved(tasks, jobs=2, **_kw):
         return {t["name"]: {k: "verified / refuted" for k in spec_check.KERNELS} for t in tasks}

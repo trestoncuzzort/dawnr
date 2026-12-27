@@ -80,6 +80,7 @@ import py_sandbox                                               # noqa: E402
 import python_beside                                            # noqa: E402
 import read_reply                                               # noqa: E402
 import score_levels                                             # noqa: E402
+import spec_check                                               # noqa: E402
 import spec_experiment as se                                    # noqa: E402
 import spec_first                                               # noqa: E402
 import spec_first_rows                                          # noqa: E402
@@ -512,17 +513,13 @@ def _unmet(spec: dict, entry: dict) -> tuple[str, str] | None:
             if refusal is not None:
                 break
             env[ret] = se.expected_value(spec, point)
-            st, how = interp.St(memo=True), None
-            try:
-                if all(interp.ev(c, env, funs, st) for c in spec.get("requires", [])):
-                    if not all(interp.ev(e, env, funs, st) is True for e in spec.get("ensures", [])):
-                        how = "false"
-            except (interp.Undef, ZeroDivisionError):
-                how = "undefined"
-            except (interp.Budget, RecursionError):
-                how = "unfinished"
-            if how:
-                found.setdefault(how, source.strip()[7:])
+            for part in ("requires", "ensures"):
+                said, _at, no_value = spec_check.judge(spec.get(part, []), env, funs)
+                if said is not True:
+                    break
+            if said is True or part == "requires" and said is False:
+                continue                                        # it holds there, or does not speak of this input
+            found.setdefault("false" if said is False else "undefined" if no_value else "unfinished", source.strip()[7:])
     except Exception:                                           # noqa: BLE001 -- the example is advice for the refusal line
         pass
     return next(((how, found[how]) for how in UNMET if how in found), None)

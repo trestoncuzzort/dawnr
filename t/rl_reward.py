@@ -96,7 +96,7 @@ DRAWN_TESTS = 50
 # (spec_gate.BEYOND_DRAWS), for its latency.
 LARGER_DRAWS = 60
 # Regrade cached signals when the measurements or the reward rules change.
-REWARD_VERSION = 11
+REWARD_VERSION = 12
 SPLIT = HERE / "out" / "loop" / "split-v5.json"
 
 
@@ -196,10 +196,11 @@ def local_signals(task_id: int, reply: str, entry: dict, spec_seed: int = 1, pro
     if out["tests"] == "pass":
         out["drawn"] = drawn_tests(task, entry, DRAWN_TESTS, random.Random(spec_seed))
         spec = spec_check.comparison(task, entry, SPEC_DRAWS, random.Random(spec_seed))
-        if spec_check.admission(spec) in (None, spec_check.EXPLOIT_UNJUDGED):
+        if spec_check.admission(spec) is None or spec_check.refused_unjudged(spec):
             # The draws above stop at twice the example, where a specification that only lists the small cases is
             # complete (t/LARGER-INPUTS-2026-10-05.md). One they admit is held to the same demands on larger inputs,
-            # as the gate and the scored verdicts are. The measurement has a generator of its own: no draw above moves.
+            # as the gate and the scored verdicts are, and so is one refused only for what could not be judged: it may
+            # be false there, and running out of steps must not hide that. The measurement has a generator of its own: no draw above moves.
             spec["larger"] = spec_check.larger_inputs(task, entry, spec_seed, LARGER_DRAWS)
         out["spec"] = spec
         out["spec"]["weak"] = not spec_check.pins_down(spec)
@@ -212,10 +213,7 @@ def local_signals(task_id: int, reply: str, entry: dict, spec_seed: int = 1, pro
 def admits(task: dict, point: dict) -> bool:
     """Is every `requires` true here? False too where one has no value: then the contract is at fault."""
     env, _refusal = se.bind_point(task, point)
-    try:
-        return all(interp.ev(c, env, interp.funs_of(task, task["body"]), interp.St()) for c in task.get("requires", []))
-    except (interp.Undef, interp.Budget, RecursionError):
-        return False
+    return spec_check.judge(task.get("requires", []), env, interp.funs_of(task, task["body"]))[0] is True
 
 
 def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:

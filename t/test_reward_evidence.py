@@ -242,7 +242,8 @@ class Evidence(unittest.TestCase):
         excluded = checked(draws=10, outside_requires=40)
         self.assertIsNotNone(spec_check.admission(uncertain))
         self.assertNotEqual(spec_check.admission(uncertain), spec_check.admission(excluded))
-        self.assertIsNone(spec_check.admission(checked(larger=uncertain)))
+        # until reward version 12 the gate admitted this one: 40 larger draws nobody could judge were not held against it
+        self.assertEqual(spec_check.admission(checked(larger=uncertain)), "spec-larger-unmeasured")
         self.assertIsNotNone(spec_check.admission(checked(larger=excluded)))
 
     def test_unjudged_capped_draws_do_not_establish_a_size_failure(self):
@@ -250,7 +251,8 @@ class Evidence(unittest.TestCase):
             larger = {"status": status, "draws": inside, "outside_requires": 20,
                       "unjudged_draws": 100, "requires_caps_size": True, "completeness": 1}
             with self.subTest(status=status):
-                self.assertIsNone(spec_check.admission(checked(larger=larger)))
+                self.assertIsNone(spec_check.larger_reason(larger))
+                self.assertEqual(spec_check.admission(checked(larger=larger)), "spec-larger-unmeasured")    # was admitted
                 self.assertEqual(spec_check.admission(checked(larger=larger), require_larger=True),
                                  "spec-larger-unmeasured")
 

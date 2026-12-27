@@ -247,42 +247,59 @@ def no_wrong_answer_judged(result: dict) -> bool:
             and all(result.get(k) is None for k in ("completeness", "cross_completeness")))
 
 
-def _judge(task: dict, env: dict, funs: dict) -> tuple[int | None, bool, bool]:
-    """Ask the `ensures` about the result bound in `env`: (the clause found false, or None; did one run out of steps;
-    has one no value there). A false clause rejects the result whatever the others would have said, so after one that ran
-    out or has no value the rest are still asked.
+# How many times interp.MAX_STEPS judging one contract on one input may take. INVENTED: measured 2026-12-27 on 565 stored
+# answers that pass their tests. With 1, seven of them have a clause that no longer gets the steps it needs on some input;
+# with 2, one has. A full budget for each clause would let a contract of 24 clauses take 24 times what one clause may.
+CONTRACT_BUDGETS = 2
 
-    The clauses after one that ran out share half the steps spent until then, at least a twentieth of a budget, evenly.
-    So a contract of many such clauses costs less than twice what one costs, and a cheap false clause is found wherever it
-    stands. The steps spent count, not the budget: a deep recursion ends at Python's own limit after a few thousand."""
-    clauses = task.get("ensures", [])
-    st, rest, no_value = interp.St(memo=True), None, False
-    for i, clause in enumerate(clauses):
-        ahead, ran_out = 0, False
-        if rest is not None:
-            st = interp.St(memo=True)
-            st.n = ahead = interp.MAX_STEPS - rest // (len(clauses) - i)        # the interpreter stops at MAX_STEPS
+
+def conjuncts(clauses: list) -> list[tuple[int, dict]]:
+    """(the clause it is part of, a part) for the parts that must all hold: `A and B` in one clause says what `A` and `B`
+    say in two, so it is judged like two."""
+    def parts(e) -> list:
+        return [p for a in e["args"] for p in parts(a)] if e.get("op") == "and" else [e]
+    return [(i, p) for i, clause in enumerate(clauses) for p in parts(clause)]
+
+
+def judge(clauses: list, env: dict, funs: dict) -> tuple[bool | None, int | None, bool]:
+    """What the clauses (`requires` or `ensures`) say at the values in `env`: (the verdict, the clause found false or None,
+    has a clause no value there).
+
+    Each clause is true, false, or not judged: it has no value there, or the interpreter reached a limit or crashed. The
+    verdict is False where a clause is false, else None where one is not judged, else True, and it is the same in every
+    order of the clauses. That is conjunction in Kleene's strong three-valued logic. Short-circuit evaluation, which this
+    was, is McCarthy's, "whose conjunction, unlike the strong Kleene conjunction, is non-commutative" (arXiv:2612.05899).
+
+    So no clause may take from another: each has a memo of its own and an equal share of CONTRACT_BUDGETS step budgets, and
+    never more than one. Before, the clauses after one that ran out shared half of what it had taken, and a dear one was
+    judged or not according to where it stood."""
+    parts = conjuncts(clauses)
+    share = min(interp.MAX_STEPS, CONTRACT_BUDGETS * interp.MAX_STEPS // max(1, len(parts)) - 1)     # the step past it is taken too
+    judged, no_value = True, False
+    for i, part in parts:
+        st = interp.St(memo=True)
+        st.n = ahead = interp.MAX_STEPS - share                 # the interpreter stops at MAX_STEPS
         try:
-            if interp.ev(clause, env, funs, st) is not True:
-                return i, rest is not None, no_value
+            if interp.ev(part, env, funs, st) is not True:
+                return False, i, False
+        except Timeout:                                         # the caller's clock, which rings once: not this clause's limit
+            raise
         except (interp.Undef, ZeroDivisionError):
-            no_value = True
+            judged, no_value = False, True
         except Exception:                                       # noqa: BLE001  (Budget, RecursionError, a crash)
-            ran_out = True
-        st.n -= ahead                                           # what this clause really took
-        if rest is not None:
-            rest = max(0, rest - st.n)
-        elif ran_out:
-            rest = max(st.n // 2, interp.MAX_STEPS // 20)
-    return None, rest is not None, no_value
+            judged = False
+        finally:
+            st.n -= ahead                                       # what this part really took
+    return (True if judged else None), None, no_value
 
 
 def holds(task: dict, env: dict, funs: dict, undefined=False):
-    """Do the `ensures` accept the result bound in `env`? None where the interpreter could not judge it: it ran out of
-    steps, which says nothing of what the contract accepts. `undefined` is the answer where a clause has no value there
-    and none is found false: a rejection, unless the caller counts it apart."""
-    false, ran_out, no_value = _judge(task, env, funs)
-    return False if false is not None else undefined if no_value else None if ran_out else True
+    """Do the `ensures` accept the wrong result bound in `env`? None where that was not judged. `undefined` is the answer
+    where a clause has no value there and none is false. That rejects the result, unless the caller counts it apart: a
+    program that returns it is refuted (t/SPEC.md, "The ensures-level undefined witness"), whatever the clauses that ran
+    out would have said. Of the solution's own answer it is no verdict, and those callers ask `judge`."""
+    verdict, _at, no_value = judge(task.get("ensures", []), env, funs)
+    return undefined if verdict is None and no_value else verdict
 
 
 # Ten draws and half the answered domain allow real preconditions while excluding example lookups.
@@ -321,11 +338,16 @@ def draw_assessment(result: dict, minimum: int, floor: float) -> tuple[bool | No
     measured = complete(result, floor)
     if measured is False:
         return False, "spec-too-weak"
-    if bounds is None or bounds[0] < MIN_DOMAIN:
-        return None, "spec-domain-unmeasured"
+    if bounds is None or bounds[0] < MIN_DOMAIN or result["unjudged_draws"]:
+        return None, "spec-domain-unmeasured"           # one draw nobody could judge may be the one the contract is wrong on
     if measured is None:
         return None, "spec-no-wrong-answer-judged"
     return True, None
+
+
+def not_judged(result: dict | None) -> int:
+    """How many judgements of this population the interpreter could not make: draws, and wrong answers put to them."""
+    return sum((result or {}).get(k) or 0 for k in ("unjudged_draws", "mutants_unjudged", "cross_unjudged"))
 
 
 EXPLOIT_UNJUDGED = "spec-exploit-unjudged"      # a lazy wrong program the interpreter had no steps to judge
@@ -333,14 +355,18 @@ EXPLOIT_UNJUDGED = "spec-exploit-unjudged"      # a lazy wrong program the inter
 
 def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: bool = False) -> str | None:
     """Require ordinary agreement, tested reference, example and domain coverage, an exploit check
-    and measured mutant rejection. A larger-input failure vetoes admission. Only require_larger
-    asks for a usable larger measurement when those probes are inconclusive."""
+    and measured mutant rejection. A larger-input failure vetoes admission, and so does a larger measurement that is
+    unusable because the contract was not judged somewhere: what was not judged never counts for the answer. Only
+    require_larger asks for a usable larger measurement when those probes are inconclusive for another reason."""
     if result.get("reference_tests") == "reference does not reproduce its tests":
         return "spec-reference-failed"
     if result.get("status") == "disagrees":
         return "spec-not-agrees"
+    floor = max(MIN_COMPLETENESS, floor)
+    supported, larger = larger_assessment(result.get("larger"), floor, result)
+    found = larger if supported is False else None      # said before any "not measured", which must not hide it
     if result.get("status") != "agrees":
-        return "spec-unchecked"
+        return found or "spec-unchecked"
     if result.get("reference_tests") != "pass":
         return "spec-reference-unchecked"
     if result.get("ambiguous"):
@@ -356,23 +382,37 @@ def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: 
     total, held = result.get("points_total"), result.get("points_held")
     if (type(total) is not int or total <= 0 or type(held) is not int or held != total
             or any(type(result.get(k)) is not int or result[k] != 0 for k in ("points_failed", "points_excluded"))):
-        return "spec-examples-unchecked"
+        return found or "spec-examples-unchecked"
     if "exploited_by" not in result:
         return "spec-exploit-unchecked"
-    floor = max(MIN_COMPLETENESS, floor)
-    _, refusal = draw_assessment(result, MIN_DRAWS, floor)
-    if refusal:
+    judged, refusal = draw_assessment(result, MIN_DRAWS, floor)
+    if judged is False:
         return refusal
-    supported, refusal = larger_assessment(result.get("larger"), floor, result)
-    if supported is False:
-        return refusal
+    if found or refusal:
+        return found or refusal
     if result.get("exploit_unjudged"):
         return EXPLOIT_UNJUDGED
+    if supported is None and not_judged(result.get("larger")):
+        return larger
     # Recorded by spec_gate.judge, where the oracle is a model's program. It says how little was compared, so whatever
     # the comparison did find, an input above all, is said first.
     if result.get("oracle_refuses_domain"):
         return "spec-oracle-refuses-domain"
-    return refusal if require_larger else None
+    return larger if require_larger else None
+
+
+# What `admission` says where evidence is missing, not where something was found.
+_UNMEASURED = {EXPLOIT_UNJUDGED, "spec-unchecked", "spec-examples-unchecked", "spec-no-valid-draws", "spec-agrees-on-too-few-draws",
+               "spec-domain-unmeasured", "spec-no-wrong-answer-judged", "spec-larger-unmeasured"}
+
+
+def refused_unjudged(result: dict) -> bool:
+    """Is a contract refused with nothing found against it, and some judgement of it not made? Then the refusal says as
+    much of the interpreter's limits as of the contract: its larger inputs are still asked, since they may find it false,
+    and a certificate that recorded more is not contradicted."""
+    return (admission(result) in _UNMEASURED
+            and bool(result.get("exploit_unjudged") or result.get("points_unjudged")
+                     or not_judged(result) or not_judged(result.get("larger"))))
 
 
 # "in a sorted array", "from the given two sorted arrays", "multiple sorted inputs": the input is sorted. "Return a sorted
@@ -977,17 +1017,12 @@ def exploit(task: dict, entry: dict) -> dict:
             except (TypeError, KeyError, IndexError, ValueError, typed_values.Unreadable):
                 satisfied = -1
                 break
-            st = interp.St(memo=True)
-            try:
-                if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
-                    continue
-            except (interp.Undef, ZeroDivisionError):
-                satisfied = -1
-                break
-            except Exception:                  # noqa: BLE001  (out of steps: the example may be inside)
-                accepted = None
-            else:
-                accepted = holds(task, env, funs)
+            inside = judge(task.get("requires", []), env, funs)[0]
+            if inside is False:
+                continue
+            accepted = holds(task, env, funs)
+            if accepted and inside is None:
+                accepted = None                # the example may be inside
             if accepted is False:
                 satisfied = -1
                 break                          # the spec catches it, which is the point
@@ -1031,7 +1066,7 @@ def check_points(task: dict, entry: dict) -> dict:
     """
     funs = interp.funs_of(task, task["body"])
     name = task["returns"][0]["name"]
-    held = failed = excluded = 0
+    held = failed = excluded = unjudged = 0
     skipped = Counter()
     first = None
     examples = [dict(p) for p in entry.get("points", [])]
@@ -1044,24 +1079,21 @@ def check_points(task: dict, entry: dict) -> dict:
         env[name] = se.expected_value(task, point)
         if len(env) != len(task["params"]) + 1:
             continue                       # duplicate parameter names collapsed the env
-        st = interp.St(memo=True)
-        try:
-            if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
-                # NOT nothing: the problem supplied this input, and the
-                # specification's own precondition refuses it. That is the
-                # over-constrained failure mode, which vACT/Spec-Harness
-                # (github.com/Mondego/vACT) is the one published artifact to
-                # score, and which is invisible to every check that only asks
-                # whether a spec is too weak. A spec that narrows the problem
-                # makes correct programs unprovable rather than wrong.
-                excluded += 1
-                continue
-            ok = all(interp.ev(e, env, funs, st) is True for e in task.get("ensures", []))
-        except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+        inside = judge(task.get("requires", []), env, funs)[0]
+        if inside is False:
+            # NOT nothing: the problem supplied this input, and the
+            # specification's own precondition refuses it. That is the
+            # over-constrained failure mode, which vACT/Spec-Harness
+            # (github.com/Mondego/vACT) is the one published artifact to
+            # score, and which is invisible to every check that only asks
+            # whether a spec is too weak. A spec that narrows the problem
+            # makes correct programs unprovable rather than wrong.
+            excluded += 1
             continue
-        except Exception:                  # noqa: BLE001
-            continue
-        if ok:
+        ok = judge(task.get("ensures", []), env, funs)[0] if inside else None
+        if ok is None:
+            unjudged += 1
+        elif ok:
             held += 1
         else:
             failed += 1
@@ -1070,6 +1102,8 @@ def check_points(task: dict, entry: dict) -> dict:
     out = {"points_held": held, "points_failed": failed, "points_excluded": excluded}
     if skipped:
         out["points_skipped"] = dict(skipped)
+    if unjudged:
+        out["points_unjudged"] = unjudged
     if excluded and not held and not failed:
         out["over_constrained"] = True     # it refused every example it was given
     if first is not None:
@@ -1219,12 +1253,8 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
     no_answer = 0                      # inputs the requires admits and the oracle gave no answer to, in any way
 
     def admitted(env) -> bool | None:
-        """Does the `requires` admit this input? None where it has no value or could not be worked out."""
-        st_in = interp.St(memo=True)
-        try:
-            return all(interp.ev(c, env, funs, st_in) is True for c in task.get("requires", []))
-        except Exception:                # noqa: BLE001
-            return None
+        """Does the `requires` admit this input? None where it has no value or was not judged."""
+        return judge(task.get("requires", []), env, funs)[0]
     reference_ran = 0                  # draws where the reference returned a value
     domain_witness = None
     for _ in range(n):
@@ -1270,28 +1300,16 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             skipped["reference result has no t value"] += 1
             no_answer += admitted(env) is True
             continue
-        st, inside = interp.St(memo=True), False
-        try:
-            if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
-                outside += 1                                    # outside the precondition, says nothing
-                continue
-            inside = True
-            bad = [i for i, e in enumerate(task.get("ensures", []))
-                   if interp.ev(e, env, funs, st) is not True]
-        except (interp.Budget, RecursionError):
-            # a clause that ran out does not hide another that is false of the solution's own answer
-            false, _ran_out, no_value = _judge(task, env, funs) if inside else (None, True, False)
-            if false is None or no_value:
-                unjudged += 1
-                continue
-            bad = [false]
-        except (interp.Undef, ZeroDivisionError):
+        inside = admitted(env)
+        if inside is False:
+            outside += 1                                        # outside the precondition, says nothing
+            continue
+        agrees, bad, _no_value = judge(task.get("ensures", []), env, funs) if inside else (None, None, False)
+        if agrees is None:
             unjudged += 1
             continue
-        except Exception:                                       # noqa: BLE001
-            return {"status": "interpreter refused"}
-        if bad:
-            return {"status": "disagrees", "ensures": bad[0], "args": args,
+        if not agrees:
+            return {"status": "disagrees", "ensures": bad, "args": args,
                     "reference_said": out, "agreed_before": agreed}
         agreed += 1
         # The ensures is true of the right answer. Is it also true of a wrong
