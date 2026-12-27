@@ -427,7 +427,6 @@ def test_true_and_false_stay_the_constants_where_no_variable_has_the_name():
     assert run(out, 5) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="the Verus text declares t_tmp0 for a loop's result over a C local of that name")
 def test_a_local_named_like_the_temporary_of_the_verus_lowering():
     """f returns 5. The Verus text returns i, so Verus proves `\\result == x` and not `\\result == 5`."""
     out = translate(*pair("""/*@ requires 0 <= x <= 9; ensures \\result == 5; */

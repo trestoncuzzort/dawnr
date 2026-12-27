@@ -2121,13 +2121,13 @@ def _rename_reserved(task: dict, body: list) -> tuple[dict, list]:
     return new_task, new_task["body"]
 
 
-def _rename_reserved_map(task: dict, body: list) -> tuple[dict, dict[str, str]]:
+def _rename_reserved_map(task: dict, body: list, own: frozenset | set = frozenset()) -> tuple[dict, dict[str, str]]:
     """(task, renames): like `_rename_reserved`, but also returns the
     rename map (`old -> new`, empty when nothing needed a rename) so
     `lower()` can record it in the emitted source (NAMES, 2026-09-11,
     ROADMAP 13.2, `names.rename_comment`)."""
     work = task if body is task.get("body") else {**task, "body": body}
-    return names.sanitize(work, RESERVED, uppercase_ok=False)
+    return names.sanitize(work, RESERVED | own, uppercase_ok=False)
 
 
 def _noting(render):
@@ -6782,6 +6782,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    own = names.like_invented(task, body, "fstar")
     from return_flow import require_assigned_return
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
@@ -6806,7 +6807,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # function sees the task, so the rest of this file never has to know a
     # rename happened. `r_task is task` (identity, not equality) when
     # nothing needed it, which is every previously-committed task.
-    r_task, renames = _rename_reserved_map(task, body)
+    r_task, renames = _rename_reserved_map(task, body, own)
     r_body = r_task["body"]
     if r_task.get("datatypes"):
         _DTS.clear()

@@ -12466,6 +12466,7 @@ def lower(task: dict, body: list, witness: dict | None = None,
 def _lower(task: dict, body: list, witness: dict | None = None,
            _unit: dict | None = None) -> str:
     import tshape
+    own = t_names.like_invented(task, body, "framac")
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import framac_lib
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
@@ -12530,7 +12531,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # `remap_witness`'s own docstring.
     twin_body = body if body is not task.get("body") else None
     if _unit is None:
-        task, renames = t_names.sanitize(task, t_names.KEYWORDS["framac"],
+        task, renames = t_names.sanitize(task, t_names.KEYWORDS["framac"] | own,
                                          uppercase_ok=True)
     else:
         renames = {}                   # the enclosing task's, already done

@@ -1,0 +1,79 @@
+"""A name a lowering makes up must not be one of the task's names: where the two meet, the prover text says something
+else than the task does. Each test gives a task variable such a name and reads the lowered text, so no prover is needed."""
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import lower_verus  # noqa: E402
+import names  # noqa: E402
+import tasks_io  # noqa: E402
+import tlib  # noqa: E402
+
+KERNELS = ("dafny", "verus", "spark", "framac", "lean", "rocq", "fstar")
+WORD = r"(?<![\w']){}(?![\w'])"
+
+
+def renamed(task_name, old, new):
+    """A committed task with one variable renamed."""
+    task = json.loads(json.dumps(tasks_io.load_task(HERE / "tasks" / f"{task_name}.t")))
+    out, mapping = names.sanitize(task, {old}, True, prefix="zq_")
+    assert set(mapping) == {old}
+    out = json.loads(json.dumps(out).replace(json.dumps(mapping[old]), json.dumps(new)))
+    assert not tlib.check_task(out)
+    return out
+
+
+def lowered(task, kernel):
+    """The lowered text without the comment that lists the renamed names."""
+    return "\n".join(x for x in tlib.lower(task, kernel).splitlines() if "t renames:" not in x)
+
+
+# (task, its variable, a name the lowering makes): the two met in one scope, with one type, before the change
+CAPTURES = [
+    ("framac", "has_elem", "x", "t_k"),               # \exists integer t_k; ... s[t_k] == (t_k)
+    ("lean", "weighted_sum", "w", "t_init"),          # def t_fold1 (t_s) (t_init : Int) (t_init : Int)
+    ("dafny", "weighted_sum", "w", "t_init"),
+    ("verus", "weighted_sum", "w", "t_init"),
+    ("verus", "count_matches", "x", "t_tmp0"),
+    ("verus", "none_neg", "k", "t_q0"),
+    ("verus", "count_matches", "x", "t_res"),
+]
+
+
+@pytest.mark.parametrize("kernel, task, old, new", CAPTURES)
+def test_a_variable_named_like_a_name_of_the_lowering_is_renamed(kernel, task, old, new):
+    text = lowered(renamed(task, old, new), kernel)
+    other = lowered(renamed(task, old, "zq"), kernel)
+    # the text is the one of any other variable name, with that name spelled t_<new>
+    assert text.split() == re.sub(WORD.format("zq"), f"t_{new}", other).split()
+
+
+@pytest.mark.parametrize("kernel", KERNELS)
+def test_no_variable_keeps_a_name_from_the_lowerings_own_prefix(kernel):
+    try:
+        text = lowered(renamed("clamp", "x", "t_max"), kernel)
+    except NotImplementedError:
+        return
+    assert not re.search(r"(?i)[(,] *t_max *:|\bint t_max\b(?! *\()", text), text
+
+
+def test_the_names_the_lifter_gives_keep_their_spelling():
+    for name in ("t_v", "t_v2", "t_method"):
+        task = renamed("clamp", "x", name)
+        assert names.like_invented(task, task["body"], "dafny") == set()
+    task = renamed("clamp", "x", "t_v2")
+    assert re.search(WORD.format("t_v2"), lowered(task, "dafny"))
+
+
+def test_a_twin_is_renamed_with_its_task():
+    task = renamed("count_matches", "i", "t_tmp0")
+    twin = json.loads(json.dumps(task["body"]).replace('{"int": 1}', '{"int": 2}'))
+    assert twin != task["body"]
+    text = lower_verus.lower(task, twin)
+    assert "t_t_tmp0" in text and len(re.findall(r"\blet (?:mut )?t_tmp0\b", text)) == 1
