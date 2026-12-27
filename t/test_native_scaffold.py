@@ -1294,3 +1294,67 @@ def test_the_real_files_test_fails_when_a_draft_cuts_the_text_wrong(tmp_path, mo
     else:
         with pytest.raises(AssertionError, match="candidate"):
             test_every_case_drafted_from_real_files_loads_and_compiles(tmp_path, "plan", 1)
+
+
+# The four forms of issue 79: ordinary C where CBMC and GCC differ, and a harness that states CBMC's answer. Each: the source, its items as
+# (name, line, kind), the prelude and the harness.
+SPLIT_FORMS = {
+    "evaluation_order": ("static int g;\nstatic int s(void) { g = 1; return 0; }\nint f(int x) { g = 0; return 100 - (g * 100 + s()) + x * 0; }\n",
+                         [("g", 1, "declaration"), ("s", 2, "function"), ("f", 3, "function")], "", "f(x) == 0"),
+    "library_model": ('int f(int x) { return (int)strtol("12", 0, 2) + x * 0; }\n', [("f", 1, "function")], "#include <stdlib.h>\n", "f(x) == 4"),
+    "prelude_enum": ("int f(int x) { mode m = (mode)x; return m < 0; }\n", [("f", 1, "function")], "typedef enum { OFF, ON } mode;\n", "f(x) == (x < 0)"),
+    "never_returns": ("int f(int x) { if (x == 7) { sleep(1000000); } return 0; }\n", [("f", 1, "function")], "#include <unistd.h>\n", "f(x) == 0"),
+}
+
+
+def split_case(root, form):
+    source, items, prelude, claim = SPLIT_FORMS[form]
+    root.mkdir()
+    (root / "original.c").write_bytes(source.encode())
+    entry = {"file": "original.c", "sha256": cases.native.digest(source), "revision": "synthetic", "definitions": [{"name": name, "line": line, "end_line": line, "kind": kind} for name, line, kind in items]}
+    case = {"format": cases.FORMAT, "id": form, "repository": "example/synthetic", "path": "x.c", "machine": "LP64", "sources": {"original": entry}, "inputs": [{"name": "x", "type": "int"}],
+            "prelude": prelude, "harness": f'    __CPROVER_assert({claim}, "f.value");\n', "assertions": ["f.value"], "assumptions": 0, "loops": 0}
+    (root / "case.json").write_text(json.dumps(case))
+    return root
+
+
+@real
+@pytest.mark.parametrize("form, status", [("evaluation_order", "failed_assertions"), ("library_model", "failed_assertions"), ("prelude_enum", "failed_assertions"), ("never_returns", "timeout")])
+def test_a_complete_that_the_native_run_contradicts_is_a_disagreement_and_no_verdict(tmp_path, form, status):
+    row = scaffold.scan_one({"function": "f", "case": str(split_case(tmp_path / "case", form))}, scan_args(tmp_path / "out", timeout=8))
+    assert row["checker_verdict"] == "complete" and row["sample"]["status"] == status, json.dumps(row)[:600]
+    assert row["verdict"] == "disagreement" and row["reason"] and "succeeded" in row["checker_reason"]
+
+
+def test_only_the_unit_that_was_checked_can_contradict_its_receipt(tmp_path, monkeypatch):
+    monkeypatch.setattr(cases, "check", lambda *args: {"verdict": "complete", "reason": "ok", "scope": {"candidate_sha256": "a", "unit_sha256": "short"}})
+    results = {"f-long": {"status": "sanitizer_report", "report": "AddressSanitizer: heap-buffer-overflow", "candidate_sha256": "a", "unit_sha256": "long"}}
+    monkeypatch.setattr(scaffold.sampler, "sample", lambda root, *args, **kwargs: results[root.name])
+    entry = {"function": "f", "case": str(tmp_path / "f"), "sample_case": str(tmp_path / "f-long")}
+    results["f"] = {"status": "no_failure", "candidate_sha256": "a", "unit_sha256": "short"}
+    row = scaffold.scan_one(entry, scan_args(tmp_path / "out"))
+    assert row["verdict"] == "complete" and row["candidate"] and row["sample_short"]["status"] == "no_failure"    # it fails past the bound the receipt states
+    results["f"] = {**results["f-long"], "unit_sha256": "short"}
+    row = scaffold.scan_one(entry, scan_args(tmp_path / "out"))
+    assert row["verdict"] == "disagreement" and row["checker_verdict"] == "complete" and row["candidate"] and row["sample"]["status"] == "sanitizer_report"
+    del results["f"]                                                                                              # the same unit under both names: no second run
+    results["f-long"]["unit_sha256"] = "short"
+    assert scaffold.scan_one(entry, scan_args(tmp_path / "out"))["verdict"] == "disagreement"
+
+
+@pytest.mark.parametrize("verdict", ["counterexample", "incomplete", "timeout", "vacuous"])
+def test_a_receipt_that_is_not_complete_keeps_its_word(tmp_path, monkeypatch, verdict):
+    monkeypatch.setattr(cases, "check", lambda *args: {"verdict": verdict, "reason": "", "scope": {"candidate_sha256": "a"}})
+    monkeypatch.setattr(scaffold.sampler, "sample", lambda *args, **kwargs: {"status": "failed_assertions", "candidate_sha256": "a"})
+    row = scaffold.scan_one({"function": "f", "case": str(tmp_path / "f")}, scan_args(tmp_path / "out"))
+    assert row["verdict"] == verdict and "checker_verdict" not in row
+
+
+def test_a_scan_counts_a_disagreement_apart_from_complete(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(scaffold, "load_unit", lambda *args: {"functions": {"f": 0, "g": 1}, "own": {"f", "g"}})
+    monkeypatch.setattr(scaffold, "draft", lambda unit, name, root, *rest, **named: {"function": name, "case": str(root)})
+    monkeypatch.setattr(scaffold, "scan_one", lambda entry, args: {**entry, "candidate": False, "verdict": "disagreement" if entry["function"] == "g" else "complete"})
+    (tmp_path / "a.c").write_text("")
+    assert scaffold.main([str(tmp_path / "a.c"), "--scan", "--out", str(tmp_path / "out"), "--sample-length", "0"]) == 0
+    report, said = json.loads((tmp_path / "out" / "scan.json").read_text()), json.loads(capsys.readouterr().out)
+    assert report["verdicts"] == {"complete": 1, "disagreement": 1} == said["verdicts"] and report["disagreements"] == ["g"] == said["disagreements"]

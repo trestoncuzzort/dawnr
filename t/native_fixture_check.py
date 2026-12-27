@@ -46,6 +46,17 @@ def compare(published: dict, summary: dict, same_solver: bool = True) -> list[st
     return moved
 
 
+def settle(entry: dict, result: dict, allowed_stops=()) -> None:
+    """Put a run of the sampler beside the rows it speaks for: the fixed variant under the case's own bounds. When it contradicts `complete`,
+    those rows say `disagreement` and keep the checker's word. The comparison with the published rows is made before this."""
+    entry["sample"] = {key: result.get(key) for key in ("status", "draws", "reached_the_end", "rejected", "failed_assertions", "failed_properties", "seconds", "report")}
+    against = sampler.against_complete(result, allowed_stops)
+    for row in entry["rows"]:
+        if against and row["variant"] == "fixed" and row["verdict"] == "complete":
+            row.update(verdict="disagreement", checker_verdict="complete", disagreement=against)
+            entry.update(ok=False, disagreement=against)
+
+
 def model_size(root: Path, out: Path, cbmc: str, unwind: int, bounds: dict, timeout: float, memory_limit_mb: int, solver: str) -> dict:
     """SAT variables and clauses of the fixed variant under the given bounds, and how long it took."""
     case = cases.load(root)
@@ -160,9 +171,9 @@ def main(argv=None) -> int:
             checked = args.out / root.name / "fixed"
             result = sampler.sample(root, "fixed", args.out / root.name / "native-sample", args.sample, compiler=args.compiler,
                                     timeout=args.timeout, checked=checked if (checked / "receipt.json").is_file() else None)
-            entry["sample"] = {key: result.get(key) for key in ("status", "draws", "reached_the_end", "rejected", "failed_assertions", "failed_properties", "seconds", "report")}
+            settle(entry, result, cases.load(root).get("allowed_stops", ()))
         report.append(entry)
-        print(json.dumps({key: entry[key] for key in ("case", "fixture_gate_wall_seconds", "ok", "published", "moved", "error", "resources", "certificates", "original_formula", "sample") if key in entry}), flush=True)
+        print(json.dumps({key: entry[key] for key in ("case", "fixture_gate_wall_seconds", "ok", "published", "moved", "error", "resources", "certificates", "original_formula", "sample", "disagreement") if key in entry}), flush=True)
     compared = sum(len(entry["rows"]) for entry in report if entry["published"])
     moved = sum(len(entry["moved"]) for entry in report)
     failed = sum(not entry["ok"] for entry in report)
@@ -176,11 +187,12 @@ def main(argv=None) -> int:
         result["certificate_problems"] = unproved
     disagreements = 0
     if args.sample:
-        # A fix the model calls complete, and the real code does not agree with: a defect in a model, or in the case.
+        # Anything but a clean sample fails the run. Those that contradict a `complete` are a defect in a model, or in the case, and are named.
         disagreements = sum(entry["sample"]["status"] != "no_failure" for entry in report)
         result["sample_problems"] = disagreements
+        result["disagreements"] = [entry["case"] for entry in report if "disagreement" in entry]
     (args.out / "fixture-check.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
-    print(json.dumps({key: result[key] for key in ("cases", "rows_compared", "moved", "suites_failed", "certificate_problems", "sample_problems") if key in result}))
+    print(json.dumps({key: result[key] for key in ("cases", "rows_compared", "moved", "suites_failed", "certificate_problems", "sample_problems", "disagreements") if key in result}))
     return 0 if compared and not moved and not failed and not unproved and not disagreements else 1
 
 

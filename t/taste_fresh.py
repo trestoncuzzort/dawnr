@@ -152,7 +152,7 @@ LABELLED = (USEFUL, NOT_USEFUL)
 CELLS = ("merged_useful", "unmerged_useful", "unmerged_not_useful")
 SHOWN = ("show", "unknown")
 FAILED_ROW = ("triage failed on this row", "triage stopped on this row")
-SCAN_KEYS = ("candidates", "drafted", "format", "functions", "not_replayed", "project_asserts", "reminder", "refused", "repository", "revision", "rows", "source", "verdicts")
+SCAN_KEYS = ("candidates", "disagreements", "drafted", "format", "functions", "not_replayed", "project_asserts", "reminder", "refused", "repository", "revision", "rows", "source", "verdicts")
 
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 PULL_URL = re.compile(r"github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)")
@@ -1429,7 +1429,7 @@ def scan_report(row: dict, file: str, repo: str, revision: str) -> dict:
     """What native_scaffold.scan writes, for one function, so that triage reads it."""
     return {"format": "dawnr-native-scan", "source": Path(file).name, "repository": repo, "revision": revision, "functions": 1, "drafted": 1, "refused": [],
             "verdicts": {row["verdict"]: 1}, "candidates": [row] if row["candidate"] else [], "project_asserts": [row["function"]] if row.get("project_assert") else [],
-            "not_replayed": [row["function"]] if row.get("not_replayed") else [], "rows": [row], "reminder": "a candidate is not a bug until someone has read it"}
+            "not_replayed": [row["function"]] if row.get("not_replayed") else [], "disagreements": [row["function"]] if row["verdict"] == "disagreement" else [], "rows": [row], "reminder": "a candidate is not a bug until someone has read it"}
 
 
 def scan_side(tree: Path, meta: dict, revision: str, runner, log: list, seconds: dict, label: str) -> tuple[dict, str, list[str], list[str]]:

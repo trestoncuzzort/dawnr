@@ -133,6 +133,9 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   CBMC's own library models can also be wrong, as its `strtol` is on many inputs, and can narrow what they return. The
   assumptions in them are listed in each receipt, and only the models in `t/native_models/` are compared with the C library,
   over a bounded domain. `t/native_sample.py` runs the real code on a sample, and a sample proves nothing.
+- CBMC and GCC can differ inside ordinary C: the order an expression is evaluated in, what a library function does, whether a call returns.
+  A `complete` that the sampler contradicts is reported as a `disagreement` and is no verdict. One that no drawn input contradicts still reads
+  `complete`, and a run of the gate without the sampler has nothing to contradict it.
 - Each stop this gate knows of is made a failing property, and the list came from reading CBMC's library at the pinned
   tag. A stop found in no such list, or a stop a case allows by name, ends an execution with no property.
 - A draft from `t/native_scaffold.py` guesses what its inputs mean and knows nothing of what callers promise, and no person has

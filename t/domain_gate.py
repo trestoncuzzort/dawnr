@@ -8,7 +8,7 @@ survive what the project says about its own inputs, so this puts those facts at 
     held_by_domain    complete under the assumptions, and the control that contradicts them says vacuous
     survives          a counterexample remains, or the sampler finds a sanitizer report in a draw that meets the assumptions
     vacuous_domain    the assumptions rule out every input: a domain file error
-    unknown_at_bound  incomplete, a timeout, or arrays the assumptions need are longer than a redraft may go: never held
+    unknown_at_bound  incomplete, a timeout of either tool, a native run that ends early, or arrays the assumptions need are longer than a redraft may go: never held
     no_assumption     nothing applies
     gate_error        a line the gate refuses, or a case or tool that did not run
 
@@ -364,6 +364,10 @@ def judge(report: dict, case_dir: Path, assumptions: list[dict], out: Path, opti
         if drawn.get("status") in ("sanitizer_report", "failed_assertions") and accepted >= 1:
             report.update(outcome="survives", note=f"CBMC and the sampler disagree: CBMC said complete under the assumptions, and the sampler found {drawn['status']} "
                           f"in a draw that meets them ({drawn.get('report') or drawn.get('failed_properties')})")
+            return
+        against = sampler.against_complete(drawn, case.get("allowed_stops", ()))
+        if against and drawn.get("status") not in ("sanitizer_report", "failed_assertions"):
+            report.update(outcome="unknown_at_bound", note=f"CBMC and the sampler disagree, so nothing is held: {against}")
             return
         note = "held under: " + listed(assumptions) + "".join(f"; {each}" for each in windows)
         if accepted < FEW_DRAWS:

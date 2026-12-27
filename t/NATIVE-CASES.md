@@ -223,6 +223,9 @@ operating system by name. `--allow-system` drafts one such case for inspection. 
 also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
+A row whose receipt says `complete` and whose same unit fails natively has the verdict `disagreement`, which counts as none: the row keeps the receipt's word in `checker_verdict` and the sampler's result in `sample`, and `disagreements` names the function.
+What contradicts a `complete`: a failed assertion, a sanitizer report, a run that does not end in its time, and a program that ends inside a draw, unless the case allows that stop. What does not, because the unit was only not sampled: it did not compile, a stub was reached, no draw reached the end,
+memory or output ran out, or the closing line is missing after status 0. When only the long draft fails, the short one is sampled too (`sample_short`), and `complete` stays if that is clean: the failure lies past the bound the receipt states. `native_fixture_check.py --sample` follows the same rule, and so does the domain gate, which holds nothing on a disagreement.
 A failure whose trace has no input the replay can carry, such as a `long double`, is neither confirmed nor ruled out: it is named in `not_replayed`.
 The gate checks strings and arrays of at most `--max-length`; the sampler runs a second draft of the same function with up to `--sample-length` (200). An error in the sampler is the result of that one function (`sampler_error`).
 
