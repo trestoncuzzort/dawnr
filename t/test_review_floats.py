@@ -215,6 +215,26 @@ def test_an_abstention_is_told_as_one_and_not_as_a_wrong_translation():
         assert told["source"] is None and "no input told the sizes apart" in told["why"], told
 
 
+def test_a_certificate_whose_python_is_abstained_on_is_undecided_and_not_failed(monkeypatch):
+    # one made before check could abstain: it holds the Python, as `prove` then showed it
+    import certificate
+    import prove
+    import spec_check
+
+    def proved(tasks, jobs=2, **_kw):
+        return {t["name"]: {k: "verified / refuted" for k in spec_check.KERNELS} for t in tasks}
+    spec = ("t 1\ntask q(x: float32) returns (r: float32)\n  requires x == float32(2)\n  ensures r == x * x\n"
+            "{\n  r := x * x;\n}\n")
+    with monkeypatch.context() as m:
+        m.setattr(to_python, "_sizes_not_told_apart", lambda *a: False)
+        made = certificate.from_proof(prove.prove(prove.read_spec(spec), None, prover=proved))
+        assert certificate.check(made, prover=proved)["verdict"] == certificate.REPRODUCED
+    report = certificate.check(made, prover=proved)
+    step = next(s for s in report["steps"] if s["what"] == "python")
+    assert report["verdict"] == certificate.UNDECIDED and step["result"] == certificate.SKIPPED, report
+    assert "no input told the sizes apart" in step["detail"]
+
+
 # One constructor name in two datatypes, in a task with a float: a match arm reads the scrutinee's own.
 TWO = "datatype A = P(v: int) | N\ndatatype B = P(w: seq) | M\n"
 
