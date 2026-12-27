@@ -1,6 +1,7 @@
 """One rule for what the interpreter could not judge in a contract (issue 67, fifth wave): a clause is true, false or not
 judged; a contract is false if any clause is, else not judged if any is not, else true, in every order of its clauses; and
 what was not judged never counts for the answer. No prover is called."""
+import functools
 import glob
 import itertools
 import json
@@ -47,9 +48,10 @@ def verdicts(task, env, most=24):
 
 # ------------------------------------------------------------------ the order of the clauses decides nothing --
 
+@functools.lru_cache(maxsize=None)
 def stored_contracts():
-    """The recorded answers of two clauses or more, one of each contract, with their problem."""
-    pool, seen = se.pool("v7"), set()
+    """The recorded answers of two clauses or more, one of each contract, with their problem. Read once for all tests."""
+    pool, seen, found = se.pool("v7"), set(), []
     for path in sorted(glob.glob(str(HERE / "runs" / "**" / "*.json"), recursive=True)):
         if Path(path).parent.name not in ("tasks", "grade-in"):
             continue
@@ -57,7 +59,8 @@ def stored_contracts():
         key = json.dumps([tid, task.get("requires"), task.get("ensures")])
         if tid in pool and len(task.get("ensures", [])) > 1 and key not in seen:
             seen.add(key)
-            yield task, pool[tid]
+            found.append((task, pool[tid]))
+    return found
 
 
 @pytest.mark.parametrize("steps", [60_000, 300, 40])
@@ -85,10 +88,10 @@ CLAUSES = ["r == x + 1", f"r == x + 1 or {RUNS_OUT}", f"r == x + 1 or {NO_VALUE}
 
 @pytest.mark.parametrize("some", [c for n in (2, 3, 4) for c in itertools.combinations(CLAUSES, n)])
 def test_every_order_of_clauses_that_run_out_have_no_value_or_are_dear_says_the_same(some):
+    several, joined = surface.parse(inc(*some)), surface.parse(inc(" and ".join(f"({c})" for c in some)))
     for r in (2, 7):
-        for joined in (some, (" and ".join(f"({c})" for c in some),)):          # one clause says what several do
-            assert verdicts(surface.parse(inc(*joined)), {"x": 1, "r": r}) == verdicts(surface.parse(inc(*some)), {"x": 1, "r": r})
-            assert len(verdicts(surface.parse(inc(*joined)), {"x": 1, "r": r})) == 1
+        said = verdicts(several, {"x": 1, "r": r})
+        assert len(said) == 1 and verdicts(joined, {"x": 1, "r": r}) == said     # one clause says what several do
 
 
 REVIEWED = [(f"x <= 10 or {RUNS_OUT}", SAYS_TEN, TEN), (f"r == x + 1 or {RUNS_OUT}", f"{DEAR} and r == x + 1", "r := x + 1;"),
