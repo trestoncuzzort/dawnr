@@ -232,6 +232,11 @@ proofs stand.
   a `TypeError`, so `prove` shows no Python, though the program and its proofs
   stand. Declare the parameter as a sequence (`s: seq<float>`), use `toset(s)`
   in the program, and prove it again.
+- A pair parameter that holds a sequence (`x: (int, seq)`) works only in part.
+  The function can pass `x.1` on or take its length. Appending to it
+  (`x.1 + [1]`) raises a `TypeError`, and comparing it with a sequence
+  (`x.1 == [1]`) gives the wrong answer. The comparison catches both, so no
+  Python is shown.
 - A pair comes back as a tuple. Where your tests write pairs as lists
   (`[[1, 2]]`) the comparison disagrees and no Python is shown. A field `b.v`
   is refused by name where two datatypes hold `v` at different places in
@@ -287,8 +292,14 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   measured on this engine. The 1,547 drafts counted above are from the engine before it.
 - A draft still refuses by name a function pointer, variable arguments, a pointer to a pointer to a pointer, a `void *` with no length, a type the file does not
   define, an old-style definition (`int f(a, b) int a; int b; {`) and more than 256 input values. Callees are linked to a depth of 2 and from at most 6 files.
-- A scan of a tree that holds a link leading out of it stops with "resolves outside the staged roots". Autotools makes such links, into
-  `/usr/share/automake` for one.
+- A scan refuses a unit, by name, when one of its includes could land on a link that the confined job cannot follow to a file in a staged root: a link out of the
+  tree, a link to nothing, or a relative link from one staged root into another. Links no include can reach do not matter. This is stricter than GCC in one way: a link
+  is refused also when GCC would have found the header in an earlier directory.
+- A scan refuses a unit when the text made from the staged files is not, to the character, the text GCC gives in the tree. The usual cause is a header the unit only
+  asks about with `__has_include` and does not include: it is not staged, so the answer there is no. The unit is refused also when the only difference is a macro nobody
+  uses, since the check cannot tell. Two copies of one `#pragma once` header with the same file time are refused too.
+- The test that drafts cases from real project files (`test_every_case_drafted_from_real_files_loads_and_compiles`) needs the scan benchmark's clones under the home
+  directory. No workflow makes them, so on GitHub it is always skipped. What runs there is a test of its assertion, on made-up drafts.
 - A scan runs what it drafts, inside the gate's confined job. The list of refused system calls keeps drafts away from the operating system and is not the sandbox.
 
 ## On the C translator
