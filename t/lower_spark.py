@@ -7193,7 +7193,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
-    own = t_names.like_invented(task, body, "spark")
+    own = t_names.clashes(task, "spark", body)
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
     from return_flow import require_assigned_return
@@ -7242,8 +7242,9 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # rename, which is every previously-committed task.
     orig_task, orig_body = task, body
     twin_body = body if body is not task.get("body") else None
-    task, renames = t_names.sanitize(task, t_names.KEYWORDS["spark"] | RESERVED | own,
-                                     uppercase_ok=True, check_task_name=False)
+    task, renames = t_names.sanitize(task, t_names.KEYWORDS["spark"] | RESERVED,
+                                     uppercase_ok=True, kernel="spark", clash=own,
+                                     check_task_name=False)
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
@@ -7805,7 +7806,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     parts += [f"end {pkg};"]
     if any("T_No_Table" in part for part in parts):
         parts.insert(parts.index(TABLE_PREAMBLE) + 1, TABLE_NONE_PREAMBLE)
-    rc = t_names.rename_comment(renames)
+    rc = t_names.rename_comment(renames, "spark")
     return _with_float_helpers("\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else ""))
 
 

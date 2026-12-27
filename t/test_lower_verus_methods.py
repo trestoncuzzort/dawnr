@@ -20,12 +20,14 @@ from __future__ import annotations
 import copy
 import os
 import sys
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import harness                                                 # noqa: E402
 import lower_verus                                             # noqa: E402
+import names                                                   # noqa: E402
 import surface                                                 # noqa: E402
 
 
@@ -129,13 +131,28 @@ def test_abstain_self_call_inside_loop():
     _raises(t, "self-calls inside a loop")
 
 
-def test_abstain_name_collision():
+def _max3_calling_main():
+    """max3 with its method called `main`, the name of the function that ends every Verus file."""
     t = copy.deepcopy(_load("methods/max3.t"))
     t["methods"][0]["name"] = "main"
     t["body"] = [{"var": {"name": "m1", "type": "int",
                           "init": {"call": {"fun": "main", "args": [{"var": "a"}, {"var": "b"}]}}}},
                  {"assign": ["r", {"call": {"fun": "main", "args": [{"var": "m1"}, {"var": "c"}]}}]}]
-    _raises(t, "declared name collision")
+    return t
+
+
+def test_a_method_named_main_is_renamed():
+    """It was refused as a collision until names.clashes knew the text's own `main` (2026-12-27)."""
+    t = _max3_calling_main()
+    src = lower_verus.lower(t, t["body"])
+    assert "proof fn t_main(x: int, y: int) -> (m: int)" in src and src.count("fn main(") == 1
+    assert "t_main(a, b)" in src and "t_main(m1, c)" in src
+
+
+def test_abstain_name_collision():
+    """The check behind the renaming: with no name found to clash, the text would declare `main` twice, and is refused."""
+    with mock.patch.object(names, "clashes", lambda *a, **k: set()):
+        _raises(_max3_calling_main(), "declared name collision")
 
 
 def test_abstain_v0_with_methods():

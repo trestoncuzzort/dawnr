@@ -336,7 +336,7 @@ def main(argv: list[str]) -> None:
     tmp = os.path.join(job, "tmp")
     os.chdir(tmp)
     env = {"HOME": tmp, "TMPDIR": tmp, "PATH": "/usr/bin:/bin"}
-    env.update({k: v for k, v in os.environ.items() if k in ("LANG", "LC_ALL", "LC_CTYPE")})
+    env.update({k: v for k, v in os.environ.items() if k in ("LANG", "LC_ALL", "LC_CTYPE", "SOURCE_DATE_EPOCH")})
     os.closerange(3, os.sysconf("SC_OPEN_MAX"))             # an inherited descriptor would reach past the policy
     try:
         os.execve(program, args, env)

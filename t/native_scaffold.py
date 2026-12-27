@@ -28,7 +28,7 @@ object is one more object, and one inside that is NULL. C11 6.7.2.1 paragraph 13
 member not initialized is zero) and 7.22.3.2 (calloc gives all bits zero) are at port70.net/~nsz/c/c11/n1570.html. INVENTED: the draw budget, the
 pairing of a pointer member with a length member before it or after it, the one-element slot for a pointer to a pointer, reading what a `void *` is from the
 function body, and the heap object for a pointer parameter (the aws harness has a stack struct; here `free(p)` must be a call that can succeed).
-At most 256 input values: 96 left the benchmark at 65.5% drafted, and an input nothing reads costs the solver nothing. A pointer parameter's object is on the heap,
+At most 256 input values: an input nothing reads costs the solver nothing. A pointer parameter's object is on the heap,
 since `free(p)` on a stack object failed the gate every time.
 """
 from __future__ import annotations
@@ -1436,6 +1436,9 @@ def strip_system_headers(text: str, directories: list[str]) -> str:
     return "\n".join(out) + "\n"
 
 
+INCLUDED = re.compile(r'^#(?:include|include_next|import) (?:"([^"]*)"|<([^>]*)>)')
+
+
 def make_dependencies(text: str, cwd: Path) -> list[Path]:
     """Paths from GCC's make rule, with continuations and make escaping resolved."""
     rule = text.replace("\\\n", " ")
@@ -1449,12 +1452,34 @@ def make_dependencies(text: str, cwd: Path) -> list[Path]:
     return found
 
 
-def expand_staged(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> tuple[str, list[str]]:
+def refuse_another_text(tree: str, staged: str) -> None:
+    """The verdict is about the staged text, so it has to be the tree's, to the character.
+
+    Both jobs run GCC with the same options, spellings and clock, and a staged copy keeps its file's time, so nothing
+    differs by design. A header that is only asked about with `__has_include` is one that is not staged."""
+    if tree == staged:
+        return
+    name, number = "the unit", 0
+    ours, theirs = tree.split("\n"), staged.split("\n")
+    for index, line in enumerate(ours):
+        if index >= len(theirs) or theirs[index] != line:
+            break
+        marker = re.match(r'^# (\d+) "((?:[^"\\]|\\.)*)"', line)
+        name, number = (marker.group(2), int(marker.group(1))) if marker else (name, number + 1)
+    else:
+        index, line = len(ours), ""
+    other = theirs[index] if index < len(theirs) else ""
+    raise ValueError(f"the staged text is not the tree's, from {name} line {number}: the tree gives {line[:120]!r}, the staged files {other[:120]!r}; "
+                     "a header that is only asked about with __has_include, for one, is not staged")
+
+
+def expand_staged(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120,
+                  tree: str | None = None) -> tuple[str, list[str]]:
     target = subprocess.run([compiler, "-dumpmachine"], capture_output=True, text=True, timeout=timeout, errors="replace")
     if target.returncode != 0:
         raise ValueError(f"the compiler target query failed: {target.stderr[:800]}")
     dependency = Path("dependencies.d")
-    flags = ["-E", "-dD", "-std=gnu11", *cases.native_run.compiler_options(machine, target.stdout.strip()),
+    flags = ["-E", "-dD", "-dI", "-std=gnu11", *cases.native_run.compiler_options(machine, target.stdout.strip()),
              "-MD", "-MF", str(dependency), "-MT", "unit.o",
              *[f"-I{path}" for path in includes], *[f"-D{item}" for item in defines], str(source)]
     done = subprocess.run([compiler, *flags], capture_output=True, text=True, timeout=timeout, errors="replace")
@@ -1463,11 +1488,75 @@ def expand_staged(source: Path, includes: list[str], defines: list[str], compile
     dependencies = []
     for path in make_dependencies(dependency.read_text(), Path.cwd()):
         dependencies.append(path.relative_to(Path.cwd()).as_posix() if path.is_relative_to(Path.cwd()) else path.as_posix())
-    return done.stdout, dependencies
+    if tree is not None:
+        refuse_another_text(tree, done.stdout)
+    return "\n".join(line for line in done.stdout.split("\n") if not INCLUDED.match(line)), dependencies
+
+
+ENTERED = re.compile(r'^# \d+ "((?:[^"\\]|\\.)*)" ([12])\b')
+
+
+def unfollowed_link(root: Path, relative: Path, roots: list[Path]) -> str | None:
+    """Why the job cannot follow a link on this path below a staged root to the file the tree names, or None.
+
+    Walks as the kernel does. A root is mounted twice in the job, under /tmp and at its own path, so a relative link
+    has to stay below its root and an absolute one has to pass through real directories to a file in a root."""
+    here, mounted, link, hops = root, True, None, 0
+    pending = list(reversed(relative.parts))
+    while pending:
+        part = pending.pop()
+        if part == "..":
+            here = here.parent
+            if mounted and not here.is_relative_to(root):
+                return link and f"staged link {link} resolves outside the staged roots: it leaves its own by a relative path"
+            continue
+        here = here / part
+        if here.is_symlink():
+            if not mounted and not any(here.is_relative_to(allowed) for allowed in roots):
+                return f"staged link {link} resolves outside the staged roots"
+            link = link or here.relative_to(root)
+            hops += 1
+            if hops > 40:
+                return f"staged link {link} is unavailable: too many levels of links"
+            target = Path(os.readlink(here))
+            pending.extend(reversed(target.parts[1:] if target.is_absolute() else target.parts))
+            here, mounted = (Path("/"), False) if target.is_absolute() else (here.parent, mounted)
+        elif not here.exists():
+            return link and f"staged link {link} is unavailable: its target does not exist"
+    if link and not any(here.is_relative_to(allowed) for allowed in roots):
+        return f"staged link {link} resolves outside the staged roots"
+    return None
+
+
+def refuse_unfollowed_links(expanded: str, mounts: dict[str, Path], staged_source: str, staged_includes: list[str], roots: list[Path]) -> None:
+    """Refuse a unit with an include that could land on a link the job cannot follow: GCC goes on to the next directory
+    when a header is missing, so the unit would quietly get another file of that name.
+
+    `gcc -E -dI` prints every include directive it reaches, with a computed name spelled out, also when it then fails.
+    Each is looked up beside the file that has it, when quoted, and in every -I directory, even past the one GCC stopped at.
+    The file is the one last entered and not yet left (flags 1 and 2): `#line` changes the name in a marker, not where GCC looks."""
+    files, seen = [Path("/tmp") / staged_source], set()
+    for line in expanded.splitlines():
+        marker, directive = ENTERED.match(line), INCLUDED.match(line)
+        if marker and marker.group(2) == "1":
+            files.append(Path("/tmp") / re.sub(r"\\(.)", r"\1", marker.group(1)))
+        elif marker and len(files) > 1:
+            files.pop()
+        if not directive:
+            continue
+        quoted, angled = directive.groups()
+        folders = [Path("/tmp") / path for path in staged_includes] + ([files[-1].parent] if quoted is not None else [])
+        seen.update((folder, quoted if quoted is not None else angled) for folder in folders)
+    for folder, name in sorted(seen):
+        for mount, root in mounts.items():
+            if folder.is_relative_to(Path("/tmp") / mount) and not Path(name).is_absolute():
+                reason = unfollowed_link(root, folder.relative_to(Path("/tmp") / mount) / name, roots)
+                if reason:
+                    raise ValueError(f"{reason} (looked up for #include of {name}); put a copy of the file in its place")
 
 
 def discover_project(source: Path, includes: list[str], defines: list[str], compiler: str, machine: str,
-                     timeout: float) -> tuple[dict[str, Path], list[str], dict, str, list[str]]:
+                     timeout: float) -> tuple[dict[str, Path], list[str], dict, str, list[str], str]:
     """Ask GCC which headers it reads, validate them, and stage only those regular inputs."""
     executable = cases.native_run.resolve_program(compiler)
     if executable is None or Path(executable).resolve().parent != Path("/usr/bin"):
@@ -1479,23 +1568,17 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
     include_roots = list(map(Path, includes))
     roots = [source.parent, *include_roots]
     try:
-        lexical_roots = [root.absolute() for root in roots]
         resolved_roots = [root.resolve(strict=True) for root in roots]
     except OSError as error:
         raise ValueError(f"a staged project root is unavailable: {error}") from error
     if any(not root.is_dir() for root in resolved_roots):
         raise ValueError("every staged project root must be a directory")
-    for root in lexical_roots:
-        for path in root.rglob("*"):
-            if not path.is_symlink():
-                continue
-            try:
-                resolved = path.resolve(strict=True)
-            except OSError as error:
-                raise ValueError(f"staged link {path.relative_to(root)} is unavailable: {error}") from error
-            if not any(resolved.is_relative_to(allowed) for allowed in resolved_roots):
-                raise ValueError(f"staged link {path.relative_to(root)} resolves outside the staged roots")
-    resolved_source = source.resolve(strict=True)
+    try:
+        resolved_source = source.resolve(strict=True)
+    except OSError as error:
+        raise ValueError(f"the source {source.name} is unavailable: {error}") from error
+    if not any(resolved_source.is_relative_to(root) for root in resolved_roots):
+        raise ValueError(f"staged link {source.name} resolves outside the staged roots")
     containing = [root for root in resolved_roots[1:] if resolved_source.is_relative_to(root)]
     project_root = min(containing, key=lambda path: len(path.parts)) if containing else resolved_roots[0]
     mounts = {"project": project_root}
@@ -1509,13 +1592,18 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
             staged = Path(name)
         staged_includes.append(staged.as_posix())
     staged_source = (Path("project") / resolved_source.relative_to(project_root)).as_posix()
-    args = ["-M", "-MT", "unit.o", "-std=gnu11", *options,
-            *[f"-I/tmp/{path}" for path in staged_includes],
-            *[f"-D{item}" for item in defines], "/tmp/" + staged_source]
-    discovery = cases.native_run.job(executable, args, timeout, read_only=mounts)
+    args = ["-E", "-dD", "-dI", "-MD", "-MF", "unit.d", "-MT", "unit.o", "-std=gnu11", *options,
+            *[f"-I{path}" for path in staged_includes],   # spelled as in the staged job, for __FILE__
+            *[f"-D{item}" for item in defines], staged_source]
+    with tempfile.TemporaryDirectory(prefix="native-discovery-") as directory:
+        rule = Path(directory) / "unit.d"
+        discovery = cases.native_run.job(executable, args, timeout, read_only=mounts, outputs={"unit.d": rule},
+                                         output_limits={"unit.d": cases.native_run.RESULT})
+        dependency_rule = rule.read_text() if rule.is_file() else ""
+    refuse_unfollowed_links(discovery["stdout"], mounts, staged_source, staged_includes, resolved_roots)
     if discovery["state"] != "finished" or discovery["exit"] != 0:
         raise ValueError(f"the preprocessor failed: {discovery['stderr'][:800] or discovery['state']}")
-    dependencies = make_dependencies(discovery["stdout"], Path("/tmp"))
+    dependencies = make_dependencies(dependency_rule, Path("/tmp"))
     inputs = {}
     expected = []
     for dependency in dependencies:
@@ -1541,7 +1629,7 @@ def discover_project(source: Path, includes: list[str], defines: list[str], comp
         expected.append(logical)
     records = {"discover_target": cases.native_run.process_record(identity, ["-dumpmachine"]),
                "discover": cases.native_run.process_record(discovery, args)}
-    return inputs, sorted(set(expected)), records, staged_source, staged_includes
+    return inputs, sorted(set(expected)), records, staged_source, staged_includes, discovery["stdout"]
 
 
 def scaffold_job(action: str, source: Path, includes: list[str], defines: list[str], compiler: str, machine: str, timeout: float):
@@ -1551,11 +1639,14 @@ def scaffold_job(action: str, source: Path, includes: list[str], defines: list[s
     reason = cases.native_run.unavailable(compiler, machine)
     if reason:
         raise ValueError(reason)
-    inputs, expected, discovery, staged_source, staged_includes = discover_project(source, includes, defines, compiler, machine, timeout)
+    inputs, expected, discovery, staged_source, staged_includes, tree = discover_project(source, includes, defines, compiler, machine, timeout)
     request = {"source": staged_source, "includes": staged_includes, "defines": defines,
                "compiler": Path(compiler).name, "machine": machine, "timeout": timeout,
-               "expected_project_dependencies": expected}
-    value, preprocessing = cases.native_run.adapter(action, request, inputs, timeout, machine, return_record=True)
+               "expected_project_dependencies": expected, "tree": "tree.i"}
+    with tempfile.TemporaryDirectory(prefix="native-tree-") as directory:
+        (Path(directory) / "tree.i").write_text(tree, encoding="utf-8", newline="")
+        value, preprocessing = cases.native_run.adapter(action, request, {**inputs, "tree.i": Path(directory) / "tree.i"},
+                                                        timeout, machine, return_record=True)
     if isinstance(value, dict):
         value.setdefault("jobs", {}).update(**discovery, preprocess=preprocessing)
     return value

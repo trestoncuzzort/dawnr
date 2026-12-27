@@ -12,6 +12,7 @@ sys.path.insert(0, str(HERE))
 
 import lower_verus  # noqa: E402
 import names  # noqa: E402
+import surface  # noqa: E402
 import tasks_io  # noqa: E402
 import tlib  # noqa: E402
 
@@ -66,9 +67,35 @@ def test_no_variable_keeps_a_name_from_the_lowerings_own_prefix(kernel):
 def test_the_names_the_lifter_gives_keep_their_spelling():
     for name in ("t_v", "t_v2", "t_method"):
         task = renamed("clamp", "x", name)
-        assert names.like_invented(task, task["body"], "dafny") == set()
+        assert names.clashes(task, "dafny", task["body"]) == set()
     task = renamed("clamp", "x", "t_v2")
     assert re.search(WORD.format("t_v2"), lowered(task, "dafny"))
+
+
+def test_a_reserved_word_is_not_renamed_to_a_name_the_lowering_writes():
+    """`sort` is reserved for Lean, whose text defines t_sort: the renaming itself made the two meet."""
+    task = {"t": 1, "name": "f", "params": [{"name": "sort", "type": "seq"}], "returns": [{"name": "r", "type": "seq"}],
+            "ensures": [{"op": "==", "args": [{"var": "r"}, {"op": "sort", "args": [{"var": "sort"}]}]}],
+            "requires": [], "body": [{"assign": ["r", {"op": "sort", "args": [{"var": "sort"}]}]}]}
+    text = lowered(task, "lean")
+    assert "(t_sort t_t_sort)" in text and "(t_sort t_sort)" not in text
+
+
+@pytest.mark.parametrize("kernel", sorted(set(KERNELS) - {"rocq"}))
+def test_no_renaming_of_a_reserved_word_meets_the_lowerings_own_text(kernel):
+    """Every reserved word as a parameter, and every name the lowering writes. Rocq's renaming has a prefix of its own."""
+    module = __import__(f"lower_{kernel}")
+    fold = str.lower if kernel == "spark" else str
+    made = names.helpers(kernel)
+    assert {"t_pow", "t_gcd"} <= made and not any(re.fullmatch(r"t_v\d*", n) for n in made)
+    reserved = names.KEYWORDS[kernel] | getattr(module, "RESERVED", frozenset())
+    task = json.loads(json.dumps(tasks_io.load_task(HERE / "tasks" / "clamp.t")))
+    task["params"] = [{"name": w, "type": "int"} for w in sorted(reserved | {n for n in made if n.isidentifier()})]
+    own = names.clashes(task, kernel, task["body"])
+    _, renames = names.sanitize(task, reserved, True, check_task_name=False, kernel=kernel, clash=own)
+    assert {fold(p["name"]) for p in task["params"]} >= made
+    assert not {fold(new) for new in renames.values()} & made
+    assert not {fold(p["name"]) for p in task["params"] if p["name"] not in renames} & made
 
 
 def test_a_twin_is_renamed_with_its_task():
@@ -114,3 +141,42 @@ def test_a_table_named_like_leans_name_of_a_method():
     text = lowered(task, "lean")
     params = re.search(r"theorem look_t_spec \((\w+) :", text)[1]
     assert params != "g_t" and "(g_t x)" in text, text
+
+
+SUM_OF = "t 1\ntask {}(s: seq) returns (r: int)\n  ensures r == sum(s)\n{{\n  r := sum(s);\n}}\n"
+WORDS_AND = ("t 1\ntask wanted(s: seq, x: int) returns (r: int)\n  ensures r == {0}(x) + len(s.split())\n"
+             "spec fun {0}(k0: int): int\n= k0 + 1\n{{\n  r := {0}(x) + len(s.split());\n}}\n")
+
+
+@pytest.mark.parametrize("kernel, source, name, declares", [
+    ("verus", SUM_OF, "t_sum", r"\bfn (\w+)"),                    # "the name `t_sum` is defined multiple times"
+    ("verus", SUM_OF, "main", r"\bfn (\w+)"),                     # every Verus file ends in `fn main() {}`
+    ("fstar", SUM_OF, "t_sum", r"(?m)^let (?:rec )?(\w+)"),
+    ("fstar", WORDS_AND, "is_ws", r"(?m)^let (?:rec )?(\w+)"),    # what s.split() is lowered with
+])
+def test_a_task_or_spec_function_named_like_a_definition_of_the_text_is_declared_once(kernel, source, name, declares):
+    text = lowered(surface.parse(source.format(name)), kernel)
+    found = re.findall(declares, text)
+    assert name in found and "t_" + name in found and len(found) == len(set(found)), found
+
+
+def test_the_names_a_rewrite_makes_are_not_renamed():
+    """clamp_all writes to its array, which most lowerings turn into `t_cur_a` and `t_out`: fresh names, not the task's."""
+    task = tasks_io.load_task(HERE / "tasks" / "clamp_all.t")
+    for kernel in ("dafny", "verus", "spark", "framac", "lean", "fstar"):
+        assert "t renames:" not in tlib.lower(task, kernel), kernel
+
+
+def test_a_name_that_only_differs_in_case_from_a_helper_is_kept():
+    """Dafny's `Count` clashes with a method of that name and says nothing about a variable `count`."""
+    task = surface.parse("t 1\ntask wanted(s: seq, count: int) returns (r: int)\n  ensures r == count + 1\n"
+                         "method Count(y: int) returns (z: int)\n  ensures z == y + 1\n{\n  z := y + 1;\n}\n"
+                         "{\n  var q: int := Count(count);\n  r := q;\n}\n")
+    assert names.clashes(task, "dafny") == {"Count"}
+    assert "t renames: Count -> t_Count\n" in tlib.lower(task, "dafny")
+
+
+@pytest.mark.parametrize("word", ["array1", "bv02"])
+def test_a_word_with_a_number_that_dafny_does_not_reserve_is_kept(word):
+    task = surface.parse(f"t 1\ntask wanted({word}: int) returns (r: int)\n  ensures r == {word}\n{{\n  r := {word};\n}}\n")
+    assert "t renames:" not in tlib.lower(task, "dafny")

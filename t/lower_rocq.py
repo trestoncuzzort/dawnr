@@ -13724,7 +13724,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     twin_body = body if body is not task.get("body") else None
     task, renames = t_names.sanitize(
         task, t_names.KEYWORDS["rocq"] | prefix_bad,
-        uppercase_ok=True, prefix="tn_")
+        uppercase_ok=True, prefix="tn_", kernel="rocq")
     # PREDICT T69: `buf_len` renamed is `tn_buf_len`, which still ends in `_len`. It can only capture the length
     # binder of a seq named `tn_buf`, so that one case is refused by name (hygiene: a shadowing binder would change
     # the proof's meaning silently).
@@ -13739,7 +13739,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
     witness = t_names.remap_witness(witness, renames)
-    rc = t_names.rename_comment(renames)
+    rc = t_names.rename_comment(renames, "rocq")
     # SPEC.md "Lemmas (v1)": `task_s`/`body_s` are the stripped pair every
     # certificate attempt grounds; the spec proof below keeps the lemmas
     # when this file states them. Both are the very same objects as

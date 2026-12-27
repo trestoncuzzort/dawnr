@@ -301,7 +301,8 @@ kind of label, so this is not the registered measure). 1 finding was marked usef
 findings the filter showed, 64 were marked not useful
 ([the record](../t/PREDICT-2026-12-17-taste-marks.md)). A fresh test on other people's closed pull requests was
 stopped before it scored anything: a trial rebuild of 167 merged pull requests from other months kept none, and of the
-49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct. The domain file's format, the rules, the checklist, the report and
+49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct (it builds
+such pointers since 2026-12-27; neither the trial nor the numbers above were measured again). The domain file's format, the rules, the checklist, the report and
 the sources are in [t/TASTE.md](../t/TASTE.md).
 
 ## Documents: `cite` and `extract`
@@ -434,6 +435,33 @@ program that takes an OpenAI-compatible address and key can use it as well:
 give it `http://127.0.0.1:8713/v1` and the token, and its model picker lists
 `dawnr-ask`, `dawnr-verify`, `dawnr-calc` and the rest; what you type is read
 as that kind of question and the reply is the gate's own.
+
+## Every option
+
+`dawnr help COMMAND` prints the same for one command.
+
+| command | options |
+|---|---|
+| `dawnr`, `dawnr do "TASK"` | `--read-only` reads and explains, and changes nothing. `--root DIR` lets it read another folder (repeat it). `--online` turns the web tools on. `--yes` applies proposed changes without asking |
+| `ask "QUESTION"` | `--test` an example (repeat it). `--save-python FILE`, `--save-t FILE`, `--certificate FILE` write what was shown |
+| `prove SPEC.t` | `--test`, `--save-python FILE`, `--certificate FILE` |
+| `spec "QUESTION"` | `--test`, `--save SPEC.t` |
+| `verify FILE.py` or `FILE.rs` | `--fn NAME` when the file has more than one function. `--test`. `--ask-again N`. `--edition YEAR` for Rust, 2021 if left out. `--save-python FILE`, `--save-t FILE`, `--json FILE`. `--certificate FILE` for Python only |
+| `check CERTIFICATE.json` | `--spec SPEC.t` also requires that the program keeps this specification unchanged. `--json REPORT.json` |
+| `triage SCAN_DIR` | `--project DIR`, `--domain FILE`, `--model`, `--no-model`, `--json OUT.json`. `--source FILE` names the file the scan ran on when its name is not one file under the project. `--mark ID useful` or `not-useful`, with `--why TEXT` |
+| `cite "QUESTION" FILE ...` | none |
+| `extract FILE ...` | `--field "name: description"` (repeat it), `--json OUT.json` |
+| `calc "QUESTION"`, `tools TOOLS.json "REQUEST"` | `--json OUT.json` |
+| `model connect` | `--provider`, `--name`, `--region`, `--url`, `--model`, `--api-key-env`, `--context-tokens` |
+| `model add NAME` | `--url`, `--model`, `--api-key-env`, `--context-tokens`, `--adapter openai-compatible` or `anthropic` |
+| `model use NAME`, `model test NAME` | `--role assistant`, `writer`, `reference` or `all`; `--quick` |
+| `model list`, `models NAME`, `remove NAME`, `adapters` | none |
+| `serve start`, `stop`, `status`, `api` | none |
+| `forget` | erases saved journals, jobs, triage records and marks, and run files. `--all` also removes provider settings and installed tools |
+| `ui`, `mcp`, `doctor`, `version` | none |
+
+The scan that `triage` reads is `t/native_scaffold.py`: `--project-root DIR` links callees from the project's other files, and `--sample-length N` sets how
+long the arrays and strings of the native draws may be (at most 256). [t/NATIVE-CASES.md](../t/NATIVE-CASES.md) has both, and what the verdict `disagreement` means.
 
 ## Time, provers and the sandbox
 

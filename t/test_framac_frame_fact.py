@@ -40,6 +40,7 @@ from __future__ import annotations
 import json
 import sys
 import traceback
+import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -55,6 +56,7 @@ UNIT_TESTS = []
 
 def test(fn):
     UNIT_TESTS.append(fn)
+    globals()["test_" + fn.__name__] = fn        # the name pytest collects (pytest.ini)
     return fn
 
 
@@ -66,8 +68,7 @@ def _lifted(glob_pat):
 
 
 def _skip(name):
-    print(f"{name}: SKIP (no {LIFTED} -- lifted sweep set not on this "
-          "checkout)")
+    raise unittest.SkipTest(f"{name}: no {LIFTED.relative_to(HERE)} -- lifted sweep set not on this checkout")
 
 
 # A minimal synthetic task, independent of the sweep's own out/ directory:
@@ -284,10 +285,13 @@ def exact_mode_bare_assign_is_byte_identical_to_target_capacity_bound():
 
 
 def main() -> int:
-    passed, failed = 0, 0
+    passed, failed, skipped = 0, 0, 0
     for fn in UNIT_TESTS:
         try:
             fn()
+        except unittest.SkipTest as e:
+            skipped += 1
+            print(f"SKIP {e}")
         except AssertionError as e:
             failed += 1
             print(f"{fn.__name__}: FAIL: {e}")
@@ -298,8 +302,8 @@ def main() -> int:
         else:
             passed += 1
             print(f"{fn.__name__}: pass")
-    print(f"test_framac_frame_fact: {passed} passed, {failed} failed "
-          f"of {len(UNIT_TESTS)}")
+    print(f"test_framac_frame_fact: {passed} passed, {failed} failed, "
+          f"{skipped} skipped of {len(UNIT_TESTS)}")
     return 0 if failed == 0 else 1
 
 
