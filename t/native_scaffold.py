@@ -10,6 +10,7 @@ Measured in t/PREDICT-2026-11-05-native-scaffold.md.
 
 Prior art: goto-harness in CBMC builds a harness from a signature, without a native replay. arXiv:2312.17677 accepts a drafted harness once it compiles
 natively and reaches its end. github.com/janislley/LSVerifier verifies per function with a line parser, read and not lifted.
+The sampler runs a second draft of each function with strings and arrays of up to --sample-length (native_sample.py has the reasons and the sources); the gate keeps the short one.
 INVENTED: the mapping from a parameter to an input, the length and pointer-pair heuristics, the doubt on a candidate, and the list of system functions.
 
 Objects. A parameter that is a struct, a union or a pointer to one is built in the harness from inputs of plain scalar types, so that the gate and the
@@ -1355,6 +1356,8 @@ def doubt(row: dict, witnesses: list[dict]) -> str | None:
     if sampler_failed(row):
         report = sample.get("report") or ""
         failures.append({"report": report, "memory": "AddressSanitizer" in report, "access": sample.get("access")})
+    if sampler_failed(row) and not witnesses and sample.get("reset_bytes") == 0:
+        return "the sampler could not write the program's state back between draws, so the failure may rest on state an earlier draw left"
     # A draft allocates every pointer it passes, so a null comes from somewhere it did not reach, or from a member of an object it built
     # and was told to leave NULL.
     if any("null pointer" in failure["report"] or "address 0x000000000000" in failure["report"] for failure in failures):
@@ -1381,7 +1384,7 @@ def doubt(row: dict, witnesses: list[dict]) -> str | None:
 def scan_one(entry: dict, args) -> dict:
     """The gate and the sampler on one draft. A candidate needs a witness confirmed natively, or a sanitizer report from the sampler."""
     root = Path(entry["case"])
-    row = dict(entry)
+    row = {key: value for key, value in entry.items() if key != "sample_case"}
     checked = root.parent / (root.name + "-gate")
     try:
         receipt = cases.check(root, "original", checked, args.cbmc, None, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
@@ -1394,8 +1397,15 @@ def scan_one(entry: dict, args) -> dict:
     row["witness"] = next((witness.get("arrays") or {key: value["hex"] for key, value in witness["inputs"].items()} for witness in witnesses if witness["status"] in ("memory_error", "undefined_behavior")), None)
     row["stops"] = sorted(text for text in failing if text.startswith("native.stop."))
     if args.sample:
-        result = sampler.sample(root, "original", root.parent / (root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout, checked=checked)
-        row["sample"] = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs")}
+        # The gate checks the short draft, which is all it can afford; the sampler runs the long twin of the same function, when there is one.
+        # The twin is a case of its own, prepared by the same confined job: only the short draft can reuse the bytes the gate froze.
+        long_root = Path(entry["sample_case"]) if entry.get("sample_case") else root
+        result = sampler.sample(long_root, "original", long_root.parent / (long_root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout,
+                                checked=checked if long_root == root else None)
+        if result.get("candidate_sha256") != receipt["scope"]["candidate_sha256"]:
+            result = {"status": "sampler_error", "reason": "the long draft holds another text of the function than the gate checked"}
+        row["sample"] = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs", "reset_bytes", "memory_stop")}
+        row["sample"].update({key: result[key] for key in ("reason",) if key in result})
     native_failure = bool({"memory_error", "undefined_behavior"} & set(row["witness_statuses"]))
     row["candidate"] = native_failure or sampler_failed(row)
     row["doubt"] = doubt(row, witnesses) if row["candidate"] else None
@@ -1408,6 +1418,18 @@ def scan_one(entry: dict, args) -> dict:
     return row
 
 
+def long_twin(unit: dict, name: str, root: Path, source_name: str, length: int, args) -> dict:
+    """The same function drafted again with strings and arrays of up to `length`, for the sampler: the model checker cannot afford that length, and the real code can.
+    A twin the draft refuses leaves the sampler on the short draft, and says so."""
+    try:
+        twin = draft(unit, name, root, source_name, args.machine, length, args.unwind, args.repository, args.revision)
+    except (ValueError, KeyError, IndexError, StopIteration) as error:
+        twin = {"refused": f"{type(error).__name__}: {error}"}
+    if "refused" in twin:
+        return {"sample_twin_refused": str(twin["refused"])[:200]}
+    return {"sample_case": twin["case"], "sample_length": length}
+
+
 def scan(source: Path, args) -> dict:
     unit = load_unit(source, args.include, args.define, args.compiler, args.machine)
     args.out.mkdir(parents=True, exist_ok=False)
@@ -1418,6 +1440,11 @@ def scan(source: Path, args) -> dict:
             result = draft(unit, name, args.out / name, source.name, args.machine, args.max_length, args.unwind, args.repository, args.revision)
         except (ValueError, KeyError, IndexError, StopIteration, subprocess.SubprocessError, OSError) as error:
             result = {"function": name, "refused": f"could not draft: {type(error).__name__}: {error}"[:200]}
+        if "refused" not in result:
+            result.update(gate_length=args.max_length, sample_length=args.max_length)
+            wanted = min(getattr(args, "sample_length", 0), cases.MAX_ELEMENTS)   # a caller from before this option samples the short draft
+            if args.sample and wanted > args.max_length:
+                result.update(long_twin(unit, name, args.out / f"{name}-long", source.name, wanted, args))
         (refused if "refused" in result else drafted).append(result)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda entry: scan_one(entry, args), drafted))
@@ -1453,10 +1480,13 @@ def main(argv=None) -> int:
     parser.add_argument("--memory-limit-mb", type=int, default=2048)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--sample", type=int, default=20000, help="native draws for each function; 0 for none")
+    parser.add_argument("--sample-length", type=int, default=200, help="longest array or string the native draws use, from a second draft of each function (at most %d); 0 samples the draft the model checker sees" % cases.MAX_ELEMENTS)
     parser.add_argument("--allow-system", action="store_true", help="draft a function that calls the operating system; --scan runs it natively on arbitrary values, so this is refused there")
     args = parser.parse_args(argv)
     if args.allow_system and args.scan:
         parser.error("--allow-system is for drafting one case to read, not for --scan, which runs what it drafts")
+    if not 0 <= args.sample_length <= cases.MAX_ELEMENTS:
+        parser.error(f"--sample-length is from 0 to {cases.MAX_ELEMENTS}, the longest input a case can hold")
     if bool(args.function) == args.scan:
         parser.error("give exactly one of --function and --scan")
     try:

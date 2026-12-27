@@ -126,7 +126,9 @@ python3 t/native_sample.py CASE --variant fixed --out NEW_DIR            # the r
 python3 t/native_fixture_check.py --cbmc CBMC --out NEW_DIR              # have the published cases moved?
 ```
 
-`native_sample.py` runs the same harness natively under ASan and UBSan over generated inputs, 1,000,000 by default. It uses no model, so it is the one
+`native_sample.py` runs the same harness natively under ASan and UBSan over generated inputs, 1,000,000 by default. Every draw starts from the data the program had before the first one: its writable data, up to 1 MiB, is written
+back, and `reset_bytes` says how much (`--keep-state` leaves it as each draw left it). Lengths come small about half the time and at the maximum now and then, and a string is sometimes filled with a
+literal of the code. Drawing stops, with `memory_stop` set, when the heap passes 384 MiB, which leaves the job's own 512 MiB ceiling some room. It uses no model, so it is the one
 check of `complete` that does not go through CBMC. A failure on a variant the gate calls `complete` is a disagreement between the model and the real code: find out why.
 It is a sample and proves nothing. Read `reached_the_end` first. A harness that rejects most draws has barely been run: one published case
 reaches its end on 79 draws of 1,000,000. Typed inputs help, since an `array` or `string` draws its length in range and needs no rejection.
@@ -221,6 +223,7 @@ also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
 A failure whose trace has no input the replay can carry, such as a `long double`, is neither confirmed nor ruled out: it is named in `not_replayed`.
+The gate checks strings and arrays of at most `--max-length`; the sampler runs a second draft of the same function with up to `--sample-length` (200).
 
 Plain `char` is signed, as it is on x86. Code for a machine where it is unsigned, such as Arm, is checked as x86 would read it, and an index by a plain `char` can fail here and not there.
 

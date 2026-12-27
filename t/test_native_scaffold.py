@@ -384,7 +384,7 @@ def test_a_model_is_linked_when_the_code_calls_it_and_not_when_the_file_defines_
 
 def scan_args(out, **changes):
     values = dict(include=[], define=[], compiler="gcc", machine="LP64", out=out, max_length=4, unwind=6, repository="example/synthetic", revision="synthetic", cbmc=CBMC,
-                  timeout=60, memory_limit_mb=2048, solver="cadical", jobs=2, sample=2000)
+                  timeout=60, memory_limit_mb=2048, solver="cadical", jobs=2, sample=2000, sample_length=200)
     values.update(changes)
     return argparse.Namespace(**values)
 
@@ -540,6 +540,51 @@ def test_a_failure_the_replay_cannot_carry_is_named_in_the_scan(tmp_path):
     report = scaffold.scan(source, scan_args(tmp_path / "scan"))
     assert report["functions"] == 2 and [row["function"] for row in report["refused"]] == ["kr"]
     assert report["verdicts"] == {"counterexample": 1} and not report["candidates"] and report["not_replayed"] == ["wide"]
+
+
+LONG = """#include <string.h>
+int fill(const char *s)
+{
+    char buf[100];
+    strcpy(buf, s);
+    return buf[0];
+}
+int mode(const char *s)
+{
+    volatile char buf[4];
+    buf[0] = 0;
+    if (strcmp(s, "enable") == 0) {
+        buf[5] = 1;
+    }
+    return buf[0];
+}
+int second(int a)
+{
+    static int calls;
+    volatile int t[2] = {0, 0};
+    ++calls;
+    if (calls > 1) {
+        return t[calls + 1];
+    }
+    return a;
+}
+"""
+
+@real
+@needs_gcc
+def test_a_scan_with_default_options_reports_what_only_a_long_string_or_a_known_word_or_a_fresh_state_decides(tmp_path):
+    source = tmp_path / "long.c"
+    source.write_text(LONG)
+    report = scaffold.scan(source, scan_args(tmp_path / "scan", sample=4000))
+    rows = {row["function"]: row for row in report["rows"]}
+    assert rows["fill"]["verdict"] == "complete" and rows["fill"]["candidate"]                       # no string of 4 reaches 100 bytes: the draw in the sampler does
+    assert rows["mode"]["verdict"] == "complete" and rows["mode"]["candidate"]                       # nor "enable"
+    assert not rows["second"]["candidate"] and rows["second"]["sample"]["status"] == "no_failure"   # one call cannot fail: a second call is a state the model never starts from
+    assert {row["function"] for row in report["rows"]} == {"fill", "mode", "second"}
+    assert all(row["gate_length"] == 4 and row["sample_length"] == 200 for row in report["rows"])
+    assert (tmp_path / "scan" / "fill-long" / "case.json").exists() and (tmp_path / "scan" / "fill-long-sample" / "sample.json").exists()
+    assert json.loads((tmp_path / "scan" / "fill" / "case.json").read_text())["inputs"][0]["string"]["max"] == 4
+    assert json.loads((tmp_path / "scan" / "fill-long" / "case.json").read_text())["inputs"][0]["string"]["max"] == 200
 
 
 # --- a function that takes a struct, a union or a pointer to one: the harness builds the object from scalars ---
@@ -827,6 +872,24 @@ def test_a_struct_pointer_function_with_a_real_overrun_ends_with_a_native_witnes
 
 @real
 @needs_gcc
+def test_a_sample_length_of_zero_samples_the_short_draft_as_before(tmp_path):
+    source = tmp_path / "long.c"
+    source.write_text(LONG)
+    report = scaffold.scan(source, scan_args(tmp_path / "scan", sample=4000, sample_length=0))
+    rows = {row["function"]: row for row in report["rows"]}
+    assert not rows["fill"]["candidate"] and not rows["mode"]["candidate"]
+    assert all(row["sample_length"] == 4 for row in report["rows"]) and not (tmp_path / "scan" / "fill-long").exists()
+
+
+def test_a_sample_length_beyond_what_a_case_can_hold_is_refused(tmp_path, capsys):
+    for length in ("-1", str(cases.MAX_ELEMENTS + 1)):
+        with pytest.raises(SystemExit):
+            scaffold.main([str(tmp_path / "a.c"), "--scan", "--sample-length", length, "--out", str(tmp_path / "out")])
+        assert f"--sample-length is from 0 to {cases.MAX_ELEMENTS}" in capsys.readouterr().err
+
+
+@real
+@needs_gcc
 def test_the_correct_twin_and_a_list_walk_over_built_objects_end_complete(tmp_path):
     source = tmp_path / "vec.c"
     source.write_text(SEGMENTS)
@@ -929,6 +992,23 @@ def test_a_typedef_of_a_pointer_is_a_pointer_in_a_parameter_and_in_a_member():
     assert "h.vec is left zero" in holder["guesses"], "an array typedef is not a pointer"
 
 
+def test_a_sampler_failure_with_no_reset_carries_a_doubt():
+    row = {"sample": {"status": "sanitizer_report", "report": "AddressSanitizer: heap-buffer-overflow", "access": "READ", "reset_bytes": 0}, "witness_statuses": []}
+    assert "write the program's state back" in scaffold.doubt(row, [])
+    row["sample"]["reset_bytes"] = 4096
+    assert scaffold.doubt(row, []) is None
+
+
+@real
+@needs_gcc
+def test_a_word_inside_the_function_under_test_is_kept_when_the_file_has_more_than_64_literals(tmp_path):
+    messages = ", ".join(f'"message number {i}"' for i in range(70))
+    source = tmp_path / "g.c"
+    source.write_text('#include <string.h>\nstatic const char *msgs[] = {' + messages + '};\nint mode(const char *s)\n{\n\tvolatile char buf[4];\n\tbuf[0] = 0;\n\tif (strcmp(s, "enable") == 0)\n\t\tbuf[5] = 1;\n\treturn buf[0] + (int)strlen(msgs[s[0] & 7]);\n}\n')
+    report = scaffold.scan(source, scan_args(tmp_path / "out"))
+    assert [row["function"] for row in report["candidates"]] == ["mode"]
+
+
 @needs_gcc
 def test_a_compile_that_times_out_refuses_one_function_and_not_the_scan(tmp_path, monkeypatch):
     source = tmp_path / "a.c"
@@ -945,3 +1025,16 @@ def test_a_memory_failure_with_an_empty_array_in_the_witness_carries_a_doubt():
            "sample": {"status": "sanitizer_report", "report": "AddressSanitizer: use-after-poison", "access": "WRITE", "reset_bytes": 4096}}
     text = scaffold.doubt(row, [])
     assert text and "val" in text and "empty" in text
+
+
+def test_a_long_draft_that_holds_another_text_than_the_gate_checked_is_no_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(cases, "check", lambda *args: {"verdict": "complete", "reason": "", "scope": {"candidate_sha256": "a"}})
+    seen = []
+    def sampled(root, *args, checked=None, **kwargs):
+        seen.append(checked)
+        return {"status": "no_failure", "candidate_sha256": "b" if root.name.endswith("-long") else "a"}
+    monkeypatch.setattr(scaffold.sampler, "sample", sampled)
+    entry = {"function": "f", "case": str(tmp_path / "f")}
+    assert scaffold.scan_one(entry, scan_args(tmp_path / "out"))["sample"]["status"] == "no_failure"
+    assert scaffold.scan_one({**entry, "sample_case": str(tmp_path / "f-long")}, scan_args(tmp_path / "out"))["sample"]["status"] == "sampler_error"
+    assert seen == [tmp_path / "f-gate", None], "the short draft reuses the bytes the gate froze"
