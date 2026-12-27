@@ -9,6 +9,10 @@ hold with the twin refuted. An answer all seven prove but whose tests fail is
 counted separately as **proven but wrong**. The split has never changed, so
 every number here is comparable to every earlier one.
 
+**Since 2026-12-27 the specification check judges by other rules**, so the "after the spec check" column, and every row that counts a checked
+specification, is not comparable with a count made on today's code. None was measured again
+([LIMITS](LIMITS.md#on-numbers-measured-before-27-december-2026)).
+
 ## Where locallm stands against Phi
 
 | model | whose | well formed | tests pass | **clean** | converts | after the spec check |

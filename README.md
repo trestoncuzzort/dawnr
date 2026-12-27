@@ -197,7 +197,13 @@ To check your own function, [t/NATIVE-CASES.md](t/NATIVE-CASES.md) shows how to 
 `t/native_scaffold.py` drafts one. To make a `complete` verdict independent of the SAT solver, give `--cadical` and
 `--lrat-check`: CaDiCaL writes a proof, and a small separate checker checks it.
 
-A scan of a whole C file lists each function where it found a failing input, and a maintainer would not act on all of
+A scan (`t/native_scaffold.py FILE --scan`) drafts and checks every function of a C file. On 111 files of nine open-source
+projects, measured on 2026-12-27 with commit `777b9424`, it scanned 106 files, drafted 1,547 of their 2,105 functions (73.5%) and
+reached a verdict on 594 (28.2%) ([run 52140031652](https://github.com/trestoncuzzort/dawnr/actions/runs/52140031652)).
+It listed 293 candidates, and none has been read yet, so that is not a count of bugs. The same measurement before that
+day's work, and what the figures leave out, are in [docs/LIMITS.md](docs/LIMITS.md).
+
+A scan lists each function where it found a failing input, and a maintainer would not act on all of
 them. `dawnr triage SCAN_DIR --project DIR` sorts a finished scan into the findings worth showing, the ones a person has
 to decide and the ones held back, each with its reason. A raw finding is shown only when the domain file names a real
 sender of its failing input, or a trusted sender's stated values still reach the failure (or the domain file is in error);
@@ -213,7 +219,8 @@ unsafe for this kind of label. So it is not the registered measure: 1 finding wa
 and of the 65 findings the filter showed, 64 were marked not useful
 ([the record](t/PREDICT-2026-12-17-taste-marks.md)). A fresh test on other people's pull requests
 was stopped before it scored anything: a trial rebuild of 167 merged pull requests from other months kept none, and of
-the 49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct
+the 49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct (it builds such pointers since
+2026-12-27, and the trial was not repeated)
 ([t/TASTE.md](t/TASTE.md), "The fresh test").
 
 ## GitHub Actions
