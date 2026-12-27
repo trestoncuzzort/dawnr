@@ -87,8 +87,9 @@ a reader reaching a particular paragraph. The headline is in
   - `dawnr verify` accepts a contract that was not judged on some larger
     inputs, because there the proved program itself is compared with your
     function. Inputs that comparison does not try stay untried.
-  - A contract whose clauses never end takes about 30 seconds of processor time
-    to check, and more with more clauses.
+  - A contract whose clauses never end is slow to check, since each clause is
+    tried on its own: 30 seconds of processor time with one such clause, 85
+    with three, 336 with twelve.
   - A right `requires` that longer random inputs seldom meet, such as "every
     character is a digit", can be refused. The floor that refuses it is also
     what stops a `requires` that closes off size in a form the check does not
