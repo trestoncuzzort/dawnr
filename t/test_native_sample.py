@@ -547,7 +547,7 @@ def test_a_sanitizer_runtime_linked_into_the_program_is_left_alone(tmp_path):
     if native_run.tool(["gcc", *flags], work, 60, output_names=("sample",))["exit"] != 0:
         pytest.skip("this compiler cannot link the sanitizer runtimes statically")
     run = native_run.run(work / "sample", ["300", "1", "384", "1", "mark"], 60)
-    counts = json.loads(cases.marked_lines(run["stdout"], "mark")[-1])
+    counts = sampler.closing_counts(cases.marked_lines(run["stdout"], "mark"))
     assert run["exit"] == 0 and counts["reached_the_end"] == 300 and counts["reset_bytes"] == 0
 
 
@@ -679,3 +679,31 @@ def test_the_sampler_holds_the_words_of_the_code_as_numbers_and_none_of_its_text
     _, _, parts = cases.build_unit(cases.load(root), "fixed", root)
     assert "dawnr_word_0[] = {101, 110, 97, 98, 108, 101};" in parts["sample"] and "enable" not in parts["sample"]
     assert not [line for line in parts["sample"].splitlines() if line.lstrip().startswith("#")], "it follows GCC's output, so nothing preprocesses it"
+
+
+@needs_compiler
+def test_a_function_that_prints_a_line_like_the_closing_one_is_sampled_as_any_other(tmp_path):
+    """sysstat's print_json_line_id prints {"UID": ...}; its text was once read as the sampler's own closing line."""
+    source = 'int show(int a)\n{\n\tprintf("{\\"UID\\": %d", a);\n\treturn a;\n}\n'
+    root = make_case(tmp_path / "case", source, function="show", prelude="#include <stdio.h>\n", assertions=["show.value"], harness='    __CPROVER_assert(show(a) == a, "show.value");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=500)
+    assert report["status"] == "no_failure" and report["reached_the_end"] == 500 and '{"UID": ' in (tmp_path / "out" / "sample.stdout").read_text()
+
+
+def test_a_closing_line_that_cannot_be_read_is_no_record_and_no_error():
+    whole = '{"draws": 2, "reached_the_end": 2, "rejected": 0, "failed_assertions": 0}'
+    assert sampler.closing_counts(["native-sample: reset_bytes 0", whole])["draws"] == 2
+    for said in ([], ["native-sample: reset_bytes 0"], [whole, "native-sample: died on draw 1:"], [whole[:-9]], ['{"UID": 1000'], ['{"UID": 1000}'], [whole.replace("2", '"2"')], ["{}"]):
+        assert sampler.closing_counts(said) == {}, said
+
+
+@needs_compiler
+def test_a_run_whose_closing_line_cannot_be_read_stopped_early(tmp_path, monkeypatch):
+    root = make_case(tmp_path / "case", "int same(int a)\n{\n\treturn a;\n}\n", function="same")
+    original = native_run.run
+    def cut_short(*args, **kwargs):
+        run = original(*args, **kwargs)
+        return {**run, "stdout": run["stdout"].replace('"rejected"', '"rejec')}
+    monkeypatch.setattr(native_run, "run", cut_short)
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=10)
+    assert report["status"] == "stopped_early" and "draws" not in report

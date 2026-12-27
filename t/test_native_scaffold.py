@@ -1243,6 +1243,16 @@ def test_a_memory_failure_with_an_empty_array_in_the_witness_carries_a_doubt():
     assert text and "val" in text and "empty" in text
 
 
+def test_a_sampler_error_is_the_result_of_one_function_and_not_the_end_of_the_scan(tmp_path, monkeypatch):
+    receipt = {"verdict": "complete", "reason": "every property holds", "scope": {"candidate_sha256": "a"}}
+    monkeypatch.setattr(cases, "check", lambda *args: receipt)
+    def broken(*args, **kwargs):
+        raise json.JSONDecodeError("Expecting value", '{"UID": ', 8)
+    monkeypatch.setattr(scaffold.sampler, "sample", broken)
+    row = scaffold.scan_one({"function": "f", "case": str(tmp_path / "f")}, scan_args(tmp_path / "out"))
+    assert row["verdict"] == "complete" and not row["candidate"] and row["sample"]["status"] == "sampler_error" and "Expecting value" in row["sample"]["reason"]
+
+
 def test_a_long_draft_that_holds_another_text_than_the_gate_checked_is_no_result(tmp_path, monkeypatch):
     monkeypatch.setattr(cases, "check", lambda *args: {"verdict": "complete", "reason": "", "scope": {"candidate_sha256": "a"}})
     seen = []

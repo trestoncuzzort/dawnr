@@ -1654,10 +1654,13 @@ def scan_one(entry: dict, args) -> dict:
         # The gate checks the short draft, which is all it can afford; the sampler runs the long twin of the same function, when there is one.
         # The twin is a case of its own, prepared by the same confined job: only the short draft can reuse the bytes the gate froze.
         long_root = Path(entry["sample_case"]) if entry.get("sample_case") else root
-        result = sampler.sample(long_root, "original", long_root.parent / (long_root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout,
-                                checked=checked if long_root == root else None)
-        if result.get("candidate_sha256") != receipt["scope"]["candidate_sha256"]:
-            result = {"status": "sampler_error", "reason": "the long draft holds another text of the function than the gate checked"}
+        try:
+            result = sampler.sample(long_root, "original", long_root.parent / (long_root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout,
+                                    checked=checked if long_root == root else None)
+            if result.get("candidate_sha256") != receipt["scope"]["candidate_sha256"]:
+                result = {"status": "sampler_error", "reason": "the long draft holds another text of the function than the gate checked"}
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            result = {"status": "sampler_error", "reason": str(error)[:300]}   # of this one function: the others keep their rows
         row["sample"] = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs", "reset_bytes", "memory_stop")}
         row["sample"].update({key: result[key] for key in ("no_body_draws", "no_body", "stubbed", "undefined_data", "reason") if key in result})
     native_failure = bool({"memory_error", "undefined_behavior"} & set(row["witness_statuses"]))

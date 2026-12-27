@@ -501,6 +501,16 @@ def sample_unit(case: dict, parts: dict) -> str:
             + (WORDS.replace("WORD_BYTES", word_text).replace("WORD_TABLE", table) if use_words else "") + support + body + main)
 
 
+def closing_counts(said: list[str]) -> dict:
+    """The counts on the wrapper's last marked line, or nothing when that line is missing or is not what the wrapper writes. The marker keeps
+    apart what the code under check prints, `{"UID": 0}` too; a line cut short or written over is no record either, and never an error."""
+    try:
+        counts = json.loads(said[-1]) if said and said[-1].startswith("{") else {}
+    except ValueError:
+        return {}
+    return counts if all(type(counts.get(key)) is int for key in ("draws", "reached_the_end", "rejected", "failed_assertions")) else {}
+
+
 def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: int = 1, compiler: str = "gcc", timeout: float = 600,
            checked: Path | None = None, reset: bool = True, memory_limit_mb: int = HEAP_LIMIT_MB) -> dict:
     """Draw `count` inputs and run the harness on each. With `reset`, every draw starts from the data the program had before the first one.
@@ -541,7 +551,7 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
             report.update(status=run["state"], reason=run["stderr"][:600])
         else:
             said = cases.marked_lines(run["stdout"], marker)
-            counts = json.loads(said[-1]) if said and said[-1].startswith("{") else {}
+            counts = closing_counts(said)
             report.update(counts)
             report["memory_stop"] = bool(counts.get("memory_stop"))   # False too when a sanitizer ended the run before its closing line
             prefix = "native-sample: assertion failed: "
@@ -557,7 +567,7 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
             elif report["failed_properties"] or counts.get("failed_assertions"):
                 report.update(status="failed_assertions")
             elif not counts or run["exit"] != 0:
-                report.update(status="stopped_early", reason="the program ended before its last line, or with a failing status")
+                report.update(status="stopped_early", reason="the program ended before its last line, with a failing status, or with a last line that cannot be read")
             elif counts.get("no_body_draws"):
                 # Some draw reached a function that no file of the project defines. Nothing else failed, and what the rest ran is in the counts.
                 report.update(status="reached_no_body",

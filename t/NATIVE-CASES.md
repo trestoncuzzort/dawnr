@@ -224,7 +224,7 @@ also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
 A failure whose trace has no input the replay can carry, such as a `long double`, is neither confirmed nor ruled out: it is named in `not_replayed`.
-The gate checks strings and arrays of at most `--max-length`; the sampler runs a second draft of the same function with up to `--sample-length` (200).
+The gate checks strings and arrays of at most `--max-length`; the sampler runs a second draft of the same function with up to `--sample-length` (200). An error in the sampler is the result of that one function (`sampler_error`).
 
 Plain `char` is signed, as it is on x86. Code for a machine where it is unsigned, such as Arm, is checked as x86 would read it, and an index by a plain `char` can fail here and not there.
 
