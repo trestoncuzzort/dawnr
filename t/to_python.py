@@ -42,6 +42,7 @@ Not translated (the answer keeps its `t` form only): a datatype the task does no
 """
 from __future__ import annotations
 
+import contextlib
 import inspect
 import json
 import keyword
@@ -105,7 +106,9 @@ class _Writer:
         self.f32_names = _float32_names(task)
         if self.f32_names:
             self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction", "round_sqrt"])
-        self.types = _declared_types(task)
+        # the types of the names in scope where an expression is being written, never another scope's: a spec
+        # function's parameter may share its name with a variable a comprehension binds (_scope, _own_scope)
+        self.types: dict = {}
         self.results = {f["name"]: _norm_type(f.get("result")) for f in task.get("spec_funs", [])}
         self.self_name = task["name"]
         if len(task["returns"]) == 1:                # a call of the task by itself has its result's type
@@ -168,6 +171,22 @@ class _Writer:
         float32, whose rounding it could need: refused."""
         return self._ty(e) is None and (bool(self.f32_names) or _mentions_float_name(e, self.types))
 
+    def _element(self, e: dict):
+        """The type of the elements of the sequence e, which a variable that ranges over it has; None where not read."""
+        t = self._ty(e)
+        return t[1] if isinstance(t, tuple) and t[0] == "seq" else None
+
+    @contextlib.contextmanager
+    def _scope(self, names: dict | None = None, own: bool = False):
+        """Write what is inside with `names` (name -> type) in scope too, and only them when `own` (a definition's body,
+        which sees none of the caller's names). A block's own locals go out of scope with it, as check_wf has it."""
+        outer = self.types
+        self.types = {**({} if own else outer), **(names or {})}
+        try:
+            yield
+        finally:
+            self.types = outer
+
     def _need(self, names: list[str]) -> None:
         for n in names:
             if n not in self.helpers:
@@ -189,7 +208,11 @@ class _Writer:
             arms = []
             for arm in m["arms"]:
                 binders = ", ".join(_ident(b) for b in arm.get("binders", []))
-                arms.append((arm["ctor"], f"(lambda {binders}: {self.expr(arm['body'])})(*_t_s[1:{1 + len(arm.get('binders', []))}])"))
+                fields = next((c.get("fields") or [] for d in declared.values() for c in d["ctors"]
+                               if c["name"] == arm["ctor"]), [])
+                with self._scope({b: _norm_type(f["type"]) for b, f in zip(arm.get("binders", []), fields)}):
+                    body = self.expr(arm["body"])
+                arms.append((arm["ctor"], f"(lambda {binders}: {body})(*_t_s[1:{1 + len(arm.get('binders', []))}])"))
             chain = arms[-1][1]                                     # check_wf: one arm for every constructor
             for ctor, body in reversed(arms[:-1]):
                 chain = f"({body} if _t_s[0] == {ctor!r} else {chain})"
@@ -248,14 +271,16 @@ class _Writer:
             return self.datatype_expr(e)
         if "lam" in e:
             # SPEC.md "Higher-order calls (v1)" (2026-10-06): Python's own lambda
-            return "(lambda %s: %s)" % (", ".join(_ident(v) for v in e["lam"]["vars"]), self.expr(e["lam"]["body"]))
+            with self._scope(dict.fromkeys(e["lam"]["vars"])):          # their types are not read here
+                return "(lambda %s: %s)" % (", ".join(_ident(v) for v in e["lam"]["vars"]), self.expr(e["lam"]["body"]))
         if "comp" in e:
             # SPEC.md "Comprehensions (v1)" (2026-10-06): Python's own, as a tuple
             c = e["comp"]
             v = _ident(c["var"])
             src = (f"range({self.expr(c['lo'])}, {self.expr(c['hi'])})" if "lo" in c else self.expr(c["seq"]))
-            cond = "" if c["cond"] == {"bool": True} else f" if {self.expr(c['cond'])}"
-            return f"tuple({self.expr(c['body'])} for {v} in {src}{cond})"
+            with self._scope({c["var"]: "int" if "lo" in c else self._element(c["seq"])}):
+                cond = "" if c["cond"] == {"bool": True} else f" if {self.expr(c['cond'])}"
+                return f"tuple({self.expr(c['body'])} for {v} in {src}{cond})"
         if "forall" in e or "exists" in e:
             kind = "forall" if "forall" in e else "exists"
             q = e[kind]
@@ -263,8 +288,11 @@ class _Writer:
             v = _ident(q["var"])
             if "in" in q:
                 # SPEC.md "Quantifiers over a collection": Python iterates a set or a list directly
-                return f"{fn}({self.expr(q['body'])} for {v} in {self.expr(q['in'])})"
-            return f"{fn}({self.expr(q['body'])} for {v} in range({self.expr(q['lo'])}, {self.expr(q['hi'])}))"
+                src = self.expr(q["in"])
+            else:
+                src = f"range({self.expr(q['lo'])}, {self.expr(q['hi'])})"
+            with self._scope({q["var"]: self._element(q["in"]) if "in" in q else "int"}):
+                return f"{fn}({self.expr(q['body'])} for {v} in {src})"
         if "call" in e:
             c = e["call"]
             name = c["fun"]
@@ -404,6 +432,7 @@ class _Writer:
             elif "var" in s:
                 d = s["var"]
                 out.append(f"{pad}{_ident(d['name'])} = {self.expr(d['init'])}")
+                self.types[d["name"]] = _norm_type(d["type"])
             elif "return" in s:
                 _name, e = s["return"]
                 out.append(f"{pad}return {self.expr(e)}")
@@ -412,10 +441,12 @@ class _Writer:
             elif "if" in s:
                 c = s["if"]
                 out.append(f"{pad}if {self.expr(c['cond'])}:")
-                out += self.stmts(c["then"], depth + 1) or [f"{pad}{INDENT}pass"]
+                with self._scope():
+                    out += self.stmts(c["then"], depth + 1) or [f"{pad}{INDENT}pass"]
                 if c.get("else"):
                     out.append(f"{pad}else:")
-                    out += self.stmts(c["else"], depth + 1)
+                    with self._scope():
+                        out += self.stmts(c["else"], depth + 1)
             elif "while" in s:
                 w = s["while"]
                 for inv in w.get("invariants", []):
@@ -423,7 +454,8 @@ class _Writer:
                 if w.get("decreases") is not None:
                     out.append(f"{pad}# decreases: {surface.pexpr(w['decreases'])}")
                 out.append(f"{pad}while {self.expr(w['cond'])}:")
-                out += self.stmts(w["body"], depth + 1) or [f"{pad}{INDENT}pass"]
+                with self._scope():
+                    out += self.stmts(w["body"], depth + 1) or [f"{pad}{INDENT}pass"]
             elif "par" in s:
                 # SPEC.md "Concurrency (v1)": each iteration a call on a thread pool; `par-race` gives each one its own
                 # element and its own locals, so the threads share nothing they write
@@ -433,7 +465,8 @@ class _Writer:
                 for inv in w.get("invariants", []):
                     out.append(f"{pad}# invariant: {surface.pexpr(inv)}")
                 out.append(f"{pad}def {fn}({_ident(w['var'])}):")
-                out += self.stmts(w["body"], depth + 1) or [f"{pad}{INDENT}pass"]
+                with self._scope({w["var"]: "int"}):
+                    out += self.stmts(w["body"], depth + 1) or [f"{pad}{INDENT}pass"]
                 out.append(f"{pad}_t_par({fn}, {self.expr(w['lo'])}, {self.expr(w['hi'])})")
             elif "lemma" in s:
                 continue                                        # ghost: erased at run time (SPEC.md "Lemmas (v1)")
@@ -441,13 +474,19 @@ class _Writer:
                 raise Unsupported(f"statement {list(s)[0]!r}")
         return out
 
-    def function(self, py_name: str, params: list, body: list, ret: str, depth: int = 0) -> list[str]:
+    def function(self, py_name: str, params: list, body: list, ret: dict, depth: int = 0) -> list[str]:
         pad = INDENT * depth
         ps = ", ".join(_ident(p["name"]) for p in params)
         lines = [f"{pad}def {py_name}({ps}):"]
-        lines += self.stmts(body, depth + 1)
-        lines.append(f"{pad}{INDENT}return {_ident(ret)}")
+        with self._own_scope([*params, ret]):
+            lines += self.stmts(body, depth + 1)
+        lines.append(f"{pad}{INDENT}return {_ident(ret['name'])}")
         return lines
+
+    def _own_scope(self, declared: list):
+        """The scope of a definition that declares these names (each a {"name", "type"}): the task, a method, a spec
+        function, the task's `requires`."""
+        return self._scope({p["name"]: _norm_type(p["type"]) for p in declared}, own=True)
 
 
 # ------------------------------------------------------------------ the boundary --
@@ -915,28 +954,6 @@ def _norm_type(t):
     return None
 
 
-def _declared_types(task: dict) -> dict:
-    """Every name the task declares (a parameter, a return, a local, a spec function's parameter) with its type, in the
-    shape _norm_type gives; a name declared at two different types reads as untyped."""
-    seen: dict = {}
-
-    def walk(x) -> None:
-        if isinstance(x, dict):
-            if isinstance(x.get("name"), str) and "type" in x:
-                n, t = x["name"], _norm_type(x["type"])
-                if n not in seen:
-                    seen[n] = t
-                elif seen[n] != t:
-                    seen[n] = None
-            for v in x.values():
-                walk(v)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v)
-    walk(task)
-    return seen
-
-
 def _mentions_float_name(e, types: dict) -> bool:
     """Whether an expression contains a float operation or a name the task declares as a float of either size."""
     if isinstance(e, dict):
@@ -958,14 +975,15 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
         raise Unsupported(str(e)) from None
     w = _Writer(task)
     name = _ident(fn_name or task["name"])
-    ret = task["returns"][0]["name"]
+    ret = task["returns"][0]
     core = w.function("_t_core", task["params"], task["body"], ret)
     funs: list[str] = []
     for f in task.get("spec_funs", []):
         ps = ", ".join(_ident(p["name"]) for p in f["params"])
-        funs += [f"def _t_fn_{f['name']}({ps}):", f"{INDENT}return {w.expr(f['body'])}", ""]
+        with w._own_scope(f["params"]):
+            funs += [f"def _t_fn_{f['name']}({ps}):", f"{INDENT}return {w.expr(f['body'])}", ""]
     for m in task.get("methods", []):
-        funs += w.function(f"_t_fn_{m['name']}", m["params"], m["body"], m["returns"][0]["name"]) + [""]
+        funs += w.function(f"_t_fn_{m['name']}", m["params"], m["body"], m["returns"][0]) + [""]
     ins, out = _boundary_kinds(task, tests or [])
     params = [_ident(p["name"]) for p in task["params"]]
     conv_in = []
@@ -981,7 +999,8 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
                         f"{INDENT}except TypeError:", f"{INDENT}{INDENT}raise TypeError({said!r}) from None"]
         elif kind in _IN:
             conv_in.append(f"{INDENT}{p} = " + _IN[kind].format(v=p))
-    requires = [w.expr(c) for c in task.get("requires", [])]
+    with w._own_scope(task["params"]):
+        requires = [w.expr(c) for c in task.get("requires", [])]
     if requires:                                                # then the `requires`, on the values the program will see
         said = "; ".join(surface.pexpr(c) for c in task["requires"])
         conv_in += [f"{INDENT}if not _t_requires({', '.join(params)}):",

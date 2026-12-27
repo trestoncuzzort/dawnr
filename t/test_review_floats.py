@@ -59,8 +59,11 @@ ELEMENTS = {
 }
 
 
-@pytest.mark.xfail(strict=True, reason="the hand-back computes on float32 elements in binary64 when no name is float32")
-@pytest.mark.parametrize("case", ELEMENTS.values(), ids=ELEMENTS)
+UNTYPED = pytest.mark.xfail(strict=True, reason="the hand-back computes on float32 elements in binary64 when no name is float32")
+
+
+@pytest.mark.parametrize("case", [pytest.param(c, id=k, marks=[UNTYPED] if k in ("fold", "map") else [])
+                                  for k, c in ELEMENTS.items()])
 def test_an_operation_on_float32_elements_rounds_to_binary32(case):
     agrees(*case)
 
@@ -79,7 +82,6 @@ SCOPES = {
 }
 
 
-@pytest.mark.xfail(strict=True, reason="the hand-back types a comprehension's variable by a spec function's parameter")
 @pytest.mark.parametrize("case", SCOPES.values(), ids=SCOPES)
 def test_a_bound_variable_does_not_take_the_type_of_another_scope(case):
     seq, other, body, value = case
