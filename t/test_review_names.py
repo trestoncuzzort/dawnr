@@ -111,6 +111,19 @@ def test_a_renamed_array_keeps_the_certificate_of_dafny(name):
     assert "lemma t_refutation_certificate" in tlib.lower(renamed("relu_all", "a", name), "dafny", twin_body=True)
 
 
+# ------------------------------------------------------------- the hypotheses of the Lean text --
+
+@pytest.mark.parametrize("task, old, name", [("all_nonneg", "i", "hinv1"), ("clamp", "x", "hpre"),
+                                             ("clamp_all", "a", "hfr1")])
+@fails("names.helpers does not know the names the Lean text gives its hypotheses")
+def test_a_hypothesis_of_the_lean_text_does_not_hide_a_variable(task, old, name):
+    """Lean verified each of these true contracts with the name the task gives and with `zed`, and said unproved for
+    these: `theorem clamp_t_spec (hpre : Int) ... (hpre : (lo ≤ hi))`. The same on main."""
+    text = tlib.lower(renamed(task, old, name), "lean")
+    twice = [part.split()[1] for part in re.split(r"(?m)^(?=theorem |def )", text) if part.count(f"({name} :") > 1]
+    assert twice == []
+
+
 # ------------------------------------------------------- the list of renamed names, read back by build.py --
 
 @fails("`axiom` is written `a_xiom` in the list, which is the other parameter's name")
