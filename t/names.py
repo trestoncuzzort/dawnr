@@ -708,7 +708,7 @@ def sanitize(task: dict, reserved: set[str], uppercase_ok: bool,
     bad: list = [n for n in _declared_names(task, body, check_task_name) if needs_rename(n)]
     if kernel:
         bare = {f[0] for f in _words(kernel)[2]}
-        bad += [("v", n) for k, n in (c for c in clash if isinstance(c, tuple)) if k == "v" and n not in bad]
+        bad += [("v", n) for k, n in (c for c in clash if isinstance(c, tuple)) if k == "v"]
         for d in task.get("datatypes", []):
             for k, n in {("t", d["name"]), *(("c", c["name"]) for c in d["ctors"])}:
                 if (k, n) in clash or respelled(n, kernel) != n or "{%s}" % k in bare and n.lower() in reserved_lc:
