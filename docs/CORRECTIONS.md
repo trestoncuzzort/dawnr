@@ -7,7 +7,7 @@ successful measurements is not measuring anything.
 - **A specification function named `fst` had a false contract proved, after the pass that was to rule that out (2026-12-27).**
   [#111](https://github.com/trestoncuzzort/dawnr/pull/111) gave the lowerings a list of the names they write, taken from their source. A review
   found names that are in the text and not in that list: F\* writes a pair's first part as `(fst p)`, and a task's own `fst` took its place there, so a wrong
-  `ensures` was proved. Three more spellings did the same in F\*. In Lean and Rocq such names lost right answers instead (`hpre`, `O`). The words are now read from the
+  `ensures` was proved. The same with `snd`. In Lean and Rocq such names lost right answers instead (`hpre`, `O`). The words are now read from the
   lowered texts of 1,116 tasks, with the task's names taken out, and a test reads them again. A renamed function or array also lost the certificate that refutes its
   broken twin in F\* and Dafny, and for a function whose measure breaks in Frama-C; how deep a task could nest depended on the Python that checked it; and
   the build check could hand two parameters each other's values, depending on the hash seed.
