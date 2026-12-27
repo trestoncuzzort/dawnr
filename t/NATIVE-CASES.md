@@ -64,7 +64,7 @@ pins, case, variant and reconstructed checker hash match. Changing either prepro
 changes the unit hash a published fixture check compares.
 
 The harness must preprocess identically in both configurations; checker-only text belongs in the
-trusted prelude. The harness may not contain a pragma; a trusted pragma belongs in the prelude.
+trusted prelude. The harness may not contain a pragma; a trusted pragma belongs in the prelude. (`#pragma once` and `_Pragma("once")` in a harness are not caught.)
 The harness is preprocessed in a run of its own that reads the prelude and the case's `macro` items
 and nothing else of the extracted text, so a `#define` or `#undef` inside a `function` or
 `declaration` item cannot change it. A `macro` item is the case author's choice and stays live through
