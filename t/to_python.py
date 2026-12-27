@@ -896,6 +896,23 @@ def uncarried(ty, raws: list, dts: dict | None = None, result: bool = False) -> 
     return None
 
 
+def _result_containers(ty, in_tuple: bool = False) -> tuple[str, ...]:
+    """What a caller is given at each depth of a result of type `ty` that no test writes: a list for a sequence, a tuple
+    for a pair or a longer tuple, and tuples for all that a longer one holds, as `_t_value_to_py` writes the reference.
+    The function inside holds a sequence and a pair alike as tuples, so only the type tells them apart. Unsupported where
+    the parts of a tuple want a list and a tuple at one depth: `_t_shape` writes a depth one way."""
+    if check_wf._is_seq(ty):
+        return ("tuple" if in_tuple else "list",) + _result_containers(check_wf._elem(ty), in_tuple)
+    if not isinstance(ty, dict) or not set(ty) & {"pair", "tuple"}:
+        return ()
+    (k, parts), = ty.items()
+    inner = [_result_containers(t, in_tuple or k == "tuple") for t in parts]
+    longest = max(inner, key=len)
+    if any(c != longest[:len(c)] for c in inner):
+        raise Unsupported(f"a result of type {_words(ty)}, whose parts are lists and tuples at one depth")
+    return ("tuple",) + longest
+
+
 def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None,
               doubled: list | None = None) -> tuple[str, str]:
     """(Python source, the function's name). Raises Unsupported for what it does not write. With `doubled`, a list, the
@@ -953,6 +970,8 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
         result = "tuple(''.join(chr(c) for c in x) for x in _t_result)"
     else:
         result = _OUT[out].format(v="_t_result")
+        if out in ("list", "value") and {"list", "tuple"} <= set(kinds := _result_containers(ret["type"])):
+            result = f"_t_shape(_t_result, {kinds!r})"
     spec = [surface.pexpr(c) for c in task.get("requires", [])], [surface.pexpr(c) for c in task.get("ensures", [])]
     doc = [f'{INDENT}"""The program proved in `t`, written in Python (checked against `t`, not itself proved).',
            ""]
@@ -1085,7 +1104,7 @@ def _t_value_to_py(v, kind: str, native: bool = False):
     if kind == "char":
         return chr(v)
     if kind == "set":
-        return set(v)
+        return set(_native(v) if native else v)
     if kind == "strs-tuple":
         return tuple("".join(chr(c) for c in x) for x in v)
     if kind.startswith("shape:"):
@@ -1094,7 +1113,7 @@ def _t_value_to_py(v, kind: str, native: bool = False):
         return (_t_value_to_py(v.a, "value", native), _t_value_to_py(v.b, "value", native))
     if isinstance(v, tuple):
         return [_t_value_to_py(x, "value", native) for x in v]     # an "array" too: the caller's list
-    if native and isinstance(v, (interp.MapV, interp.Tup)):
+    if native and isinstance(v, (interp.MapV, interp.Tup, frozenset)):
         return _native(v)
     return v
 
@@ -1403,6 +1422,10 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
     strict += [_strict_example(t) for t in own]
     if not asserts:
         return {"agrees": False, "inputs": 0, "why": "no input to check on"}
+    if '"real"' in json.dumps(task):
+        # a real is written as Fraction(1, 2): the name is the assertion's own, and not given to the function (each
+        # assertion runs in a copy of its names), where it would hide a hand-back that does not load it
+        strict, refusals = (["from fractions import Fraction; " + a for a in x] for x in (strict, refusals))
     r = py_sandbox.run_tests(src + _REFUSES, strict + refusals, per_test=per_test)
     ok = r.get("status") == "ran" and bool(r.get("all_pass"))
     if ok and _sizes_not_told_apart(task, fn, tests or [], strict + refusals, per_test):

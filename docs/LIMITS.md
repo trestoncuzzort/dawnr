@@ -116,6 +116,11 @@ a reader reaching a particular paragraph. The headline is in
 - t covers integers, booleans, sequences, pairs, strings as character
   sequences, loops with invariants and recursive specification functions. No
   heap, no floats, no concurrency.
+- The Python hand-back takes a set argument only when its elements are integers:
+  for a `set<float>`, `set<bool>` or any other set parameter the function raises
+  a `TypeError`, so `prove` shows no Python, though the program and its proofs
+  stand. Declare the parameter as a sequence (`s: seq<float>`), use `toset(s)`
+  in the program, and prove it again.
 
 ## On the native gate
 
