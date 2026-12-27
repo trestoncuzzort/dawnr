@@ -217,3 +217,33 @@ def test_spark_does_not_refute_a_true_task_with_a_partial_spec_function():
             result = s.verify(path)
         assert (result.outcome == s.Outcome.REFUTED) == refuted, (requires, result.outcome, result.error)
         assert result.outcome != s.Outcome.VERIFIED
+
+
+def _calls(post, params='X : Float', pre='', body="(Big_Integer'(0))", helper='A : Float'):
+    from verifiers import spark as s
+    return s._always_calls(s._active_code(
+        f"""package P with SPARK_Mode is
+   function G ({helper}) return Float;
+   function G ({helper}) return Float is ((A * A));
+   function F ({params}) return Big_Integer
+   with
+     {pre}Post => {post};
+   function F ({params}) return Big_Integer is
+     {body};
+end P;
+"""), 'G')
+
+
+def test_f_always_calls_a_function_only_where_the_text_says_so():
+    two = {'params': 'X : Float; Y : Float', 'helper': 'A : Float; B : Float'}
+    for post, more in [('(G (X) = G (X))', {}), ("(F'Result = Big_Integer'(0))\n       and then (G (X) = G (X))", {}),
+                       ('(G (Y, X) > 0.0)', two), ('True', {'body': '(To_Big (G (X)))'})]:
+        assert _calls(post, **more), (post, more)
+    for post, more in [('(G (X) = G (X))', {'pre': 'Pre => (X <= 1.0),\n     '}),            # F does not take every input
+                       ('(if (X < 1.0) then (G (X) = G (X)) else True)', {}),               # the call may not be reached
+                       ('((X > 1.0) or else (G (X) = G (X)))', {}), ('(not ((X > 1.0) and then (G (X) > 0.0)))', {}),
+                       ('(for all I in 0 .. 3 => (G (X) = G (X)))', {}),
+                       ('(G ((X / 2.0)) > 0.0)', {}), ('(G (X, X) > 0.0)', two), ('(G (Z) > 0.0)', {}),   # not on every value
+                       ('(G (X) > 0.0)', {'params': 'X : Long_Float'}), ('True', {}),
+                       ('True', {'body': "((X > 1.0) and then (G (X) > 0.0))"})]:
+        assert not _calls(post, **more), (post, more)

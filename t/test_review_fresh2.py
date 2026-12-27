@@ -118,7 +118,6 @@ def test_judging_one_result_costs_one_step_budget(monkeypatch):
 
 # ------------------------------------------------------------------------- the Python hand-back --
 
-@fails("a match arm takes its fields from the first datatype with a constructor of that name")
 def test_two_datatypes_may_share_a_constructor_name_in_a_task_with_a_float():
     # check_wf asks for distinct names within one datatype only. Translated before pull request 105, refused after it.
     source = ("datatype A = P(v: int) | N\ndatatype B = P(w: seq) | M\nt 1\n"
@@ -133,7 +132,6 @@ def test_two_datatypes_may_share_a_constructor_name_in_a_task_with_a_float():
     assert space[name]([4, 5], 0.5) == 6
 
 
-@fails("_rounding_inputs are a few tenths, whatever the `requires` admits")
 def test_the_check_does_not_agree_with_the_wrong_rounding_where_requires_excludes_the_tenths(monkeypatch):
     task = surface.parse("t 1\ntask q(x: float32) returns (r: float32)\n  requires float32(2) <= x and x <= float32(3)\n"
                          "  ensures true\n{\n  r := x * x;\n}\n")
@@ -145,7 +143,6 @@ def test_the_check_does_not_agree_with_the_wrong_rounding_where_requires_exclude
 # ------------------------------------------------------------------------------------- SPARK --
 
 @pytest.mark.skipif(not spark.GNATPROVE, reason="gnatprove is not installed")
-@fails("a counterexample in a function with no contract is set aside even when the task admits every input")
 def test_spark_refutes_a_contract_with_no_value_at_an_input_the_task_admits(tmp_path):
     # No `requires`, so x = 1e30 is an input, and x * x has no finite binary32 value there. One gnatprove run judged by
     # both rules: `refuted` before pull request 105, `unproved` after it, for "an input the task need not pass".
