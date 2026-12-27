@@ -77,3 +77,22 @@ def test_a_twin_is_renamed_with_its_task():
     assert twin != task["body"]
     text = lower_verus.lower(task, twin)
     assert "t_t_tmp0" in text and len(re.findall(r"\blet (?:mut )?t_tmp0\b", text)) == 1
+
+
+def test_a_table_named_like_leans_name_of_a_spec_function():
+    """Lean's name of the spec function g is g_s. A table parameter of that name took its place: `r = g(x)` was stated
+    as `r = g_s x`, the entry of the table, which is what this body returns."""
+    text = lowered(TABLE_LIKE_G, "lean")
+    params = re.search(r"theorem look_t_spec \((\w+) :", text)[1]
+    assert params != "g_s" and re.search(r"\(look_t \w+ p x\) = \(g_s x\)", text), text
+
+
+INT = {"int": 1}
+TABLE_LIKE_G = {
+    "t": 1, "name": "look", "returns": [{"name": "r", "type": "int"}],
+    "params": [{"name": "g_s", "type": "table"}, {"name": "p", "type": "ref"}, {"name": "x", "type": "int"}],
+    "spec_funs": [{"name": "g", "params": [{"name": "y", "type": "int"}], "result": "int",
+                   "body": {"op": "+", "args": [{"var": "y"}, INT]}}],
+    "requires": [{"op": "!=", "args": [{"var": "p"}, {"null": True}]}],
+    "ensures": [{"op": "==", "args": [{"var": "r"}, {"call": {"fun": "g", "args": [{"var": "x"}]}}]}],
+    "body": [{"assign": ["r", {"op": "+", "args": [{"var": "x"}, INT]}]}]}
