@@ -231,6 +231,8 @@ class _Writer:
                 return repr(v)
             return f"_t_tofloat({self.expr(a0)})"
         if e.get("op") == "sqrt":
+            if self._unreadable(e):
+                raise Unsupported("sqrt of a float whose size cannot be read here (SPEC.md 'Floats (v1): binary32')")
             if self._is32(e["args"][0]):
                 self._need(["round_sqrt", "F32", "_wrap", "_fmt_of", "_floor_log2", "round_fraction", "_largest"])
                 return f"_t_r32sqrt({self.expr(e['args'][0])})"
