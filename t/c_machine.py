@@ -974,6 +974,9 @@ class CParser(Parser):
             self.annotations(own)
             flags |= own
             ty = (RestrictPtr if "restrict" in own else CType)("ptr", elem=ty, const="const" in own)
+            for f in POISON:                       # a volatile or atomic pointer object, however it is spelled
+                if f in own:
+                    ty = replace(opaque(f), const=ty.const)
         return ty
 
     def parameters(self):

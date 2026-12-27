@@ -96,3 +96,14 @@ def test_may_alias_on_a_struct_the_function_does_not_use_changes_nothing():
     out = translate(*pair(source + STORES))
     live = {x["name"]: LIVE for x in out.task["params"] if x["name"].endswith("_live")}
     assert mem_run(out, p=1, q=1, **live) == (1, {1: 1}, {1: 2})
+
+
+@pytest.mark.parametrize("source", [
+    "int f(struct S *__volatile p) { SP q = p; return q->a; }",
+    "int f(SP p) { struct S *__volatile q = p; return q->a; }",
+    "int f(SP __volatile p) { SP q = p; return q->a; }",
+])
+def test_a_volatile_pointer_is_refused_in_each_spelling(source):
+    # each read of it is an access of its own, which may give another value (C11 6.7.3p7); `volatile` was refused
+    with pytest.raises(c_machine.Refused):
+        translate(*pair(NODE + r"/*@ requires \valid(p); */ " + source))
