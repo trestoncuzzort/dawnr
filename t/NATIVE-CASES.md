@@ -41,7 +41,11 @@ both retain GCC line markers and dependency output. Bytes attributed to the cand
 match between the two outputs. Candidate text may use the null directive, conditional directives,
 `#define` and `#undef`. GCC's retained include records, pragmas and line markers refuse every other
 directive by candidate origin, including include, embed, line-control, diagnostic, identification
-and assertion directives. A failed GCC audit refuses the case. A configuration-dependent candidate
+and assertion directives. A pragma that GCC runs itself (`once`, `push_macro`, `pop_macro`,
+`GCC system_header`, `GCC warning`, `GCC error`, `GCC dependency`, `GCC poison`) leaves no such
+record, so the candidate is also preprocessed with `_Pragma` defined as itself, and every operator
+that stays in that output is refused by name; no pragma is listed for this. A text with trigraphs is
+audited in both readings. A failed GCC audit refuses the case. A configuration-dependent candidate
 or checker-reserved identifier is also refused by name.
 
 `native_cbmc.py` generates the reserved-identifier inventory by scanning every byte of the pinned
