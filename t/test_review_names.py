@@ -102,6 +102,15 @@ def test_a_renamed_local_or_field_keeps_its_certificate(task, old):
     assert certificate(renamed(task, old, "val"))[1]
 
 
+@pytest.mark.parametrize("name", ["Count", "refines"])
+@fails("the witness keeps the final contents of a modified array under the array's old name")
+def test_a_renamed_array_keeps_the_certificate_of_dafny(name):
+    """Dafny refuted the twin with the array named `a`, and `Count` too on main, where it was not renamed; both names
+    read unproved now."""
+    assert "lemma t_refutation_certificate" in tlib.lower(renamed("relu_all", "a", "plain"), "dafny", twin_body=True)
+    assert "lemma t_refutation_certificate" in tlib.lower(renamed("relu_all", "a", name), "dafny", twin_body=True)
+
+
 # ------------------------------------------------------- the list of renamed names, read back by build.py --
 
 @fails("`axiom` is written `a_xiom` in the list, which is the other parameter's name")
