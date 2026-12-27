@@ -12466,7 +12466,7 @@ def lower(task: dict, body: list, witness: dict | None = None,
 def _lower(task: dict, body: list, witness: dict | None = None,
            _unit: dict | None = None) -> str:
     import tshape
-    own = t_names.like_invented(task, body, "framac")
+    own = t_names.clashes(task, "framac", body)
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import framac_lib
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
@@ -12531,8 +12531,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # `remap_witness`'s own docstring.
     twin_body = body if body is not task.get("body") else None
     if _unit is None:
-        task, renames = t_names.sanitize(task, t_names.KEYWORDS["framac"] | own,
-                                         uppercase_ok=True)
+        task, renames = t_names.sanitize(task, t_names.KEYWORDS["framac"],
+                                         uppercase_ok=True, kernel="framac", clash=own)
     else:
         renames = {}                   # the enclosing task's, already done
     # the twin body renamed under the same mapping, kept a separate
@@ -13444,7 +13444,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
                        "len_stated": (rett == "seq"
                                       and _ensures_states_len(task))}
         return fn_text
-    rc = t_names.rename_comment(renames)
+    rc = t_names.rename_comment(renames, "framac")
     return _place_mirrors(
         "\n".join(header) + ("\n" if header else "")
         + "".join(lemma_texts) + "".join(method_texts) + fn_text

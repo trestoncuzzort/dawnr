@@ -105,3 +105,6 @@ candidates per problem the model solves in Python) a reference-correct specifica
 18 problems and within 20 for 29 of 63, and the three-test gate keeps 93 candidates of which 73 are reference-correct
 (precision 0.785). Receipts: `evidence/three-decode-v5-v5s2-2026-10-22.json`, `evidence/three-decode-240-v5-v5s2-2026-10-22.json`,
 `../t/out/v5-repair-20261021/spec-ceiling.json`. The limits below are unchanged by these readings.
+
+**Note of 2026-12-27.** The specification check and the gate behind the counts on this card have changed since. The counts were not made again and
+are not comparable with one made on today's code ([LIMITS](../docs/LIMITS.md#on-numbers-measured-before-27-december-2026)).

@@ -4,6 +4,71 @@ Published claims that turned out to be wrong, and what they are now. They are
 kept here rather than quietly fixed, because a project that only reports its
 successful measurements is not measuring anything.
 
+- **The path from a model's answer to a grade paid some wrong programs in full, and failed some right ones (2026-12-27).**
+  Reviews of `spec_check.py`, `spec_gate.py` and `rl_reward.py` found these, each now with a test that failed before its fix:
+  a wrong answer the interpreter ran out of steps on was left out of the rejection rate, so a contract true of every
+  positive answer read "rejects 100%" and earned the top reward with a real Dafny proof; the same count stood in `dawnr prove`;
+  a table specification beside a program that is the same table passed the gate, because the program gave no answer on the larger inputs and
+  nothing said so; a specification false on a larger input still earned 0.75; a program wrong only between the examples was not drawn there; a stored counterexample
+  could be overwritten, or missed on replay, and the next verdict then read `agrees`; and a crash of the prover run was cached as "no proof".
+  The first repair drew inputs shaped like every example, which failed 21 right answers of the 704 stored ones that pass
+  their tests, all on MBPP 195, 316, 550 and 733, whose input is sorted. Draws now keep the order the problem states.
+  A result the interpreter ran out of steps on is now recorded as not judged, never as rejected; the gaps that leaves are in [LIMITS](LIMITS.md). `REWARD_VERSION` went from 8 to 11.
+  *Published numbers.* The counts of clean answers, the gate's precision and the reinforcement learning rewards (0.240 to 0.255) came through this
+  code and were **not measured again**; [LIMITS](LIMITS.md#on-numbers-measured-before-27-december-2026) lists them. Judged again were the 55 programs
+  that the four kept `dawnr verify` runs showed: all 55 still pass (the provers were not run again), so none of the functions shown falls away. The next entry has the one
+  model run that could be counted again.
+  Tests: `t/test_review_grading.py`, `t/test_review_fresh.py`, `t/test_fresh_grading.py`, `t/test_review_fresh2.py`
+  ([#102](https://github.com/trestoncuzzort/dawnr/pull/102), [#106](https://github.com/trestoncuzzort/dawnr/pull/106), [#110](https://github.com/trestoncuzzort/dawnr/pull/110)).
+
+- **Two specifications of the student run of 2026-10-11 were called wrong on inputs their problems rule out (2026-12-27).** On MBPP 550 (the maximum of a sorted and
+  rotated array) and 793 (the last position of an element in a sorted array) the check drew unsorted arrays, where the problem's own solution is
+  itself wrong, and held the difference against the specification. The saved verdicts say `disagrees` for both. With today's check, the same 99 answers
+  and 1,000 draws each, 36 agree and 62 disagree, where the run's record has 34 and 64; those two are the only ones that moved.
+  [The run's page](../t/PREDICT-2026-10-11-gcp-student.md) names 550 among four answers contradicted by the reference solution, and for 550 that does not hold.
+  *Published numbers.* None moved: the run still reads 5 of the clean 182 at one prover and 4 by all seven, since 793 fails its own tests and 550 is still
+  refused, now because its `requires` leaves out too many inputs. The verdict files are not edited. Verdicts on MBPP 108, 195, 225, 316, 382, 550, 733 and 793 from before this date are not comparable with
+  later ones; of these, 108, 550 and 793 are among the 182.
+
+- **A false contract could read as proved when a name in the task met a name a lowering had made up (2026-12-27).** A variable called `t_tmp0` was
+  overwritten in the text for Verus, a parameter called `k_d` emptied an obligation in the text for Frama-C, and in Lean a table called `g_s` or `g_t` met
+  a definition made for a specification function `g`. In each case that prover said `verified` for a false contract. All four are `unproved` or a timeout now.
+  A count is clean only when all seven provers agree, but a count "by at least one prover" has no such guard.
+  The C translator (`t/c_machine.py`) had faults of the same weight: it dropped `restrict` beside a typedef of a pointer, `weak` on some constants and `may_alias` on a
+  struct, read a parameter named `true` as the constant, and did not see that gcc turns a loop into a call of the file's own `strlen`. It refuses these now.
+  *Published numbers.* None moved: 7,892 tracked files, with 3,938 tasks and about 45,900 task texts inside other files, were searched for the names that
+  trigger these faults, and none has one.
+  Tests: `t/test_invented_names.py`, `t/test_review_cm1.py`, `t/test_review_cm2.py` ([#104](https://github.com/trestoncuzzort/dawnr/pull/104)).
+
+- **The Python handed back could compute 32-bit floats at the wrong size, and its own check agreed (2026-12-27).** An operation on `float32`
+  elements of a sequence or a map was done in binary64: a sum over 0.1, 0.2 and 0.7 gave 0.9999999925494194 where the proved program gives 1.0.
+  The square root of such an element gave 0.3162277683729184, which is no 32-bit value, where 0.3162277638912201 is right. An integer 16777217 came back as
+  16777216.0 when a name in another scope was a `float32`. The comparison meant to catch this drew no input that tells the two sizes apart. It draws such
+  inputs now, and says "no input told the sizes apart" where it finds none. Pairs inside a sequence came back as lists and are tuples now.
+  *Published numbers.* None rests on this: of the 156 different float tasks the repository holds or its tests build, old and new Python differ on the
+  review's own two square roots only (4,855 inputs), and over 3,670 recorded tasks 9 Python texts change, by the pairs.
+  Tests: `t/test_review_floats.py`, `t/test_review_fresh2.py` ([#105](https://github.com/trestoncuzzort/dawnr/pull/105), [#112](https://github.com/trestoncuzzort/dawnr/pull/112)).
+
+- **SPARK refuted a true contract (2026-12-27).** gnatprove reported a counterexample inside a specification function, at an input the task's `requires`
+  excludes, and the adapter read it as a refutation of the task. It reads `unproved` now, and `refuted` only where the text shows that the task passes that input.
+  *Published numbers.* The 18 recorded tasks with a specification function were run under both rules (13 of them lower to SPARK) and no verdict changed. The larger tables that hold
+  SPARK verdicts were not run again.
+  Tests: `t/test_verifiers_spark_review.py` ([#105](https://github.com/trestoncuzzort/dawnr/pull/105), [#112](https://github.com/trestoncuzzort/dawnr/pull/112)).
+
+- **The native gate said `complete` for code that then failed when it was run (2026-12-27).** CBMC and GCC can read one C text differently, and a receipt
+  stood even when the native sampler had just failed on the same unit. That is now the verdict `disagreement`, which counts as none. One cause is settled: CBMC computed
+  with an `enum` that has no negative constant in `int` where GCC uses `unsigned int` (75 of 304 probes differed for such a type, none now). Pragmas that GCC runs without leaving a record, which
+  could hide a declaration from the gate's rules, are refused by name.
+  *Published numbers.* The 12 published C cases ran whole on GitHub under these rules: 44 rows compared, none moved, no disagreement. The scan
+  figures of 2026-12-21 and earlier were not judged again. In the last benchmark's 397 stored `complete` rows, 9 have a sample of the kind that can contradict them.
+  Tests: `t/test_native_closure.py`, `t/test_native_sample.py`, `t/test_domain_gate.py` ([#107](https://github.com/trestoncuzzort/dawnr/pull/107), [#108](https://github.com/trestoncuzzort/dawnr/pull/108)).
+
+- **A reply that showed Python before its `t` program was read as not parsing (2026-12-27).** The reader took the closing fence of the Python block for an opening one and
+  handed the prose after it to the parser. It now passes over a whole block in another language.
+  *Published numbers.* Every fenced text tracked under `t/`, `release/` and `internal/` was read both ways (7,876 different ones). 52 read differently, all of them prompts in training
+  rows, none of which parses either way, and no stored model reply is among them. The published parse rates (38% and 62% of 14,130 replies) could not be counted again, because those replies are
+  not in the repository. Tests: `t/test_find_block.py` ([#74](https://github.com/trestoncuzzort/dawnr/pull/74)).
+
 - **The native gate read a hang as proved, and a limit of its model as a defect (2026-11-05).**
   A function that spun in `while (c) ;`, or called `abort`, `exit` or `_Exit`, or reached `__builtin_unreachable`, on some
   input got `complete` on an assertion that it returned, because CBMC ends those executions with no property. For a
