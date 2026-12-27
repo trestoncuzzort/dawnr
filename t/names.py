@@ -75,6 +75,8 @@ against the source even when the identifier on the page is not the one in
 t/tasks/*.json.
 """
 
+import re
+
 # --------------------------------------------------------------- KEYWORDS --
 # Generous on purpose (SPEC.md, and the ROADMAP 13.2 bar quoted above): a
 # name in here that a task never uses costs nothing, so each set below
@@ -352,6 +354,22 @@ def _declared_names(task: dict, body: list, check_task_name: bool = True) -> set
         declared |= _declared_in(task["decreases"])
     declared |= _declared_in(body)
     return declared
+
+
+def like_invented(task: dict, body: list, kernel: str) -> set[str]:
+    """The declared names of the task, or of a twin body, that start with `t_`: the prefix the lowerings give the
+    names they make up (`t_tmp0`, `t_q0`, `t_k`, `t_init`). A lowering adds these to its reserved words, so that
+    `sanitize` spells them `t_t_...`, which no lowering makes. Without it a variable `t_tmp0` was overwritten by the
+    Verus text's own, and a parameter `t_k` was captured by a binder of the Frama-C text. Call it on the task as it
+    is given: the rewrites before a lowering make up `t_` names too, already fresh in the task.
+
+    Left alone: the task's own name, which is no variable; `t_v`, `t_v2` and so on, which the lifter gives and no
+    lowering makes without looking (Dafny's `t_v<k>` is chosen against the task's names); and `t_` before a reserved
+    word of the kernel, which `sanitize` itself makes of that word, so no lowering may make it."""
+    declared = _declared_names(task, task.get("body") or [], False) | _declared_in(body or [])
+    words = {w.lower() for w in KEYWORDS[kernel]}
+    return {n for n in declared
+            if n.startswith("t_") and not re.fullmatch(r"t_v\d*", n) and n[2:].lower() not in words}
 
 
 def _rename_walk(node, mapping: dict[str, str]):

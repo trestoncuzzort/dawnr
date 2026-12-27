@@ -7193,6 +7193,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    own = t_names.like_invented(task, body, "spark")
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
     from return_flow import require_assigned_return
@@ -7241,7 +7242,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # rename, which is every previously-committed task.
     orig_task, orig_body = task, body
     twin_body = body if body is not task.get("body") else None
-    task, renames = t_names.sanitize(task, t_names.KEYWORDS["spark"] | RESERVED,
+    task, renames = t_names.sanitize(task, t_names.KEYWORDS["spark"] | RESERVED | own,
                                      uppercase_ok=True, check_task_name=False)
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
