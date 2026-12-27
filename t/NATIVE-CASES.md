@@ -78,26 +78,34 @@ shown to mean the same to both, and may not reach the gate's own names. The prel
 trusted and are not held to this. The gate reads GCC's preprocessed tokens of the extracted text and
 refuses, by name:
 
-- any form that GCC's `-Wpedantic`, `-Wpointer-arith` or `-Wvla` reports in those lines: statement
-  expressions, nested functions, computed `goto`, case ranges, zero-length and variable-length arrays,
-  `?:` with no middle, `sizeof` of a function, and the other extensions of ISO C11;
-- assembler in any spelling, including an `asm` label; `__extension__`; `_Generic`, `_Noreturn`,
+- any form that GCC's `-Wpedantic`, `-Wpointer-arith` or `-Wvla` reports in those lines: nested functions,
+  computed `goto`, case ranges, zero-length and variable-length arrays, `?:` with no middle, `sizeof` of a
+  function, and the other extensions of ISO C11. A statement expression, as in a `MIN` macro, is the one exception,
+  and what stands in it is judged as any other text;
+- assembler in any spelling, including an `asm` label; `__extension__`, except before a statement expression; `_Generic`, `_Noreturn`,
   `_Complex`, `__int128`, the `_Float` types, `__auto_type`, `__label__` and `__thread`;
 - any attribute but `unused`, `maybe_unused`, `noinline`, `always_inline`, `fallthrough`, `cold`, `hot`,
   `warn_unused_result`, `nodiscard`, `deprecated` and `format`. `const`, `pure`, `noreturn` and `nonnull`
   change what GCC does, or what is undefined, without CBMC knowing;
 - any builtin but the bit counts (not parity), `bswap`, `expect`, `offsetof`, the `va_` family, `isnan`,
   `isinf`, `isnormal`, `signbit`, `fpclassify`, `huge_val`, `inf`, `nan`, `fabs`, and the three stops. The
-  `overflow` builtins are refused: CBMC gives another answer for an unsigned result of signed arguments;
+  `overflow` builtins are refused: CBMC gives another answer when the result's type cannot hold every value of both arguments;
 - a reserved identifier (`__x` or `_X`) that the prelude's preprocessed text does not hold;
 - the gate's own names: `dawnr_`, the sanitizer prefixes, and `main` unless an item has that name;
 - a definition of a stop function, of a function the replay wrapper calls, or of a function that is not
   one of the case's items;
 - a `u`, `U` or `u8` literal, a wide literal that is not plain ASCII, an escape that is not ISO C, and a
   decimal number too large for `long long`;
-- an `enum` type (GCC and CBMC give it different signedness; `enum { ... };` for constants is allowed), a
-  bit-field wider than 32, and `sizeof` or `typeof` of a conditional expression;
+- a bit-field wider than 32, and `sizeof` or `typeof` of a conditional expression;
 - text that does not end at the end of a declaration.
+
+An `enum` type is allowed, in the extracted text and in the prelude, and settled. GCC makes one with no negative constant
+`unsigned int`; CBMC stores it so and then computes in `int`, so `<`, `/`, `%`, `>>`, `-` and an index can differ. The gate has GCC
+compile the unit again with every enum type signed. When the code is the same, no operation reads the sign and the unit stays as it
+is. Otherwise CBMC gets the unsigned type written out, after GCC has given the same code for that text; the native side
+keeps the `enum`, and the receipt's `transformations` say so. When one file of a linked case needs that, every file gets it, since CBMC
+stops at an object whose type differs between two files. Refused: a unit that needs an enum with a constant that is no `int`, which CBMC cuts,
+one the check cannot settle, and `--enum-range-check` with a type that was written out.
 
 This does not make the two tools agree. Both of these are ISO C and are still accepted: the order in
 which the parts of an expression are evaluated, which C leaves open and the two tools choose differently;
@@ -227,6 +235,9 @@ operating system by name. `--allow-system` drafts one such case for inspection. 
 also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
+A row whose receipt says `complete` and whose same unit fails natively has the verdict `disagreement`, which counts as none: the row keeps the receipt's word in `checker_verdict` and the sampler's result in `sample`, and `disagreements` names the function.
+What contradicts a `complete`: a failed assertion, a sanitizer report, a run that does not end in its time, and a program that ends inside a draw, unless the case allows that stop. What does not, because the unit was only not sampled: it did not compile, a stub was reached, no draw reached the end,
+memory or output ran out, or the closing line is missing after status 0. When only the long draft fails, the short one is sampled too (`sample_short`), and `complete` stays if that is clean: the failure lies past the bound the receipt states. `native_fixture_check.py --sample` follows the same rule, and so does the domain gate, which holds nothing on a disagreement.
 A failure whose trace has no input the replay can carry, such as a `long double`, is neither confirmed nor ruled out: it is named in `not_replayed`.
 The gate checks strings and arrays of at most `--max-length`; the sampler runs a second draft of the same function with up to `--sample-length` (200). An error in the sampler is the result of that one function (`sampler_error`).
 

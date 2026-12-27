@@ -720,3 +720,23 @@ def test_draws_counts_the_draws_that_were_made_and_not_the_number_asked_for(tmp_
     assert report["draws"] == report["reached_the_end"] + report["rejected"]
     whole = sampler.sample(root, "fixed", tmp_path / "whole", count=100)
     assert whole["memory_stop"] is False and whole["draws"] == whole["reached_the_end"] == 100
+
+
+def test_what_contradicts_a_complete_receipt_and_what_was_only_not_sampled():
+    against = sampler.against_complete
+    assert "off.value" in against({"status": "failed_assertions", "failed_properties": ["off.value"]})
+    assert "overflow" in against({"status": "sanitizer_report", "report": "runtime error: signed integer overflow"})
+    assert "did not end" in against({"status": "timeout"})
+    assert "did not end" in against({"status": "resource_limit", "jobs": {"execute": {"limit_exhausted": "cpu_time"}}})
+    assert "ended before" in against({"status": "stopped_early", "exit": 0, "first_inputs": ["6: x=7"]})
+    assert "status 132" in against({"status": "stopped_early", "exit": 132, "first_inputs": []})
+    for report in ({"status": "no_failure"}, {"status": "not_compiled"}, {"status": "sampler_error"}, {"status": "sandbox_error"}, {"status": "output_limit"}, {"status": "reached_no_body"},
+                   {"status": "nothing_reached_the_end"}, {"status": "resource_limit", "jobs": {"execute": {"limit_exhausted": "memory"}}}, {"status": "stopped_early", "exit": 0, "first_inputs": []}):
+        assert against(report) is None, report
+
+
+def test_a_stop_the_case_allows_is_no_contradiction():
+    aborted, stopped = {"status": "sanitizer_report", "report": "ERROR: AddressSanitizer: ABRT on unknown address"}, {"status": "stopped_early", "exit": 0, "first_inputs": ["6: x=7"]}
+    assert sampler.against_complete(aborted) and sampler.against_complete(aborted, ["exit"]) and sampler.against_complete(aborted, ["abort"]) is None
+    assert sampler.against_complete(stopped) and sampler.against_complete(stopped, ["exit"]) is None
+    assert sampler.against_complete({"status": "sanitizer_report", "report": "ERROR: AddressSanitizer: SEGV"}, ["abort"])

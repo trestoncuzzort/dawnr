@@ -1858,3 +1858,15 @@ def test_a_case_whose_files_define_a_name_twice_is_never_complete(tmp_path, name
 def test_a_case_whose_files_keep_their_names_apart_is_complete(tmp_path, name):
     receipt = cases.check(outer_case(tmp_path / "case", *APART[name]), "original", tmp_path / "out", cbmc=CBMC)
     assert receipt["verdict"] == "complete", receipt["reason"]
+
+
+def test_a_fixture_whose_fix_fails_natively_has_no_verdict():
+    rows = [{"variant": "original", "verdict": "counterexample"}, {"variant": "fixed", "verdict": "complete"}, {"variant": "vacuous", "verdict": "vacuous"}, {"variant": "fixed", "verdict": "incomplete"}]
+    entry = {"case": "one", "ok": True, "rows": [dict(row) for row in rows]}
+    fixture_check.settle(entry, {"status": "no_failure", "draws": 10})
+    assert entry["ok"] and entry["rows"] == rows and "disagreement" not in entry and entry["sample"]["draws"] == 10
+    fixture_check.settle(entry, {"status": "not_compiled"})
+    assert entry["rows"] == rows and "disagreement" not in entry
+    fixture_check.settle(entry, {"status": "failed_assertions", "failed_properties": ["one.value"]})
+    assert [row["verdict"] for row in entry["rows"]] == ["counterexample", "disagreement", "vacuous", "incomplete"]
+    assert entry["rows"][1]["checker_verdict"] == "complete" and "one.value" in entry["disagreement"] and not entry["ok"]
