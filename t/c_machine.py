@@ -440,6 +440,7 @@ FLOAT_ENVIRONMENT = {"fesetround", "fegetround", "fesetenv", "fegetenv", "fehold
                      "fexcept_t", "feclearexcept", "feraiseexcept", "fetestexcept", "fegetexceptflag",
                      "fesetexceptflag", "feenableexcept", "fedisableexcept", "_mm_setcsr", "__builtin_ia32_ldmxcsr",
                      "__builtin_set_flt_rounds"}
+NARROWED = "implementation-defined: a conversion to a narrower signed type reduces modulo 2^width (GCC)"
 FLOAT_NOTE = "floating point: the result holds for round to nearest and a build with the same options and no " \
              "fused operations; a range that requires gives a float is read as excluding NaN"
 
@@ -585,6 +586,7 @@ class Record:
     union: bool
     members: list = None
     bad: str = None
+    may_alias: bool = False    # its objects may be those of any other type, for this tag or a typedef name of it
 
 
 FOLD = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "&": int.__and__, "|": int.__or__, "^": int.__xor__}
@@ -653,6 +655,15 @@ class CParser(Parser):
             or t.text in ("struct", "union", "enum") or t.text in self.typedefs \
             or OTHER_FLOATS.fullmatch(t.text) is not None or self.logic_mode and t.text in ("integer", "boolean", "real")
 
+    def attribute(self, flags: set) -> None:
+        """Past the parentheses of an attribute whose word was read. may_alias is kept: it changes which objects are
+        apart, and not only this declaration."""
+        first = self.i
+        if self.is_("("):
+            self.group()
+        if any(t.text in ("may_alias", "__may_alias__") for t in self.toks[first:self.i]):
+            flags.add("may-alias")
+
     def group(self) -> None:
         """Past one balanced (), [] or {}."""
         depth = 0
@@ -670,8 +681,7 @@ class CParser(Parser):
             word = self.next().text
             if word in ANNOTATING:
                 flags.add(ANNOTATING[word])
-                if self.is_("("):
-                    self.group()
+                self.attribute(flags)
             elif QUALIFIERS[word]:
                 flags.add(QUALIFIERS[word])
 
@@ -695,8 +705,7 @@ class CParser(Parser):
                 while self.peek().text in ANNOTATING:
                     self.next()
                     flags.add("type-attribute")
-                    if self.is_("("):
-                        self.group()
+                    self.attribute(flags)
                 name = self.next().text if self.peek().kind == "id" else ""
                 if t.text == "enum":
                     named = self.enum_type(name, flags, t)
@@ -718,11 +727,19 @@ class CParser(Parser):
         if "const" in flags:
             # on a pointer this is the pointer object's own const; the const of what it points to is on its elem
             named = replace(named, const=True)
+        if "restrict" in flags and named.kind == "ptr":       # `SP restrict p`, SP a typedef name of a pointer
+            named = RestrictPtr(**vars(named))
         if named.kind == "struct":
             if flags & {"attribute", "type-attribute"}:
                 flags.add("unnamed-attribute")        # refused where the struct is an unnamed member
             flags.discard("attribute")
+            self.aliasing(named, flags)
         return named, flags
+
+    def aliasing(self, ty: CType, flags: set) -> None:
+        """Marks the struct that an attribute lets overlap any other object."""
+        if ty.kind == "struct" and "may-alias" in flags:
+            self.tags[ty.name].may_alias = True
 
     def record(self, union: bool, name: str) -> CType:
         """The type of `struct name` or `union name`, reading its members when they follow."""
@@ -958,6 +975,9 @@ class CParser(Parser):
             self.annotations(own)
             flags |= own
             ty = (RestrictPtr if "restrict" in own else CType)("ptr", elem=ty, const="const" in own)
+            for f in POISON:                       # a volatile or atomic pointer object, however it is spelled
+                if f in own:
+                    ty = replace(opaque(f), const=ty.const)
         return ty
 
     def parameters(self):
@@ -1351,6 +1371,7 @@ class CProgram(Program):
                 derived, array = True, array or p.is_("[")
                 p.next() if p.is_(")") else p.group()
             p.annotations(more)
+            p.aliasing(ty, more)
             if derived:
                 # an array typedef may hold structs by value, which the memory form must know (Memory.held)
                 ty = opaque("function-or-array-typedef")
@@ -1401,6 +1422,21 @@ class CProgram(Program):
             self.globals[name] = (ty, array, size, init)
         elif not array:
             self.data[name] = ty
+
+    def weakened(self, name: str) -> bool:
+        """Whether some declaration in the file may make `name` a weak symbol, one the reader skips or one inside a
+        function's body too. The head of a function definition is a declaration of its own: a weak function that only
+        reads `name` in its body says nothing about it."""
+        for item in self.items:
+            if isinstance(item, Tok) or not any(t.text in WEAK for t in item):
+                continue
+            code = [t for t in item if t.kind != "annot"]
+            body = next((i for i, t in enumerate(code) if i and t.text == "{" and code[i - 1].text == ")"), len(code))
+            if not any(t.text in WEAK for t in code[body:]):
+                code = code[:body]
+            if any(t.kind == "id" and t.text == name for t in code):
+                return True
+        return False
 
     def has_body(self, name: str) -> bool:
         return any(d.parts[4] is not None for d in self.found.get(name, []))
@@ -2238,12 +2274,29 @@ UNREPORTED_NAMES = frozenset({
     "strnlen",     # computed in place from a constant string or bound
     "strlcpy",     # computed in place from a constant string
 })
+# Library functions a compiler may call where the C names none: gcc for a loop that copies, clears or counts
+# (-ftree-loop-distribute-patterns), clang 18 also for adjacent stores with no loop. The call reaches the
+# file's own function of that name, a `static` one too.
+IMPLIED_CALLS = ("bcmp", "memcmp", "memcpy", "memmove", "memset", "strlen", "wcslen")
+
+
+def may_imply_call(x) -> bool:
+    """Whether C statements hold a loop or reach an object in memory, which a compiler may turn into such a call."""
+    if isinstance(x, tuple) and x and x[0] in ("while", "for", "do"):
+        return True
+    if isinstance(x, E):
+        return x.k in ("member", "index") or x.k == "un" and x.a[0] == "*" or any(may_imply_call(y) for y in x.a)
+    return isinstance(x, (list, tuple)) and any(may_imply_call(y) for y in x)
+
+
 # No generated name may hold one of these words.
 BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
 # The names of the methods for C's operations (tag and operation) and for a path that never returns.
 OPERATION_METHODS = re.compile(r"[iu](32|64)_(add|sub|mul|div|rem|neg|shl)|unreachable|mem_(read|write)")
 # Attributes that give one object a second name.
 ALIASES = {"alias", "__alias__", "weakref", "__weakref__"}
+# The attribute that lets another file's definition replace this one.
+WEAK = {"weak", "__weak__"}
 # Where today's form stops at one of these, the memory form's refusal says more. valid-shape is the one for a
 # pointer to a struct named in \valid, \valid_read or \separated: today's form has no table for it.
 POINTER_REASONS = {"pointer", "pointer-field-deref", "pointer-comparison", "pointer-value", "pointer-type", "struct",
@@ -2267,6 +2320,7 @@ class Unit:
         self.named: set = set()               # method names
         self.stack: list = []                 # the functions whose callees are being translated
         self.done: dict = {}                  # function name -> Callee
+        self.c_bodies: list = []              # the C statements of the function and of its callees
         self.literals: set = set()            # (floating constant of the code, its value in hexadecimal)
         # the memory form: (struct tag, place of the field) -> (table name, t type, type); place () is `tag_live`
         self.tables: dict = {}
@@ -2363,6 +2417,7 @@ class Machine:
         self.writes: set = set()              # t names of the C variables assigned
         self.inner = unit is not None         # translating a callee, into methods
         self.unit = unit or Unit(prog, knows, enum_ask)
+        self.unit.c_bodies.append(self.func.body)
         # the top-level item of the definition: a callee must be declared before it
         self.at = next(d.item for d in prog.found.get(self.fname, []) if d.parts[4] is not None)
         self.cnames = self.unit.cnames | {p for _, p in self.func.params}
@@ -2517,7 +2572,7 @@ class Machine:
         out = convert_expr(x, src, dst)
         if out is not x and dst.signed and dst != BOOL and high(src) > high(dst):
             self.site("implementation-defined-conversion", e, "")
-            self.note("implementation-defined: a conversion to a narrower signed type reduces modulo 2^width (GCC)")
+            self.note(NARROWED)
         return out
 
     # -- struct fields
@@ -2973,6 +3028,8 @@ class Machine:
             self.refuse(entry, name)
         if entry is None:
             self.refuse("global" if name in self.prog.globals else "unknown-name", name)
+        if self.prog.weakened(name):
+            self.refuse("attribute", f"weak: another definition of {name} may be the one linked")
         ctype, array, size, init = entry
         t = self.itype(ctype, name)
         if isinstance(t, FT):
@@ -2986,8 +3043,7 @@ class Machine:
             return t, rounded(t, self.const_value(init)[0])        # an integer is negated in its own type
 
         def value(x):
-            v, vt = self.const_value(x)
-            return convert_expr(I(v), vt, t)["int"]
+            return self.narrowed(*self.const_value(x), t)
         if not array:
             return t, value(init)
         values = [value(x) for x in init]
@@ -2997,6 +3053,13 @@ class Machine:
                 self.refuse("global-initializer", f"{name}[{n}]")
             values += [0] * (n - len(values))
         return t, values
+
+    def narrowed(self, v: int, src: IT, dst: IT) -> int:
+        """The constant v of type src converted to dst, with the note the same conversion has in code."""
+        out = convert_expr(I(v), src, dst)["int"]
+        if dst.signed and dst != BOOL and out != v:
+            self.note(NARROWED)
+        return out
 
     def const_value(self, e: E):
         return constant_value(e, lambda: self.refuse("global-initializer", ctext(e)), self.prog.enum_named)
@@ -3534,7 +3597,7 @@ class Machine:
                     cv, ct = self.const_value(x)
                 except Refused:
                     self.refuse("switch-label", f"case {ctext(x)} is not a constant")
-                cv = convert_expr(I(cv), ct, pt)["int"]       # the label has the controlling value's promoted type
+                cv = self.narrowed(cv, ct, pt)                # the label has the controlling value's promoted type
                 if cv in seen:
                     self.refuse("switch-duplicate-case", f"case {cv}")
                 seen.add(cv)
@@ -3732,6 +3795,10 @@ class Machine:
             word = "true" if a[0] else "false"
             if word in self.prog.poison:              # the file gives the word a value of its own
                 raise self.prog.poison[word]
+            # an ordinary name before C23, so a parameter or a local of that name is what it means (C11 6.2.1p4); the
+            # contract may stand on a prototype, whose parameters have names of their own
+            if word in self.local_names or any(word == p for d in self.prog.declarations for _, p in d.params or []):
+                self.refuse("contract-names", f"{word} is a constant here and a variable of the function")
             return {"bool": a[0]}
         if k == "var":
             name = a[0]
@@ -4089,6 +4156,8 @@ class Machine:
             self.refuse("logic-function", name)
         if any(self.floating(x, "ensures") for x in args):
             self.refuse("logic-function", f"{name} is over integers and is given a float")
+        if any(p in ("true", "false") for _, p in d.params):       # its body would read the constant
+            self.refuse("contract-names", f"{name} has a parameter named like a constant")
         calls = []
         walk(d.body, lambda x: calls.append(x.a[0]) if x.k == "call" else None)
         if calls:
@@ -4640,8 +4709,13 @@ class Memory(Machine):
         two sharing a union, is such a way when both have tables. A union that is not fully read, or whose members
         may hold one of the tables more than once or at a place not read, is refused too. The other ways are refused
         where they appear: a cast between pointers, a scalar pointer, a file-scope variable and the address of
-        anything."""
+        anything. That two struct types are apart is C's own rule for the types an object is accessed by (C11 6.5p7),
+        so a struct with the attribute may_alias, or one that holds such a struct, may have the only tables."""
         kinds = {tag_ for tag_, _ in self.unit.tables}
+        if len(kinds) > 1:
+            for tag_ in sorted(kinds.union(*(self.held(k)[0] for k in kinds))):
+                if tag_ in self.prog.tags and self.prog.tags[tag_].may_alias:
+                    self.refuse("attribute", f"may_alias: a struct {tag_} may be the same object as another struct")
         if kinds and self.prog.unread_unions > 0:
             self.refuse("union", f"{self.prog.unread_unions} union body in this file is not read as a record")
         for tag_, record in self.prog.tags.items():
@@ -5064,7 +5138,9 @@ class Memory(Machine):
         if keys:
             self.note("memory: a field f of struct S is the table S_f, and S_live is 1 for a writable object; "
                       "nothing but this function writes these objects while it runs; assumed: two pointers to one "
-                      "struct type are to the same object or to objects that do not overlap, pointers that are "
+                      "struct type are to the same object or to objects that do not overlap, "
+                      + ("objects of two struct types do not overlap, "
+                         if len({tag_ for tag_, _ in self.unit.tables}) > 1 else "") + "pointers that are "
                       "compared are null or point to objects that exist, and a field's stored bytes are a value of "
                       "its type")
         type_ = ttype(self.ret or INT)
@@ -5238,6 +5314,10 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
         # after the function's own checks, so their reasons stand; a function that translates is checked here
         mentions(prog.items, function, prog.typedefs, [d.toks for d in prog.declarations])
         own = [d.parts[3] for name in (function, *machine.unit.done) for d in prog.found[name]]
+        for name in IMPLIED_CALLS:
+            if prog.has_body(name) and may_imply_call(machine.unit.c_bodies):
+                raise Refused("builtin-name", f"the compiler may call {name} for a loop or for memory accesses, and "
+                                              "the file defines it")
         for name in machine.unit.done:
             try:
                 mentions(prog.items, name, prog.typedefs, own)

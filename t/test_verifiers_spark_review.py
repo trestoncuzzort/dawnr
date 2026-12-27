@@ -152,3 +152,68 @@ def test_sparklib_second_in_with_clause():
         return SimpleNamespace(returncode=0, stdout='', stderr='')
     with patch.object(s, 'run_tree', side_effect=fake_run):
         s._run(source, 'p.ads', 100, warnings=False)
+
+
+# A counterexample in a spec function's body is one for an input of the parameter types, which the task may never pass:
+# t gives a spec function no `requires`, so SPARK checks it under its default precondition, True.
+SQ = """package P with SPARK_Mode is
+   function Sq (A : Float; B : Float) return Float;
+   function Sq (A : Float; B : Float) return Float is ((A * B));
+   function T_Help (A : Float) return Float is ((A * A)) with Pre => (abs (A) <= 1.0);
+   function F (X : Float) return Float is ((X * X));
+end P;
+"""
+
+
+def _verdict_with_a_countermodel_in(*owners):
+    import json
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from verifiers import spark as s
+    names = ('F', 'Sq', 'T_Help')
+    check = {'rule': 'VC_FP_OVERFLOW_CHECK', 'severity': 'high', 'file': 'p.ads', 'line': 3,
+             'unproved_status': {'status': 'gave_up'}, 'cntexmp': {}}
+    data = {'entities': {str(i): {'name': 'P.' + n, 'sloc': [{'file': 'p.ads'}]} for i, n in enumerate(names)},
+            'spark': {str(i): 'all' for i in range(len(names))},
+            'proof': [{'entity': 0, 'rule': 'VC_POSTCONDITION', 'severity': 'info', 'file': 'p.ads', 'line': 5}]
+            + [{**check, 'entity': names.index(o)} for o in owners]}
+    with TemporaryDirectory() as td:
+        work = Path(td)
+        (work / 'gnatprove').mkdir()
+        (work / 'p.ads').write_text(SQ)
+        (work / 'gnatprove' / 'p.spark').write_text(json.dumps(data))
+        audit, why = s._read_audit(work)
+    assert audit is not None, why
+    return s._classify_audit(audit)
+
+
+def test_a_countermodel_in_a_function_with_no_contract_does_not_refute_the_task():
+    from verifiers import spark as s
+    outcome, why = _verdict_with_a_countermodel_in('Sq')
+    assert outcome == s.Outcome.UNPROVED and 'no contract' in why
+
+
+def test_a_countermodel_in_the_task_or_in_a_function_with_a_contract_still_refutes():
+    from verifiers import spark as s
+    for owners in (('F',), ('T_Help',), ('Sq', 'F')):
+        assert _verdict_with_a_countermodel_in(*owners)[0] == s.Outcome.REFUTED, owners
+
+
+def test_spark_does_not_refute_a_true_task_with_a_partial_spec_function():
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    import pytest
+    import surface
+    import tlib
+    from verifiers import spark as s
+    if not s.GNATPROVE:
+        pytest.skip('gnatprove is not installed')
+    source = ('t 1\ntask f(x: float32) returns (r: float32)\n{}  ensures r == sq(x)\n'
+              'spec fun sq(a: float32): float32 = a * a\n{{\n  r := x * x;\n}}\n')
+    for requires, refuted in (('  requires abs(x) <= float32(1000)\n', False), ('', True)):
+        with TemporaryDirectory() as td:
+            path = Path(td) / 'f.ads'
+            path.write_text(tlib.lower(surface.parse(source.format(requires)), 'spark'))
+            result = s.verify(path)
+        assert (result.outcome == s.Outcome.REFUTED) == refuted, (requires, result.outcome, result.error)
+        assert result.outcome != s.Outcome.VERIFIED

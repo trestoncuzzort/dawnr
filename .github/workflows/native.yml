@@ -37,7 +37,9 @@ permissions:
 jobs:
   real-tool:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Measured 2026-12-27: the controls take about 19 minutes (1,058 tests) and the published cases about 26, of
+    # which open62541 alone takes nearly 10. At 45 the job was cancelled in the last long case.
+    timeout-minutes: 75
     steps:
       - name: check out the repository
         uses: actions/checkout@v4

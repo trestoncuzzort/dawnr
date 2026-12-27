@@ -155,19 +155,23 @@ def keep_witnesses(old: dict, new: dict) -> dict:
     A `disagrees` verdict carries an input at which the specification is false of the
     problem's own answer: a counterexample, and it does not expire because a later check drew
     other inputs. EvalPlus grows a problem's tests and never drops one (gen/mut_gen.py appends
-    to the seed pool). So where `new` reads `agrees` and `old` held a disagreement for the SAME
-    task contents (task_sha256), the old verdict stands, marked as kept. Everything else is
-    `new`'s."""
+    to the seed pool). So where `new` reads `agrees`, or could not check the task, and `old` held
+    a disagreement for the SAME task contents (task_sha256), the old verdict stands, marked as
+    kept. Everything else is `new`'s."""
     out = dict(new)
     for key, n in new.items():
         o = old.get(key) or {}
-        if (n.get("status") != "agrees" or o.get("reference_tests") != "pass"
-                or not o.get("reference_input") or o["reference_input"] != n.get("reference_input")
+        checked = n.get("status") == "agrees"
+        # a run that never reached the reference (the wrong pool) names none, and says nothing against the old verdict
+        same_reference = o.get("reference_input") == n.get("reference_input") or not (checked or n.get("reference_input"))
+        if (n.get("status") == "disagrees" or o.get("reference_tests") != "pass"
+                or not o.get("reference_input") or not same_reference
                 or not o.get("task_sha256") or o["task_sha256"] != n.get("task_sha256")):
             continue
-        if o.get("status") == "disagrees":
+        larger = (o.get("larger") or {}).get("status") == "disagrees"
+        if o.get("status") == "disagrees" or (larger and not checked):
             out[key] = dict(o, kept_from_an_earlier_check=True)
-        elif (o.get("larger") or {}).get("status") == "disagrees":
+        elif larger:
             out[key] = dict(n, larger=o["larger"], kept_from_an_earlier_check=True)
     return out
 
@@ -175,7 +179,8 @@ def keep_witnesses(old: dict, new: dict) -> dict:
 def complete(result: dict, floor: float = MIN_COMPLETENESS) -> bool | None:
     """Does an agreeing specification also pin the answer down? False when either mutant family
     measured (outputs near the right one; other inputs' answers) is rejected less than `floor` of
-    the time, True when every reported rate clears it, None when a usable measurement is missing.
+    the time, True when every reported rate clears it, None when a usable measurement is missing or
+    the wrong answers left unjudged could take a rate below the floor.
 
     None is not a pass. A specification none of whose wrong answers could be judged (`ensures true` on a task whose
     answer has no mutant, or every wrong answer undefined) has shown nothing about pinning the answer down, so a gate,
@@ -187,6 +192,15 @@ def complete(result: dict, floor: float = MIN_COMPLETENESS) -> bool | None:
         return False
     if not valid or len(valid) != len(shares):
         return None
+    # A wrong answer nobody could judge may be one the specification accepts, so the rejections shown must clear the
+    # floor with it in the total: a contract that is cheap on the right answer and runs out of steps on the wrong ones
+    # read as rejecting all of them.
+    for family in ("mutants", "cross"):
+        unjudged = result.get(f"{family}_unjudged")
+        if unjudged:
+            rejected, accepted = (result.get(f"{family}_{k}") or 0 for k in ("rejected", "accepted"))
+            if rejected < floor * (rejected + accepted + unjudged):
+                return None
     return True
 
 
@@ -277,7 +291,13 @@ def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: 
     if refusal:
         return refusal
     supported, refusal = larger_assessment(result.get("larger"), floor, result)
-    return refusal if supported is False or require_larger else None
+    if supported is False:
+        return refusal
+    # Recorded by spec_gate.judge, where the oracle is a model's program. It says how little was compared, so whatever
+    # the comparison did find, an input above all, is said first.
+    if result.get("oracle_refuses_domain"):
+        return "spec-oracle-refuses-domain"
+    return refusal if require_larger else None
 
 
 def draw(kind: str, rnd: random.Random, like=None, strings: bool = False):
@@ -453,7 +473,7 @@ def larger_reason(larger: dict | None, floor: float = MIN_COMPLETENESS, ordinary
 
 _LARGER_KEEP = ("status", "draws", "outside_requires", "unjudged_draws", "completeness", "cross_completeness", "mutants_rejected",
                 "mutants_accepted", "cross_rejected", "cross_accepted", "skipped", "args", "reference_said", "ensures",
-                "weak_witness", "cross_witness")
+                "weak_witness", "cross_witness", "mutants_unjudged", "cross_unjudged", "oracle_refused_admitted")
 
 
 def larger_inputs(task: dict, entry: dict, seed, n: int = LARGER_DRAWS, oracle=None, drawer=None, *, evidence=None) -> dict:
@@ -1011,7 +1031,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
     # to the last CROSS_PER_DRAW earlier draws, where they differ from this one's, are put to the
     # ensures as wrong answers for this input, and counted apart (`cross_completeness`).
     answered = []
-    cross_rejected = cross_accepted = 0
+    cross_rejected = cross_accepted = cross_unjudged = 0
     cross_witness = None
     # 2026-10-01: inputs the solution answers and the task's `requires` excludes. They say nothing
     # about the `ensures`, and they were not counted, so a task whose `requires` admits little more
@@ -1126,6 +1146,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                 rejected += 1            # undefined on a wrong answer is a rejection by refusal, and counts as one
                 continue
             except Exception:            # noqa: BLE001
+                unjudged_mutants += 1
                 continue
             if holds:
                 accepted += 1
@@ -1142,9 +1163,10 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             st3 = interp.St(memo=True)
             try:
                 holds = all(interp.ev(e, probe, funs, st3) is True for e in task.get("ensures", []))
-            except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+            except (interp.Undef, ZeroDivisionError):
                 continue
-            except Exception:            # noqa: BLE001
+            except Exception:            # noqa: BLE001  (out of steps, as for the mutants above)
+                cross_unjudged += 1
                 continue
             if holds:
                 cross_accepted += 1
@@ -1172,6 +1194,10 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             result["weak_witness"] = weak_witness
     if unjudged_mutants:
         result["mutants_unjudged"] = unjudged_mutants
+    if cross_unjudged:
+        result["cross_unjudged"] = cross_unjudged
+    if domain_admitted:
+        result["oracle_refused_admitted"] = domain_admitted     # inputs the requires admits and the oracle refused
     if cross_rejected or cross_accepted:
         result.update(cross_rejected=cross_rejected, cross_accepted=cross_accepted,
                       cross_completeness=round(cross_rejected / (cross_rejected + cross_accepted), 3))
@@ -1254,7 +1280,7 @@ def main() -> int:
             tests = {}
         for name, row in cells.items():
             clean = (tests.get(name) == "pass"
-                     and all(row.get(k, "").startswith("verified / refuted") for k in KERNELS))
+                     and all(row.get(k) == "verified / refuted" for k in KERNELS))       # not `... (FLAKED)`
             if a.only == "clean" and not clean:
                 continue
             path = d / "tasks" / f"{name}.json"
@@ -1292,6 +1318,9 @@ def main() -> int:
                 # Replay stored counterexamples when their oracle identity is missing or changes.
                 for sample in (prior, prior.get("larger") or {}):
                     args = sample.get("args")
+                    if sample.get("status") == "disagrees" and "args_omitted" in sample:
+                        r["status"] = "an earlier counterexample cannot be replayed"
+                        break
                     if sample.get("status") != "disagrees" or not isinstance(args, list) or len(args) != len(task["params"]):
                         continue
                     values = iter(args)
@@ -1374,7 +1403,9 @@ def main() -> int:
     # score_heldout.py was silently reading the second as the first: every tag absent from the disagreement
     # list scored full marks in its "clean, spec checked" column, checked or not (2026-09-19).
     checked_tags = sorted(set(prev.get("tags", [])) | ({tag for tag, _n, _r in rows} & set(tags)))
-    results = {f"{tag}/{name}": result for tag, name, result in rows}
+    from spec_gate import export_result           # imported here: spec_gate imports this module
+    # A witness JSON would change (a map's int keys come back as text) or refuse (a set) is named as omitted.
+    results = {f"{tag}/{name}": export_result(result) for tag, name, result in rows}
     results = keep_witnesses(prev.get("results") or {}, results)     # an earlier counterexample on the same task stands
     kept = [k for k, r in results.items() if r.get("kept_from_an_earlier_check") and r["status"] == "disagrees"]
     disagree = sorted(set(disagree) | set(kept))
