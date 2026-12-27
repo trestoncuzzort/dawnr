@@ -91,11 +91,13 @@ def read_spec(text: str) -> dict:
 
 def pins_down(task: dict, n: int = PIN_INPUTS) -> dict:
     """How much the specification says, with the proved program as the oracle: {"inputs", "mutants", "rejected",
-    "completeness", "witness"}; completeness None when no input or no mutant could be judged. The witness is the
+    "completeness", "witness"}; "mutants" are the wrong results that were judged. The interpreter may run out of steps
+    on others, counted under "unjudged": they are not rejections, and completeness is None (with the "why") when no
+    result was judged or when they could take the share below the line (spec_check.complete). The witness is the
     first wrong result the `ensures` accepts: {"args": {...}, "right": value, "also_accepted": value}."""
     ret = task["returns"][0]["name"]
     funs = interp.funs_of(task, task.get("body", []))
-    mutants = rejected = 0
+    rejected = accepted = unjudged = 0
     witness = None
     points = spec_panel.inputs(task, n)
     for values, right in points:
@@ -103,17 +105,23 @@ def pins_down(task: dict, n: int = PIN_INPUTS) -> dict:
         for wrong in spec_check.wrong_answers(right, typed_values.datatypes_of(task), task["returns"][0]["type"]):
             probe = dict(env)
             probe[ret] = wrong
-            try:
-                accepts = all(interp.ev(e, probe, funs, interp.St()) is True for e in task.get("ensures", []))
-            except Exception:                                   # noqa: BLE001 -- undefined on a wrong result rejects it
-                accepts = False
-            mutants += 1
-            rejected += not accepts
+            accepts = spec_check.holds(task, probe, funs)
+            unjudged += accepts is None
+            rejected += accepts is False
+            accepted += accepts is True
             if accepts and witness is None:
                 witness = {"args": {p["name"]: interp._j(v) for p, v in zip(task["params"], values)},
                            "right": interp._j(right), "also_accepted": interp._j(wrong)}
-    return {"inputs": len(points), "mutants": mutants, "rejected": rejected,
-            "completeness": (rejected / mutants) if mutants else None, "witness": witness}
+    mutants = rejected + accepted
+    out = {"inputs": len(points), "mutants": mutants, "rejected": rejected,
+           "completeness": (rejected / mutants) if mutants else None, "witness": witness}
+    if unjudged:
+        out["unjudged"] = unjudged
+        counts = {"completeness": out["completeness"], "mutants_rejected": rejected, "mutants_accepted": accepted,
+                  "mutants_unjudged": unjudged}
+        if spec_check.complete(counts, WEAK) is None:
+            out.update(completeness=None, why=f"the interpreter ran out of steps on {unjudged} of {mutants + unjudged} wrong results")
+    return out
 
 
 def read_tests(tests: list[str], spec: dict) -> dict | None:
@@ -159,7 +167,8 @@ def python_of(task: dict, name: str, tests: list[str] | None = None) -> dict:
         return {"source": None, "why": f"the translation could not be run beside the proved program ({type(error).__name__})"}
     if not report.get("agrees"):
         return {"source": None, "inputs": report.get("inputs", 0),
-                "why": "its Python translation did not answer every input as the proved program does"}
+                "why": report["why"] if report.get("abstained")
+                else "its Python translation did not answer every input as the proved program does"}
     return {"source": source, "function": fn, "inputs": report["inputs"], "refused": report.get("refused", 0)}
 
 

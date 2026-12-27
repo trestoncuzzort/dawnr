@@ -55,7 +55,7 @@ def funnel(tag_dir: Path) -> dict | None:
         _cols, cells = se.parse_kernel_table(tag_dir / "kernels.md")
         row["graded"] = len(cells)
         row["clean"] = sum(1 for n, r in cells.items()
-                           if n in passing and all(r.get(k, "").startswith("verified / refuted") for k in KERNELS))
+                           if n in passing and all(r.get(k) == "verified / refuted" for k in KERNELS))
     return row
 
 

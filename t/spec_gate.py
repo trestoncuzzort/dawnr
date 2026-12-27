@@ -131,10 +131,10 @@ def mutant_report(near: float | None, cross: float | None) -> str:
 
 
 def refuses_domain(result: dict) -> bool:
-    """Did the second program refuse more than half of the inputs the specification covers? Those draws are in no
-    other count. A table of cases beside a specification that is the same table agreed on every input the table
-    held, and the 47 of 60 larger inputs it raised on were not mentioned. Half is MIN_DOMAIN, the share of the
-    answered inputs a `requires` must admit."""
+    """Did the second program give no answer to more than half of the inputs the specification covers: it raised, did
+    not finish, or gave no value of the declared type? Those draws are in no other count. A table of cases beside a
+    specification that is the same table agreed on every input the table held, and the 47 of 60 larger inputs it
+    raised on were not mentioned. Half is MIN_DOMAIN, the share of the answered inputs a `requires` must admit."""
     refused = result.get("oracle_refused_admitted") or 0
     answered = sum(result.get(k) or 0 for k in ("draws", "outside_requires", "unjudged_draws"))
     return refused > MIN_DOMAIN * (refused + answered)
@@ -157,6 +157,7 @@ def reason(result: dict) -> str:
         "spec-no-wrong-answer-judged": "no wrong answer could be judged against the specification",
         "spec-too-weak": "weak specification",
         "spec-exploited": "weak specification",
+        spec_check.EXPLOIT_UNJUDGED: "a program that ignores the question could not be judged against the specification",
         "spec-unchecked": result.get("status") or "not checked",
         "spec-reference-failed": "the reference does not reproduce its tests",
         "spec-domain-unmeasured": "too little evidence about the drawn domain",
@@ -192,7 +193,7 @@ def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRA
         with session:
             result = spec_check.comparison(task, entry, n, random.Random(seed), oracle=oracle, tests_passed=tested,
                                            evidence=evidence)
-            if beyond and passes(result):
+            if beyond and spec_check.admission(result) in (None, spec_check.EXPLOIT_UNJUDGED):
                 result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence)
             if not truth and (refuses_domain(result) or refuses_domain(result.get("larger") or {})):
                 result["oracle_refuses_domain"] = True

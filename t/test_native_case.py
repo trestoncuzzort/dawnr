@@ -1555,6 +1555,9 @@ def test_the_bounds_search_and_the_certificate_export_get_the_linked_files_too(t
     ("#define CAT(a, b) a##b\n" + CALLEE.replace("return a", "CAT(__CPRO, VER_assume)(a == 0); return a"), 0, "reserved checker identifier"),
     ("int say(void) __asm__(\"dprintf\");\n" + CALLEE, 1, "a name that is not allowed: __asm__"), ("int say(void) __asm__(\"dprintf\");\n" + CALLEE, 0, "assembler"),
     ("static void first(void) __attribute__((constructor));\n" + CALLEE, 1, "constructor"), ("#pragma weak twice = dprintf\n" + CALLEE, 1, "pragma"),
+    # GCC runs this operator and writes nothing for it, and the lines after it would pass for a system header's
+    ("_Pragma(\"GCC system_header\")\nint say(void) __asm__(\"dprintf\");\n" + CALLEE, 2, "pragma GCC system_header"),
+    ("#define HIDE _Pragma(\"GCC system_header\")\nHIDE\nint say(void) __asm__(\"dprintf\");\n" + CALLEE, 3, "pragma GCC system_header"),
     ("#include <string.h>\n" + CALLEE, 0, "include"), (CALLEE, 4, "its trusted part defines a function: twice"), (CALLEE, 99, "past its last line"),
     (CALLEE.replace("{\n", "{\n#ifdef __SANITIZE_ADDRESS__\n\ta = 0;\n#endif\n", 1), 0, "behaves differently"),
 ])
@@ -1563,6 +1566,15 @@ def test_a_linked_file_shares_nothing_with_the_gate(tmp_path, text, prelude_end,
     root = linked_case(tmp_path / "case", {"src/twice.c": text}, linked=[entry])
     with pytest.raises(ValueError, match="linked file src/twice.c.*" + re.escape(reason)):
         cases.build_unit(cases.load(root), "original", root)
+
+
+@needs_native
+def test_the_trusted_part_of_a_linked_file_may_pack_its_types_with_the_operator(tmp_path):
+    text = "_Pragma(\"pack(push, 1)\")\ntypedef struct { char c; int i; } packed_t;\n_Pragma(\"pack(pop)\")\n" + CALLEE
+    entry = {"file": "linked_0.c", "sha256": native.digest(text), "path": "src/twice.c", "prelude_end": 3}
+    root = linked_case(tmp_path / "case", {"src/twice.c": text}, linked=[entry])
+    _, _, parts = cases.build_unit(cases.load(root), "original", root)
+    assert "#pragma pack(push, 1)" in parts["linked"][0]["checker"]
 
 
 @needs_native
@@ -1846,3 +1858,15 @@ def test_a_case_whose_files_define_a_name_twice_is_never_complete(tmp_path, name
 def test_a_case_whose_files_keep_their_names_apart_is_complete(tmp_path, name):
     receipt = cases.check(outer_case(tmp_path / "case", *APART[name]), "original", tmp_path / "out", cbmc=CBMC)
     assert receipt["verdict"] == "complete", receipt["reason"]
+
+
+def test_a_fixture_whose_fix_fails_natively_has_no_verdict():
+    rows = [{"variant": "original", "verdict": "counterexample"}, {"variant": "fixed", "verdict": "complete"}, {"variant": "vacuous", "verdict": "vacuous"}, {"variant": "fixed", "verdict": "incomplete"}]
+    entry = {"case": "one", "ok": True, "rows": [dict(row) for row in rows]}
+    fixture_check.settle(entry, {"status": "no_failure", "draws": 10})
+    assert entry["ok"] and entry["rows"] == rows and "disagreement" not in entry and entry["sample"]["draws"] == 10
+    fixture_check.settle(entry, {"status": "not_compiled"})
+    assert entry["rows"] == rows and "disagreement" not in entry
+    fixture_check.settle(entry, {"status": "failed_assertions", "failed_properties": ["one.value"]})
+    assert [row["verdict"] for row in entry["rows"]] == ["counterexample", "disagreement", "vacuous", "incomplete"]
+    assert entry["rows"][1]["checker_verdict"] == "complete" and "one.value" in entry["disagreement"] and not entry["ok"]

@@ -289,7 +289,7 @@ def _measured_again(predicate: dict, task: dict, entry: dict | None) -> tuple[st
     import prove
     again = prove.pins_down(task)
     c = again.get("completeness")
-    detail = ("no wrong result could be judged" if c is None else
+    detail = (again.get("why") or "no wrong result could be judged" if c is None else
               f"the specification rejects {100 * c:.0f}% of {again['mutants']} wrong results on {again['inputs']} inputs")
     if "completeness" in said and not _same(said.get("completeness"), c):
         return BAD, f"{detail}; the certificate says {said.get('completeness')!r}"
@@ -410,6 +410,7 @@ def check(certificate: dict, prover=None, jobs: int = 2, spec: dict | None = Non
     python = predicate.get("python") or {}
     legacy = (predicate.get("kind") == "verify" and "reference python probes" not in predicate
               and "reference python compared inputs" not in predicate)
+    abstained = False                       # the comparison ran and settled nothing about the Python, so neither does this
     if python.get("source"):
         if legacy:
             step("python", SKIPPED, "the translation inputs were not recorded")
@@ -426,8 +427,10 @@ def check(certificate: dict, prover=None, jobs: int = 2, spec: dict | None = Non
                     r = to_python.check(task, python["source"], fn, tests)
             except Exception as error:                          # noqa: BLE001 -- a certificate's Python may be anything
                 r = {"agrees": False, "why": f"{type(error).__name__}: {error}"}
-            step("python", OK if r.get("agrees") else BAD,
+            abstained = bool(r.get("abstained"))
+            step("python", OK if r.get("agrees") else SKIPPED if r.get("abstained") else BAD,
                  f"the same answer as the proved program on {r.get('inputs')} inputs" if r.get("agrees")
+                 else str(r["why"]) if r.get("abstained")
                  else f"the Python does not answer as the proved program does ({str(r.get('first') or r.get('why'))})")
     if predicate.get("kind") == "verify":                       # the twin beside the function it was written for
         if legacy:
@@ -454,7 +457,7 @@ def check(certificate: dict, prover=None, jobs: int = 2, spec: dict | None = Non
     if any(s["result"] == BAD for s in steps):
         out["verdict"] = FAILED
     else:
-        incomplete = predicate.get("kind") == "verify" and any(
+        incomplete = abstained or predicate.get("kind") == "verify" and any(
             s["result"] == SKIPPED and s["what"] in ("python", "original") for s in steps)
         out["verdict"] = REPRODUCED if here and not incomplete else UNDECIDED
     return out

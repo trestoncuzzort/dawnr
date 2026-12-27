@@ -1695,6 +1695,16 @@ def doubt(row: dict, witnesses: list[dict]) -> str | None:
     return None
 
 
+# The verdict of a row whose receipt says `complete` and whose unit fails natively.
+DISAGREEMENT = "disagreement"
+
+
+def sample_view(result: dict) -> dict:
+    """What a row keeps of a run of the sampler."""
+    kept = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs", "reset_bytes", "memory_stop")}
+    return {**kept, **{key: result[key] for key in ("failed_properties", "no_body_draws", "no_body", "stubbed", "undefined_data", "reason") if result.get(key) is not None}}
+
+
 def scan_one(entry: dict, args) -> dict:
     """The gate and the sampler on one draft. A candidate needs a witness confirmed natively, or a sanitizer report from the sampler."""
     root = Path(entry["case"])
@@ -1712,6 +1722,7 @@ def scan_one(entry: dict, args) -> dict:
     row["stops"] = sorted(text for text in failing if text.startswith("native.stop."))
     # What the native side could not run, so that a row that stays `incomplete` says where: stubs are not findings.
     row.update({key: value for key, value in receipt.get("native_replay", {}).items() if key in ("stubbed", "undefined_data")})
+    against = None
     if args.sample:
         # The gate checks the short draft, which is all it can afford; the sampler runs the long twin of the same function, when there is one.
         # The twin is a case of its own, prepared by the same confined job: only the short draft can reuse the bytes the gate froze.
@@ -1723,8 +1734,17 @@ def scan_one(entry: dict, args) -> dict:
                 result = {"status": "sampler_error", "reason": "the long draft holds another text of the function than the gate checked"}
         except (OSError, ValueError, KeyError, TypeError) as error:
             result = {"status": "sampler_error", "reason": str(error)[:300]}   # of this one function: the others keep their rows
-        row["sample"] = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs", "reset_bytes", "memory_stop")}
-        row["sample"].update({key: result[key] for key in ("no_body_draws", "no_body", "stubbed", "undefined_data", "reason") if key in result})
+        row["sample"] = sample_view(result)
+        if receipt["verdict"] == "complete":
+            against = sampler.against_complete(result)
+            if against and long_root != root and result.get("unit_sha256") != receipt["scope"].get("unit_sha256"):
+                # The long draft is another unit, with inputs the receipt says nothing of. Only the unit that was checked can contradict it.
+                try:
+                    short = sampler.sample(root, "original", root.parent / (root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout, checked=checked)
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    short = {"status": "sampler_error", "reason": str(error)[:300]}
+                row["sample_short"] = sample_view(short)
+                against = sampler.against_complete(short)
     native_failure = bool({"memory_error", "undefined_behavior"} & set(row["witness_statuses"]))
     row["candidate"] = native_failure or sampler_failed(row)
     row["doubt"] = doubt(row, witnesses) if row["candidate"] else None
@@ -1732,6 +1752,9 @@ def scan_one(entry: dict, args) -> dict:
         compiled = receipt.get("native_replay", {}).get("compile", {}).get("exit") == 0
         row["not_replayed"] = ("the failing trace has no input the native replay can carry, such as one wider than 64 bits" if compiled else
                                "the native replay did not compile or link")
+    if against:
+        # Both results stay in the row, and neither is its verdict.
+        row.update(verdict=DISAGREEMENT, checker_verdict=receipt["verdict"], checker_reason=row["reason"], reason=against[:300])
     # The project's own assert fired: more likely the contract than a defect, so it is counted and not listed.
     row["project_assert"] = "stopped_early" in row["witness_statuses"] or ABORT_REPORT in (row.get("sample", {}).get("report") or "")
     return row
@@ -1781,6 +1804,7 @@ def scan(source: Path, args) -> dict:
               "refused": refused, "verdicts": verdicts, "candidates": [row for row in rows if row["candidate"]], "project_asserts": [row["function"] for row in rows if row.get("project_assert")], "rows": rows,
               # failures nothing confirmed and nothing ruled out: not candidates, and not to be lost either
               "not_replayed": [row["function"] for row in rows if row.get("not_replayed")],
+              "disagreements": [row["function"] for row in rows if row["verdict"] == DISAGREEMENT],
               "reminder": "a candidate is not a bug until someone has read it"}
     (args.out / "scan.json").write_text(json.dumps(report, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return report
@@ -1833,7 +1857,7 @@ def main(argv=None) -> int:
         print(json.dumps({"verdict": "input_error", "reason": str(error)[:800]}))
         return 2
     print(json.dumps({key: report[key] for key in ("source", "functions", "drafted", "verdicts")} | {"refused": len(report["refused"]), "candidates": [row["function"] for row in report["candidates"]]}
-                     | ({"not_replayed": report["not_replayed"]} if report["not_replayed"] else {})))
+                     | {key: report[key] for key in ("not_replayed", "disagreements") if report[key]}))
     return 0
 
 

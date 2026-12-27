@@ -1235,11 +1235,14 @@ REFUSED_CANDIDATES = {
     "sizeof_function": ('    return sizeof(f) != 1 ? 0 : 1;', "ISO C11.*function"),
     "conditional_type": ('    char c = 0; return sizeof(1 ? c : c) != 4;', "conditional expression"),
     "generic": ('    const int k = 0; return _Generic(k, int: 1, default: 0);', "keyword.*_Generic"),
-    "enum_type": ('    enum e { A, B } v = x;\n    return (enum e)-1 < A;', "enum type"),
+    "enum_wider_than_int": ('    enum e { A, B = 0x100000000 } v = B; return v == 0;', "not ISO C11"),
     "wide_bitfield": ('    struct { unsigned long a : 33; } s; s.a = 1; return 0;', "bit-field"),
     "huge_decimal": ('    return 18446744073709551615 > 0;', "too large"),
-    "statement_expression": ('    return ({ int a = 0; a; });', "not ISO C11"),
-    "extension_hides": ('    return __extension__ ({ int a = 0; a; });', "__extension__"),
+    "extension_hides": ('    return __extension__ 0;', "__extension__"),
+    "extension_hides_a_case_range": ('    return __extension__ ({ switch (x) { case 1 ... 5: break; } 0; });', "not ISO C11"),
+    "nested_function_in_a_statement_expression": ('    return ({ int g(void) { return 0; } g(); });', "not ISO C11"),
+    "statement_expression_of_a_conditional_type": ('    char c = 0; return sizeof(({ 1 ? c : c; })) != 4;', "conditional expression"),
+    "zero_length_in_a_statement_expression": ('    return ({ int a[0]; (int)sizeof a; });', "not ISO C11"),
     "nested_function": ('    int g(void) { return 0; }\n    return g();', "not ISO C11"),
     "computed_goto": ('    void *p = &&a; goto *p; a: return 0;', "not ISO C11"),
     "case_range": ('    switch (x) { case 1 ... 5: return 0; } return 0;', "not ISO C11"),
@@ -1297,6 +1300,8 @@ HONEST_BODIES = {
                         '    return b * 0 + (s[0] != \'e\') + (__func__[0] != \'f\');'),
     "attributes": ('    int y __attribute__((unused)); [[maybe_unused]] int z; return 0;'),
     "builtins": ('    unsigned u = 8; return __builtin_popcount(u) + __builtin_ctz(u) - 4;'),
+    "enum_type": ('    enum e { A, B } v = x;\n    return (enum e)-1 < A;'),
+    "statement_expression": ('    return ({ int a = 0; a; }) + __extension__ ({ int b = 0; b; });'),
     "enum_constants": ('    enum { LIMIT = 5 }; return x > LIMIT && x < LIMIT;'),
     "designated": ('    struct s { int a : 3; unsigned b : 5; } v = {.b = 1}; int t[] = {[2] = 0}; return v.a + t[2];'),
 }
@@ -1428,3 +1433,220 @@ def test_a_service_without_a_session_finds_its_user_manager(monkeypatch):
     assert "XDG_RUNTIME_DIR" not in native_run.session_environment()
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/kept")
     assert native_run.session_environment()["XDG_RUNTIME_DIR"] == "/kept"
+
+
+ENUMS = {
+    "plain": "enum e { A, B, C };", "typedef": "typedef enum { A, B, C } e_t;", "negative": "enum e { N = -1, A, B, C };", "minus_sign": "enum e { A = 2 - 2, B, C };",
+    "packed_byte": "enum e { A, B, C } __attribute__((packed));", "packed_short": "enum e { A, B, C, D = 300 } __attribute__((packed));", "largest": "enum e { A, B, C, D = 2147483647 };",
+}
+# i is -1, u is 5, l is -3, p points to v, t[1] and s.k are v, s.b is v in 3 bits, g returns its argument and w switches on it.
+ENUM_EXPRESSIONS = ["v < 0", "v < B", "v - 2 < 0", "v / 2", "v % 7", "v >> 1", "-v < 0", "~v", "v * 1.0 < 0", "(long)v", "(long)(v + 0)", "v == -1", "v == -1L", "v + 0L == -1", "i < v", "i == v",
+                    "u < v", "l < v", "(1 ? v : i) < 0", "(short)v", "!v", "v && i", "v & 6", "(v | 0) < 0", "s.k < 0", "s.b < 0", "*p < B", "t[1] < 0", "g(v) < 0", "(v, v) < 0", "v ^ i", "sizeof v",
+                    "sizeof(v + 0)", "(unsigned char)v", "v <= C", "C - v < 0", "(v ? v : B) < 0", "w(v)"]
+ENUM_VALUES = ["0", "1", "2", "3", "-1", "-2", "2147483647", "(-2147483647-1)"]
+GCC_FLAGS = ["gcc", "-std=gnu11", "-O0", "-m64"]
+
+
+def settled(text, root):
+    return cases.settled_enums(text, "LP64", root, {"target": "x86_64-linux-gnu"})
+
+
+@pytest.mark.parametrize("name", list(ENUMS))
+@needs_native
+@needs_gate
+def test_cbmc_computes_with_an_enum_type_as_gcc_does_once_the_gate_has_settled_it(name, tmp_path):
+    kind, small = "e_t" if name == "typedef" else "enum e", name.startswith("packed") or name == "negative"
+    unit = (f"{ENUMS[name]}\nstruct s {{ {kind} k; {kind} b : 3; }};\nstatic {kind} g({kind} q) {{ return q; }}\n"
+            f"static int w({kind} q) {{ switch (q) {{ case A: return 1; case C: return 2; default: return q > B; }} }}\n")
+    unit += "".join(f"long long f{index}(int x) {{ {kind} v = ({kind})x; int i = -1; unsigned u = 5; long l = -3; struct s s = {{ v, v }}; {kind} *p = &v; {kind} t[2] = {{ A, v }}; return {text}; }}\n"
+                    for index, text in enumerate(ENUM_EXPRESSIONS))
+    calls = [(index, value) for index, text in enumerate(ENUM_EXPRESSIONS) for value in ENUM_VALUES
+             if not (name == "negative" and value.startswith("(") and text in ("v - 2 < 0", "-v < 0"))]    # signed overflow, which no compiler defines
+    (tmp_path / "native.c").write_text("int printf(const char *, ...);\n" + unit + "int main(void) {" + "".join(f'printf("%lld\\n", f{index}({value}));' for index, value in calls) + "return 0; }\n")
+    assert cases.native_run.tool([*GCC_FLAGS, "-w", "native.c", "-o", "native"], tmp_path, 30, output_names=("native",))["exit"] == 0
+    said = cases.native_run.run(tmp_path / "native", [], 10)["stdout"].split()
+    assert len(said) == len(calls)
+    asserts = "int main(void) {" + "".join(f'__CPROVER_assert(f{index}({value}) == {answer}LL, "{ENUM_EXPRESSIONS[index]} at {value}");' for (index, value), answer in zip(calls, said)) + " return 0; }\n"
+
+    def differ(text):
+        (tmp_path / "checked.c").write_text(text + asserts)
+        run = cases.native_run.tool([NATIVE_CBMC, "checked.c", "--no-standard-checks", "--object-bits", "14"], tmp_path, 60)
+        assert run["exit"] in (0, 10), run["stderr"][:600]
+        return [line for line in run["stdout"].splitlines() if line.startswith("[main.assertion") and line.endswith("FAILURE")]
+    assert differ(settled(unit, tmp_path)) == []
+    assert bool(differ(unit)) is not small    # what the step is for: without it an unsigned int enum differs
+
+
+@pytest.mark.parametrize("text", ["typedef enum { A, B } m; int f(m v) { switch (v) { case A: return 1; default: return v == B; } }", "enum m { A = -1, B }; int f(enum m v) { return v < 0; }",
+                                  "enum { A, B }; int f(int v) { return v < B; }", "enum w { W = 1u << 31 }; int f(int v) { return v; }", "enum m; int f(enum m *p) { return p == 0; }"],
+                         ids=["no_sign_read", "negative", "constants", "wide_and_unused", "never_defined"])
+@needs_native
+def test_an_enum_whose_sign_no_operation_reads_leaves_the_unit_as_it_is(text, tmp_path):
+    assert settled(text, tmp_path) == text
+
+
+@pytest.mark.parametrize("text, message", [
+    ("enum w { A, W = 1u << 31 }; int f(int v) { return A - 1 < 0; }", "no int.*: w"), ("typedef enum { A, W = 0x100000000 } big; int f(big v) { return v != 0; }", "no int"),
+    ("enum m { A, B }; int f(enum m v) { return v < undeclared; }", "cannot be judged"),
+], ids=["constant_of_a_wide_enum", "wide_type", "no_unit"])
+@needs_native
+def test_an_enum_the_two_tools_do_not_share_is_refused(text, message, tmp_path):
+    with pytest.raises(ValueError, match=message):
+        settled(text, tmp_path)
+
+
+@needs_native
+def test_the_range_check_and_a_rewritten_enum_type_do_not_go_together(tmp_path):
+    root = gate_case(tmp_path / "case", function("    m v = (m)x; return v < 0;"), "typedef enum { A, B } m;\n")
+    _, scope, parts = cases.build_unit(cases.load(root), "original", root)
+    assert "(unsigned int)0" in parts["checker_unit"] and "(unsigned int)0" not in parts["native_unit"] and any("enum types" in text for text in scope["source"]["transformations"])
+    case = json.loads((root / "case.json").read_text())
+    (root / "case.json").write_text(json.dumps({**case, "checks": ["--enum-range-check"]}))
+    with pytest.raises(ValueError, match="enum-range-check"):
+        cases.build_unit(cases.load(root), "original", root)
+
+
+# Every place a statement expression can stand and everything one can end in. Each body is that of `long long f(int x)`.
+STATEMENT_EXPRESSIONS = {
+    "min": "int a = x, b = 3; return ({ int _a = (a), _b = (b); _a < _b ? _a : _b; });",
+    "min_of_two_types": "unsigned char a = x; long b = -3; return ({ __typeof__(a) _a = (a); __typeof__(b) _b = (b); (void)(&_a == (void *)&_b); _a < _b ? _a : _b; });",
+    "argument_evaluated_once": "int i = x & 3, b = 2; int m = ({ int _a = (i++), _b = (b); _a > _b ? _a : _b; }); return m * 10 + i;",
+    "nested": "int a = x, b = 3, c = 7; return ({ int _a = ({ int _a = (a), _b = (b); _a < _b ? _a : _b; }), _b = (c); _a < _b ? _a : _b; });",
+    "shadowed": "int _a = x; return ({ int _b = (_a); int _a = 5; _b + _a; });",
+    "char_value": "unsigned char c = x; return ({ c; }) - 256 < 0;", "char_type": "unsigned char c = x; return sizeof(({ c; }));", "short_complement": "unsigned short c = x; return ~({ c; });",
+    "array_decays": "return sizeof(({ char t[7]; t; }));", "struct_value": "struct p { int a, b; } p = { x, 2 }; return ({ struct p q = p; q.a++; q; }).a + p.a;",
+    "bit_field": "struct { unsigned b : 3; } s; s.b = x; return ({ s.b; }) - 8 < 0;", "assignment": "unsigned char y; int z = ({ y = x; }); return z;",
+    "ends_in_if": "int y = 0; ({ if (x > 0) y = 1; else y = 2; }); return y;", "ends_in_loop": "int y = 0; ({ for (int i = 0; i < 3; i++) y += x & i; }); return y;", "empty": "int y = x; ({ }); ({ ; }); return y;",
+    "label": "return ({ int y = 0; if (x) goto out; y = 4; out: y; });", "return_out": "int y = ({ if (x == 5) return 9; x & 1; }); return y;",
+    "break_out": "int n = 0; while (1) { n += ({ if (n > 2) break; 1; }); } return n;", "continue_out": "int n = 0; for (int i = 0; i < 4; i++) { n += ({ if (i == 2) continue; i; }); } return n;",
+    "goto_out": "int y = 1; y += ({ if (x == 5) goto done; 2; }); done: return y;", "loop_condition": "int n = 0, i = 0; while (({ i++; i < 4; })) n += i; return n;",
+    "after_and": "int n = 0; if (x > 0 && ({ n = 1; x > 5; })) n += 2; return n;", "after_or": "int n = 0; if (x > 0 || ({ n = 1; x < -5; })) n += 2; return n;",
+    "one_arm_runs": "int n = 0; int r = x ? ({ n = 1; 5; }) : ({ n = 2; 6; }); return r * 10 + n;", "index": "int t[4] = { 1, 2, 3, 4 }; return t[({ int k = x & 3; k; })];",
+    "sizeof_runs_nothing": "int n = 0; int s = sizeof(({ n++; n; })); return s * 10 + n;", "initializer": "int t[2] = { ({ int k = x; k + 1; }), 3 }; return t[0] + t[1];",
+    "switch_value": "switch (({ int k = x & 1; k; })) { case 0: return 4; default: return 5; }", "for_step": "int n = 0; for (int i = 0; i < 6; i += ({ int k = 2; k; })) n++; return n;",
+    "do_condition": "int i = 0; do { i++; } while (({ int k = i; k < 3; })); return i;", "comma": "int n = x; return (({ n++; }), n);", "compound_assignment": "int n = 1; n += ({ int k = x & 7; k * 2; }); return n;",
+    "static_inside": "int n = 0; for (int i = 0; i < 3; i++) n += ({ static int s; s++; }); return n;", "pointer_out": "int a = x; int *p = ({ int *q = &a; q; }); *p += 1; return a;",
+    "cast_to_void": "int a = x; (void)({ a++; }); return a;", "to_bool": "_Bool b = ({ x & 6; }); return b;", "mixed_arms": "unsigned u = 1; long r = x > 0 ? ({ u; }) : -1; return r < 0;",
+    "floating": "double d = x; return ({ double e = d / 2; e; }) < 1.5;", "extension": "return __extension__ ({ int k = x; k; });",
+}
+STATEMENT_VALUES = ["0", "1", "2", "3", "5", "6", "255", "256", "-1", "-6", "300", "70000"]
+
+
+@needs_native
+@needs_gate
+def test_cbmc_gives_a_statement_expression_the_value_gcc_gives_it(tmp_path):
+    unit = "".join(f"static long long f{index}(int x) {{ {body} }}\n" for index, body in enumerate(STATEMENT_EXPRESSIONS.values()))
+    calls = [(index, value) for value in STATEMENT_VALUES for index in range(len(STATEMENT_EXPRESSIONS))]
+    (tmp_path / "native.c").write_text("int printf(const char *, ...);\n" + unit + "int main(void) {" + "".join(f'printf("%lld\\n", f{index}({value}));' for index, value in calls) + "return 0; }\n")
+    built = cases.native_run.tool([*GCC_FLAGS, "-w", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "native.c", "-o", "native"], tmp_path, 60, output_names=("native",))
+    assert built["exit"] == 0, built["stderr"][:600]
+    said = cases.native_run.run(tmp_path / "native", [], 10)["stdout"].split()
+    assert len(said) == len(calls)
+    names = list(STATEMENT_EXPRESSIONS)
+    (tmp_path / "checked.c").write_text(unit + "int main(void) {" + "".join(f'__CPROVER_assert(f{index}({value}) == {answer}LL, "{names[index]} at {value}");' for (index, value), answer in zip(calls, said)) + " return 0; }\n")
+    run = cases.native_run.tool([NATIVE_CBMC, "checked.c", "--no-standard-checks", "--unwind", "9", "--object-bits", "12"], tmp_path, 60)
+    assert run["exit"] == 0, [line for line in run["stdout"].splitlines() if line.endswith("FAILURE")][:10] or run["stderr"][:600]
+
+
+# The pragmas GCC 13 registers with a handler of its own (`_cpp_init_internal_pragmas` in libcpp/directives.cc). It runs them while
+# preprocessing and writes nothing for them. Only the tests list them: the gate refuses every pragma.
+CONSUMED_PRAGMAS = {
+    "once": "once", "push_macro": 'push_macro("X")', "pop_macro": 'pop_macro("X")', "system_header": "GCC system_header",
+    "warning": 'GCC warning "w"', "error": 'GCC error "w"', "dependency": 'GCC dependency "candidate.c"', "poison": "GCC poison unused_name",
+}
+PLAIN = "int f(void) { return 0; }\n"
+
+
+def operator(pragma: str) -> str:
+    """The `_Pragma` operator that runs a pragma."""
+    return '_Pragma("' + pragma.replace("\\", "\\\\").replace('"', '\\"') + '")'
+
+
+PRAGMA_SPELLINGS = {
+    "directive": lambda pragma: f"#pragma {pragma}\n",
+    "digraph": lambda pragma: f"%:pragma {pragma}\n",
+    "spliced_directive": lambda pragma: f"#pra\\\ngma \\\n{pragma}\n",
+    "operator": lambda pragma: operator(pragma) + "\n",
+    "operator_in_a_macro": lambda pragma: f"#define RUN {operator(pragma)}\nRUN\n",
+    "operator_from_an_argument": lambda pragma: f"#define RUN(...) _Pragma(#__VA_ARGS__)\nRUN({pragma})\n",
+    "pasted_operator": lambda pragma: f"#define CAT(a, b) a##b\nCAT(_Pra, gma){operator(pragma).removeprefix('_Pragma')}\n",
+    "spliced_operator": lambda pragma: "_Pra\\\ngma\\\n" + operator(pragma).removeprefix("_Pragma") + "\n",
+    "operator_across_lines": lambda pragma: "_Pragma\n(\n" + operator(pragma).removeprefix("_Pragma(") + "\n",
+    "wide_operand": lambda pragma: operator(pragma).replace("(", "(L", 1) + "\n",
+}
+
+
+@pytest.mark.parametrize("spelling", PRAGMA_SPELLINGS)
+@pytest.mark.parametrize("name", CONSUMED_PRAGMAS)
+@needs_native
+def test_a_pragma_gcc_consumes_is_refused_by_name(name, spelling, tmp_path):
+    pragma = CONSUMED_PRAGMAS[name]
+    candidate = "#define X 1\n" + PRAGMA_SPELLINGS[spelling](pragma) + PLAIN
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: pragma " + re.escape(pragma)):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+PRAGMA_DODGES = {
+    # Expanded on its own, an argument keeps its `_Pragma` unread, so a paste sees the word itself. A record that put another
+    # name in its place would paste something else here and lose the operator.
+    "word_pasted_after_expansion": ('#define SECOND_(a, b, ...) b\n#define SECOND(...) SECOND_(__VA_ARGS__)\n#define CAT_(a, b) a##b\n'
+                                    '#define CAT(a, b) CAT_(a, b)\n#define _Pragmax ~, _Pragma("once")\nSECOND(CAT(_Pragma, x), )\n' + PLAIN),
+    "asked_with_ifdef": '#ifdef _Pragma\n_Pragma("once")\n#endif\n' + PLAIN,
+    "inside_a_body": 'int f(void) { _Pragma("once") return 0; }\n',
+    "between_quotes": "#define SAME(x) x\nint c = SAME('\n _Pragma(\"once\") '\n);\n" + PLAIN,
+    # GCC joins lines over any white space after the backslash, a form feed included.
+    "comment_joined_over_form_feeds": "/\\\f\n* text *\\\f\n/ #pragma once\n" + PLAIN,
+    "comment_joined_over_vertical_tabs": "/\\\v\n* text *\\\v\n/ #pragma once\n" + PLAIN,
+    # GCC does not join lines inside a raw string. With them joined this one ends early and a comment opens.
+    "raw_string_with_a_joined_line": '#define TEXT R"x()x\\\n" /* )x"\n#pragma once\n/* */\n' + PLAIN,
+    "prefixed_raw_string_with_a_joined_line": '#define TEXT u8R"x()x\\\n" /* )x"\n#pragma once\n/* */\n' + PLAIN,
+    "trigraph_hash": "??=pragma once\n" + PLAIN,
+    "trigraph_hash_and_splice": "??=pra??/\ngma once\n" + PLAIN,
+}
+
+
+@pytest.mark.parametrize("candidate", list(PRAGMA_DODGES.values()), ids=list(PRAGMA_DODGES))
+@needs_native
+def test_a_consumed_pragma_cannot_be_hidden(candidate, tmp_path):
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: (?:pragma once|raw string)"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_no_directive_hides_behind_a_raw_string_with_a_joined_line(tmp_path):
+    candidate = '#define TEXT R"x()x\\\n" /* )x"\n#include <limits.h>\n/* */\n' + PLAIN
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: raw string"):
+        cases.frozen_definitions(candidate, "", "LP64", tmp_path, "")
+
+
+@needs_native
+def test_a_trusted_macro_does_not_run_a_pragma_for_the_candidate(tmp_path):
+    prelude = '#define RUN _Pragma("GCC system_header")\n'
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: pragma GCC system_header"):
+        cases.frozen_definitions("RUN\n" + PLAIN, prelude, "LP64", tmp_path, "")
+
+
+PRAGMAS_NOT_RUN = {
+    "inactive_operator": ("", '#if 0\n_Pragma("once")\n#endif\n' + PLAIN),
+    "macro_nobody_uses": ("", '#define RUN _Pragma("once")\n' + PLAIN),
+    "argument_thrown_away": ("", '#define NONE(x)\n#define DROP(x) NONE(x)\nDROP(_Pragma("once"))\n' + PLAIN),
+    "comment": ("", '/* _Pragma("once") */ // #pragma once\n' + PLAIN),
+    "trusted_prelude": ('#define X 1\n_Pragma("push_macro(\\"X\\")")\n#undef X\n#pragma pop_macro("X")\n', "int f(void) { return X; }\n"),
+    "trigraph_in_a_string": ("", 'const char *text = "what??=";\n' + PLAIN),
+    "string_that_ends_in_r": ("", '#define VALUE 1 \\\n + 2\nconst char *text = "mode=R" " (x)";\n' + PLAIN),
+    "raw_string_on_one_line": ("", '#define TEXT R"x(a)x"\n' + PLAIN),
+    "form_feed_after_a_backslash": ("", "#define VALUE 1 \\\f\n + 2\nint f(void) { return VALUE; }\n"),
+}
+
+
+@pytest.mark.parametrize("prelude, candidate", list(PRAGMAS_NOT_RUN.values()), ids=list(PRAGMAS_NOT_RUN))
+@needs_native
+def test_a_pragma_gcc_does_not_run_for_the_candidate_is_no_control(prelude, candidate, tmp_path):
+    checker, native_unit = cases.frozen_definitions(candidate, prelude, "LP64", tmp_path, "")
+    assert cases.candidate_tokens(checker) == cases.candidate_tokens(native_unit)
+
+
+@needs_native
+def test_an_inactive_pragma_directive_is_refused_like_every_inactive_directive(tmp_path):
+    with pytest.raises(ValueError, match="candidate preprocessing control is unsupported: pragma once"):
+        cases.frozen_definitions("#if 0\n#pragma once\n#endif\n" + PLAIN, "", "LP64", tmp_path, "")

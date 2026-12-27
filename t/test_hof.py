@@ -120,11 +120,13 @@ def test_twins_handback_and_kernel_text():
         ns: dict = {}
         exec(src, ns)                                       # noqa: S102 (the hand-back is ours)
         ok(ns[fn](*args) == want and "lambda" in src, "%s hands back with a lambda and computes %r: %s" % (body, want, src))
-    src, fn = to_python.translate(tasks_io.load_task(str(HERE / "tasks" / "by_second.t")))
+    by_second = tasks_io.load_task(str(HERE / "tasks" / "by_second.t"))
+    src, fn = to_python.translate(by_second)
     ns = {}
     exec(src, ns)                                           # noqa: S102
-    ok("sorted(" in src and ns[fn]([[0, 2], [1, 1], [2, 1]]) == [[1, 1], [2, 1], [0, 2]],
-       "sort_by hands back as Python's stable sorted with a key: %s" % src)
+    ok("sorted(" in src and ns[fn]([(0, 2), (1, 1), (2, 1)]) == [(1, 1), (2, 1), (0, 2)],
+       "sort_by hands back as Python's stable sorted with a key, a pair as a tuple: %s" % src)
+    ok(to_python.check(by_second, src, fn)["agrees"], "and answers as t does")
 
     def lowered(name, kernel):
         out = subprocess.run([sys.executable, str(HERE / "cli.py"), "lower", str(HERE / "tasks" / f"{name}.t"),
