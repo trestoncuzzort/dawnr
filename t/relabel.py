@@ -446,9 +446,11 @@ def execute_against_reference(renamed: dict, entry: dict, tid: int, n: int, seed
     positions = spec_check.string_positions(entry)
     nested = spec_check.nested_string_positions(entry)
     tally: Counter = Counter()
+    ordered = iter(spec_check.shapes(entry) if points else ())      # in order where the statement says the input is sorted
     for shape, point in enumerate(points):
         kinds = [k for k, _v in point["args"]]
-        examples = [v for _k, v in point["args"]]
+        same_kinds = kinds == [k for k, _v in points[0]["args"]]
+        examples = next(ordered) if same_kinds else [v for _k, v in point["args"]]
         rkind = point["expected"][0]
         typed = [i for i, k in enumerate(kinds) if typed_values.is_typed(k)]
         rnd = random.Random(f"{seed}:{sha}:{tid}:{shape}:exec")

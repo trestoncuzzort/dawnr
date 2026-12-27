@@ -92,7 +92,7 @@ def one(tag: str, secs: dict[str, float]) -> dict | None:
         pass
     cols, rows = kernel_rows(d / "kernels.md")
     clean = [n for n, r in rows.items()
-             if n in passing and all(r.get(k, "").startswith("verified / refuted") for k in KERNELS)]
+             if n in passing and all(r.get(k) == "verified / refuted" for k in KERNELS)]
     proof_s = sum(secs.get(n, 0.0) for n in rows)
     return {"tag": tag, "asked": asked, "wellformed": wf, "tests_pass": len(passing), "graded": len(rows),
             "clean": len(clean), "gen_s": gen_s, "proof_s": proof_s,
