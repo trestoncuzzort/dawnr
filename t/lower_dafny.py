@@ -4365,6 +4365,7 @@ def _lemma_decl(l: dict, self_name: str) -> list[str]:
 
 def lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    own = names.like_invented(task, body, "dafny")
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
     from return_flow import require_assigned_return
@@ -4383,7 +4384,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     # lower_framac.py, a certificate that declares fresh locals spelled
     # after the witness's own keys).
     twin_body = body if body is not task.get("body") else None
-    task, renames = names.sanitize(task, names.KEYWORDS["dafny"],
+    task, renames = names.sanitize(task, names.KEYWORDS["dafny"] | own,
                                     uppercase_ok=True)
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)

@@ -4848,7 +4848,11 @@ def defs(e: dict, ctx: Ctx):
         # "bound variable in of_term" (measured 2026-09-02, with and
         # without the rename); that lands as TOOL_ERROR, which is ok=False
         # and never evidence, so the witness still cannot score VERIFIED.
-        fresh = q["var"] + "_d"
+        # Nor may it be a name the clause or its surroundings use: with a parameter `k_d` the bounds of k would be
+        # read against the binder itself, `0 <= k_d && k_d < k_d`, and the obligation would hold of nothing.
+        fresh, used = q["var"] + "_d", t_names._collect_names(q) | set(ctx.env)
+        while fresh in used:
+            fresh += "_d"
         c2 = ctx.bind(fresh, "int")
         db = defs(subst(q["body"], {q["var"]: {"var": fresh}}), c2)
         rng = (f"({term(q['lo'], ctx)}) <= {fresh} "
@@ -12462,6 +12466,7 @@ def lower(task: dict, body: list, witness: dict | None = None,
 def _lower(task: dict, body: list, witness: dict | None = None,
            _unit: dict | None = None) -> str:
     import tshape
+    own = t_names.like_invented(task, body, "framac")
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import framac_lib
     task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
@@ -12526,7 +12531,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # `remap_witness`'s own docstring.
     twin_body = body if body is not task.get("body") else None
     if _unit is None:
-        task, renames = t_names.sanitize(task, t_names.KEYWORDS["framac"],
+        task, renames = t_names.sanitize(task, t_names.KEYWORDS["framac"] | own,
                                          uppercase_ok=True)
     else:
         renames = {}                   # the enclosing task's, already done

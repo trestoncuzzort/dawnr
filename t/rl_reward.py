@@ -26,8 +26,9 @@ A specification those draws admit is then held to the same demands on inputs lar
 examples (spec_check.larger_inputs, 2026-10-05; added to the reward on 2026-12-09). The draws
 stop at twice the example, so a specification that lists the answers for the small cases and
 says nothing after them was complete on every one of them and earned the top tier. The top
-tier now needs the larger measurement: a failure on larger inputs, or no usable measurement
-(the reference answers nothing larger), leaves a clean proof at proved-weak.
+tier now needs the larger measurement: a specification that says too little there, or no usable
+measurement (the reference answers nothing larger), leaves a clean proof at proved-weak. One that
+is false at the reference's answer to a larger input is contradicted, and is capped at tests.
 
 The drawn-input tests and the proved-weak tier were added after reading 99
 answers by hand (the inspection gate, t/RL-DESIGN-2026-09-26.md): without them
@@ -76,6 +77,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import interp                                                   # noqa: E402
 import loop_filter                                               # noqa: E402
 import spec_check                                               # noqa: E402
 import spec_experiment as se                                    # noqa: E402
@@ -86,6 +88,7 @@ import typed_values                                             # noqa: E402
 TIERS = {"none": 0.0, "parses": 0.05, "typed": 0.10, "tests": 0.50, "proved-weak": 0.75, "proved": 1.0}
 ORDER = list(TIERS)
 PROOF_KERNEL = "dafny"
+NOT_GRADED = "missing"          # prove()'s cell for a task with no row in the table: no verdict, so never cached
 CLEAN = "verified / refuted"
 SPEC_DRAWS = 50
 DRAWN_TESTS = 50
@@ -93,7 +96,7 @@ DRAWN_TESTS = 50
 # (spec_gate.BEYOND_DRAWS), for its latency.
 LARGER_DRAWS = 60
 # Regrade cached signals when the measurements or the reward rules change.
-REWARD_VERSION = 8
+REWARD_VERSION = 9
 SPLIT = HERE / "out" / "loop" / "split-v5.json"
 
 
@@ -206,6 +209,15 @@ def local_signals(task_id: int, reply: str, entry: dict, spec_seed: int = 1, pro
     return out
 
 
+def admits(task: dict, point: dict) -> bool:
+    """Is every `requires` true here? False too where one has no value: then the contract is at fault."""
+    env, _refusal = se.bind_point(task, point)
+    try:
+        return all(interp.ev(c, env, interp.funs_of(task, task["body"]), interp.St()) for c in task.get("requires", []))
+    except (interp.Undef, interp.Budget, RecursionError):
+        return False
+
+
 def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
     """The program against the problem's own reference solution on drawn inputs.
 
@@ -226,8 +238,9 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
     `str`; before, it got a list of character codes and either raised (skipped)
     or, comparing against character literals, silently computed another
     function that still reproduced the assertions. An input the program's
-    `requires` excludes, or where it runs out of budget, says nothing; only a
-    wrong value or a crash counts against it.
+    `requires` excludes or has no value on, or where it runs out of budget, says
+    nothing; a wrong value, a crash or no value (a division by zero, an index out
+    of range, a return never assigned) counts against it.
     """
     import copy
     points = entry.get("points", [])
@@ -242,6 +255,10 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
         return {"status": tested}
     kinds = [k for k, _v in points[0]["args"]]
     examples = [v for _k, v in points[0]["args"]]
+    # After the n draws shaped like the first example, as many shaped like the others (spec_check.check_task draws from
+    # them all): with tests at 2, 10 and 56 every draw was in 0..4, and a program wrong everywhere between passed.
+    # The first n stay the draws they were, so no wrong program they caught is let through.
+    others = [[v for _k, v in p["args"]] for p in points[1:] if [k for k, _v in p["args"]] == kinds]
     ekind = points[0]["expected"][0]
     positions = spec_check.string_positions(entry)
     nested = spec_check.nested_string_positions(entry)
@@ -250,7 +267,9 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
     passed = failed = other = 0
     skipped = Counter()
     witness = None
-    for _ in range(n):
+    for i in range(2 * n if others else n):
+        if i >= n:
+            examples = rnd.choice(others)
         args = [spec_check.draw(k, rnd, ex, strings=i in nested) for i, (k, ex) in enumerate(zip(kinds, examples))]
         if any((v is None and i not in typed) or v is typed_values.NO_VALUE for i, v in enumerate(args)):
             return {"status": f"cannot draw {kinds}"}
@@ -268,7 +287,7 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
             continue
         if verdict == "pass":
             passed += 1
-        elif verdict in ("fail", "crash"):
+        elif verdict in ("fail", "crash") or (verdict == "undefined" and admits(task, point)):
             failed += 1
             if witness is None:
                 witness = {"args": args, "expected": value, "verdict": verdict}
@@ -292,7 +311,8 @@ def tests_ok(sig: dict) -> bool:
 def spec_ok(sig: dict) -> bool:
     """True when the reference, examples, and lazy-program checks find no counterexample.
     An unavailable reference comparison leaves a clean proof eligible for proved-weak."""
-    if sig.get("spec", {}).get("status") == "disagrees":
+    spec = sig.get("spec", {})
+    if "disagrees" in (spec.get("status"), (spec.get("larger") or {}).get("status")):
         return False
     sp = sig.get("spec_points", {})
     if sp.get("points_failed") or sp.get("over_constrained"):
@@ -356,6 +376,8 @@ class RewardCache:
             for line in self.path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     row = _reward_cache_values.loads(line)
+                    if row.get("proof") == NOT_GRADED:
+                        row.update(proof=None, proof_input=None)
                     if row.get("proof_input") and row.get("proof"):
                         self.proofs[row["proof_input"]] = row["proof"]
                     version = row.get("version", 1)
@@ -386,6 +408,7 @@ class RewardCache:
             self.put(key, dict(sig, task=task), proof)
 
     def put(self, key: str, signals: dict, proof: str | None, *, score_input: str | None = None) -> None:
+        proof = None if proof == NOT_GRADED else proof
         row = {"key": key, "version": self.version,
                "signals": {k: v for k, v in signals.items() if k != "task"}, "proof": proof}
         if score_input is not None:
@@ -449,10 +472,12 @@ def prove(tasks: dict[str, dict], *, jobs: int = 2, host: str | None = None,
             if got.returncode != 0:
                 raise RuntimeError(f"prove: no table from {host} (run_par exit {r.returncode}): "
                                    f"{(r.stdout + r.stderr)[-800:]}")
+        if not table.exists():                             # a crash of run_par also exits 1
+            raise RuntimeError(f"prove: no table (run_par exit {r.returncode}): {(r.stdout + r.stderr)[-800:]}")
         if r.returncode not in (0, 1):                     # 1 is a finding with the table written
             raise RuntimeError(f"prove: run_par exited {r.returncode}: {(r.stdout + r.stderr)[-800:]}")
         _cols, rows = se.parse_kernel_table(table)
-    return {name: rows.get(name, {}).get(PROOF_KERNEL, "missing") for name in tasks}
+    return {name: rows.get(name, {}).get(PROOF_KERNEL, NOT_GRADED) for name in tasks}
 
 
 # --------------------------------------------------------------- scoring --
@@ -469,7 +494,8 @@ def score_many(items: list[tuple[int, str]], pool: dict, cache: RewardCache, *,
         key = answer_key(tid, reply)
         keys.append(key)
         row = cache.get(key)
-        if (row is None or row.get("score_input") != inputs[int(tid)]) and key not in fresh:
+        unproved = row is not None and row["proof"] is None and needs_proof(row["signals"])   # the prover never answered
+        if (row is None or unproved or row.get("score_input") != inputs[int(tid)]) and key not in fresh:
             fresh[key] = local_signals(tid, reply, pool[int(tid)], promote_header=promote_header)
     eligible = {key: sig["task"] for key, sig in fresh.items() if needs_proof(sig)}
     proofs = {key: cache.proofs.get(proof_input(task)) for key, task in eligible.items()}
