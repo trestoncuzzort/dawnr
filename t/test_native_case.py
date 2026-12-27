@@ -1680,3 +1680,54 @@ def test_a_prototype_written_over_two_lines_is_a_function_and_not_data():
 def test_undefined_names_are_read_from_three_linkers():
     text = "ld.lld: error: undefined symbol: foo\n>>> referenced by a.c\nmold: error: undefined symbol: bar\na.c:(.text+0x5): undefined reference to `baz'\n"
     assert cases.undefined_references(text) == ["bar", "baz", "foo"]
+
+
+# A case whose outer() calls inner() in a linked file. These build the unit without the confined job: GCC reads and compiles the text written here, and nothing runs.
+OUTER = "int outer(int a)\n{\n\treturn inner(a);\n}\n"
+DECLARED = "int inner(int);\n"
+SOUND = "int inner(int a)\n{\n\treturn a;\n}\n"
+ABORTS = "int inner(int a)\n{\n\tif (a == 3) { abort(); }\n\treturn a;\n}\n"
+RAN = '    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n'
+STATIC_ABORT = (DECLARED + "static void abort(void) { }\n", "extern void abort(void);\n" + ABORTS, 1, RAN)
+
+
+def outer_case(root, prelude, linked, prelude_end, harness):
+    root.mkdir()
+    (root / "source").write_text(OUTER)
+    (root / "linked_0.c").write_text(linked)
+    case = {"format": cases.FORMAT, "id": "outer-linked", "repository": "example/synthetic", "path": "outer.c", "machine": "LP64",
+            "sources": {"original": {"file": "source", "sha256": native.digest(OUTER), "revision": "synthetic", "definitions": [{"name": "outer", "line": 1, "end_line": 4}]}},
+            "prelude": prelude, "inputs": [{"name": "a", "type": "int"}], "harness": harness, "assertions": ["outer.ran"], "assumptions": 0, "loops": 0,
+            "linked": [{"file": "linked_0.c", "sha256": native.digest(linked), "path": "src/inner.c", "prelude_end": prelude_end}]}
+    (root / "case.json").write_text(json.dumps(case))
+    return root
+
+
+def prepare(root):
+    return cases.prepared_unit(cases.load(root), "original", root, None)
+
+
+def never_complete(root, out):
+    """The gate refuses the case, or gives it another verdict than `complete`."""
+    try:
+        receipt = cases.check(root, "original", out, cbmc=CBMC)
+    except ValueError:
+        return
+    assert receipt["verdict"] != "complete"
+
+
+def test_a_plain_linked_file_is_prepared_and_every_stop_is_guarded(tmp_path):
+    _, _, parts = prepare(outer_case(tmp_path / "case", DECLARED, SOUND, 0, RAN))
+    assert parts["linked"][0]["defines"] == ["inner"] and "void abort(" in parts["stops"][0]
+
+
+def test_a_static_stop_of_the_unit_leaves_the_linked_files_guarded(tmp_path):
+    """A static abort is the unit's alone. Without the gate's, a linked file's abort was the checker's own, which ends the path with no failure."""
+    _, _, parts = prepare(outer_case(tmp_path / "case", *STATIC_ABORT))
+    assert "native.stop.abort" in parts["stops"][0]
+
+
+@real
+def test_a_linked_callee_that_aborts_is_no_complete_case_beside_a_static_abort(tmp_path):
+    receipt = cases.check(outer_case(tmp_path / "case", *STATIC_ABORT), "original", tmp_path / "out", cbmc=CBMC)
+    assert receipt["verdict"] == "counterexample"

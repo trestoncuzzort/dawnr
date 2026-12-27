@@ -213,11 +213,12 @@ def stops_unit(allowed: list[str], unit: str) -> tuple[str, list[str]]:
 
     Each stop fails its property and then ends the execution, so nothing after it gives a false alarm. The
     checked unit is not touched and keeps its hash. A stop the unit defines itself is left out: a weak
-    definition is no help, since CBMC given two source files keeps the weak one (goto-cc does not)."""
+    definition is no help, since CBMC given two source files keeps the weak one (goto-cc does not). A static one is the unit's
+    alone, so it leaves the stop in place for the case's other files (C11 6.2.2 paragraph 3)."""
     text = "/* Written by native_case.py: an execution that stops here must not read as proved. */\n"
     words = [word for line in source_lines(unit) if not LINE_MARKER.fullmatch(line) and not line.startswith("#")
              for _, word in lexemes(line)]
-    defined = defined_functions(words)
+    defined = defined_functions(words, external=True)
     for name, parameters in STOP_FUNCTIONS.items():
         if name not in allowed and name not in defined:
             text += f'void {name}({parameters})\n{{\n    __CPROVER_assert(0, "native.stop.{name}");\n    __CPROVER_assume(0);\n}}\n'
@@ -845,7 +846,8 @@ def declarator_name(head: list[str]) -> str | None:
 
 
 def defined_functions(words: list[str], external: bool = False) -> set[str]:
-    """Names of the functions defined at file scope in a token stream, or only of those another file can call."""
+    """Names of the functions defined at file scope in a token stream, or only of those that are not static. `static` inside a
+    parameter's brackets says how long the array is and nothing of the function."""
     plain, index = [], 0
     while index < len(words):
         word = words[index]
@@ -859,7 +861,11 @@ def defined_functions(words: list[str], external: bool = False) -> set[str]:
                 plain.append(word)
             index += 1
     def named(head: list[str]) -> str | None:
-        return None if external and {"static", "inline", "__inline", "__inline__"} & set(head) else declarator_name(head)
+        level, static = 0, False
+        for word in head:
+            level += {"(": 1, "[": 1, ")": -1, "]": -1}.get(word, 0)
+            static = static or (level == 0 and word == "static")
+        return None if external and static else declarator_name(head)
 
     found, head, depth, index = set(), [], 0, 0
     while index < len(plain):
