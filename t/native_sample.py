@@ -580,6 +580,29 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
     return report
 
 
+def against_complete(report: dict, allowed_stops=()) -> str | None:
+    """How a run of the sampler contradicts a `complete` receipt of the same unit, or None when it does not.
+
+    `complete` says that every execution within the assumptions meets the checked properties, returns within the bound and passes the end of the
+    harness. So a failed assertion, a sanitizer report, a run that does not end and a program that ends inside a draw each say otherwise; one of the
+    two tools is wrong about the unit, and neither word is a verdict. A machine too slow for the draws also reads as a run that does not end: the
+    cost is a verdict not given. Everything else is a unit that was not sampled, which says nothing against the receipt: it did not compile,
+    the job failed, memory or output ran out (CBMC bounds neither, and draws add up), no draw reached the end, a stub was reached, or the
+    closing line is missing though the program ended with status 0. A stop the case allows ends an execution for CBMC too."""
+    status, execute = report.get("status"), (report.get("jobs") or {}).get("execute") or {}
+    if status == "failed_assertions":
+        return "an assertion CBMC proved fails natively: " + ", ".join(report.get("failed_properties") or ["unnamed"])
+    if status == "sanitizer_report":
+        said = report.get("report") or "a sanitizer report"
+        aborts = "AddressSanitizer: ABRT" in said and {"abort", "__builtin_abort"} & set(allowed_stops)
+        return None if aborts else f"CBMC found no failure, and natively there is one: {said}"
+    if status == "timeout" or (status == "resource_limit" and execute.get("limit_exhausted") == "cpu_time"):
+        return "CBMC says every execution returns within the bound, and the native run did not end in its time"
+    if status == "stopped_early" and not allowed_stops and (report.get("first_inputs") or report.get("exit")):
+        return f"CBMC says every execution reaches the end, and the native program ended before it with status {report.get('exit')}"
+    return None
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("case", type=Path, help="directory holding case.json and its pinned source files")
