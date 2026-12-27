@@ -171,11 +171,13 @@ def reason(result: dict) -> str:
 
 
 def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRAWS, beyond: int = BEYOND_DRAWS, evidence=None,
-          subject=None) -> dict:
+          subject=None, truth: bool = False) -> dict:
     """One answer: {"passes", "why", the check's result, the reported scores}. `code` is the
     model's own Python for the question, or None. The sandbox checks its supplied assertions.
     A specification that passes is then held to the same demands on `beyond` larger inputs (0: not asked).
-    `subject` (t/rust_subject.py) runs the examples and the function in another language in place of the Python."""
+    `subject` (t/rust_subject.py) runs the examples and the function in another language in place of the Python.
+    `truth` says `code` is no second opinion but the function the answer is about (verify): it may refuse any input,
+    so what it refuses is counted and not held against the specification (`refuses_domain`)."""
     out = {"tests": spec_quality.scores(task, entry)}
     if code is None:
         return dict(out, passes=False, why="no test-passing Python beside it")
@@ -192,7 +194,7 @@ def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRA
                                            evidence=evidence)
             if beyond and passes(result):
                 result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence)
-            if refuses_domain(result) or refuses_domain(result.get("larger") or {}):
+            if not truth and (refuses_domain(result) or refuses_domain(result.get("larger") or {})):
                 result["oracle_refuses_domain"] = True
     except py_sandbox.LoadError as e:
         return dict(out, passes=False, why=f"the Python does not load: {e}"[:160])
@@ -212,9 +214,10 @@ def judge_all(task: dict, entry: dict, code: str | None, others: list[str], seed
     ClarifyGPT's code consistency check (arXiv:2310.10996): solutions that pass the same tests and answer
     an input differently read the question differently, so the question is ambiguous and the answer is
     refused with that input and both answers, the test that would settle it. An extra solution
-    contributes an agreement only when its full check passes."""
+    contributes an agreement only when its full check passes. An answer refused only because `code` refuses most
+    inputs is still put to the others: one of them may have the input that shows what is wrong."""
     out = judge(task, entry, code, seed, n)
-    if not out["passes"]:
+    if not out["passes"] and spec_check.admission(out.get("agreement") or {}) != "spec-oracle-refuses-domain":
         return out
     agreeing = 1
     for k, other in enumerate(o for o in others if o != code):

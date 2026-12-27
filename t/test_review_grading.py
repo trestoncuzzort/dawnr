@@ -12,6 +12,7 @@ import spec_check
 import spec_gate
 import spec_scorecard
 import surface
+import verify_probes
 from test_rl_reward import ADD_ONE, ENTRY
 
 SQUARE = {"fn": "sq", "rec": {"code": "def sq(x):\n    return x * x\n"},
@@ -159,6 +160,40 @@ def test_a_program_that_refuses_a_few_admitted_inputs_still_passes_the_gate():
         return x ** 3
     v = spec_gate.judge(CUBE_FULL, CUBE, "", subject=Second(cube))
     assert v["passes"], v["why"]
+
+
+def only_a_few(x):
+    """The cube at three small inputs and a wrong value above 10; it refuses the rest, most of what is drawn."""
+    if x in (2, 3, 5):
+        return x ** 3
+    if x > 10:
+        return 0
+    raise ValueError
+
+
+def test_an_input_that_contradicts_the_specification_is_named_before_the_refused_inputs():
+    v = spec_gate.judge(CUBE_FULL, CUBE, "", subject=Second(only_a_few))
+    assert not v["passes"] and v["agreement"]["oracle_refuses_domain"]
+    assert v["why"] == "the specification is false at the Python's answer on an input larger than the examples"
+    assert v["larger"]["args"][0] > 10 and v["larger"]["reference_said"] == 0
+
+
+def test_another_solution_that_contradicts_the_specification_is_named_before_the_refused_inputs():
+    programs = {"first": {i: i ** 3 for i in range(11)}.__getitem__, "second": lambda x: x ** 3 if x < 6 else 0}
+    judge = spec_gate.judge
+    with patch.object(spec_gate, "judge", lambda task, entry, code, *a: judge(task, entry, code, *a, subject=Second(programs[code]))):
+        alone = spec_gate.judge_all(CUBE_TABLE, CUBE, "first", [])
+        beside = spec_gate.judge_all(CUBE_TABLE, CUBE, "first", ["second"])
+    assert not alone["passes"] and alone["why"] == "the Python refuses most of the inputs the requires admits"
+    assert not beside["passes"] and beside["ambiguous"]["args"][0] >= 6
+
+
+def test_verify_does_not_refuse_a_specification_for_the_inputs_the_persons_function_refuses():
+    # there the function is the ground truth, and the program is compared with it afterwards
+    table = {i: i ** 3 for i in range(11)}
+    v = verify_probes.measure(CUBE_FULL, CUBE, "", subject=Second(lambda x: table[x]))
+    assert v["passes"], v["why"]
+    assert v["larger"]["oracle_refused_admitted"] > v["larger"]["draws"]       # still counted in the record
 
 
 # ------------------------------------------------------------------------- the saved verdicts --

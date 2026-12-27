@@ -286,14 +286,18 @@ def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: 
         return "spec-examples-unchecked"
     if "exploited_by" not in result:
         return "spec-exploit-unchecked"
-    if result.get("oracle_refuses_domain"):
-        return "spec-oracle-refuses-domain"             # recorded by spec_gate.judge, where the oracle is a model's program
     floor = max(MIN_COMPLETENESS, floor)
     _, refusal = draw_assessment(result, MIN_DRAWS, floor)
     if refusal:
         return refusal
     supported, refusal = larger_assessment(result.get("larger"), floor, result)
-    return refusal if supported is False or require_larger else None
+    if supported is False:
+        return refusal
+    # Recorded by spec_gate.judge, where the oracle is a model's program. It says how little was compared, so whatever
+    # the comparison did find, an input above all, is said first.
+    if result.get("oracle_refuses_domain"):
+        return "spec-oracle-refuses-domain"
+    return refusal if require_larger else None
 
 
 def draw(kind: str, rnd: random.Random, like=None, strings: bool = False):
