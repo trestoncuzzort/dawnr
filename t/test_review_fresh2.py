@@ -52,7 +52,6 @@ spec fun mg(x: seq, y: seq): seq
 """
 
 
-@fails("the statement says `sorted inputs`, so the problem's own unsorted examples are put in order")
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_a_program_wrong_on_unsorted_lists_fails_where_the_first_example_is_unsorted(pool, seed):
     # MBPP 108: all three lists of its first example are out of order, and its reference sorts them. This program sorts
@@ -73,7 +72,6 @@ task find_Min(arr: seq, low: int, high: int) returns (r: int)
 """
 
 
-@fails("a rotated draw is made only from an example that is itself out of order, and MBPP 225 has none")
 def test_a_program_wrong_on_every_rotated_array_fails_where_the_statement_says_rotated(pool):
     # MBPP 225, "the minimum element in a sorted and rotated array": the first element is the minimum only when the array
     # is not rotated. The same program for 550 (the last element, for the maximum) fails its draws.
@@ -93,14 +91,12 @@ def inc(*ensures):
             + "{\n  r := x + 1;\n}\n")
 
 
-@fails("spec_ok reads exploit_unjudged as no exploit, so running out of steps raises 0.50 to 0.75")
 def test_a_weak_contract_gains_nothing_by_running_out_of_steps():
     plain, slowly = (rl_reward.reward(signals(inc(e), INC), rl_reward.CLEAN) for e in
                      ("r == x + 1 or r == 0", "r == x + 1 or (r == 0 and slow(100000) >= 0)"))
     assert slowly <= plain
 
 
-@fails("spec_check.holds judges the mutants; the other inputs' answers are still judged by the first clause alone")
 def test_another_inputs_answer_is_rejected_by_a_later_clause_too():
     task = surface.parse(inc("r == x + 1 or slow(100000) >= 0", "r == x + 1"))
     r = spec_check.check_task(task, INC, 8, random.Random(1))
@@ -109,7 +105,6 @@ def test_another_inputs_answer_is_rejected_by_a_later_clause_too():
     assert not r.get("cross_unjudged") and r.get("cross_completeness") == 1.0
 
 
-@fails("spec_check.holds gives every clause a step budget of its own")
 def test_judging_one_result_costs_one_step_budget(monkeypatch):
     # through local_signals on this machine: 14.9, 25.9 and 38.5 s for 1, 2 and 3 such clauses; before, 14.1 to 14.6 s
     used, real = [], interp.St

@@ -247,20 +247,42 @@ def no_wrong_answer_judged(result: dict) -> bool:
             and all(result.get(k) is None for k in ("completeness", "cross_completeness")))
 
 
-def holds(task: dict, env: dict, funs: dict) -> bool | None:
-    """Do the `ensures` accept the result bound in `env`? None where the interpreter could not judge it: it ran out of
-    steps, which says nothing of what the contract accepts. A clause that is false, or has no value there, rejects the
-    result whatever the others would have said, so after a clause that ran out the rest are still asked."""
-    st, unjudged = interp.St(memo=True), False
-    for clause in task.get("ensures", []):
+def _judge(task: dict, env: dict, funs: dict) -> tuple[int | None, bool, bool]:
+    """Ask the `ensures` about the result bound in `env`: (the clause found false, or None; did one run out of steps;
+    has one no value there). A false clause rejects the result whatever the others would have said, so after one that ran
+    out or has no value the rest are still asked.
+
+    The clauses after one that ran out share half the steps spent until then, at least a twentieth of a budget, evenly.
+    So a contract of many such clauses costs less than twice what one costs, and a cheap false clause is found wherever it
+    stands. The steps spent count, not the budget: a deep recursion ends at Python's own limit after a few thousand."""
+    clauses = task.get("ensures", [])
+    st, rest, no_value = interp.St(memo=True), None, False
+    for i, clause in enumerate(clauses):
+        ahead, ran_out = 0, False
+        if rest is not None:
+            st = interp.St(memo=True)
+            st.n = ahead = interp.MAX_STEPS - rest // (len(clauses) - i)        # the interpreter stops at MAX_STEPS
         try:
             if interp.ev(clause, env, funs, st) is not True:
-                return False
+                return i, rest is not None, no_value
         except (interp.Undef, ZeroDivisionError):
-            return False
+            no_value = True
         except Exception:                                       # noqa: BLE001  (Budget, RecursionError, a crash)
-            st, unjudged = interp.St(memo=True), True
-    return None if unjudged else True
+            ran_out = True
+        st.n -= ahead                                           # what this clause really took
+        if rest is not None:
+            rest = max(0, rest - st.n)
+        elif ran_out:
+            rest = max(st.n // 2, interp.MAX_STEPS // 20)
+    return None, rest is not None, no_value
+
+
+def holds(task: dict, env: dict, funs: dict, undefined=False):
+    """Do the `ensures` accept the result bound in `env`? None where the interpreter could not judge it: it ran out of
+    steps, which says nothing of what the contract accepts. `undefined` is the answer where a clause has no value there
+    and none is found false: a rejection, unless the caller counts it apart."""
+    false, ran_out, no_value = _judge(task, env, funs)
+    return False if false is not None else undefined if no_value else None if ran_out else True
 
 
 # Ten draws and half the answered domain allow real preconditions while excluding example lookups.
@@ -364,6 +386,12 @@ class Rotated(list):
     """An example of a problem whose input is a sorted and rotated sequence, held in order (`shapes`)."""
 
 
+def _in_order(v, turned: bool = False) -> bool:
+    """Is this sequence sorted, or with `turned` a rotation of a sorted one: at most one step down, going round?"""
+    down = sum(x > y for x, y in zip(v, v[1:]))
+    return down == 0 or turned and down == 1 and v[-1] <= v[0]
+
+
 def shapes(entry: dict, unstated: bool = False) -> list[list]:
     """The arguments of the examples a draw is shaped like, the first example first: those whose kinds match its kinds.
 
@@ -372,10 +400,12 @@ def shapes(entry: dict, unstated: bool = False) -> list[list]:
     input precondition required by the ground-truth implementation" (arXiv:2305.01210), with contracts written by hand.
     Here the statement is what states one. MBPP 550 asks for the maximum of "a sorted and rotated array", its second
     example is [3, 4, 5, 2, 1], and on the unsorted draws shaped like it the reference's binary search is wrong. So where
-    the statement says its input is sorted, and an example at that place is, every example there is put in order, and
-    `draw` keeps the order. Where it says the input is also rotated, what is drawn like an example that is not in order
-    is a rotation (`Rotated`): sorted draws alone let through programs wrong only on a rotated array. No other
-    problem's draws change.
+    the statement says its input is sorted, and the first example at that place is, every example there is put in order,
+    and `draw` keeps the order. Where the first is not, the problem itself allows unsorted input, whatever its statement
+    says (MBPP 108, "multiple sorted inputs", whose reference sorts them), and nothing is put in order. Where it says the
+    input is also rotated, what is drawn like an example that is not in order is a rotation (`Rotated`), and where all of
+    them are in order (MBPP 225), what is drawn like every second one: sorted draws alone let through programs wrong
+    only on a rotated array. No other problem's draws change.
 
     An unsorted example is not enough to go by without the statement: whether an array is a min heap (MBPP 751) is also
     shown on a sorted example first, and there the unsorted draws catch wrong programs. `unstated` says what to do for an
@@ -385,8 +415,13 @@ def shapes(entry: dict, unstated: bool = False) -> list[list]:
     seeds = [[v for _k, v in p["args"]] for p in points if [k for k, _v in p.get("args", [])] == kinds]
     rec = entry.get("rec", {})
     statement = rec.get("text") or rec.get("prompt") or ""
-    if len(seeds) < 2 or not (STATES_SORTED.search(statement) or unstated and not statement):
+    if not (STATES_SORTED.search(statement) or unstated and not statement):
         return seeds
+    rotated = bool(STATES_ROTATED.search(statement))
+    if len(seeds) < 2:
+        if not rotated:
+            return seeds
+        seeds.append(list(seeds[0]))             # one example: drawn from in order, and rotated
 
     def numbers(v) -> bool:
         return isinstance(v, (list, tuple)) and len(v) > 1 and all(type(x) is int for x in v)
@@ -394,18 +429,22 @@ def shapes(entry: dict, unstated: bool = False) -> list[list]:
     strings = string_positions(entry)
     for i in range(len(kinds)):
         shown = [s[i] for s in (seeds if statement else seeds[:1]) if numbers(s[i])]
-        if i not in strings and any(list(v) == sorted(v) for v in shown):
-            for s in seeds:
-                if numbers(s[i]) and list(s[i]) != sorted(s[i]):
-                    turned = kinds[i] == "seq" and STATES_ROTATED.search(statement)
-                    s[i] = (Rotated if turned else type(s[i]))(sorted(s[i]))
+        turned = rotated and kinds[i] == "seq"
+        if i in strings or not shown or not (any(_in_order(v, True) for v in shown) if turned else _in_order(shown[0])):
+            continue
+        unordered = [s for s in seeds if numbers(s[i]) and not _in_order(s[i])]
+        for s in unordered or (seeds[1::2] if turned else []):          # the others still give draws with equal elements
+            if numbers(s[i]):
+                s[i] = (Rotated if turned else type(s[i]))(sorted(s[i]))
     return seeds
 
 
 def _ordered(vals: list, like, rnd: random.Random) -> list:
     """Drawn numbers in the order of the example: a sorted example stays sorted, a rotated one is sorted and rotated."""
     if isinstance(like, Rotated):
-        vals = sorted(set(vals))                 # a binary search in a rotated array needs its elements distinct
+        vals = sorted(vals)
+        for i in range(1, len(vals)):            # a binary search in a rotated array needs its elements distinct; a
+            vals[i] = max(vals[i], vals[i - 1] + 1)     # shorter one would leave the drawn bounds outside it
         turn = rnd.randrange(len(vals)) if vals else 0
         return vals[turn:] + vals[:turn]
     return sorted(vals) if list(like) == sorted(like) else vals
@@ -1231,14 +1270,22 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             skipped["reference result has no t value"] += 1
             no_answer += admitted(env) is True
             continue
-        st = interp.St(memo=True)
+        st, inside = interp.St(memo=True), False
         try:
             if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                 outside += 1                                    # outside the precondition, says nothing
                 continue
+            inside = True
             bad = [i for i, e in enumerate(task.get("ensures", []))
                    if interp.ev(e, env, funs, st) is not True]
-        except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+        except (interp.Budget, RecursionError):
+            # a clause that ran out does not hide another that is false of the solution's own answer
+            false, _ran_out, no_value = _judge(task, env, funs) if inside else (None, True, False)
+            if false is None or no_value:
+                unjudged += 1
+                continue
+            bad = [false]
+        except (interp.Undef, ZeroDivisionError):
             unjudged += 1
             continue
         except Exception:                                       # noqa: BLE001
@@ -1269,15 +1316,12 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                 continue                   # the same answer is not a wrong one here
             probe = dict(env)
             probe[task["returns"][0]["name"]] = other
-            st3 = interp.St(memo=True)
-            try:
-                accepts = all(interp.ev(e, probe, funs, st3) is True for e in task.get("ensures", []))
-            except (interp.Undef, ZeroDivisionError):
-                continue
-            except Exception:            # noqa: BLE001  (out of steps, as for the mutants above)
+            verdict = holds(task, probe, funs, undefined="no value")
+            if verdict == "no value":
+                continue                   # not counted: the contract need not speak of another input's answer
+            if verdict is None:
                 cross_unjudged += 1
-                continue
-            if accepts:
+            elif verdict:
                 cross_accepted += 1
                 if cross_witness is None:
                     cross_witness = {"args": args, "reference_said": out, "also_accepts": other_out,
