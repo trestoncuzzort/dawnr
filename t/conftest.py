@@ -54,7 +54,8 @@ def _bash_runs() -> bool:
 def pytest_collection_modifyitems(config, items):
     # These standalone engine checks run the translated Python through the sandbox.
     handbacks = {"test_autonomy.py": "test_every_routine", "test_concurrency.py": "test_twins_and_hand_back",
-                 "test_floats.py": "test_twins_and_hand_back", "test_heap.py": "test_hand_back"}
+                 "test_floats.py": "test_twins_and_hand_back", "test_heap.py": "test_hand_back",
+                 "test_hof.py": "test_the_hand_back_of_by_second_answers_as_t_does"}
     sandbox_tests = [item for item in items if handbacks.get(item.path.name) == item.name]
     if sandbox_tests:
         import py_sandbox

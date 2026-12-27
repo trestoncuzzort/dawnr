@@ -353,6 +353,7 @@ def _one(params, ret, body):
     return parse(f"t 1\ntask q({params}) returns (r: {ret})\n  ensures true\n{{\n  r := {body};\n}}\n")
 
 
+@needs_sandbox
 @pytest.mark.parametrize("params,ret,body,args,want", [
     ("s: seq", "seq<(int, int)>", "[(x, x + 1) for x in s]", [[4, 5]], [(4, 5), (5, 6)]),
     ("s: seq<float>", "seq<(float, int, int)>", "[(x, 1, 2) for x in s]", [[0.5]], [(0.5, 1, 2)]),
@@ -376,6 +377,7 @@ def test_a_result_with_a_list_and_a_tuple_at_one_depth_is_refused_by_name():
         to_python.translate(_one("s: seq", "(seq<(int, int)>, seq<seq>)", "([(x, 1) for x in s], [s])"))
 
 
+@needs_sandbox
 @pytest.mark.parametrize("params,ret,body,right,wrong", [
     ("x: real", "real", "x + x", "(x + x)", "(x + x + 1)"), ("s: seq<real>", "int", "len(s)", "len(s)", "len(s[1:])")])
 def test_the_check_reads_a_real_argument(params, ret, body, right, wrong):
@@ -385,6 +387,7 @@ def test_the_check_reads_a_real_argument(params, ret, body, right, wrong):
     assert right in source and not to_python.check(task, source.replace(right, wrong), fn)["agrees"]
 
 
+@needs_sandbox
 def test_the_check_does_not_lend_the_function_the_name_its_own_assertions_use():
     task = _one("x: real", "real", "x + x")
     source, fn = to_python.translate(task)
@@ -392,6 +395,7 @@ def test_the_check_does_not_lend_the_function_the_name_its_own_assertions_use():
     assert needs != source and not to_python.check(task, needs, fn)["agrees"]
 
 
+@needs_sandbox
 def test_a_set_of_anything_but_ints_is_refused_as_an_argument_and_a_sequence_of_them_is_not():
     source, fn = to_python.translate(_one("s: set<float>", "int", "card(s)"))     # docs/LIMITS.md
     with pytest.raises(TypeError, match="a set of integers"):
