@@ -1,0 +1,74 @@
+"""Second review of t/c_machine.py, numbers and memory: C functions whose translation proves something C does not
+give. Each test says what must hold and fails today (strict xfail); the fix makes it pass and removes the mark. The
+contracts here are ones the compiled function breaks, so the translation must refuse the function, or stop the
+contract from holding."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import c_machine  # noqa: E402
+from test_c_machine import LIVE, mem_run, pair, run, translate  # noqa: E402
+
+
+def refused_or(source, holds):
+    """Whether the function is refused, or else `holds(translation)`."""
+    try:
+        out = translate(*pair(source))
+    except c_machine.Refused:
+        return True
+    return holds(out)
+
+
+TWO = "struct S { int a; };\n"
+STORES = r"""/*@ requires \valid(p) && \valid(q); assigns p->a, q->b; ensures \result == 1; */
+int f(struct S *p, TA *q) { struct S *r = p; r->a = 1; q->b = 2; return p->a; }"""
+
+
+@pytest.mark.xfail(strict=True, reason="may_alias on a struct is dropped, so two pointers that may overlap get two tables")
+@pytest.mark.parametrize("declared", [
+    "struct T { int b; }; typedef struct T __attribute__((may_alias)) TA;\n",
+    "struct T { int b; }; typedef struct T TA __attribute__((__may_alias__));\n",
+    "struct __attribute__((may_alias)) T { int b; }; typedef struct T TA;\n",
+    "typedef struct { int b; } __attribute__((may_alias)) TA;\n",
+])
+def test_a_struct_that_may_alias_is_not_a_memory_of_its_own(declared):
+    # gcc-13 and clang-18, -O0 and -O2: f(&s, (TA *)&s) is 2
+    def two_memories(out):
+        live = {x["name"]: LIVE for x in out.task["params"] if x["name"].endswith("_live")}
+        return mem_run(out, p=1, q=1, **live) == (1, {1: 1}, {1: 2})
+    assert refused_or(TWO + declared + STORES, lambda out: not two_memories(out))
+
+
+NODE = "struct S { int a; struct S *n; }; typedef struct S *SP;\n"
+
+
+@pytest.mark.xfail(strict=True, reason="restrict on a typedef'd pointer is dropped, so an undefined overlap has a value")
+@pytest.mark.parametrize("source", [
+    # C11 6.7.3.1p4: undefined when p == q; gcc-13 and clang-18 return 1 at -O2
+    r"/*@ requires \valid(p) && \valid(q) && p == q; assigns p->a, q->a; ensures \result == 2; */ "
+    "int f(SP restrict p, SP restrict q) { p->a = 1; q->a = 2; return p->a; }",
+    r"/*@ requires \valid(p) && \valid(q) && p == q; assigns p->a, q->a; ensures \result == 2; */ "
+    "int f(restrict SP p, restrict SP q) { p->a = 1; q->a = 2; return p->a; }",
+    r"/*@ requires \valid(p); assigns p->a; ensures \result == 2; */ "
+    "int f(SP p) { SP restrict q = p; q->a = 1; p->a = 2; return q->a; }",
+    "struct H { SP restrict x; SP restrict y; };\n"
+    r"/*@ requires \valid_read(h) && \valid(h->x) && \valid(h->y) && h->x == h->y; assigns h->x->a, h->y->a; "
+    r"ensures \result == 2; */ int f(struct H *h) { h->x->a = 1; h->y->a = 2; return h->x->a; }",
+])
+def test_restrict_on_a_typedef_name_of_a_pointer_is_refused(source):
+    with pytest.raises(c_machine.Refused):
+        translate(*pair(NODE + source))
+
+
+@pytest.mark.xfail(strict=True, reason="weak in a declaration the reader skips is lost, so a replaceable constant is fixed")
+@pytest.mark.parametrize("source", [
+    # linked with a file that defines K as 4, f returns 4 (clang-18 at -O0 and -O2, gcc-13 at -O0)
+    "extern const int (K) __attribute__((weak));\nconst int K = 3;\n",
+    "void h(void) { extern const int K __attribute__((weak)); }\nconst int K = 3;\n",
+])
+def test_a_weak_constant_has_no_known_value(source):
+    source += r"/*@ ensures \result == 3; */ int f(void) { return K; }"
+    assert refused_or(source, lambda out: run(out) != 3)
