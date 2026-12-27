@@ -143,3 +143,30 @@ def test_sanitized_map_parameter_keeps_its_type():
                 {'var': 'type'}, {'int': -1}, {'int': 7}]}]}]}
     source = lv.lower(task, task['body'])
     assert '.insert(' in source and '.update(' not in source
+
+
+def _verus_on_a_method_named_main(tmp_path, change):
+    """Verus's verdict on max3 with its method called `main` (test_lower_verus_methods.py), after `change(task)`."""
+    import lower_verus as lv
+    from test_lower_verus_methods import _max3_calling_main
+    from verifiers import verus
+    task = _max3_calling_main()
+    change(task)
+    p = tmp_path / 'case.rs'
+    p.write_text(lv.lower(task, task['body']))
+    return verus.verify(p).outcome
+
+
+@pytest.mark.skipif(VERUS is None, reason="verus is not installed")
+def test_a_method_named_main_is_proved(tmp_path):
+    assert _verus_on_a_method_named_main(tmp_path, lambda task: None) == 'verified'
+
+
+@pytest.mark.skipif(VERUS is None, reason="verus is not installed")
+@pytest.mark.parametrize('change', [
+    lambda t: t['methods'][0]['ensures'].append({'op': '>', 'args': [{'var': 'm'}, {'var': 'x'}]}),
+    lambda t: t['methods'][0].update(body=[{'assign': ['m', {'var': 'x'}]}]),
+    lambda t: t['ensures'].append({'op': '>', 'args': [{'var': 'r'}, {'var': 'a'}]}),
+], ids=['its_contract_is_false', 'its_body_is_wrong', 'the_callers_contract_is_false'])
+def test_a_false_version_of_a_method_named_main_is_not_proved(tmp_path, change):
+    assert _verus_on_a_method_named_main(tmp_path, change) == 'unproved'
