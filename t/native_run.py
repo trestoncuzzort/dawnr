@@ -90,6 +90,8 @@ def regular_copy(source: Path, destination: Path, maximum: int) -> None:
             raise ValueError(f"unsupported job file: {source.name}")
         with destination.open("xb") as target:
             shutil.copyfileobj(stream, target)
+        # GCC reads a file's time for __TIMESTAMP__, and to tell whether #pragma once has seen it under another name.
+        os.utime(destination, ns=(info.st_atime_ns, info.st_mtime_ns))
 
 
 def bounded_copy(source: Path, destination: Path, maximum: int, reached_is_exhausted: bool = False) -> bool:

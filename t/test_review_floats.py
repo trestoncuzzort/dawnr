@@ -246,3 +246,108 @@ TWO = "datatype A = P(v: int) | N\ndatatype B = P(w: seq) | M\n"
 def test_a_match_arm_reads_the_fields_of_the_scrutinees_own_datatype(body, want):
     source = TWO + f"t 1\ntask q(n: int, s: seq, x: float) returns (r: int)\n  ensures true\n{{\n  r := {body};\n}}\n"
     assert both(source, [3, [4], 0.5], [3, (4,), 0.5]) == (want, want)
+
+
+# Each float32 operation the body reaches must be told apart on its own: the hand-back with that one alone in binary64.
+def _float_task(params, requires, body, ret="float32", spec=""):
+    task = surface.parse(f"t 1\ntask q({params}) returns (r: {ret})\n" + (f"  requires {requires}\n" if requires else "")
+                         + f"  ensures true\n{spec}{{\n  {body}\n}}\n")
+    assert check_wf.check_wf(task) == []
+    return task
+
+
+def _one_wide(task, monkeypatch):
+    """[(operation, the hand-back with it alone in binary64)], by the writer's own type rule and not by `versions`."""
+    real, out = to_python._Writer._is32, []
+    for k in range(50):
+        met = []
+
+        def is32(self, e, k=k, met=met):
+            if not real(self, e):
+                return False
+            met.append(e)
+            return len(met) - 1 != k
+        with monkeypatch.context() as m:
+            m.setattr(to_python._Writer, "_is32", is32)
+            text, _name = to_python.translate(task)
+        if len(met) <= k:
+            return out
+        out.append((surface.pexpr(met[k]), text))
+    raise AssertionError("more operations than expected")
+
+
+SQUARE = "spec fun g(a: float32): float32 = a * a\n"
+EACH = {                                                        # task, operations, whether the right one is shown
+    "called-twice": (("x: float32", "", "r := g(x) + g(x + float32(0.3));", "float32", SQUARE), 3, True),
+    "called-by-requires-too": (("x: float32", "g(x) <= float32(50)", "r := g(x);", "float32", SQUARE), 1, True),
+    "comprehension": (("s: seq<float32>", "", "r := [a * a - a for a in s];", "seq<float32>"), 2, True),
+    "lambda": (("s: seq<float32>", "", "r := fold((a, x) => a + x * x, float32(0), s);"), 2, True),
+    "one-branch-each": (("x: float32, y: float32", "float32(2) <= x and x <= float32(3)",
+                         "if y > float32(0) { r := x * x; } else { r := y * y; }"), 2, True),
+    "comparison": (("x: float32, y: float32", "", "r := x * y > float32(1);", "bool"), 1, True),
+    "root": (("x: float32", "", "r := sqrt(x * x);"), 2, True),
+    "comparison-at-one-edge": (("x: float32", "x > float32(0)", "r := x * x > float32(5);", "bool"), 1, True),
+    "function-shared-with-requires": (("x: float32", "x == float32(0.3) and g(x) == float32(0.0900000035762786865234375)",
+                                       "r := max(g(x), float32(5));", "float32", SQUARE), 1, False),
+    "halving": (("x: float32", "", "r := x / float32(2);"), 1, True),       # exact but for the subnormals
+    "exact-in-one-branch": (("x: float32", "", "if x > float32(2.5) { r := x * x; } else { r := x + x; }"), 2, False),
+    "loop-that-never-runs": (("x: float32, n: int", "n <= 0", "r := x; var i: int := 0; while i < n invariant 0 <= i "
+                              "decreases n - i { r := r * x; i := i + 1; }"), 1, False),
+}
+
+
+@pytest.mark.parametrize("parts,operations,shown", EACH.values(), ids=EACH)
+def test_no_hand_back_with_one_operation_in_binary64_is_agreed_to(parts, operations, shown, monkeypatch):
+    task = _float_task(*parts)
+    right = to_python.check(task, *to_python.translate(task))
+    assert right["agrees"] is shown and (shown or right["abstained"]), right
+    wrong = _one_wide(task, monkeypatch)
+    assert len(wrong) == operations
+    for words, text in wrong:
+        assert not to_python.check(task, text, "q")["agrees"], words
+
+
+def test_the_abstention_names_the_operation():
+    task = _float_task("x: float32", "", "r := g(x) + float32(0.3);", spec="spec fun g(a: float32): float32 = a * float32(2)\n")
+    why = to_python.check(task, *to_python.translate(task))["why"]
+    assert why.endswith("give the same answers with `a * float32(2)` in `g` done in binary64"), why
+
+
+def test_a_cast_is_an_operation_and_an_exact_constant_is_none():
+    def versions(*parts):
+        out = []
+        to_python.translate(_float_task(*parts), versions=out)
+        return [words for _k, words in out]
+    assert versions("y: float", "", "r := float32(y);") == ["`float32(y)`"]
+    assert versions("x: float32", "", "r := x * float32(2);") == ["`x * float32(2)`"]
+    assert versions("x: float32", "", "r := x * float32(-3);") == ["`x * float32(-3)`"]
+    assert versions("x: float32", "", "r := x * float32(0.1);") == ["`float32(0.1)`", "`x * float32(0.1)`"]
+    dropped = _float_task("y: float", "", "r := float(float32(y));", "float")
+    text, name = to_python.translate(dropped)
+    assert to_python.check(dropped, text, name)["agrees"] and "_t_r32(y)" in text
+    assert not to_python.check(dropped, text.replace("_t_r32(y)", "y"), name)["agrees"]
+
+
+def test_past_a_number_of_operations_nothing_is_agreed(monkeypatch):
+    task = _float_task("x: float32", "", "r := x * x * x;")
+    assert to_python.check(task, *to_python.translate(task))["agrees"]
+    monkeypatch.setattr(to_python, "MAX_VERSIONS", 1)
+    report = to_python.check(task, *to_python.translate(task))
+    assert not report["agrees"] and report["abstained"] and "it has 2 float32 operations" in report["why"], report
+
+
+def test_a_version_that_fails_with_every_operation_as_proved_tells_nothing(monkeypatch):
+    # the switched text is deeper by a call at each operation: a comparison it cannot run at all is not a difference
+    monkeypatch.setattr(to_python, "_ONE", to_python._ONE.replace("    if k in _t_wide:\n", "    raise ArithmeticError\n    if k in _t_wide:\n", 1))
+    task = _float_task("x: float32", "", "r := x * x;")
+    report = to_python.check(task, *to_python.translate(task))
+    assert not report["agrees"] and report["abstained"], report
+
+
+def test_the_drawn_inputs_are_admitted_different_and_the_same_every_time():
+    task = _float_task("x: float32, s: seq<float32>, n: int", "x > float32(2) and len(s) <= n", "r := x * x;")
+    names = [(p["name"], p["type"]) for p in task["params"]]
+    first, again = (list(to_python._drawn_inputs(task, names)) for _ in range(2))
+    assert first == again and len({repr(e) for e in first}) == len(first) > 100
+    assert all(isinstance(e["x"], interp.F32) and e["x"] > 2 and len(e["s"]) <= e["n"] for e in first)
+    assert max(e["x"] for e in first) > 1e30

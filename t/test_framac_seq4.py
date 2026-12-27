@@ -30,6 +30,7 @@ if str(HERE) not in sys.path:
 import harness                       # noqa: E402
 import fuzz_lower as fz              # noqa: E402
 import lower_framac                  # noqa: E402
+import spec_experiment               # noqa: E402
 import tasks_io                      # noqa: E402
 
 UNIT_TESTS = []
@@ -37,6 +38,7 @@ UNIT_TESTS = []
 
 def test(fn):
     UNIT_TESTS.append(fn)
+    globals()["test_" + fn.__name__] = fn        # the name pytest collects (pytest.ini)
     return fn
 
 
@@ -206,26 +208,47 @@ def pair_seq_refusals_are_still_named():
 
 @test
 def committed_tasks_are_unaffected():
-    """The 35 committed tasks under t/tasks: none declares a nested seq at
-    all, so none reaches `pred()`'s seq `==` branch on a row-extracted
-    (non-bare-variable) operand -- this pass's edit is a no-op for every
-    one of them, confirmed by lowering each and counting exactly the same
-    31 lower cleanly / 3 abstain split t/AGREEMENT.md's own framac column
-    (31 `verified/refuted`, 3 `abstain/abstain`: count_vowels, split_join,
-    swap_rows) already records."""
+    """No committed task under t/tasks reaches `pred()`'s seq `==` branch
+    on a row-extracted (non-bare-variable) operand, so this pass's edit is
+    a no-op for every one of them; `fz_p_nest_eq`, which it was made for,
+    does reach it, so the watch below sees what it looks for. And each
+    task lowers or abstains as t/AGREEMENT.md's own framac column records.
+    2026-12-27: this pinned the count of the day it was written (35 tasks,
+    32 lowered, 3 abstained), and failed from the next task on. A task
+    with no row yet has nothing to be compared with."""
+    reached, pred = [], lower_framac.pred
+
+    def watch(e, ctx):
+        out = pred(e, ctx)
+        if (e.get("op") in ("==", "!=") and "\\forall integer __k" in out
+                and any(a.get("op") == "at" for a in e["args"])):
+            reached.append(out)
+        return out
+
     taskdir = HERE / "tasks"
     names = sorted(p.stem for p in taskdir.glob("*.t"))
-    assert len(names) == 35, len(names)
-    lowered, abstained = 0, 0
-    for name in names:
-        task = tasks_io.load_task(taskdir / f"{name}.t")
-        try:
-            lower_framac.lower(task, task["body"])
-        except NotImplementedError:
-            abstained += 1
-        else:
-            lowered += 1
-    assert (lowered, abstained) == (32, 3), (lowered, abstained)
+    _cols, recorded = spec_experiment.parse_kernel_table(HERE / "AGREEMENT.md")
+    assert recorded and set(recorded) <= set(names), sorted(set(recorded) - set(names))
+    differ = []
+    lower_framac.pred = watch
+    try:
+        _lower("fz_p_nest_eq")()
+        assert reached, "the watch does not see the branch on fz_p_nest_eq"
+        reached.clear()
+        for name in names:
+            task = tasks_io.load_task(taskdir / f"{name}.t")
+            try:
+                lower_framac.lower(task, task["body"])
+            except NotImplementedError:
+                abstains = True
+            else:
+                abstains = False
+            assert not reached, (name, reached)
+            if name in recorded and abstains != recorded[name]["framac"].startswith("abstain"):
+                differ.append((name, "abstains" if abstains else "lowers", recorded[name]["framac"]))
+    finally:
+        lower_framac.pred = pred
+    assert not differ, differ
 
 
 def main() -> int:

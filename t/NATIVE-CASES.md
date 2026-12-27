@@ -227,8 +227,11 @@ resolved regular target stays inside an explicit staged root. An include that co
 broken or escaping link is refused by name, so a skipped project header cannot silently expose a
 same-named system header: every include directive GCC reaches is looked up beside its file and in
 every `-I` directory. Links no include can land on, such as the helper scripts `automake --add-missing`
-links into a tree, do not stop a scan. A header that is only asked about with `__has_include` is not
-staged, whether it is a link or a regular file, and the question is then answered no.
+links into a tree, do not stop a scan. Discovery's output is the unit's text as the tree gives it, and the
+preprocessing job refuses the unit, naming the first line, unless the staged files give the same text to the
+character. So a header that is only asked about with `__has_include`, which is not staged, stops a unit whose
+text depends on the answer. The two jobs run GCC with the same options and spellings, and a staged copy keeps
+its file's time, which `__TIMESTAMP__` and `#pragma once` go by.
 GCC, rather than a directive parser, decides comment extent, preprocessing whitespace, computed
 header names and quote or angle search.
 
