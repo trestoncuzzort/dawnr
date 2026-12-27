@@ -19,6 +19,7 @@ separately, by `python3 grade.py`, and recorded in this pass's own dated
 docstring note in lower_framac.py, not reproduced here."""
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 import traceback
@@ -30,6 +31,7 @@ if str(HERE) not in sys.path:
 
 import harness                       # noqa: E402
 import fuzz_lower as fz              # noqa: E402
+import interp                        # noqa: E402
 import lower_framac                  # noqa: E402
 
 UNIT_TESTS = []
@@ -37,6 +39,7 @@ UNIT_TESTS = []
 
 def test(fn):
     UNIT_TESTS.append(fn)
+    globals()["test_" + fn.__name__] = fn        # the name pytest collects (pytest.ini)
     return fn
 
 
@@ -69,6 +72,17 @@ def _issublist_task():
 
 def _containsseq_task():
     return json.loads(_CONTAINSSEQ_JSON)
+
+
+def _rung(task, op, k):
+    """(twin, witness) of the rung `op#k` of harness.ladder_rungs, built alone.
+    The whole ladder of 576 IsSublist has 46 rungs and takes minutes (two of
+    its twins run out of steps on most inputs), and one rung is read here."""
+    harness._set_ctx(task)
+    twin = next(itertools.islice(dict(harness.EXTENSIONAL)[op](task["body"], harness._scope(task)), k, None))
+    assert not harness._ill_formed(task, twin), (op, k)
+    w = interp.Reference(task).witness(twin)
+    return twin, w if w is not None and w.get("_ens") is True else None
 
 
 @test
@@ -196,10 +210,7 @@ def undef_certificate_scalar_redeclaration_bug_is_fixed():
     This test checks the emitted C directly rather than re-invoking
     frama-c, so it runs without the kernel installed."""
     task = _issublist_task()
-    rungs = harness.ladder_rungs(task)
-    hit = [(tag, twin, w) for tag, twin, w in rungs if tag == "compare-flip#1"]
-    assert hit, [tag for tag, _, _ in rungs]
-    _, twin, w = hit[0]
+    twin, w = _rung(task, "compare-flip", 1)
     assert w is not None and w.get("_kind") == "undefined", w
     c = lower_framac.lower(task, twin, witness=w)
     # No name is given a second `int` declaration inside t_certificate.
