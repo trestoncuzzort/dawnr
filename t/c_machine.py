@@ -2273,6 +2273,21 @@ UNREPORTED_NAMES = frozenset({
     "strnlen",     # computed in place from a constant string or bound
     "strlcpy",     # computed in place from a constant string
 })
+# Library functions a compiler may call where the C names none: gcc for a loop that copies, clears or counts
+# (-ftree-loop-distribute-patterns), clang 18 also for adjacent stores with no loop. The call reaches the
+# file's own function of that name, a `static` one too.
+IMPLIED_CALLS = ("bcmp", "memcmp", "memcpy", "memmove", "memset", "strlen", "wcslen")
+
+
+def may_imply_call(x) -> bool:
+    """Whether C statements hold a loop or reach an object in memory, which a compiler may turn into such a call."""
+    if isinstance(x, tuple) and x and x[0] in ("while", "for", "do"):
+        return True
+    if isinstance(x, E):
+        return x.k in ("member", "index") or x.k == "un" and x.a[0] == "*" or any(may_imply_call(y) for y in x.a)
+    return isinstance(x, (list, tuple)) and any(may_imply_call(y) for y in x)
+
+
 # No generated name may hold one of these words.
 BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
 # The names of the methods for C's operations (tag and operation) and for a path that never returns.
@@ -2304,6 +2319,7 @@ class Unit:
         self.named: set = set()               # method names
         self.stack: list = []                 # the functions whose callees are being translated
         self.done: dict = {}                  # function name -> Callee
+        self.c_bodies: list = []              # the C statements of the function and of its callees
         self.literals: set = set()            # (floating constant of the code, its value in hexadecimal)
         # the memory form: (struct tag, place of the field) -> (table name, t type, type); place () is `tag_live`
         self.tables: dict = {}
@@ -2400,6 +2416,7 @@ class Machine:
         self.writes: set = set()              # t names of the C variables assigned
         self.inner = unit is not None         # translating a callee, into methods
         self.unit = unit or Unit(prog, knows, enum_ask)
+        self.unit.c_bodies.append(self.func.body)
         # the top-level item of the definition: a callee must be declared before it
         self.at = next(d.item for d in prog.found.get(self.fname, []) if d.parts[4] is not None)
         self.cnames = self.unit.cnames | {p for _, p in self.func.params}
@@ -5288,6 +5305,10 @@ def translate_preprocessed(plain: str, commented: str, function: str, sources: d
         # after the function's own checks, so their reasons stand; a function that translates is checked here
         mentions(prog.items, function, prog.typedefs, [d.toks for d in prog.declarations])
         own = [d.parts[3] for name in (function, *machine.unit.done) for d in prog.found[name]]
+        for name in IMPLIED_CALLS:
+            if prog.has_body(name) and may_imply_call(machine.unit.c_bodies):
+                raise Refused("builtin-name", f"the compiler may call {name} for a loop or for memory accesses, and "
+                                              "the file defines it")
         for name in machine.unit.done:
             try:
                 mentions(prog.items, name, prog.typedefs, own)

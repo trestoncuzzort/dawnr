@@ -370,13 +370,34 @@ OWN_STRLEN = """static unsigned long strlen(const char *s) { return s[0] == 'q' 
 unsigned long (*volatile keep)(const char *) = strlen;"""
 
 
-@pytest.mark.xfail(strict=True, reason="a file's own static strlen is accepted, and gcc -O2 calls it for f's loop")
 def test_a_loop_the_compiler_may_replace_by_a_call_of_the_files_own_function():
     """gcc 13.3 -O2 compiles the loop as `strlen(s + 1) + 1`, and the assembler binds that name to the static function:
     f("abc") returns 201, not 3. The file is valid C (7.1.3p1 reserves the name with external linkage only)."""
     assert run(translate(*pair(COUNTS.replace("STRLEN", ""))), (97, 98, 99, 0), 4) == 3
     source = COUNTS.replace("STRLEN", OWN_STRLEN.replace("'q'", "113"))
     assert refusal(*pair(source)) == "builtin-name"
+
+
+OWN_MEMSET = "static void *memset(void *p, int c, unsigned long n) { ((char *)p)[0] = 9; return p; }\n"
+
+
+def test_stores_the_compiler_may_replace_by_a_call_of_the_files_own_function():
+    """No loop: clang-18 -O2 compiles 60 adjacent stores of 0 as one call of the file's static memset, and the fields
+    keep other values."""
+    fields = [f"m{i}" for i in range(60)]
+    source = "struct S { long " + ", ".join(fields) + "; };\n%s/*@ requires \\valid(p); assigns *p; " \
+        "ensures p->m59 == 0; */ void f(struct S *p) { " + " ".join(f"p->{m} = 0;" for m in fields) + " }"
+    source = source.replace("assigns *p", "assigns " + ", ".join(f"p->{m}" for m in fields))
+    translate(*pair(source % ""))
+    assert refusal(*pair(source % OWN_MEMSET)) == "builtin-name"
+
+
+def test_a_loop_in_a_callee_counts_and_plain_arithmetic_does_not():
+    loop = """/*@ requires 0 <= x <= 9; */ static int g(int x) { int i = 0;
+        /*@ loop invariant 0 <= i <= x; loop variant x - i; */ while (i < x) i++; return i; }
+        /*@ requires 0 <= x <= 9; */ int f(int x) { return g(x); }"""
+    assert refusal(*pair(OWN_MEMSET + loop)) == "builtin-name"
+    assert run(translate(*pair(OWN_MEMSET + "/*@ requires x < 9; */ int f(int x) { return x + 1; }")), 4) == 5
 
 
 @pytest.mark.parametrize("word, value", [("true", 1), ("false", 0)])
