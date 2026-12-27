@@ -1,0 +1,337 @@
+{
+ "fn": "initialize_z_array_from_previous_match",
+ "tests": [
+  "assert initialize_z_array_from_previous_match([1, 2, 3], 2, 2, 2) == 1",
+  "assert initialize_z_array_from_previous_match([1], 1, 1, 1) == 1",
+  "assert initialize_z_array_from_previous_match([3, 1, 2], 5, 5, 5) == 1",
+  "assert initialize_z_array_from_previous_match([1], 12, 12, 12) == 1"
+ ],
+ "refused": [
+  "answer 1: `r == 1` is false at your function's own answer `initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0`",
+  "specification 1: `r >= 1; r <= match_end - i + 1; r <= z_array[i - last_match]; r == 1 or r == match_end - i + 1 or r == z_array[i - last_match]; r == (if z_array[i - last_match] < match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)` is false at your function's own answer `initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0`",
+  "specification 2: `r == (if z_array[i - last_match] < match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)`: the requires excludes a supplied example",
+  "specification 3: `r == z_array[i - last_match] or r == match_end - i + 1; r >= 1; r <= z_array[i - last_match]; r <= match_end - i + 1; r == (if z_array[i - last_match] <= match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)` is false at your function's own answer `initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r == 1` is false at your function's own answer `initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0`",
+   "at": "initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     0,
+     2,
+     0
+    ],
+    "reference_said": 0,
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r >= 1; r <= match_end - i + 1; r <= z_array[i - last_match]; r == 1 or r == match_end - i + 1 or r == z_array[i - last_match]; r == (if z_array[i - last_match] < match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)` is false at your function's own answer `initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0`",
+   "at": "initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 0,
+    "points_excluded": 3,
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     0,
+     2,
+     0
+    ],
+    "reference_said": 0,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r == (if z_array[i - last_match] < match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 0,
+    "points_excluded": 3,
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 9,
+    "outside_requires": 4,
+    "unjudged_draws": 0,
+    "mutants_rejected": 74,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 8,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 87,
+    "domain_admitted": 4,
+    "reference_ran": 13,
+    "pre_completeness": 0.954,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       -1,
+       1,
+       2
+      ],
+      2,
+      2,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r == z_array[i - last_match] or r == match_end - i + 1; r >= 1; r <= z_array[i - last_match]; r <= match_end - i + 1; r == (if z_array[i - last_match] <= match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)` is false at your function's own answer `initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0`",
+   "at": "initialize_z_array_from_previous_match([0, 1, 3], 0, 2, 0) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 0,
+    "points_excluded": 3,
+    "points_total": 4,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     0,
+     2,
+     0
+    ],
+    "reference_said": 0,
+    "agreed_before": 0
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 8
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(z_array: seq, i: int, match_end: int, last_match: int) returns (r: int)\n  requires i >= last_match\n  requires i < len(z_array)\n  requires i - last_match < len(z_array)\n  requires match_end >= i\n  ensures r >= 1\n  ensures r <= match_end - i + 1\n  ensures r <= z_array[i - last_match]\n  ensures r == 1 or r == match_end - i + 1 or r == z_array[i - last_match]\n  ensures r == (if z_array[i - last_match] < match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 0,
+     "points_excluded": 3,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      0,
+      2,
+      0
+     ],
+     "reference_said": 0,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 8
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(z_array: seq, i: int, match_end: int, last_match: int) returns (r: int)\n  requires i >= last_match\n  requires i < len(z_array)\n  requires last_match >= 0\n  requires match_end >= last_match\n  ensures r == (if z_array[i - last_match] < match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 0,
+     "points_excluded": 3,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 9,
+     "outside_requires": 4,
+     "unjudged_draws": 0,
+     "mutants_rejected": 74,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 8,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 87,
+     "domain_admitted": 4,
+     "reference_ran": 13,
+     "pre_completeness": 0.954,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        1,
+        2
+       ],
+       2,
+       2,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 1,
+    "mutants": 8
+   },
+   "spec": "t 0\ntask f(z_array: seq, i: int, match_end: int, last_match: int) returns (r: int)\n  requires i >= last_match\n  requires i < len(z_array)\n  requires match_end >= i\n  requires last_match >= 0\n  ensures r == z_array[i - last_match] or r == match_end - i + 1\n  ensures r >= 1\n  ensures r <= z_array[i - last_match]\n  ensures r <= match_end - i + 1\n  ensures r == (if z_array[i - last_match] <= match_end - i + 1 then z_array[i - last_match] else match_end - i + 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 0,
+     "points_excluded": 3,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      0,
+      2,
+      0
+     ],
+     "reference_said": 0,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 4,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      0,
+      2,
+      0
+     ],
+     "reference_said": 0,
+     "agreed_before": 1
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 0,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": []
+ },
+ "rustc": "1.97.1"
+}

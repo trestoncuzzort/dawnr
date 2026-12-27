@@ -1,0 +1,291 @@
+{
+ "fn": "gcd",
+ "tests": [
+  "assert gcd([1, 2, 3, 4, 5]) == 1",
+  "assert gcd([2, 4, 6, 8, 10]) == 2",
+  "assert gcd([3, 6, 9, 12, 15]) == 3",
+  "assert gcd([10]) == 10",
+  "assert gcd([21, 110]) == 1"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert gcd([1, 2, 3, 4, 5]) == 1`: it returns 0)",
+  "answer 3: fails a test (`assert gcd([1, 2, 3, 4, 5]) == 1`: undefined)",
+  "answer 4: does not parse (expected '{', found 'divides' [Stmt])",
+  "answer 5: does not parse (expected 'decreases', found '{' [Stmt])",
+  "answer 2: `r > 0; forall i in [0, len(numbers)) . numbers[i] % r == 0; forall d in [1, r) . exists i in [0, len(numbers)) . numbers[i] % d != 0` is false at your function's own answer `gcd([4]) == 4`",
+  "specification 1: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 3: `r > 0; forall i in [0, len(nums)) . nums[i] % r == 0; forall d in [1, r) . exists i in [0, len(nums)) . nums[i] % d != 0` is false at your function's own answer `gcd([2, 4, 6, 8, 10]) == 2`",
+  "specification 2, body 1: not well formed",
+  "specification 2, body 2: not well formed",
+  "specification 2, body 3: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd([1, 2, 3, 4, 5]) == 1`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd([1, 2, 3, 4, 5]) == 1`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found '{' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r > 0; forall i in [0, len(numbers)) . numbers[i] % r == 0; forall d in [1, r) . exists i in [0, len(numbers)) . numbers[i] % d != 0` is false at your function's own answer `gcd([4]) == 4`",
+   "at": "gcd([4]) == 4",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 3,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       2,
+       4,
+       6,
+       8,
+       10
+      ]
+     ],
+     "expected": 2
+    },
+    "points_total": 5,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      4
+     ]
+    ],
+    "reference_said": 4,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r > 0; forall i in [0, len(nums)) . nums[i] % r == 0; forall d in [1, r) . exists i in [0, len(nums)) . nums[i] % d != 0` is false at your function's own answer `gcd([2, 4, 6, 8, 10]) == 2`",
+   "at": "gcd([2, 4, 6, 8, 10]) == 2",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9361702127659575,
+    "tests": 5,
+    "mutants": 47
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9787234042553191,
+    "tests": 5,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate recursion\ntask f(nums: seq) returns (r: int)\n  requires len(nums) > 0\n  ensures r > 0\n  ensures forall i in [0, len(nums)) . nums[i] % r == 0\n  ensures forall d in [1, max(nums)) . (forall i in [0, len(nums)) . nums[i] % d == 0) ==> d <= r\nspec fun max(s: seq): int\n  decreases len(s)\n= if len(s) == 1 then s[0] else if s[0] > max(s[1..len(s)]) then s[0] else max(s[1..len(s)])\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 74,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 671,
+     "mutants_accepted": 14,
+     "completeness": 0.98,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        4
+       ]
+      ],
+      "reference_said": 4,
+      "also_accepts": 2
+     },
+     "cross_rejected": 94,
+     "cross_accepted": 15,
+     "cross_completeness": 0.862,
+     "cross_witness": {
+      "args": [
+       [
+        11
+       ]
+      ],
+      "reference_said": 11,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       [
+        8,
+        11,
+        12
+       ]
+      ]
+     },
+     "domain_probes": 26,
+     "domain_admitted": 7,
+     "reference_ran": 74,
+     "pre_completeness": 0.731,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        0,
+        2,
+        5,
+        6,
+        6,
+        6
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 26,
+      "outside_requires": 0,
+      "unjudged_draws": 30,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 208,
+      "mutants_accepted": 0,
+      "cross_rejected": 15,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 0,
+     "unjudged_draws": 30,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 208,
+     "mutants_accepted": 0,
+     "cross_rejected": 15,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.9361702127659575,
+    "tests": 5,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate recursion\ntask f(nums: seq) returns (r: int)\n  requires len(nums) > 0\n  ensures r > 0\n  ensures forall i in [0, len(nums)) . nums[i] % r == 0\n  ensures forall d in [1, r) . exists i in [0, len(nums)) . nums[i] % d != 0\nspec fun gcd_list(nums: seq): int\n  decreases len(nums)\n= if len(nums) == 1 then nums[0] else gcd_two(nums[0], gcd_list(nums[1..len(nums)]))\nspec fun gcd_two(a: int, b: int): int\n  decreases b\n= if b == 0 then a else gcd_two(b, a % b)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 3,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        2,
+        4,
+        6,
+        8,
+        10
+       ]
+      ],
+      "expected": 2
+     },
+     "points_total": 5,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       4
+      ]
+     ],
+     "reference_said": 4,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

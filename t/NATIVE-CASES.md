@@ -32,6 +32,73 @@ that writes `case.json` from the files beside it. See `native_fixtures/` for exa
 | `allowed_stops` | stops this case means to allow. See below |
 | `input_domain`, `limitations` | what is covered and what is not, in words. They go in every receipt |
 
+The pin and line ranges identify the submitted source. The confined adapter writes the trusted
+prelude, extracted candidate and harness to separate files, then ordinary GCC preprocesses the
+complete unit once for the checker configuration and once for the sanitizer configuration. Both
+passes use GNU C11, `-O0`, the case ABI and fixed clock, file and compiler-version builtins, and
+both retain GCC line markers and dependency output. Bytes attributed to the candidate file must
+match between the two outputs. Candidate text may use the null directive, conditional directives,
+`#define` and `#undef`. GCC's retained include records, pragmas and line markers refuse every other
+directive by candidate origin, including include, embed, line-control, diagnostic, identification
+and assertion directives. A failed GCC audit refuses the case. A configuration-dependent candidate
+or checker-reserved identifier is also refused by name.
+
+`native_cbmc.py` generates the reserved-identifier inventory by scanning every byte of the pinned
+CBMC executable for C identifiers in its embedded built-in declaration and library text, selecting
+every embedded `__CPROVER` identifier, sorting and deduplicating it, and recording the executable's
+SHA-256. `test_native_closure.py` regenerates the inventory from the configured checker. GCC poisons
+those exact identifiers after reading the trusted prelude and before reading the candidate, so it
+also catches an identifier formed by token pasting while preserving trusted prelude definitions.
+
+CBMC consumes the exact checker output. Replay and sampling compile the exact native output followed
+by their trusted wrapper in the same translation unit, so the wrapper sees every declaration without
+preprocessing the candidate again.
+The receipt hashes both, the attributed candidate bytes and both GCC dependency manifests. It
+saves the two outputs in `candidate.json`; `--checked DIR` reuses those bytes only after the source
+pins, case, variant and reconstructed checker hash match. Changing either preprocessing output
+changes the unit hash a published fixture check compares.
+
+The harness must preprocess identically in both configurations; checker-only text belongs in the
+trusted prelude. The harness may not contain a pragma; a trusted pragma belongs in the prelude.
+The harness is preprocessed in a run of its own that reads the prelude and the case's `macro` items
+and nothing else of the extracted text, so a `#define` or `#undef` inside a `function` or
+`declaration` item cannot change it. A `macro` item is the case author's choice and stays live through
+the harness, so aliases, conditional definitions, stringizing, token pasting, variadic arguments and
+argument prescan all follow GCC at their real call sites.
+
+### What the extracted text may use
+
+The extracted text is treated as untrusted. CBMC reads it and GCC runs it, so it may use only what was
+shown to mean the same to both, and may not reach the gate's own names. The prelude and the harness are
+trusted and are not held to this. The gate reads GCC's preprocessed tokens of the extracted text and
+refuses, by name:
+
+- any form that GCC's `-Wpedantic`, `-Wpointer-arith` or `-Wvla` reports in those lines: statement
+  expressions, nested functions, computed `goto`, case ranges, zero-length and variable-length arrays,
+  `?:` with no middle, `sizeof` of a function, and the other extensions of ISO C11;
+- assembler in any spelling, including an `asm` label; `__extension__`; `_Generic`, `_Noreturn`,
+  `_Complex`, `__int128`, the `_Float` types, `__auto_type`, `__label__` and `__thread`;
+- any attribute but `unused`, `maybe_unused`, `noinline`, `always_inline`, `fallthrough`, `cold`, `hot`,
+  `warn_unused_result`, `nodiscard`, `deprecated` and `format`. `const`, `pure`, `noreturn` and `nonnull`
+  change what GCC does, or what is undefined, without CBMC knowing;
+- any builtin but the bit counts (not parity), `bswap`, `expect`, `offsetof`, the `va_` family, `isnan`,
+  `isinf`, `isnormal`, `signbit`, `fpclassify`, `huge_val`, `inf`, `nan`, `fabs`, and the three stops. The
+  `overflow` builtins are refused: CBMC gives another answer for an unsigned result of signed arguments;
+- a reserved identifier (`__x` or `_X`) that the prelude's preprocessed text does not hold;
+- the gate's own names: `dawnr_`, the sanitizer prefixes, and `main` unless an item has that name;
+- a definition of a stop function, of a function the replay wrapper calls, or of a function that is not
+  one of the case's items;
+- a `u`, `U` or `u8` literal, a wide literal that is not plain ASCII, an escape that is not ISO C, and a
+  decimal number too large for `long long`;
+- an `enum` type (GCC and CBMC give it different signedness; `enum { ... };` for constants is allowed), a
+  bit-field wider than 32, and `sizeof` or `typeof` of a conditional expression;
+- text that does not end at the end of a declaration.
+
+This does not make the two tools agree. Both of these are ISO C and are still accepted: the order in
+which the parts of an expression are evaluated, which C leaves open and the two tools choose differently;
+and what a C library function does, where CBMC's model is not the library. A wrong `complete` through
+either shows only in the sampler. Code that depends on where objects are placed in memory is another.
+
 ### Inputs
 
 ```json
@@ -74,6 +141,53 @@ at `--max-bound`, or when a callee has no body. Its answer is a proposal: the ga
 with it. A large global bound multiplies the model by the longest loop, so per-loop bounds matter:
 one case took over 3 GB with a global bound of 26, and 9 seconds with 10.
 
+### Native execution limits
+
+The replay and the sampler share standard output with the code they run. Each run gets a random
+marker as an argument, which the program blanks after reading, and only lines that carry it are read.
+Any marked failure line is a failure, and a run whose last marked line is missing is `stopped_early`.
+
+Every step that interprets candidate bytes gets a fresh job in the Python grader's selected Linux
+sandbox (bubblewrap, or Landlock ABI 3 or later with seccomp): candidate preprocessing, compilation,
+CBMC, bounds search, formula export, solver and proof checking, replay, sampling, and scaffold
+preprocessing. Only declared regular inputs are staged. The sandbox can read those files and the
+installed system headers and toolchain. It receives a private writable temporary filesystem and no
+host network or host write access. Only declared regular output names are copied back; the artifact
+directory stays outside the sandbox.
+
+Each job is a new `systemd-run --user` service. Its cgroup has an explicit memory ceiling and
+`MemorySwapMax=0`; replay, sampling and compilation use 512 MiB, while model and certificate jobs
+use `--memory-limit-mb` (4096 by default). The candidate payload gets 16 tasks under both sandbox
+backends, with the trusted supervisors accounted for separately. One CPU and the non-extendible
+wall deadline bound CPU consumed across all tasks, instead of applying a CPU allowance separately
+to each child. All writable files, including captured output, share one tmpfs: 64 MiB for
+preprocessing, compilation and execution, and a finite tmpfs as large as the requested memory
+ceiling for model and certificate jobs. Standard output and standard error each have a 48 MiB
+diagnostic cap, structured adapter results have an 8 MiB cap, and proof artifacts retain their
+separate job-disk cap. Crossing any cap is an explicit `output_limit` or `artifact_limit`
+non-result. Filling the writable filesystem, reaching its inode allowance, exhausting memory or
+tasks, reaching CPU or wall time, and hitting the file-size ceiling are explicit `resource_limit`
+non-results. A full filesystem and a file at the size ceiling are noticed when the job ends, by looking
+at what it left: a program that removes its files first is not reported. Successful CBMC JSON logs are parsed and compacted as each stage finishes, so the gate
+does not retain the raw logs of all three stages in memory.
+
+The launcher verifies the cgroup memory, zero-swap and task settings, its one-CPU affinity and the
+tmpfs size before starting the payload. Native readiness is one build-and-run probe covering the
+selected compiler and sanitizers, target-specific preprocessing option, sandbox backend, user
+service manager and kernel ceilings. x86 preprocessing uses `-m32` or `-m64`, AArch64 uses its
+`-mabi` forms, and another target/model pair is either selected explicitly or refused. A
+platform or runner that cannot pass it refuses native work with its reason; tests that need native
+execution use the same answer to skip. A process killed at a resource limit cannot confirm a
+witness. Landlock restricts the process inspection LeakSanitizer needs. A fatal leak-checker
+diagnostic gives an unconfirmed `sandbox_error`; bubblewrap supports native leak replay.
+
+Each job hashes the executable inside the service before it runs. Receipts therefore identify the
+preprocessor, compiler, CBMC, solver, proof checker and generated replay/sample executable from the
+same resolver and filesystem view that executed it. Suite resource summaries report
+`peak_service_cgroup_memory_mb`, `service_cgroup_cpu_seconds`, `payload_wall_seconds` and
+`gate_wall_seconds`; the names distinguish kernel measurements around the workload from grader
+launch and publication time.
+
 ## Drafting a case
 
 ```bash
@@ -87,10 +201,20 @@ A pointer named as the end of the one before it makes one array (`s, se`). Every
 function taking a struct, a function pointer or a pointer to a pointer is refused by name, as yet. The text is the file preprocessed, with project headers expanded
 and system headers kept as includes, so a case needs no project header, but the tree does need its generated headers: pass a configured build's directories with `-I`. It holds the functions the target reaches in that file, and links the C library models it needs.
 
+Staging preserves source-directory and `-I` order and keeps quote and angle lookup distinct. GCC
+runs dependency discovery inside a confined job with the original roots mounted read-only. Only
+the source and dependencies GCC reports are then copied into the preprocessing job. A symlinked
+file or a path below an internal directory link is copied at its include spelling only when its
+resolved regular target stays inside an explicit staged root. Broken and escaping links are
+refused by name, so a skipped project header cannot silently expose a same-named system header.
+GCC, rather than a directive parser, decides comment extent, preprocessing whitespace, computed
+header names and quote or angle search.
+
 A draft only checks safety: it knows nothing of what the function is for, so its one assertion is that it ran. Add real assertions to make a case of it.
 
-**A scan runs the code it drafts**, natively, on arbitrary values. A function that calls the operating system (`kill`, `close`, `remove`, and so on) is refused by name, but that is a list and not a sandbox: run a scan of code you do not trust as an
-unprivileged user, away from the network. `--allow-system` drafts one such case to read, and a scan will not take it.
+A scan runs the drafted code natively on arbitrary values. It refuses functions that call the
+operating system by name. `--allow-system` drafts one such case for inspection. Replay and sampling
+also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
 
@@ -115,7 +239,7 @@ case with real assertions, and the suite. In [the measurement](PREDICT-2026-11-0
 | `incomplete` | a bound is too short for a loop or for recursion, or a callee has no body so nothing past the call is modelled. This is a limit of the model, not a defect |
 | `uncertified` | asked for a certificate, and it could not be had or did not check. See below. `refuted` in the receipt means the tools disagree, and is a finding |
 | `out_of_memory` | the model passed `--memory-limit-mb` (default 4096, enforced on Linux). Reduce the input domain or the bounds |
-| `timeout`, `tool_error`, `absent`, `unsupported`, `input_error` | no result, with the reason beside it |
+| `timeout`, `output_limit`, `artifact_limit`, `resource_limit`, `tool_error`, `absent`, `unsupported`, `input_error` | no result, with the reason beside it |
 
 ## Checking a `complete` verdict without trusting the solver
 
@@ -157,8 +281,8 @@ Where stopping is the function's contract, such as a command line tool's `exit(1
 
 That stop then ends the execution as CBMC models it, with no property, and the receipt names it. Say in
 `limitations` that nothing past it is examined. Or narrow the domain with an assumption, so that the
-input does not reach the stop. A stop the checked code defines itself is the project's own function
-and is modelled as written. These stops are in `STOP_FUNCTIONS` and `STOP_BUILTINS`; other library
+input does not reach the stop. A stop the trusted prelude defines is modelled as written; the extracted
+text may not define one. These stops are in `STOP_FUNCTIONS` and `STOP_BUILTINS`; other library
 models may still narrow what they return, and any assumptions they hold are listed in the receipt under
 `library_assumption_goals`.
 
@@ -180,9 +304,10 @@ Measured on CBMC 6.11.0 with the gate's check list, each as one statement in a h
   `limitations`.
   - A function range holds only the function's declarator (with old-style parameter declarations after it) and its
     body. `int counter;` before it is refused.
-  - A preprocessor directive outside the function's braces is refused unless it is a conditional one: a `#define` or
-    `#include` before the function, or between its declarator and its body, is refused. Directives inside the body
-    are its own text.
+  - The extractor permits a directive inside the selected item's braces, but candidate preprocessing accepts only
+    the null directive, `#if`, `#ifdef`, `#ifndef`, `#elif`, `#elifdef`, `#elifndef`, `#else`, `#endif`, `#define`
+    and `#undef`. Every other directive GCC accepts is refused from GCC's own output by candidate origin.
+    Includes and checker-specific conditionals belong in the trusted prelude.
 - More than 256 addressed objects, such as allocations in a long loop, stop CBMC with "too many
   addressed objects". Set `object_bits`: 10 gives 1024.
 - `__CPROVER_assume` stands on its own line, in the harness only, and is counted. None in the

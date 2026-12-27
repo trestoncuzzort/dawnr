@@ -1,0 +1,80 @@
+{
+ "fn": "matrix_chain_multiply",
+ "tests": [
+  "assert matrix_chain_multiply([1, 2, 3]) == 6",
+  "assert matrix_chain_multiply([3, 1, 2]) == 6",
+  "assert matrix_chain_multiply([2, 2]) == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'n' [Stmt])",
+  "answer 2: does not parse (expected '{', found 'n' [Stmt])",
+  "answer 3: does not parse (expected '{', found 'n' [Stmt])",
+  "answer 4: does not parse ('/' does not start a statement [Stmt])",
+  "answer 5: does not parse ('forall' does not start a statement [Stmt])",
+  "specification 1: it does not parse (expected ']', found ')' [Expr])",
+  "specification 2: it does not parse (expected '{', found 'n' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'n' [Stmt])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start a statement [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'n' [Stmt])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

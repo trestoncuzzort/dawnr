@@ -1,0 +1,118 @@
+{
+ "fn": "longest_common_substring",
+ "tests": [
+  "assert longest_common_substring('ab', 'ab') == 2",
+  "assert longest_common_substring('', '') == 0",
+  "assert longest_common_substring('na\u00efve', 'na\u00efve') == 6",
+  "assert longest_common_substring('a', 'a') == 1",
+  "assert longest_common_substring('hello', 'hello') == 5",
+  "assert longest_common_substring('Hello World', 'Hello World') == 11"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'max_sub' [Stmt])",
+  "answer 2: does not parse (expected ':=', found '[' [Stmt])",
+  "answer 3: does not parse (expected ':=', found '[' [Stmt])",
+  "answer 4: does not parse (expected ':=', found '[' [Stmt])",
+  "answer 5: does not parse (expected '{', found 'max_sub' [Stmt])",
+  "specification 3: it does not parse (expected ')', found ']' [Expr])",
+  "specification 1: `r >= 0; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> i + r > len(s1) or j + r > len(s2) or s1[i + r] != s2[j + r]; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> (exists k in [0, len(s1)) . exists l in [0, len(s2)) . forall m in [0, r) . s1[k + m] == s2[l + m] and (k + r > len(s1) or l + r > len(s2) or s1[k + r] != s2[l + r]))` is false at your function's own answer `longest_common_substring('ab', 'ab') == 2`",
+  "specification 2: `r >= 0; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> i + r > len(s1) or j + r > len(s2) or s1[i + r] != s2[j + r]; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> r == 0 or s1[i + r - 1] == s2[j + r - 1]` is false at your function's own answer `longest_common_substring('ab', 'ab') == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'max_sub' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ':=', found '[' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ':=', found '[' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ':=', found '[' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'max_sub' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= 0; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> i + r > len(s1) or j + r > len(s2) or s1[i + r] != s2[j + r]; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> (exists k in [0, len(s1)) . exists l in [0, len(s2)) . forall m in [0, r) . s1[k + m] == s2[l + m] and (k + r > len(s1) or l + r > len(s2) or s1[k + r] != s2[l + r]))` is false at your function's own answer `longest_common_substring('ab', 'ab') == 2`",
+   "at": "longest_common_substring('ab', 'ab') == 2",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.921875,
+    "tests": 6,
+    "mutants": 64
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= 0; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> i + r > len(s1) or j + r > len(s2) or s1[i + r] != s2[j + r]; forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> r == 0 or s1[i + r - 1] == s2[j + r - 1]` is false at your function's own answer `longest_common_substring('ab', 'ab') == 2`",
+   "at": "longest_common_substring('ab', 'ab') == 2",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.921875,
+    "tests": 6,
+    "mutants": 64
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.921875,
+    "tests": 6,
+    "mutants": 64
+   },
+   "spec": "t 1\ngate loops\ntask f(s1: seq, s2: seq) returns (r: int)\n  ensures r >= 0\n  ensures forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> i + r > len(s1) or j + r > len(s2) or s1[i + r] != s2[j + r]\n  ensures forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> (exists k in [0, len(s1)) . exists l in [0, len(s2)) . forall m in [0, r) . s1[k + m] == s2[l + m] and (k + r > len(s1) or l + r > len(s2) or s1[k + r] != s2[l + r]))\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.921875,
+    "tests": 6,
+    "mutants": 64
+   },
+   "spec": "t 1\ngate loops\ntask f(s1: seq, s2: seq) returns (r: int)\n  ensures r >= 0\n  ensures forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> i + r > len(s1) or j + r > len(s2) or s1[i + r] != s2[j + r]\n  ensures forall i in [0, len(s1)) . forall j in [0, len(s2)) . (forall k in [0, r) . s1[i + k] == s2[j + k]) ==> r == 0 or s1[i + r - 1] == s2[j + r - 1]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`longest_common_substring('ab', 'ab') == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,99 @@
+{
+ "fn": "base85_encode",
+ "tests": [
+  "assert base85_encode([1, 2, 3]) == [60, 78, 63]",
+  "assert base85_encode([]) == []",
+  "assert base85_encode([1]) == [60]",
+  "assert base85_encode([3, 1, 2]) == [115, 38, 72]",
+  "assert base85_encode([2, 2]) == [87, 105]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert base85_encode([1, 2, 3]) == [60, 78, 63]`: it returns [82])",
+  "answer 2: does not parse ('if' does not start an expression [Expr])",
+  "answer 3: does not parse (expected ']', found 'end of input' [Expr])",
+  "answer 4: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 5: does not parse (unterminated block [Stmt])",
+  "specification 2: it does not parse ('if' does not start an expression [Expr])",
+  "specification 3: it does not parse ('+' does not start an expression [Expr])",
+  "specification 1: `len(r) == base85_len(data); r == base85_enc(data)` is false at your function's own answer `base85_encode([1, 2, 3]) == [60, 78, 63]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert base85_encode([1, 2, 3]) == [60, 78, 63]`: it returns [82])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'end of input' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('+' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == base85_len(data); r == base85_enc(data)` is false at your function's own answer `base85_encode([1, 2, 3]) == [60, 78, 63]`",
+   "at": "base85_encode([1, 2, 3]) == [60, 78, 63]",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 29
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.2,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 29
+   },
+   "spec": "t 1\ngate loops\ntask f(data: seq) returns (r: seq)\n  requires forall i in [0, len(data)) . data[i] >= 0 and data[i] <= 255\n  ensures len(r) == base85_len(data)\n  ensures r == base85_enc(data)\nspec fun base85_len(data: seq): int\n  decreases 0\n= if len(data) == 0 then 0 else (len(data) * 8 + 31) / 32 * 5 - (32 - len(data) * 8 % 32) / 8\nspec fun base85_enc(data: seq): seq\n  decreases 0\n= if len(data) == 0 then [] else base85_enc_rest(data, 0, (len(data) * 8 + 31) / 32, 0)\nspec fun base85_enc_rest(data: seq, pos: int, nchunks: int, acc: int): seq\n  decreases 0\n= if pos >= nchunks then [] else base85_enc_rest(data, pos + 1, nchunks, acc * 100000 + base85_chunk(data, pos))\nspec fun base85_chunk(data: seq, pos: int): int\n  decreases 0\n= base85_chunk_loop(data, pos, 0, 0)\nspec fun base85_chunk_loop(data: seq, pos: int, byte_idx: int, acc: int): int\n  decreases 0\n= if byte_idx >= 4 then acc else if pos * 4 + byte_idx < len(data) then base85_chunk_loop(data, pos, byte_idx + 1, acc * 256 + data[pos * 4 + byte_idx]) else base85_chunk_loop(data, pos, byte_idx + 1, acc * 256)\nspec fun base85_val(d: int): int\n  decreases 0\n= if d == 0 then 0 else d % 85 + 33 + 85 * base85_val(d / 85)\nspec fun base85_rev(d: int, n: int): int\n  decreases 0\n= if n == 0 then 0 else d % 85 * base85_pow85(n - 1) + base85_rev(d / 85, n - 1)\nspec fun base85_pow85(n: int): int\n  decreases 0\n= if n == 0 then 1 else 85 * base85_pow85(n - 1)\nspec fun base85_digits(d: int): int\n  decreases 0\n= if d == 0 then 0 else if d < 85 then 1 else 1 + base85_digits(d / 85)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`base85_encode([1, 2, 3]) == [60, 78, 63]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

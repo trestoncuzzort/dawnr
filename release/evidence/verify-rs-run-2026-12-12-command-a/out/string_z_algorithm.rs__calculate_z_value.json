@@ -1,0 +1,456 @@
+{
+ "fn": "calculate_z_value",
+ "tests": [
+  "assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2",
+  "assert calculate_z_value([], [], 0, 0) == 0",
+  "assert calculate_z_value([1], [1], 1, 1) == 1",
+  "assert calculate_z_value([3, 1, 2], [3, 1, 2], 5, 5) == 5",
+  "assert calculate_z_value([-1, 5, 0, 4], [-1, 5, 0, 4], 10, 10) == 10",
+  "assert calculate_z_value([10, -3, 7, 7, 0], [10, -3, 7, 7, 0], 3, 3) == 3"
+ ],
+ "refused": [
+  "answer 3: fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)",
+  "answer 4: fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)",
+  "answer 1: `r >= 0; r <= len(pattern); r == z_value or r < len(pattern) and input_string[start_index..start_index + r] == pattern[0..r]` is false at your function's own answer `calculate_z_value([1, -2, 10, -5, 7, 8], [], 5, 3) == 3`",
+  "answer 2: `r >= 0; r <= len(pattern); r == len(pattern) ==> input_string[start_index..start_index + len(pattern)] == pattern; r < len(pattern) ==> input_string[start_index..start_index + r] == pattern[0..r] and input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, -2, 10, -5, 7, 8], [], 5, 3) == 3`",
+  "answer 5: `r == z_value or r >= 0 and r <= len(pattern) and (forall i in [0, r) . input_string[start_index + i] == pattern[i])`: weak specification",
+  "specification 1: `r == min(len(input_string) - start_index, len(pattern)); (forall i in [0, r) . input_string[start_index + i] == pattern[i]) ==> r == len(pattern); (exists i in [0, r) . input_string[start_index + i] != pattern[i]) ==> r == (forall j in [0, r) . input_string[start_index + j] == pattern[j])` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+  "specification 2: `r == z_value or r > z_value and r <= len(pattern) and (forall i in [z_value, r) . input_string[start_index + i] == pattern[i]); r <= len(pattern); start_index + r <= len(input_string) or r == z_value` is false at your function's own answer `calculate_z_value([3, 1, 2], [3, 1, 2], 5, 5) == 5`",
+  "specification 3: `r == min(len(input_string) - start_index, len(pattern)); r == len(pattern) ==> (forall i in [0, len(pattern)) . input_string[start_index + i] == pattern[i]); r < len(pattern) ==> (forall i in [0, r) . input_string[start_index + i] == pattern[i]) and input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`: it returns 0)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= len(pattern); r == z_value or r < len(pattern) and input_string[start_index..start_index + r] == pattern[0..r]` is false at your function's own answer `calculate_z_value([1, -2, 10, -5, 7, 8], [], 5, 3) == 3`",
+   "at": "calculate_z_value([1, -2, 10, -5, 7, 8], [], 5, 3) == 3",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       3,
+       1,
+       2
+      ],
+      [
+       3,
+       1,
+       2
+      ],
+      5,
+      5
+     ],
+     "expected": 5
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      1,
+      -2,
+      10,
+      -5,
+      7,
+      8
+     ],
+     [],
+     5,
+     3
+    ],
+    "reference_said": 3,
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= len(pattern); r == len(pattern) ==> input_string[start_index..start_index + len(pattern)] == pattern; r < len(pattern) ==> input_string[start_index..start_index + r] == pattern[0..r] and input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, -2, 10, -5, 7, 8], [], 5, 3) == 3`",
+   "at": "calculate_z_value([1, -2, 10, -5, 7, 8], [], 5, 3) == 3",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       3,
+       1,
+       2
+      ],
+      [
+       3,
+       1,
+       2
+      ],
+      5,
+      5
+     ],
+     "expected": 5
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      1,
+      -2,
+      10,
+      -5,
+      7,
+      8
+     ],
+     [],
+     5,
+     3
+    ],
+    "reference_said": 3,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r == z_value or r >= 0 and r <= len(pattern) and (forall i in [0, r) . input_string[start_index + i] == pattern[i])`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 903,
+    "mutants_accepted": 81,
+    "completeness": 0.918,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [],
+      [
+       -5,
+       1
+      ],
+      1,
+      1
+     ],
+     "reference_said": 1,
+     "also_accepts": 0
+    },
+    "cross_rejected": 142,
+    "cross_accepted": 50,
+    "cross_completeness": 0.74,
+    "cross_witness": {
+     "args": [
+      [
+       4
+      ],
+      [
+       5,
+       0,
+       2
+      ],
+      7,
+      7
+     ],
+     "reference_said": 7,
+     "also_accepts": 0,
+     "which_is_the_answer_for": [
+      [
+       3
+      ],
+      [],
+      1,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == min(len(input_string) - start_index, len(pattern)); (forall i in [0, r) . input_string[start_index + i] == pattern[i]) ==> r == len(pattern); (exists i in [0, r) . input_string[start_index + i] != pattern[i]) ==> r == (forall j in [0, r) . input_string[start_index + j] == pattern[j])` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+   "at": "calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == z_value or r > z_value and r <= len(pattern) and (forall i in [z_value, r) . input_string[start_index + i] == pattern[i]); r <= len(pattern); start_index + r <= len(input_string) or r == z_value` is false at your function's own answer `calculate_z_value([3, 1, 2], [3, 1, 2], 5, 5) == 5`",
+   "at": "calculate_z_value([3, 1, 2], [3, 1, 2], 5, 5) == 5",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == min(len(input_string) - start_index, len(pattern)); r == len(pattern) ==> (forall i in [0, len(pattern)) . input_string[start_index + i] == pattern[i]); r < len(pattern) ==> (forall i in [0, r) . input_string[start_index + i] == pattern[i]) and input_string[start_index + r] != pattern[r]` is false at your function's own answer `calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`",
+   "at": "calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 1\ntask f(input_string: seq, pattern: seq, start_index: int, z_value: int) returns (r: int)\n  requires 0 <= start_index\n  requires 0 <= z_value\n  ensures r == min(len(input_string) - start_index, len(pattern))\n  ensures (forall i in [0, r) . input_string[start_index + i] == pattern[i]) ==> r == len(pattern)\n  ensures (exists i in [0, r) . input_string[start_index + i] != pattern[i]) ==> r == (forall j in [0, r) . input_string[start_index + j] == pattern[j])\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 1\ntask f(input_string: seq, pattern: seq, start_index: int, z_value: int) returns (r: int)\n  requires 0 <= start_index\n  requires 0 <= z_value\n  ensures r == z_value or r > z_value and r <= len(pattern) and (forall i in [z_value, r) . input_string[start_index + i] == pattern[i])\n  ensures r <= len(pattern)\n  ensures start_index + r <= len(input_string) or r == z_value\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 1\ntask f(input_string: seq, pattern: seq, start_index: int, z_value: int) returns (r: int)\n  requires 0 <= start_index\n  requires 0 <= z_value\n  ensures r == min(len(input_string) - start_index, len(pattern))\n  ensures r == len(pattern) ==> (forall i in [0, len(pattern)) . input_string[start_index + i] == pattern[i])\n  ensures r < len(pattern) ==> (forall i in [0, r) . input_string[start_index + i] == pattern[i]) and input_string[start_index + r] != pattern[r]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`calculate_z_value([1, 2, 3], [1, 2, 3], 2, 2) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        3,
+        1,
+        2
+       ],
+       [
+        3,
+        1,
+        2
+       ],
+       5,
+       5
+      ],
+      "expected": 5
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       1,
+       -2,
+       10,
+       -5,
+       7,
+       8
+      ],
+      [],
+      5,
+      3
+     ],
+     "reference_said": 3,
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        3,
+        1,
+        2
+       ],
+       [
+        3,
+        1,
+        2
+       ],
+       5,
+       5
+      ],
+      "expected": 5
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       1,
+       -2,
+       10,
+       -5,
+       7,
+       8
+      ],
+      [],
+      5,
+      3
+     ],
+     "reference_said": 3,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 903,
+     "mutants_accepted": 81,
+     "completeness": 0.918,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ],
+       1,
+       1
+      ],
+      "reference_said": 1,
+      "also_accepts": 0
+     },
+     "cross_rejected": 142,
+     "cross_accepted": 50,
+     "cross_completeness": 0.74,
+     "cross_witness": {
+      "args": [
+       [
+        4
+       ],
+       [
+        5,
+        0,
+        2
+       ],
+       7,
+       7
+      ],
+      "reference_said": 7,
+      "also_accepts": 0,
+      "which_is_the_answer_for": [
+       [
+        3
+       ],
+       [],
+       1,
+       0
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

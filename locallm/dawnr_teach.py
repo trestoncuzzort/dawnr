@@ -54,7 +54,8 @@ def hosted(key: str):
     def post(url, body, timeout=1800.0):
         sent = {k: v for k, v in body.items() if k != "cache_prompt"}
         request = urllib.request.Request(url, data=json.dumps(sent).encode(),
-                                         headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+                                         headers={"Content-Type": "application/json"})
+        request.add_unredirected_header("Authorization", "Bearer " + key)   # a redirect does not carry the key on
         for wait in (0, 5, 20, 60):
             time.sleep(wait)
             try:

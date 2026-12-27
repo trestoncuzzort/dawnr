@@ -138,6 +138,11 @@ def parse_receipts(raw: bytes) -> list[dict]:
             raise EvidenceError(f"receipts.jsonl:{number}: invalid JSON") from exc
         if not isinstance(row, dict):
             raise EvidenceError(f"receipts.jsonl:{number}: expected a JSON object")
+        # The report reads these three. A page that is no text or a time that is no number ended it in a traceback, and
+        # an exit of null or "0" put the page under neither the built nor the failed ones, so it was not reported at all.
+        for field, kinds, what in (("page", str, "text"), ("exit", int, "a whole number"), ("seconds", (int, float), "a number")):
+            if field in row and (not isinstance(row[field], kinds) or isinstance(row[field], bool)):
+                raise EvidenceError(f"receipts.jsonl:{number}: `{field}` is not {what}")
         rows.append(row)
     if not rows:
         raise EvidenceError("receipts.jsonl: no receipt records found")

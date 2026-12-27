@@ -1,0 +1,52 @@
+{
+  "case": "open62541-datetime-parse-year",
+  "format": "dawnr-native-case-v1-suite",
+  "ok": true,
+  "rows": [
+    {
+      "confirmed_witnesses": 1,
+      "expected": "counterexample",
+      "ok": true,
+      "properties": 574,
+      "reason": "a checked property has a concrete failing trace",
+      "unit_sha256": "547d17dcbea1eabf081b34a0a51443520d6cc72ed3345b9818523be1fcce095c",
+      "unwind": 6,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "ok": true,
+      "properties": 574,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "unit_sha256": "75b581ca8805295f9ad721dd7a3db7b58a48a0b389b71f99ae865132227603b6",
+      "unwind": 6,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "ok": true,
+      "properties": 571,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "cc4278b0bc07fcddf585e034e2ee91621881ba1baca1157acb3a81ef2939ed7c",
+      "unwind": 6,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "incomplete or vacuous",
+      "ok": true,
+      "properties": 573,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "75b581ca8805295f9ad721dd7a3db7b58a48a0b389b71f99ae865132227603b6",
+      "unwind": 1,
+      "variant": "fixed",
+      "verdict": "vacuous"
+    }
+  ],
+  "solver": "cadical"
+}

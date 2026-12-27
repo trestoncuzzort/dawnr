@@ -1,0 +1,3 @@
+t 1 task f(x: int) returns (r: int) ensures true
+spec fun g(n: int): int = n
+{ r := g(x); }

@@ -5523,6 +5523,8 @@ class Ctx:
 
     def __init__(self, task: dict, concrete: bool = False):
         self.task = task
+        import tshape
+        self.tables = tshape.uses_memory(task, task.get("body", []))   # after the rewrite: a table is left
         self.tys: dict[str, str] = {}
         for p in task["params"]:
             self.tys[_ck(p["name"])] = p["type"]
@@ -5589,6 +5591,10 @@ class Ctx:
             m = e["match"]
             arm = m["arms"][0]
             return self.ty(arm["body"], dict(local, **self._arm_types(_dt_of(self.ty(m["scrutinee"], local)), arm)))
+        if "frame" in e:
+            return "bool"                                  # SPEC.md "Memory (v1)"
+        if e.get("op") in ("t_rd", "t_wr"):
+            return "int" if e["op"] == "t_rd" else "table"
         if "int" in e:
             return "int"
         if "bool" in e:
@@ -6142,6 +6148,10 @@ class Ctx:
         if "var" in e:
             v = e["var"]
             return env.get(v, v)
+        if "call" in e:
+            raise NotImplementedError(
+                f"rocq: set-valued call to {e['call']['fun']!r} "
+                "(SPEC.md 'Finite sets (v1)')")
         if "_set" in e:
             return _set_lit(e["_set"])
         if "ite" in e:
@@ -6165,7 +6175,9 @@ class Ctx:
         if op == "inter":
             a, b = e["args"]
             return f"(S.inter {self.stx(a, env, local)} {self.stx(b, env, local)})"
-        raise ValueError(f"t v1 -> rocq: not a set expression: {op!r}")
+        construct = op or next(iter(e), "empty expression")
+        raise NotImplementedError(
+            f"rocq: cannot render {construct!r} as a set expression (SPEC.md 'Finite sets (v1)')")
 
     def call(self, e: dict, env: dict, local: dict) -> str:
         c = e["call"]
@@ -6175,6 +6187,8 @@ class Ctx:
             if formal["type"] == "seq":
                 fn, ln = self.seq_fn(a, env, local)
                 parts += [fn, ln]
+            elif formal["type"] == {"seq": "seq"}:
+                parts += self.nested_fn(a, env, local)
             elif formal["type"] == "bool":
                 parts.append(self.bx(a, env, local))
             elif _dt_of(formal["type"]) is not None:
@@ -6205,6 +6219,10 @@ class Ctx:
         if "match" in e:
             return self._match_txt(e, env, local, self.zx)
         op = e.get("op")
+        if op == "t_rd":
+            return "({} {})".format(*(self.zx(a, env, local) for a in e["args"]))
+        if op == "t_wr":
+            return "(t_upd {} {} {})".format(*(self.zx(a, env, local) for a in e["args"]))
         if op == "len":
             return self.outer_fn(e["args"][0], env, local)[1]
         if op == "at":
@@ -6254,7 +6272,10 @@ class Ctx:
         if op == "sum":
             fn, ln = self.seq_fn(e["args"][0], env, local)
             return f"(t_sum {fn} {ln})"
-        raise ValueError(f"t v1 -> rocq: not an int expression: {op!r}")
+        construct = op or next(iter(e), "empty expression")
+        raise NotImplementedError(
+            f"rocq: cannot render {construct!r} as an integer expression "
+            "(SPEC.md 'Compositional types (v1)')")
 
     def anyall_parts(self, e: dict, env: dict, local: dict) -> tuple[str, str]:
         """(length, predicate) of any/all over a comprehension of a seq (PREDICT T10): the predicate at each index of
@@ -6437,8 +6458,18 @@ class Ctx:
             return f"({fname} (t_list {fn_s} {ln_s}))"
         raise ValueError(f"t v1 -> rocq: not a bool expression: {op!r}")
 
+    def frame_prop(self, f: dict, env: dict, local: dict) -> str:
+        """SPEC.md "Memory (v1)", `unchanged`: every address the guard keeps holds what it held."""
+        a = f["addr"]
+        inner = {k: v for k, v in env.items() if k != a}
+        lo = dict(local, **{a: "int"})
+        cur, orig = (self.zx(f[k], env, local) for k in ("cur", "orig"))
+        return f"(forall {a} : Z, {self.prop(f['guard'], inner, lo)} -> {cur} {a} = {orig} {a})"
+
     def prop(self, e: dict, env: dict, local: dict | None = None) -> str:
         local = local or {}
+        if "frame" in e:
+            return self.frame_prop(e["frame"], env, local)
         if "field" in e:
             return f"({self._field_txt(e, env, local)} = true)"   # PREDICT T34: a bool field
         if "match" in e:
@@ -6633,6 +6664,26 @@ class Ctx:
         obligation exactly like `at` outside [0, len)")."""
         if "int" in e or "bool" in e or "var" in e:
             return
+        if "frame" in e:
+            # the exceptions are evaluated whether or not an address needs them; a slice taken apart owes its bounds
+            f = e["frame"]
+            for d in f["deps"]:
+                if not (isinstance(d, dict) and d.get("op") == "slice"):
+                    self.defs(d, ctx, binders, acc, env, local)
+            if "rng" in f:
+                for x in f["rng"]:
+                    self.defs(x, ctx, binders, acc, env, local)
+                lo, hi, n = (self.zx(x, env, local) for x in f["rng"])
+                acc.append((list(binders), list(ctx), f"(0 <= {lo} /\\ {lo} <= {hi} /\\ {hi} <= {n})"))
+            a = f["addr"]
+            self.defs(f["guard"], ctx, binders + [f"({a} : Z)"], acc, {k: v for k, v in env.items() if k != a},
+                      dict(local, **{a: "int"}))
+            return
+        if e.get("op") in ("t_rd", "t_wr"):
+            for x in e["args"]:
+                self.defs(x, ctx, binders, acc, env, local)
+            acc.append((list(binders), list(ctx), f"({self.zx(e['args'][1], env, local)} <> 0)"))
+            return
         if "forall" in e or "exists" in e:
             q = e.get("forall") or e.get("exists")
             v = q["var"]
@@ -6721,6 +6772,16 @@ class Ctx:
                 req = _mreq_at(self, f, e["call"]["args"], env, local)
                 if req is not None:
                     acc.append((list(binders), list(ctx), req))
+            if f == self.task["name"] and not self.concrete:
+                # a self-call owes the unit's own requires at its arguments and a smaller measure there: neither
+                # the fixpoint nor the induction over it asks for them where the contract holds without the call's
+                req = _self_owed(self, self.task, e["call"]["args"], env, local)
+                if req is not None:
+                    acc.append((list(binders), list(ctx), req))
+            spec = getattr(self, "_spec_rec", None)
+            if spec is not None and f == spec["name"]:
+                # the same measure for a spec function: its fuel lemmas do not ask where the value is not needed
+                acc.append((list(binders), list(ctx), _self_owed(self, spec, e["call"]["args"], env, local)))
             return
         op = e["op"]
         if op in ("pow", "isqrt"):
@@ -6738,8 +6799,7 @@ class Ctx:
         if op in ("any", "all") and isinstance(e["args"][0], dict) and "comp" in e["args"][0]:
             # over a comprehension: its source defined; a partial body or filter is refused (bx's predicate)
             c = e["args"][0]["comp"]
-            if "seq" in c:
-                self.defs(c["seq"], ctx, binders, acc, env, local)
+            self.defs(e["args"][0], ctx, binders, acc, env, local)   # its self-calls, at every element
             return
         if op == "at":
             self.defs(e["args"][0], ctx, binders, acc, env, local)
@@ -7092,6 +7152,9 @@ def exec_straight(cx: Ctx, stmts: list, env: dict, local: dict,
             # the collector, the call is recorded with its arguments
             # rendered in the state at this point (the LEMMAS section).
             c = s["lemma"]
+            if cur_ctx is not None:
+                for a in c.get("args", []):
+                    cx.defs(a, cur_ctx, defs_binders, acc, env, local)   # the arguments are evaluated
             if cx.lemma_sites is not None:
                 cx.lemma_sites.append(
                     (c["name"], _lemma_args(cx, cx.lemmas[c["name"]], c["args"], env, local)))
@@ -7180,6 +7243,9 @@ def param_binders(cx: Ctx) -> tuple[str, str]:
         elif isinstance(p["type"], dict):
             bs.append(f"({v} : {pair_ty(p['type'])})")
             args.append(v)
+        elif p["type"] == "table":
+            bs.append(f"({v} : Z -> Z)")
+            args.append(v)
         elif p["type"] == "set":
             bs.append(f"({v} : S.t)")   # SPEC.md "Finite sets" (2026-09-27)
             args.append(v)
@@ -7238,6 +7304,10 @@ def pair_comp_ty(t: str) -> str:
         return "Z"
     if t == "bool":
         return "bool"
+    if t == "table":
+        return "(Z -> Z)"
+    if isinstance(t, dict) and "pair" in t and "table" in str(t):
+        return pair_ty(t)                                  # the final tables of a task that writes two
     if t == "seq":
         return "((Z -> Z) * Z)"
     raise NotImplementedError(
@@ -7436,6 +7506,7 @@ def _dt_gterm(e: dict) -> str:
 
 def default_term(t) -> str:
     """A type-correct PLACEHOLDER Coq term for a not-yet-assigned return,
+    checked by return_flow.py's require_assigned_return before emission,
     the SAME role "0"/"false" already play in gen_plain/gen_loop/_plain_def/
     _rec_def/_loop_def's own env0: a pair recurses componentwise so a
     pair-typed return that is only ever assigned in a loop's SUFFIX
@@ -7460,6 +7531,8 @@ def default_term(t) -> str:
         return f"({default_term(t1)}, {default_term(t2)})"
     if t == "set":
         return "S.empty"   # SPEC.md "Finite sets" (2026-09-27)
+    if t == "table":
+        return "(fun _ : Z => 0)"
     if t == "seq":
         # PREDICT T53: a seq INSIDE a pair is one ((Z -> Z) * Z) value (the heap rewrite's (result, array) return); a
         # top-level seq never reaches here (its callers build their own two slots)
@@ -7489,7 +7562,7 @@ def rty(t) -> str:
         return pair_ty(t)
     if t == "bool":
         return "bool"
-    if t == "seq":
+    if t in ("seq", "table"):                             # a table (SPEC.md "Memory (v1)") has no length
         return "Z -> Z"
     if t == "set":
         return "S.t"   # SPEC.md "Finite sets" (2026-09-27): MSetList over Z, one slot
@@ -7916,6 +7989,32 @@ def emit_def_lemmas(cx: Ctx, name: str, obls: list, extra_binders: str = "",
         # byte-identical to before).
         fa = f"forall {allb},\n" if allb else ""
         close = "t_dt_cases; t_dis" if cx.task.get("datatypes") else "t_dis"   # PREDICT T34
+        if cx.tables:
+            close = "first [ solve [ t_plain ] | t_dis ]"
+        if isinstance(concl, _SelfReq) and cx.task.get("datatypes"):
+            # a self-call inside an arm owes what the requires says of the arm's fields: put the constructor in
+            # place of the scrutinee and let the spec functions of the requires take their step
+            funs = " ".join(f"sf_{sf['name']}" for sf in cx.task.get("spec_funs", []))
+            step = f"cbn [{funs}] in *; " if funs else ""
+            close = (f"first [ solve [ {close} ] | subst; {step}"
+                     "repeat match goal with H : andb _ _ = true |- _ => "
+                     "apply andb_true_iff in H; destruct H end; "
+                     "repeat match goal with |- andb _ _ = true => apply andb_true_iff end; "
+                     "repeat split; t_dis ]")
+        if any(f"({name}_t " in text for text in [*hyps, concl]):
+            # it speaks of a self-call's result, of which the contract is what is known: pose the proved theorem at
+            # those arguments, as far as its premises can be shown, and keep the result opaque
+            holes = [f"?a{i}" for i in range(len(param_binders(cx)[1].split()))]
+            call, at = f"{name}_t " + " ".join(holes), " ".join(h[1:] for h in holes)
+            use = (f"let H := fresh \"t_S\" in pose proof ({name}_t_spec {at}) as H; "
+                   "repeat lazymatch type of H with ?A -> _ => "
+                   "let D := fresh \"t_D\" in assert (D : A) by t_dis; specialize (H D) end; "
+                   f"let v := fresh \"t_r\" in set (v := {name}_t {at}) in *; clearbody v")
+            close = (f"repeat match goal with |- context [{call}] => {use} "
+                     f"| _ : context [{call}] |- _ => {use} end; "
+                     "repeat match goal with H : _ /\\ _ |- _ => destruct H end; " + close)
+        if isinstance(concl, _SelfReq):
+            close = f"first [ solve [ {close} ] | repeat t_dm1; lia ]"   # the measure alone is arithmetic
         out.append(
             f"Lemma {name}_def_{k} : {fa}{hyp_txt}"
             f"  {concl}.\n"
@@ -7979,8 +8078,8 @@ def emit_spec_funs(cx: Ctx) -> str:
         for p in sf["params"]:
             v = p["name"]
             sf_tys[v] = p["type"]
-            if p["type"] == "seq":
-                bs.append(f"({v} : Z -> Z) ({v}_len : Z)")
+            if p["type"] in ("seq", {"seq": "seq"}):       # a function and its length, as a task's parameter
+                bs.append(f"({v} : {rty(p['type'])}) ({v}_len : Z)")
                 args += [v, f"{v}_len"]
             else:
                 bs.append(f"({v} : {rty(p['type'])})")
@@ -8014,7 +8113,7 @@ def emit_spec_funs(cx: Ctx) -> str:
             # definedness obligations are stated as the fuel path states them
             cx.callpre[f] = f"sf_{f}"
             body_plain = _sf_body()
-            sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"] if p["type"] == "seq"]
+            sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"] if p["type"] in ("seq", {"seq": "seq"})]
             obls_nr: list = []
             cx.defs(sf["body"], [], [], obls_nr, {}, {})
             cx._sf_obls = getattr(cx, "_sf_obls", [])
@@ -8050,12 +8149,17 @@ def emit_spec_funs(cx: Ctx) -> str:
         body_plain = _sf_body()
         measure = cx.zx(sf["decreases"], {}, {})
         sf_lens = [f"(0 <= {p['name']}_len)" for p in sf["params"]
-                   if p["type"] == "seq"]
+                   if p["type"] in ("seq", {"seq": "seq"})]
 
         # definedness obligations of the spec_fun body under its own path
         # conditions; the lemmas are emitted later, once t_dis exists
         obls: list = []
-        cx.defs(sf["body"], [], [], obls, {}, {})
+        cx._spec_rec = sf
+        try:
+            cx.defs(sf["body"], [], [], obls, {}, {})
+        finally:
+            cx._spec_rec = None
+        cx.defs(sf["decreases"], [], [], obls, {}, {})     # the measure is evaluated too
         cx._sf_obls = getattr(cx, "_sf_obls", [])
         for binders, hyps, concl in obls:
             cx._sf_obls.append((f, btxt, sf_lens, binders, hyps, concl))
@@ -8245,7 +8349,9 @@ Qed.
         chunks.append(f"Ltac t_eqs_h := {eq_tac_h} {norm_h} {ground_h} idtac.\n")
         nr = _nonrec_sfs(task)
         if nr:
-            arms = " | ".join(f"rewrite sf_{f}_eq in *" for f in nr)
+            # a plain Definition (no `decreases`) has no equation lemma: it is unfolded instead
+            arms = " | ".join(f"rewrite sf_{f}_eq in *" if f"sf_{f}_eq" in eqs else f"progress unfold sf_{f} in *"
+                              for f in nr)
             chunks.append(f"Ltac t_nf := repeat (first [ {arms} ]); {T_NF_TAIL}\n")
         chunks.append(_emit_t_eqs_rec(rec_int_sf))
         # ATTEMPTED AND REVERTED (2026-09-10, is_even): a second half of
@@ -8392,10 +8498,13 @@ def emit_sf_def_lemmas(cx: Ctx, counter: list) -> str:
         # `rowsum` (which has params), fixed here for the identical
         # reason regardless.
         fa = f"forall {allb},\n" if allb else ""
+        close = "first [ solve [ t_dis ] | repeat t_dm1; lia ]" if isinstance(concl, _SelfReq) else "t_dis"
+        if cx.tables:
+            close = "first [ solve [ t_plain ] | t_dis ]"
         out.append(
             f"Lemma {cx.task['name']}_def_{k} : {fa}{hyp_txt}"
             f"  {concl}.\n"
-            f"Proof. intros. t_dis. Qed.\n")
+            f"Proof. intros. {close}. Qed.\n")
     return "\n".join(out)
 
 
@@ -8408,6 +8517,8 @@ def spec_def_obls(cx: Ctx) -> tuple[list, list]:
     for e in task.get("requires", []):
         cx.defs(e, list(ctx), [], req_obls, {}, {})
         ctx.append(cx.prop(e, {}))
+    if "decreases" in task:
+        cx.defs(task["decreases"], list(ctx), [], req_obls, {}, {})   # the measure, wherever requires holds
     ens_obls: list = []
     ectx = list(ctx)
     for e in task["ensures"]:
@@ -8494,6 +8605,8 @@ def _called_methods(node, names: set) -> set:
 def _mparam_ty(t) -> list[str]:
     if t == "int":
         return ["Z"]
+    if t == "table":                                       # SPEC.md "Memory (v1)": a ref is an int by now
+        return ["(Z -> Z)"]
     if t == "bool":
         return ["bool"]
     if t == "seq":
@@ -8579,6 +8692,49 @@ def _qvars(e, out: set) -> set:
         for v in e:
             _qvars(v, out)
     return out
+
+
+class _SelfReq(str):
+    """The conclusion of what a self-call owes, told apart for its proof script."""
+
+
+def _self_owed(cx: Ctx, unit: dict, args: list, env: dict, local: dict):
+    """What a self-call of `unit` (a task, a method or a spec function) owes at its argument terms, conjoined: the
+    unit's requires, and an int measure that is not negative there and smaller than at entry (SPEC.md 'Gate 3:
+    recursion + termination'). A datatype measure is judged by the call's form instead. None when nothing is owed."""
+    reqs = unit.get("requires", [])
+    dec = unit.get("decreases")
+    if isinstance(dec, dict) and "var" in dec and any(
+            p["name"] == dec["var"] and _dt_of(p["type"]) is not None for p in unit["params"]):
+        dec = None
+    if not reqs and dec is None:
+        return None
+    menv: dict = {}
+    for formal, a in zip(unit["params"], args, strict=True):
+        v, t = formal["name"], formal["type"]
+        if t == "seq":
+            menv[v], menv[v + "_len"] = cx.seq_fn(a, env, local)
+        elif isinstance(t, dict) and "seq" in t:
+            menv[v], menv[v + "_len"] = cx.nested_fn(a, env, local)
+        elif t == "bool":
+            menv[v] = cx.bx(a, env, local)
+        elif t == "set":
+            menv[v] = cx.stx(a, env, local)
+        elif isinstance(t, dict):
+            menv[v] = cx.px(a, env, local)
+        else:
+            menv[v] = cx.zx(a, env, local)
+    import re
+    for v in _qvars([reqs, dec], set()):
+        if any(re.search(rf"\b{re.escape(v)}\b", text) for text in menv.values()):
+            raise NotImplementedError(
+                f"rocq lowering: self-call-requires-capture: {unit['name']!r} quantifies over "
+                f"{v!r}, a name its call-site argument uses (SPEC.md 'Gate 3: recursion + termination')")
+    owed = [cx.prop(e, menv) for e in reqs]
+    if dec is not None:
+        there = cx.zx(dec, menv, {})
+        owed.append(f"(0 <= {there} /\\ {there} < {cx.zx(dec, {}, {})})")
+    return _SelfReq("(" + " /\\ ".join(owed) + ")")
 
 
 def _mreq_at(cx: Ctx, f: str, args: list, env: dict, local: dict):
@@ -8741,7 +8897,7 @@ def _unit_code(cx: Ctx, body: list, counter: list) -> list[str]:
             raise NotImplementedError(
                 "rocq lowering: method-rec-calls: a self-recursive unit that "
                 "also calls another method is not lowered yet")
-        parts.append(gen_rec(cx, body))
+        parts.append(gen_rec(cx, body, counter))
     else:
         parts.append(gen_plain(cx, body, counter))
     return parts
@@ -9001,6 +9157,17 @@ def _lemma_steps(cx: Ctx, l: dict, stmts: list, k: list) -> list:
             k[0] += 1
             head = "IH" if c["name"] == l["name"] else f"tl_{c['name']}"
             inst = f"{head} {_lemma_args(cx, cx.lemmas[c['name']], c['args'], {}, {})}".rstrip()
+            # what the call owes is shown where it stands and then forgotten: the instance alone would leave an
+            # unmet premise unused, and a lemma whose value nothing needs would pass
+            callee = cx.lemmas[c["name"]]
+            m = {pm["name"]: a for pm, a in zip(callee.get("params", []), c.get("args", []))}
+            owed = [cx.prop(_subst_expr(rq, m), {}, {}) for rq in callee.get("requires", [])]
+            if c["name"] == l["name"]:
+                there = cx.zx(_subst_expr(l["decreases"], m), {}, {})
+                owed.append(f"(0 <= {there} /\\ {there} < {cx.zx(l['decreases'], {}, {})})")
+            for i, goal in enumerate(owed):
+                out.append(f"assert (tl_O{k[0]}_{i} : {goal}) by (first [ solve [ t_dis ] | repeat t_dm1; lia ]); "
+                           f"clear tl_O{k[0]}_{i}")
             out.append(f"pose proof ({inst}) as tl_C{k[0]}; t_feed tl_C{k[0]}")
         elif "if" in s:
             c = s["if"]
@@ -9016,6 +9183,24 @@ def _lemma_steps(cx: Ctx, l: dict, stmts: list, k: list) -> list:
                 out.append(f"destruct ({cx.bx(c['cond'], {}, {})}) eqn:{hk}; "
                            f"[ {then} | {els} ]")
     return out
+
+
+def _lemma_body_defs(cx: Ctx, stmts: list, path: list, obls: list) -> None:
+    """What a lemma's body evaluates must be defined where it is reached: call arguments, asserted facts and
+    `if` conditions. `path` holds the facts known there."""
+    for s in stmts:
+        if "lemma" in s:
+            for a in s["lemma"]["args"]:
+                cx.defs(a, list(path), [], obls, {}, {})
+        elif "assert" in s:
+            cx.defs(s["assert"], list(path), [], obls, {}, {})
+            path = path + [cx.prop(s["assert"], {}, {})]
+        elif "if" in s:
+            c = s["if"]
+            cx.defs(c["cond"], list(path), [], obls, {}, {})
+            p = cx.prop(c["cond"], {}, {})
+            _lemma_body_defs(cx, c["then"], path + [p], obls)
+            _lemma_body_defs(cx, c["else"], path + [f"(~ {p})"], obls)
 
 
 def _lemma_unfolds(cx: Ctx, l: dict) -> str:
@@ -9064,6 +9249,9 @@ def emit_lemmas(cx: Ctx) -> str:
             for e in l["ensures"]:
                 cx.defs(e, list(ectx), [], obls, {}, {})
                 ectx.append(cx.prop(e, {}, {}))
+            if "decreases" in l:
+                cx.defs(l["decreases"], list(ctx), [], obls, {}, {})
+            _lemma_body_defs(cx, l["body"], list(ctx), obls)
             for k, (binders, hyps, concl) in enumerate(obls, 1):
                 allb = " ".join(x for x in [bt, " ".join(binders)] if x)
                 fa = f"forall {allb},\n" if allb else ""
@@ -9206,6 +9394,112 @@ def _lemma_loop_lines(cx: Ctx, sites: list, k: list) -> tuple[str, str]:
 
 
 
+# SPEC.md "Memory (v1)": what a task with tables adds. Tactics that only apply hypotheses already in the context, and
+# for a loop one fact about a path, proved here. They cover a walk and a walk that writes each cell it passes; a loop of
+# another shape is left unproved.
+TABLE_PLAIN = r"""
+Ltac t_split := repeat match goal with H : _ /\ _ |- _ => destruct H end.
+Ltac t_app := match goal with H : _ |- _ => solve [ apply H; (lia || assumption) ] end.
+Ltac t_bools := repeat match goal with
+  | H : negb _ = true |- _ => apply negb_true_iff in H
+  | H : negb _ = false |- _ => apply negb_false_iff in H
+  | H : (_ =? _) = false |- _ => apply Z.eqb_neq in H
+  | H : (_ =? _) = true |- _ => apply Z.eqb_eq in H
+  end.
+Ltac t_plain := intros; t_split; t_bools; repeat split;
+  first [ assumption | lia | reflexivity | congruence | t_app ].
+"""
+TABLE_FACTS = r"""
+Lemma t_path_next : forall (nx path : Z -> Z) (n i : Z),
+  (forall k : Z, 0 <= k < (n - 1) -> nx (path k) = path (k + 1)) ->
+  (n = 0 \/ nx (path (n - 1)) = 0) -> 0 <= i < n ->
+  nx (path i) = (if (i + 1) <? n then path (i + 1) else 0).
+Proof.
+  intros nx path n i L E R. destruct (Z.ltb_spec (i + 1) n).
+  - apply L; lia.
+  - replace i with (n - 1) by lia. destruct E; [ lia | assumption ].
+Qed.
+
+(* a cursor that is not null stands on the path *)
+Ltac t_walk_facts := t_split; t_bools; try match goal with
+  | H : ?p = (if ?i <? ?n then ?f ?i else 0), N : ?p <> 0 |- _ =>
+      let A := fresh "t_in" in let B := fresh "t_at" in
+      assert (i < n /\ p = f i) as [A B] by
+        (destruct (Z.ltb_spec i n); [ split; (assumption || lia) | congruence ])
+  end.
+Ltac t_walk_goal := first
+  [ lia | assumption | reflexivity
+  | match goal with H : ?p = ?f ?i |- ?nx ?p = (if _ then _ else _) =>
+      rewrite H; apply t_path_next; (assumption || lia) end
+  | match goal with H : ?p = ?f ?i |- forall _, _ -> t_upd _ ?p _ (?f _) = _ =>
+      let j := fresh "t_x" in let Hj := fresh "t_Hx" in let E := fresh "t_E" in
+      intros j Hj; unfold t_upd; destruct (Z.eqb_spec (f j) p) as [E|E];
+      [ reflexivity | assert (j <> i) by (intro; subst j; congruence); t_app ] end
+  | match goal with H : ?p = ?f ?i |- forall _, _ -> t_upd ?c ?p _ _ = _ =>
+      let a := fresh "t_x" in let Ha := fresh "t_Hx" in
+      intros a Ha; unfold t_upd; destruct (Z.eqb_spec a p);
+      [ exfalso; apply (Ha i); [ lia | congruence ]
+      | match goal with K : _ |- c a = _ => solve [ apply K; intros; apply Ha; lia ] end ] end
+  | solve [ t_eqs;
+      repeat match goal with |- context [?a + 1 - 1] => replace (a + 1 - 1) with a by lia end;
+      repeat match goal with
+             | |- context [Z.eqb ?x ?y] => destruct (Z.eqb_spec x y)
+             | |- context [Z.ltb ?x ?y] => destruct (Z.ltb_spec x y)
+             | |- context [Z.leb ?x ?y] => destruct (Z.leb_spec x y)
+             end; cbn [andb orb negb]; first [ congruence | lia ] ] ].
+Ltac t_walk_init := intros; t_split; repeat split; first
+  [ assumption | reflexivity | lia
+  | match goal with |- context [?i <? ?n] => destruct (Z.ltb_spec i n); first [ t_app | lia ] end
+  | solve [ t_dis ] ].
+(* the loop has left: its cursor is null, so it stands at the end of the path *)
+Ltac t_walk_end := cbn [fst snd]; t_split; try match goal with
+  | H : ?p = (if ?i <? ?n then ?f ?i else 0), N : ~ (?p <> 0) |- _ =>
+      let A := fresh "t_end" in
+      assert (i = n) as A by
+        (destruct (Z.ltb_spec i n); [ exfalso; apply N; rewrite H; t_app | lia ]);
+      rewrite A in *
+  end; cbn [fst snd]; repeat split; first [ assumption | reflexivity | lia | congruence | t_app | solve [ t_dis ] ].
+"""
+
+
+# SPEC.md "Methods (v1)" in a task with tables: the fixed scripts first pose what each call gives, and rewrite the call
+# by it. A callee's requires may rest on a quantified fact of the context, at the cell the cursor stands on.
+TABLE_CALLS = r"""
+Ltac t_prem := first [ assumption | lia | congruence | t_app
+  | match goal with E : ?p = ?f ?i |- context [?p] => rewrite E; t_app end
+  | repeat split; first [ assumption | lia | t_app ] ].
+Ltac t_mpose key pf ::=
+  lazymatch goal with
+  | _ : t_mc key |- _ => fail
+  | _ =>
+      t_split; t_bools;
+      let Hm := fresh "t_Hm" in
+      pose proof pf as Hm; assert (t_mc key) by exact I;
+      repeat match type of Hm with
+             | ?P -> _ => specialize (Hm ltac:(solve [ t_prem ]))
+             end
+  end.
+Ltac t_calls := t_split; t_bools; t_minst; t_split;
+  repeat match goal with K : t_mc ?c, H : ?c = _ |- context [?c] => rewrite H end.
+Ltac t_plain ::= intros; t_calls; repeat split; first [ reflexivity | t_prem ].
+"""
+
+
+def _table_method_tactics(loops: bool) -> str:
+    """The table tactics for a file with methods, ahead of the methods' own units."""
+    if not loops:
+        return TABLE_PLAIN + TABLE_CALLS
+    facts = TABLE_FACTS
+    for old, new in (("Ltac t_walk_goal := first\n", "Ltac t_walk_goal := t_calls; first\n"),
+                     ("Ltac t_walk_init := intros; t_split;", "Ltac t_walk_init := intros; t_calls;"),
+                     ("Ltac t_walk_end := cbn [fst snd]; t_split;", "Ltac t_walk_end := cbn [fst snd]; t_calls;")):
+        assert old in facts, old
+        facts = facts.replace(old, new)
+    # inside a loop a cursor that is not null is first placed on its path
+    return (TABLE_PLAIN + TABLE_CALLS + facts
+            + "Ltac t_plain ::= intros; t_walk_facts; t_calls; repeat split; first [ reflexivity | t_prem ].\n")
+
+
 def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
     # SPEC.md "Pairs (v1)": validate every pair type in the task FIRST,
     # unconditionally, before `_try_cert_v1`'s own try/except (which would
@@ -9257,6 +9551,9 @@ def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
         # section above `lower_v1`). Absent for every task without one.
         parts.append(_mspec_text(task))
         parts.append(_post_sf_methods(_post_sf_for(task)) + "\n")
+        if cx.tables:
+            parts.append(_table_method_tactics(_any_while_deep(body)
+                                               or any(_any_while_deep(m["body"]) for m in task["methods"])))
         if cx.lemmas:
             # SPEC.md "Lemmas (v1)": t_feed (on t_dis) and every lemma,
             # proved, ahead of the units that pose them (LEMMAS section).
@@ -9270,6 +9567,10 @@ def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
             parts.append(emit_lemmas(cx))
 
     counter = [0]
+    if cx.tables and not task.get("methods"):
+        parts.append(TABLE_PLAIN)
+        if w is not None:
+            parts.append(TABLE_FACTS)                     # the path fact and the walk tactics
     parts.append(emit_sf_def_lemmas(cx, counter))
     req_obls, ens_obls = spec_def_obls(cx)
     parts.append(emit_def_lemmas(cx, name, req_obls, counter=counter))
@@ -9292,7 +9593,7 @@ def lower_v1(task: dict, body: list, witness: dict | None = None) -> str:
     elif selfrec and _dt_struct_param(task.get("decreases"), task["params"]) is not None:
         parts.append(gen_dt_rec(cx, body, _dt_struct_param(task["decreases"], task["params"]), counter))
     elif selfrec:
-        parts.append(gen_rec(cx, body))
+        parts.append(gen_rec(cx, body, counter))
     else:
         parts.append(gen_plain(cx, body, counter))
     if task.get("methods"):
@@ -9768,6 +10069,10 @@ def gen_loop(cx: Ctx, prefix: list, w: dict, suffix: list,
     # kernels verified that task, rocq refuted it). Whitelisted delta keeps
     # the arithmetic in the form the induction hypothesis is stated in.
 
+    if step_done == "false" and cx.tables:
+        ini_asserts_t = "".join(
+            f"  assert (Hini{k+1} : {cx.prop(e, {v: env_pre[v] for v in svars_x}, local)}) by (t_walk_init).\n"
+            for k, e in enumerate(invariants_ast))
     if step_done == "false":
         # No `return` in this loop's body: identical to the lowering before
         # SPEC.md's early exit landed (2026-09-08).
@@ -9861,7 +10166,26 @@ def gen_loop(cx: Ctx, prefix: list, w: dict, suffix: list,
                 f"  destruct ({name}_loop (S (Z.to_nat {dec0})) {pargs} "
                 f"{init_terms})\n    as {pat_p} eqn:Heq.\n")
 
-        return f"""{def_txt}
+        step_proof = f"""Proof.
+  induction fuel as [|fu IH];
+  intros {param_names} {state_names} {primed_names} {' '.join(hyp_names)};
+{body_pose}  cbn [{name}_loop];{bool_destruct} t_sweep;
+{body_feed}"""
+        step_close = None
+        if cx.tables:
+            # a walk, or a walk that writes each cell it passes: one fixed script, no search over the quantified facts
+            step_proof = f"""Proof.
+  induction fuel as [|fu IH];
+  intros {param_names} {state_names} {primed_names} {' '.join(hyp_names)};
+  [ exfalso; cbn in Hfuel; lia | ].
+  intro t_H. cbn [{name}_loop] in t_H.
+  lazymatch type of t_H with (if ?c then _ else _) = _ => destruct c eqn:t_C end.
+  - t_walk_facts.
+    apply (IH {param_names} {step_terms} {primed_names}); try assumption; try lia; t_walk_goal.
+  - inversion t_H; subst; t_walk_facts; repeat split; t_walk_goal.
+Qed.
+"""
+        head = f"""{def_txt}
 {fixpoint_txt}
 {def_lines}
 Lemma {name}_loop_spec :
@@ -9869,11 +10193,24 @@ Lemma {name}_loop_spec :
 {lemma_hyps}  {dec} < Z.of_nat fuel ->
 {inv_hyps}  {name}_loop fuel {pargs} {state_names} = {tup_p} ->
   ({concl}).
+"""
+        theorem = f"""
+Theorem {name}_t_spec :
+  forall {pb},
+{lens_arrows(cx)}{requires_arrows(cx)}  {ens}.
 Proof.
-  induction fuel as [|fu IH];
-  intros {param_names} {state_names} {primed_names} {' '.join(hyp_names)};
-{body_pose}  cbn [{name}_loop];{bool_destruct} t_sweep;
-{body_feed}  (* `try clear Heq`, not a bare `clear Heq` (2026-09-10, upWhileLess: a
+  intros {param_names} {lens_intro} {reqs_intro}.
+{pre_txt}{pdestr}  {unfold_line}
+{destruct1_txt}  cbn beta iota.
+{pair_line}  assert (Hfb : {dec0} < Z.of_nat (S (Z.to_nat {dec0}))) by lia.
+{ini_asserts_t if cx.tables else ini_asserts}  pose proof ({name}_loop_spec {pose_args}) as Hout.
+  clear Hfb Heq {ini_intro}.
+{post_txt}  {'t_walk_end' if cx.tables else bool_destruct_p + 't_dis'}.
+Qed.
+"""
+        if cx.tables:
+            return head + step_proof + theorem
+        return head + f"""{step_proof}  (* `try clear Heq`, not a bare `clear Heq` (2026-09-10, upWhileLess: a
      ONE-Z-variable loop state, the only committed/lifted shape so far
      small enough to expose this): when the non-recursing branch's own
      equation is between two bare Z variables (no tuple/pair to inject),
@@ -9891,20 +10228,7 @@ Proof.
            intro Heq; inversion Heq; subst; try clear Heq; t_dis)
         | fail 1 "unsolved t verification condition" ].
 Qed.
-
-Theorem {name}_t_spec :
-  forall {pb},
-{lens_arrows(cx)}{requires_arrows(cx)}  {ens}.
-Proof.
-  intros {param_names} {lens_intro} {reqs_intro}.
-{pre_txt}{pdestr}  {unfold_line}
-{destruct1_txt}  cbn beta iota.
-{pair_line}  assert (Hfb : {dec0} < Z.of_nat (S (Z.to_nat {dec0}))) by lia.
-{ini_asserts}  pose proof ({name}_loop_spec {pose_args}) as Hout.
-  clear Hfb Heq {ini_intro}.
-{post_txt}  {bool_destruct_p}t_dis.
-Qed.
-"""
+""" + theorem
 
     # Early exit (SPEC.md, 2026-09-08): w["body"] contains a `return`, so
     # the loop can end two ways, and the Fixpoint's result carries which
@@ -10896,6 +11220,16 @@ Qed.
 """
 
 
+def _recursive_default(task: dict) -> str:
+    ret_t = task["returns"][0]["type"]
+    # A recursive definition carries one result. A sequence needs both its elements and its length.
+    if ret_t == "seq" or isinstance(ret_t, dict) and "seq" in ret_t:
+        raise NotImplementedError(
+            f"rocq: self-recursive {task['name']!r} with a seq result "
+            "(SPEC.md 'Gate 3: recursion + termination')")
+    return default_term(ret_t)
+
+
 def gen_dt_rec(cx: Ctx, body: list, q: str, counter: list) -> str:
     """PREDICT T34: a task recursing on a datatype parameter `q`: the body is Rocq's own structural Fixpoint and the
     contract is proved by induction on `q`, every other parameter fixed (the tasks so far recurse with them
@@ -10907,14 +11241,19 @@ def gen_dt_rec(cx: Ctx, body: list, q: str, counter: list) -> str:
     name = task["name"]
     ret = task["returns"][0]["name"]
     ret_t = task["returns"][0]["type"]
+    from lower_lean import require_structural_descent
+    require_structural_descent(task, body, "rocq")
     pb, pargs = param_binders(cx)
     reqs = [cx.prop(e, {}) for e in task.get("requires", [])]
     local: dict[str, str] = {}
     obls: list = []
     cx.callpre[name] = f"{name}_t"
-    env = exec_straight(cx, body, {ret: default_term(ret_t)}, local, list(reqs), [], obls)
+    env = exec_straight(cx, body, {ret: _recursive_default(task)}, local, list(reqs), [], obls)
     expr = env[ret]
-    def_txt = emit_def_lemmas(cx, name, obls, counter=counter)
+    # an obligation that mentions a self-call's result can only be stated once the Fixpoint exists
+    late = [o for o in obls if any(f"({name}_t " in text for text in [*o[1], o[2]])]
+    def_txt = emit_def_lemmas(cx, name, [o for o in obls if o not in late], counter=counter)
+    late_txt = ("\n" + emit_def_lemmas(cx, name, late, counter=counter)) if late else ""
     ens = ensures_text(cx, f"({name}_t {pargs})")
     unf = " ".join([f"{name}_t"] + [f"sf_{sf['name']}" for sf in task.get("spec_funs", [])])
     fa = f"forall {pb},\n" if pb else ""
@@ -10924,7 +11263,7 @@ Fixpoint {name}_t {pb} {{struct {q}}} : {rty(ret_t)} := {expr}.
 
 Theorem {name}_t_spec :
   {fa}{lens_arrows(cx)}{requires_arrows(cx)}  {ens}.
-{_dt_rec_requires_proof(task, name, q, pargs, unf)}"""
+{_dt_rec_requires_proof(task, name, q, pargs, unf)}{late_txt}"""
     return f"""{def_txt}
 Fixpoint {name}_t {pb} {{struct {q}}} : {rty(ret_t)} := {expr}.
 
@@ -10939,15 +11278,15 @@ Proof.
   all: repeat match goal with H : ?a = true |- context [?a] => rewrite H end.
   all: t_dis.
 Qed.
-"""
+{late_txt}"""
 
 
-def gen_rec(cx: Ctx, body: list) -> str:
+def gen_rec(cx: Ctx, body: list, counter: list) -> str:
     """The recursive task's definitions and lemmas, with every definedness obligation its body collects stated as
     a `<name>_def_k` lemma (a reachable `1 / 0` in a branch is one, and an unprovable one refuses the task)."""
     obls: list = []
     src = _gen_rec_core(cx, body, obls)
-    return src + (("\n" + emit_def_lemmas(cx, cx.task["name"], obls, counter=[0])) if obls else "")
+    return src + (("\n" + emit_def_lemmas(cx, cx.task["name"], obls, counter=counter)) if obls else "")
 
 
 def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
@@ -10956,7 +11295,7 @@ def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
     ret = task["returns"][0]["name"]
     ret_t = task["returns"][0]["type"]
     pb, pargs = param_binders(cx)
-    default = default_term(ret_t)
+    default = _recursive_default(task)
     assert "decreases" in task, "self-recursive task without decreases"
     measure = cx.zx(task["decreases"], {}, {})
 
@@ -10967,8 +11306,12 @@ def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
     # fuel body: self-calls become {name}_fuel fu
     cx.callpre[name] = f"{name}_fuel fu"
     env0 = {ret: default}
-    env = exec_straight(cx, body, env0, local, list(reqs), [], obls)
+    env = exec_straight(cx, body, env0, local, None, [], [])
     body_fuel = env[ret]
+    # the obligations are lemmas after the definitions, where the fuel is not in scope: a second walk states them,
+    # naming a self-call's result by the finished function
+    cx.callpre[name] = f"{name}_t"
+    exec_straight(cx, body, env0, {}, list(reqs), [], obls)
     del cx.callpre[name]
 
     lens = len_hyps(cx)
@@ -10976,7 +11319,9 @@ def _gen_rec_core(cx: Ctx, body: list, obls: list) -> str:
     lens_reqs = "".join(f"  {h} ->\n" for h in lens + reqs)
     ens_fuel = ensures_text(cx, f"({name}_fuel fuel {pargs})")
     ens = ensures_text(cx, f"({name}_t {pargs})")
-    eq_lines = "".join(f"  try rewrite sf_{sf['name']}_eq.\n"
+    # only a recursive spec function has an equation lemma; a plain one is unfolded, in the hypothesis IH too
+    eq_lines = "".join(f"  try rewrite sf_{sf['name']}_eq.\n" if "decreases" in sf
+                       else f"  try unfold sf_{sf['name']} in *.\n"
                        for sf in task.get("spec_funs", []))
     hyps = " ".join([f"Hl{k+1}" for k in range(n_lens)]
                     + [f"Hreq{k+1}" for k in range(n_reqs)])
@@ -11840,7 +12185,7 @@ def _rec_def(cx, task, body):
     ret = task["returns"][0]["name"]
     ret_t = task["returns"][0]["type"]
     pb, pargs = param_binders(cx)
-    default = default_term(ret_t)
+    default = _recursive_default(task)
     if "decreases" not in task:
         return None
     q = _dt_struct_param(task["decreases"], task["params"])
@@ -13291,13 +13636,21 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    from return_flow import require_assigned_return
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import rocq_lib
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    require_assigned_return(task, body, "rocq")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
+    memory = tshape.uses_memory(task, body)
+    task, body, witness = tshape.desugar_tables(task, body, witness, tuples=False)   # SPEC.md "Memory (v1)"
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
+    if memory and task.get("lemmas"):
+        # no lemma over tables is stated by this lowering yet
+        raise NotImplementedError("rocq lowering: lemmas in a task with refs or tables are not lowered yet "
+                                  "(SPEC.md 'Memory (v1)')")
     tshape.abstain_on_floats(task, body, "rocq")           # SPEC.md "Floats (v1)" (PREDICT T48)
-    tshape.abstain_unless_carried(task, body, "rocq", carried={"comp-reduction", "comp", "exit"},
+    tshape.abstain_unless_carried(task, body, "rocq", carried={"comp-reduction", "comp", "exit", "tables"},
                                   lib=rocq_lib.ROCQ_LIB)   # PREDICT T10: the library in Rocq
     _comp_refusal(task, body)                              # PREDICT T14: maps carried, the rest refused by name
     _dt_check(task)                                        # PREDICT T34: datatypes lowered; the rest by name
@@ -13399,7 +13752,12 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         body_s = (task_s["body"] if twin_body is None
                   else lower_lean.strip_lemma_calls(body))
         if not _lemmas_stated(task, body):
-            task, body = task_s, body_s
+            # the calls go, but their arguments are still evaluated (the certificates below replay a run,
+            # which skips both, so they keep the fully stripped pair)
+            owed = lower_lean._OwedArgs(task)
+            twin = None if twin_body is None else lower_lean.strip_lemma_calls(body, owed)
+            task = {k: v for k, v in lower_lean._strip_task(task, owed).items() if k != "lemmas"}
+            body = task["body"] if twin_body is None else twin
     if witness is not None:
         cert = (_v0_cert(task_s, body_s, witness)
                if task.get("t") == 0 else
@@ -13424,7 +13782,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # pass of its own. None for every other task (measured: all eight
     # byte-identity tasks below), so this changes nothing for them beyond
     # one extra, harmless domain scan.
-    if twin_body is None:
+    if twin_body is None and not memory:                 # no certificate is written over refs or tables
         ew = _real_ensures_undef_witness(task_s)
         if ew is not None:
             cert = (_try_cert_v1(task_s, body_s, ew)

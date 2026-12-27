@@ -1,0 +1,364 @@
+{
+ "fn": "subarray_sum_equals_k",
+ "tests": [
+  "assert subarray_sum_equals_k([1, 1, 1], 2) == 2",
+  "assert subarray_sum_equals_k([1, 2, 3], 3) == 2",
+  "assert subarray_sum_equals_k([1], 1) == 1",
+  "assert subarray_sum_equals_k([1], 0) == 0",
+  "assert subarray_sum_equals_k([], 0) == 0",
+  "assert subarray_sum_equals_k([], 5) == 0",
+  "assert subarray_sum_equals_k([-1, -1, 1], 0) == 1",
+  "assert subarray_sum_equals_k([1, -1, 0], 0) == 3",
+  "assert subarray_sum_equals_k([1, 2, 3], 10) == 0",
+  "assert subarray_sum_equals_k([1, 0, 1, 0, 1], 1) == 8"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found ')' [Stmt])",
+  "answer 3: not well formed (call of unknown fun sum_range)",
+  "answer 4: not well formed (call of unknown fun count_subarrays_from)",
+  "answer 5: does not parse ('forall' does not start an expression [Expr])",
+  "answer 2: `r >= 0; r == 0 or r >= 1 and r <= len(nums) * (len(nums) + 1) / 2`: weak specification",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: `r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 2, 3], 3) == 2`",
+  "specification 3: `r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([-1, -1, 1], 0) == 1`",
+  "answer 1, asked again: the same task came back",
+  "answer 3, asked again: not well formed (call of unknown fun sum_range)",
+  "answer 3, asked again 2 times: the same task came back",
+  "answer 4, asked again: not well formed (call of unknown fun count_subarrays_from)",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5, asked again 2 times: the same task came back",
+  "specification 1, asked again: `r == count_subarrays(nums, k, 0)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun sum_range)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_subarrays_from)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r == 0 or r >= 1 and r <= len(nums) * (len(nums) + 1) / 2`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 10,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 10,
+    "exploited_by": "constant zero",
+    "lazy_programs_tried": 1,
+    "wrong_at_points": 6,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 583,
+    "mutants_accepted": 290,
+    "completeness": 0.668,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       2,
+       2,
+       5
+      ],
+      5
+     ],
+     "reference_said": 1,
+     "also_accepts": 0
+    },
+    "cross_rejected": 23,
+    "cross_accepted": 126,
+    "cross_completeness": 0.154,
+    "cross_witness": {
+     "args": [
+      [
+       2,
+       2,
+       5
+      ],
+      5
+     ],
+     "reference_said": 1,
+     "also_accepts": 0,
+     "which_is_the_answer_for": [
+      [],
+      1
+     ]
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([1, 2, 3], 3) == 2`",
+   "at": "subarray_sum_equals_k([1, 2, 3], 3) == 2",
+   "scores": {
+    "correctness": 0.7,
+    "completeness": 0.9666666666666667,
+    "tests": 10,
+    "mutants": 90
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == count_subarrays(nums, k)` is false at your function's own answer `subarray_sum_equals_k([-1, -1, 1], 0) == 1`",
+   "at": "subarray_sum_equals_k([-1, -1, 1], 0) == 1",
+   "scores": {
+    "correctness": 0.7,
+    "completeness": 0.9666666666666667,
+    "tests": 10,
+    "mutants": 90
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun sum_range)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_subarrays_from)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r == count_subarrays(nums, k, 0)` is false at your function's own answer `subarray_sum_equals_k([1, 1, 1], 2) == 2`",
+   "at": "subarray_sum_equals_k([1, 1, 1], 2) == 2",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9555555555555556,
+    "tests": 10,
+    "mutants": 90
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.7,
+    "completeness": 0.9666666666666667,
+    "tests": 10,
+    "mutants": 90
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq, k: int) returns (r: int)\n  ensures r == count_subarrays(nums, k)\nspec fun prefix(nums: seq, i: int): int\n  decreases i\n= if i <= 0 then 0 else prefix(nums, i - 1) + nums[i - 1]\nspec fun count_subarrays(nums: seq, k: int): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else count_subarrays(nums[1..len(nums)], k) + (if exists j in [0, len(nums)) . prefix(nums, len(nums)) - prefix(nums, j) == k then 1 else 0)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.7,
+    "completeness": 0.9666666666666667,
+    "tests": 10,
+    "mutants": 90
+   },
+   "spec": "t 1\ntask f(nums: seq, k: int) returns (r: int)\n  ensures r == count_subarrays(nums, k)\nspec fun count_subarrays(nums: seq, k: int): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else count_subarrays(nums[1..len(nums)], k) + (if subarray_sum_at(nums, k, 0) then 1 else 0)\nspec fun subarray_sum_at(nums: seq, k: int, start: int): bool\n  decreases len(nums) - start\n= if start >= len(nums) then false else if k == 0 then subarray_sum_at(nums, k, start + 1) else if nums[start] == k then true else if k > 0 then subarray_sum_at(nums, k - nums[start], start + 1) else subarray_sum_at(nums, k - nums[start], start + 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9555555555555556,
+    "tests": 10,
+    "mutants": 90
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(nums: seq, k: int) returns (r: int)\n  ensures r == count_subarrays(nums, k, 0)\nspec fun prefix_sum(s: seq, i: int): int\n  decreases len(s) - i\n= if i <= 0 then 0 else s[i - 1] + prefix_sum(s, i - 1)\nspec fun count_subarrays(s: seq, k: int, i: int): int\n  decreases len(s) - i\n= if i >= len(s) then 0 else (if prefix_sum(s, i + 1) - prefix_sum(s, i) == k then 1 else 0) + count_subarrays(s, k, i + 1)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`subarray_sum_equals_k([1, 2, 3], 3) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 10,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 10,
+     "exploited_by": "constant zero",
+     "lazy_programs_tried": 1,
+     "wrong_at_points": 6,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 583,
+     "mutants_accepted": 290,
+     "completeness": 0.668,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        2,
+        2,
+        5
+       ],
+       5
+      ],
+      "reference_said": 1,
+      "also_accepts": 0
+     },
+     "cross_rejected": 23,
+     "cross_accepted": 126,
+     "cross_completeness": 0.154,
+     "cross_witness": {
+      "args": [
+       [
+        2,
+        2,
+        5
+       ],
+       5
+      ],
+      "reference_said": 1,
+      "also_accepts": 0,
+      "which_is_the_answer_for": [
+       [],
+       1
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 8,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

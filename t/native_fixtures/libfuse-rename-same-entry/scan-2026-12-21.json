@@ -1,0 +1,250 @@
+{
+  "format": "dawnr-native-scan",
+  "what": "dawnr's whole-file scan of the unchanged file, before the case was written",
+  "repository": "libfuse/libfuse",
+  "revision": "12de0f60f9ab7eb2a9f8d84e1d1effcb52da954b",
+  "source": "lib/fuse.c",
+  "functions": 245,
+  "drafted": 11,
+  "verdicts": {
+    "complete": 10,
+    "counterexample": 1
+  },
+  "rows": [
+    {
+      "function": "fuse_find_module",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_intr_sighandler",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_get_context_internal",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_create_context_key",
+      "verdict": "counterexample",
+      "reason": "a checked property has a concrete failing trace"
+    },
+    {
+      "function": "fuse_delete_context_key",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "is_dot_or_dotdot",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_get_context",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_getgroups",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_interrupted",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_version",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    },
+    {
+      "function": "fuse_pkgversion",
+      "verdict": "complete",
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable"
+    }
+  ],
+  "refused_count": 234,
+  "refusals_by_reason": [
+    {
+      "reason": "takes a pointer to an aggregate (f: struct fuse)",
+      "functions": 86
+    },
+    {
+      "reason": "takes an aggregate by value (req: fuse_req_t)",
+      "functions": 51
+    },
+    {
+      "reason": "takes a pointer to an aggregate (fs: struct fuse_fs)",
+      "functions": 44
+    },
+    {
+      "reason": "takes a pointer to an aggregate (node: struct node)",
+      "functions": 6
+    },
+    {
+      "reason": "takes a pointer to an aggregate (args: struct fuse_args)",
+      "functions": 5
+    },
+    {
+      "reason": "takes a void pointer with no length (data)",
+      "functions": 4
+    },
+    {
+      "reason": "takes a pointer to an aggregate (new: struct list_head)",
+      "functions": 3
+    },
+    {
+      "reason": "takes a pointer to an aggregate (t: struct node_table)",
+      "functions": 3
+    },
+    {
+      "reason": "takes a pointer to an aggregate (m: struct fuse_module)",
+      "functions": 2
+    },
+    {
+      "reason": "reaches the operating system (dlopen, dlsym)",
+      "functions": 2
+    },
+    {
+      "reason": "takes a pointer to an aggregate (head: struct list_head)",
+      "functions": 2
+    },
+    {
+      "reason": "takes a pointer to an aggregate (dh: struct fuse_dh)",
+      "functions": 2
+    },
+    {
+      "reason": "takes a void pointer with no length (dh_)",
+      "functions": 2
+    },
+    {
+      "reason": "reaches the operating system (sigaction)",
+      "functions": 2
+    },
+    {
+      "reason": "takes an aggregate by value (factory: fuse_module_factory_t)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (list: struct list_head)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (entry: struct list_head)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to a pointer (buf)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (fi: struct fuse_file_info)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (buf: struct fuse_bufvec)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (stbuf: struct stat)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (now: struct timespec)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (t1: struct timespec)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (llfi: struct fuse_file_info)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (de: struct fuse_direntry)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to a pointer (lockp)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to a pointer (pos)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (flock: struct flock)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (lock: struct lock)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (ph: struct fuse_pollhandle)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a function pointer",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (fac: fuse_module_factory_t)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a pointer to an aggregate (op: struct fuse_operations)",
+      "functions": 1
+    },
+    {
+      "reason": "takes a void pointer with no length (fuse)",
+      "functions": 1
+    }
+  ],
+  "refused_functions_of_the_case": [
+    {
+      "function": "unlock_path",
+      "refused": "takes a pointer to an aggregate (f: struct fuse)"
+    },
+    {
+      "function": "try_get_path",
+      "refused": "takes a pointer to an aggregate (f: struct fuse)"
+    },
+    {
+      "function": "try_get_path2",
+      "refused": "takes a pointer to an aggregate (f: struct fuse)"
+    },
+    {
+      "function": "queue_element_wakeup",
+      "refused": "takes a pointer to an aggregate (f: struct fuse)"
+    },
+    {
+      "function": "wait_path",
+      "refused": "takes a pointer to an aggregate (f: struct fuse)"
+    },
+    {
+      "function": "get_path2",
+      "refused": "takes a pointer to an aggregate (f: struct fuse)"
+    },
+    {
+      "function": "free_path2",
+      "refused": "takes a pointer to an aggregate (f: struct fuse)"
+    },
+    {
+      "function": "fuse_lib_rename",
+      "refused": "takes an aggregate by value (req: fuse_req_t)"
+    }
+  ],
+  "candidates": [],
+  "listed_the_defect": false,
+  "why_not": [
+    "every function of the path locks takes a pointer to struct fuse, which the scan refuses by name",
+    "fuse_lib_rename() is refused for 'takes an aggregate by value (req: fuse_req_t)', although fuse_req_t is a pointer to a structure: the reason given is wrong, the refusal would stand for the pointer",
+    "the defect is a request that waits for a lock it took itself, over two calls on one shared table; a draft of one function with free arguments does not build that table"
+  ]
+}

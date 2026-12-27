@@ -1,0 +1,23 @@
+{
+  "format": "dawnr-domain/1",
+  "project": "json-c/json-c",
+  "revision": "114482c954c66b7d421b9cf27684f84b72964c9a",
+  "public_headers": ["."],
+  "senders": [],
+  "assume": [
+    {
+      "function": "string_replace_all_occurrences_with_char",
+      "line": "occur[0] != 0 && occur[1] != 0",
+      "why": "the function is static, and its four calls pass the RFC 6901 escapes \"~1\" and \"~0\", two characters each",
+      "source": "json_pointer.c:28-31, json_pointer.c:118-119, json_pointer.c:158-159"
+    }
+  ],
+  "intended": [
+    {
+      "function": "hashlittle",
+      "what": "reads the last block of the key as whole 32-bit words and masks off the bytes past its end, so it reads up to 3 bytes beyond a key whose length is not a multiple of 4; the comment says this is on purpose and safe where memory protection works on word boundaries, and the code takes a separate byte-wise path under VALGRIND and AddressSanitizer",
+      "source": "linkhash.c:283-296"
+    }
+  ],
+  "note": "written 2026-12-17, after the scan rows' outcomes were known"
+}

@@ -1,0 +1,111 @@
+{
+ "fn": "fletcher",
+ "tests": [
+  "assert fletcher('hello world') == 6752",
+  "assert fletcher('onethousandfourhundredthirtyfour') == 28347",
+  "assert fletcher('The quick brown fox jumps over the lazy dog.') == 5655",
+  "assert fletcher('') == 0",
+  "assert fletcher('A') == 16705",
+  "assert fletcher('na\u00efve') == 60703"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "answer 2: does not parse (unexpected character '?' [Id])",
+  "answer 3: not well formed (call of unknown fun fletcher_s2)",
+  "answer 4: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "answer 5: fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1: `r == fletcher_result(data)` cannot be judged on your examples (ValueError: fletcher_sum1: 5 args for 4 params)",
+  "specification 2: `r == fletcher_val(data)` is false at your function's own answer `fletcher('hello world') == 6752`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '?' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun fletcher_s2)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert fletcher('na\u00efve') == 60703`: it returns 53147)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == fletcher_result(data)` cannot be judged on your examples (ValueError: fletcher_sum1: 5 args for 4 params)",
+   "scores": {
+    "unscorable": "ValueError: fletcher_sum1: 5 args for 4 params"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == fletcher_val(data)` is false at your function's own answer `fletcher('hello world') == 6752`",
+   "at": "fletcher('hello world') == 6752",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.9367088607594937,
+    "tests": 6,
+    "mutants": 79
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "ValueError: fletcher_sum1: 5 args for 4 params"
+   },
+   "spec": "t 1\ngate loops\ntask f(data: seq) returns (r: int)\n  ensures r == fletcher_result(data)\nspec fun fletcher_result(data: seq): int\n  decreases len(data)\n= if len(data) == 0 then 0 else fletcher_sum2(data, len(data), 0, 0) * 256 + fletcher_sum1(data, len(data), 0, 0)\nspec fun fletcher_sum1(data: seq, n: int, i: int, s1: int): int\n  decreases n - i\n= if i >= n then s1 else fletcher_sum1(data, n, i + 1, fletcher_mod255(s1 + data[i]))\nspec fun fletcher_sum2(data: seq, n: int, i: int, s2: int): int\n  decreases n - i\n= if i >= n then s2 else fletcher_sum2(data, n, i + 1, fletcher_mod255(s2 + fletcher_sum1(data, n, i + 1, i + 1, 0)))\nspec fun fletcher_mod255(x: int): int\n  decreases x + 1\n= if x < 255 then x else fletcher_mod255(x - 255)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.9367088607594937,
+    "tests": 6,
+    "mutants": 79
+   },
+   "spec": "t 1\ngate loops\ntask f(data: seq) returns (r: int)\n  requires forall i in [0, len(data)) . data[i] >= 0 and data[i] <= 255\n  ensures r == fletcher_val(data)\nspec fun fletcher_val(data: seq): int\n  decreases len(data)\n= if len(data) == 0 then 0 else 256 * fletcher_s2(data[0..len(data) - 1], fletcher_s1(data[0..len(data) - 1], 0)) + fletcher_s1(data[0..len(data) - 1], 0)\nspec fun fletcher_s1(data: seq, acc: int): int\n  decreases len(data) - acc\n= if acc >= len(data) then 0 else fletcher_s1(data, acc + 1)\nspec fun fletcher_s2(data: seq, acc: int): int\n  decreases len(data) - acc\n= if acc >= len(data) then 0 else fletcher_s2(data, acc + 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,611 @@
+{
+  "cases": 9,
+  "format": "dawnr-native-case-v1-fixture-check",
+  "memory_limit_mb": 4096,
+  "moved": 6,
+  "report": [
+    {
+      "case": "betaflight-uvarint-encode",
+      "error": null,
+      "fixture_gate_wall_seconds": 16.2,
+      "moved": [],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 6.8,
+        "payload_wall_seconds": 2.91,
+        "peak_service_cgroup_memory_mb": 39.9,
+        "service_cgroup_cpu_seconds": 2.41
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "properties": 86,
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.72,
+            "peak_service_cgroup_memory_mb": 39.9,
+            "service_cgroup_cpu_seconds": 0.6
+          },
+          "unit_sha256": "f8a73d0e065e869bfa3d5944ebd60357a49e369581f7fb6ef1fc12bee5b5c69e",
+          "unwind": 6,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 86,
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.76,
+            "peak_service_cgroup_memory_mb": 39.67,
+            "service_cgroup_cpu_seconds": 0.64
+          },
+          "unit_sha256": "6f742bfc6f06bb4a431ff175872e2ce8f5a18775dfb770e89254d8e2bc4be1b7",
+          "unwind": 6,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 84,
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.71,
+            "peak_service_cgroup_memory_mb": 38.26,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "0f081948bc693ea6d234b3c85801e7d42962a5568372dd03ecf1d4189dc40eb1",
+          "unwind": 6,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 86,
+          "resources": {
+            "gate_wall_seconds": 1.7,
+            "payload_wall_seconds": 0.72,
+            "peak_service_cgroup_memory_mb": 38.28,
+            "service_cgroup_cpu_seconds": 0.61
+          },
+          "unit_sha256": "6f742bfc6f06bb4a431ff175872e2ce8f5a18775dfb770e89254d8e2bc4be1b7",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "incomplete"
+        }
+      ]
+    },
+    {
+      "case": "flac-metaflac-parse-uint32",
+      "error": null,
+      "fixture_gate_wall_seconds": 329.7,
+      "moved": [],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 324.08,
+        "payload_wall_seconds": 321.43,
+        "peak_service_cgroup_memory_mb": 167.43,
+        "service_cgroup_cpu_seconds": 327.8
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "properties": 240,
+          "resources": {
+            "gate_wall_seconds": 2.75,
+            "payload_wall_seconds": 1.8,
+            "peak_service_cgroup_memory_mb": 58.04,
+            "service_cgroup_cpu_seconds": 1.68
+          },
+          "unit_sha256": "b97dd0a272f184ade54cd9909120903a6eacc4d083daa008865c7c9a7a806300",
+          "unwind": 12,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 241,
+          "resources": {
+            "gate_wall_seconds": 319.83,
+            "payload_wall_seconds": 318.98,
+            "peak_service_cgroup_memory_mb": 167.43,
+            "service_cgroup_cpu_seconds": 325.53
+          },
+          "unit_sha256": "db566402ec25472f7775d153bca0fa970e6549dc77169906fa733d815344569c",
+          "unwind": 12,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 241,
+          "resources": {
+            "gate_wall_seconds": 1.5,
+            "payload_wall_seconds": 0.65,
+            "peak_service_cgroup_memory_mb": 40.8,
+            "service_cgroup_cpu_seconds": 0.59
+          },
+          "unit_sha256": "b97e460a86bada7aaf52ad1395c557b860123600285d9ef63c3e8b21bf89f7e7",
+          "unwind": 12,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "inav-uvarint-encode",
+      "error": null,
+      "fixture_gate_wall_seconds": 12.0,
+      "moved": [],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 5.8,
+        "payload_wall_seconds": 2.49,
+        "peak_service_cgroup_memory_mb": 39.83,
+        "service_cgroup_cpu_seconds": 2.27
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "properties": 86,
+          "resources": {
+            "gate_wall_seconds": 1.45,
+            "payload_wall_seconds": 0.65,
+            "peak_service_cgroup_memory_mb": 39.83,
+            "service_cgroup_cpu_seconds": 0.61
+          },
+          "unit_sha256": "dacf0d7074dd13a0e1c0e2b27b8e3bfe7fa049850f2623dcc187e99103cd2561",
+          "unwind": 6,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 86,
+          "resources": {
+            "gate_wall_seconds": 1.5,
+            "payload_wall_seconds": 0.61,
+            "peak_service_cgroup_memory_mb": 39.43,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "26cb2faad544b9c9ca529b1b4cc12c55439bda1700c8432b7b7e826ed4f49f36",
+          "unwind": 6,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 84,
+          "resources": {
+            "gate_wall_seconds": 1.4,
+            "payload_wall_seconds": 0.6,
+            "peak_service_cgroup_memory_mb": 38.29,
+            "service_cgroup_cpu_seconds": 0.54
+          },
+          "unit_sha256": "4790e090c8296a835be2c36d9d8114c97bbe76c7ef38f5afc95b4dc09c5b17ab",
+          "unwind": 6,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 86,
+          "resources": {
+            "gate_wall_seconds": 1.45,
+            "payload_wall_seconds": 0.63,
+            "peak_service_cgroup_memory_mb": 38.3,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "26cb2faad544b9c9ca529b1b4cc12c55439bda1700c8432b7b7e826ed4f49f36",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "incomplete"
+        }
+      ]
+    },
+    {
+      "case": "libcoap-opt-parse-delta",
+      "error": null,
+      "fixture_gate_wall_seconds": 14.9,
+      "moved": [
+        "row 0 original: unit_sha256 was 'ab612a08745e102a0ef15915494cde84087d39531d8d5c4c3eb0d18170841883', now 'b2a47ed8fa85f062dab29871a8f6140669b4e0126231c40881e52ff573d3f50d'",
+        "row 1 fixed: unit_sha256 was '3a01936617b93408f872b63500a023ebe5ef1c84c3b28a712bec0af287ebbb0c', now '3054a0c84d1d5c563241dfd91f169e31e582ab32580a2581e7bffb664e59ebe3'",
+        "row 2 vacuous: unit_sha256 was '7c511bbc4176c6d2f5a04b4163f1e79837f55247aca580c6a15e7e9761f3968c', now '3c109959ea7848e9332ef72fc171d73cce472fce5ac8c8d4bbc6177df026551f'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 9.23,
+        "payload_wall_seconds": 6.53,
+        "peak_service_cgroup_memory_mb": 583.9,
+        "service_cgroup_cpu_seconds": 6.49
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 214,
+          "resources": {
+            "gate_wall_seconds": 4.28,
+            "payload_wall_seconds": 3.33,
+            "peak_service_cgroup_memory_mb": 583.9,
+            "service_cgroup_cpu_seconds": 3.35
+          },
+          "unit_sha256": "b2a47ed8fa85f062dab29871a8f6140669b4e0126231c40881e52ff573d3f50d",
+          "unwind": 4,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 207,
+          "resources": {
+            "gate_wall_seconds": 3.5,
+            "payload_wall_seconds": 2.63,
+            "peak_service_cgroup_memory_mb": 405.97,
+            "service_cgroup_cpu_seconds": 2.63
+          },
+          "unit_sha256": "3054a0c84d1d5c563241dfd91f169e31e582ab32580a2581e7bffb664e59ebe3",
+          "unwind": 4,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 207,
+          "resources": {
+            "gate_wall_seconds": 1.45,
+            "payload_wall_seconds": 0.57,
+            "peak_service_cgroup_memory_mb": 40.39,
+            "service_cgroup_cpu_seconds": 0.51
+          },
+          "unit_sha256": "3c109959ea7848e9332ef72fc171d73cce472fce5ac8c8d4bbc6177df026551f",
+          "unwind": 4,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "libevent-servname-port-range",
+      "error": null,
+      "fixture_gate_wall_seconds": 39.0,
+      "moved": [],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 33.08,
+        "payload_wall_seconds": 29.6,
+        "peak_service_cgroup_memory_mb": 114.28,
+        "service_cgroup_cpu_seconds": 29.76
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 140,
+          "resources": {
+            "gate_wall_seconds": 7.16,
+            "payload_wall_seconds": 6.36,
+            "peak_service_cgroup_memory_mb": 92.29,
+            "service_cgroup_cpu_seconds": 6.46
+          },
+          "unit_sha256": "2b5be297e517f2e75609b0b0056470e1bdf6ecdc878f9178bfb1ec6b45144cfa",
+          "unwind": 12,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 140,
+          "resources": {
+            "gate_wall_seconds": 22.78,
+            "payload_wall_seconds": 21.89,
+            "peak_service_cgroup_memory_mb": 114.28,
+            "service_cgroup_cpu_seconds": 22.17
+          },
+          "unit_sha256": "54044ebda40c6f00f4ea3377afe43256ab56bb1dbe43853bfc6cf763b8684ddc",
+          "unwind": 12,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 138,
+          "resources": {
+            "gate_wall_seconds": 1.6,
+            "payload_wall_seconds": 0.67,
+            "peak_service_cgroup_memory_mb": 39.77,
+            "service_cgroup_cpu_seconds": 0.57
+          },
+          "unit_sha256": "81a35c06f20567f35ef7b570596adef12f021f10f14a431910af02a7992d1174",
+          "unwind": 12,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 142,
+          "resources": {
+            "gate_wall_seconds": 1.54,
+            "payload_wall_seconds": 0.68,
+            "peak_service_cgroup_memory_mb": 40.14,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "54044ebda40c6f00f4ea3377afe43256ab56bb1dbe43853bfc6cf763b8684ddc",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "incomplete"
+        }
+      ]
+    },
+    {
+      "case": "libuv-utf8-decode1",
+      "error": null,
+      "fixture_gate_wall_seconds": 9.7,
+      "moved": [
+        "row 0 original: unit_sha256 was 'cf1323959f8442a1423ca7d1b31718f03b4c5a75e582173be6f456c180f8d4f3', now '758b8446a035da110e45ef49c28e6fdaa2c57b5c82bd2f6eaa9e901f4201a56e'",
+        "row 1 fixed: unit_sha256 was '24d64d091cb801c350173b29f337d8fed537fa27b485ac6d7b4c2bd0f96feaaa', now '3bec7c02bd8c0e6be8ebff9ced94d5ba0dd6ee2feed9eab9519e3dbee201becd'",
+        "row 2 vacuous: unit_sha256 was '52f7a3912ccbe5c24e2dba9bc81e09beb4e1e55f8120eb72598bb08d7903dfc4', now '2b5bf594929604a807a9ef66806a3c510a988e78910beb13d52d39f350208741'"
+      ],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 4.64,
+        "payload_wall_seconds": 1.99,
+        "peak_service_cgroup_memory_mb": 41.67,
+        "service_cgroup_cpu_seconds": 1.74
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 282,
+          "resources": {
+            "gate_wall_seconds": 1.49,
+            "payload_wall_seconds": 0.66,
+            "peak_service_cgroup_memory_mb": 41.62,
+            "service_cgroup_cpu_seconds": 0.56
+          },
+          "unit_sha256": "758b8446a035da110e45ef49c28e6fdaa2c57b5c82bd2f6eaa9e901f4201a56e",
+          "unwind": 4,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 282,
+          "resources": {
+            "gate_wall_seconds": 1.6,
+            "payload_wall_seconds": 0.71,
+            "peak_service_cgroup_memory_mb": 41.67,
+            "service_cgroup_cpu_seconds": 0.64
+          },
+          "unit_sha256": "3bec7c02bd8c0e6be8ebff9ced94d5ba0dd6ee2feed9eab9519e3dbee201becd",
+          "unwind": 4,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 282,
+          "resources": {
+            "gate_wall_seconds": 1.55,
+            "payload_wall_seconds": 0.62,
+            "peak_service_cgroup_memory_mb": 41.63,
+            "service_cgroup_cpu_seconds": 0.54
+          },
+          "unit_sha256": "2b5bf594929604a807a9ef66806a3c510a988e78910beb13d52d39f350208741",
+          "unwind": 4,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "msgpack-c-print-buffer-empty-bin",
+      "error": null,
+      "fixture_gate_wall_seconds": 28.8,
+      "moved": [],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 22.22,
+        "payload_wall_seconds": 18.7,
+        "peak_service_cgroup_memory_mb": 391.46,
+        "service_cgroup_cpu_seconds": 18.27
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 445,
+          "resources": {
+            "gate_wall_seconds": 8.56,
+            "payload_wall_seconds": 7.74,
+            "peak_service_cgroup_memory_mb": 391.46,
+            "service_cgroup_cpu_seconds": 7.68
+          },
+          "unit_sha256": "dc7febd027a15cd3647f22a7d5d971ac11d5805263ff5f5398d2c98ec1d78ab4",
+          "unwind": 10,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 445,
+          "resources": {
+            "gate_wall_seconds": 10.36,
+            "payload_wall_seconds": 9.41,
+            "peak_service_cgroup_memory_mb": 390.52,
+            "service_cgroup_cpu_seconds": 9.24
+          },
+          "unit_sha256": "69180afd38261bb648fce05d29e06ed1f7708e742a19196a0568716bda254ef2",
+          "unwind": 10,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 443,
+          "resources": {
+            "gate_wall_seconds": 1.65,
+            "payload_wall_seconds": 0.78,
+            "peak_service_cgroup_memory_mb": 45.64,
+            "service_cgroup_cpu_seconds": 0.64
+          },
+          "unit_sha256": "7950d51f378c8b5a9560cb6b281bf8feedfbeb3ec110b7c4fe3b04debe83b2b9",
+          "unwind": 10,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 445,
+          "resources": {
+            "gate_wall_seconds": 1.65,
+            "payload_wall_seconds": 0.77,
+            "peak_service_cgroup_memory_mb": 46.39,
+            "service_cgroup_cpu_seconds": 0.71
+          },
+          "unit_sha256": "69180afd38261bb648fce05d29e06ed1f7708e742a19196a0568716bda254ef2",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "open62541-datetime-parse-year",
+      "error": null,
+      "fixture_gate_wall_seconds": 609.3,
+      "moved": [],
+      "ok": true,
+      "published": "suite-2026-12-02.json",
+      "resources": {
+        "gate_wall_seconds": 602.7,
+        "payload_wall_seconds": 599.15,
+        "peak_service_cgroup_memory_mb": 395.54,
+        "service_cgroup_cpu_seconds": 593.42
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 1,
+          "properties": 574,
+          "resources": {
+            "gate_wall_seconds": 331.76,
+            "payload_wall_seconds": 330.88,
+            "peak_service_cgroup_memory_mb": 395.54,
+            "service_cgroup_cpu_seconds": 321.92
+          },
+          "unit_sha256": "547d17dcbea1eabf081b34a0a51443520d6cc72ed3345b9818523be1fcce095c",
+          "unwind": 6,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 574,
+          "resources": {
+            "gate_wall_seconds": 267.44,
+            "payload_wall_seconds": 266.48,
+            "peak_service_cgroup_memory_mb": 362.51,
+            "service_cgroup_cpu_seconds": 269.82
+          },
+          "unit_sha256": "75b581ca8805295f9ad721dd7a3db7b58a48a0b389b71f99ae865132227603b6",
+          "unwind": 6,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 571,
+          "resources": {
+            "gate_wall_seconds": 1.55,
+            "payload_wall_seconds": 0.7,
+            "peak_service_cgroup_memory_mb": 48.11,
+            "service_cgroup_cpu_seconds": 0.64
+          },
+          "unit_sha256": "cc4278b0bc07fcddf585e034e2ee91621881ba1baca1157acb3a81ef2939ed7c",
+          "unwind": 6,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 573,
+          "resources": {
+            "gate_wall_seconds": 1.95,
+            "payload_wall_seconds": 1.09,
+            "peak_service_cgroup_memory_mb": 72.78,
+            "service_cgroup_cpu_seconds": 1.04
+          },
+          "unit_sha256": "75b581ca8805295f9ad721dd7a3db7b58a48a0b389b71f99ae865132227603b6",
+          "unwind": 1,
+          "variant": "fixed",
+          "verdict": "vacuous"
+        }
+      ]
+    },
+    {
+      "case": "px4-wrap-bin",
+      "error": null,
+      "fixture_gate_wall_seconds": 9.6,
+      "moved": [],
+      "ok": true,
+      "published": null,
+      "resources": {
+        "gate_wall_seconds": 4.43,
+        "payload_wall_seconds": 1.89,
+        "peak_service_cgroup_memory_mb": 38.23,
+        "service_cgroup_cpu_seconds": 1.54
+      },
+      "rows": [
+        {
+          "confirmed_witnesses": 2,
+          "properties": 15,
+          "resources": {
+            "gate_wall_seconds": 1.34,
+            "payload_wall_seconds": 0.55,
+            "peak_service_cgroup_memory_mb": 38.1,
+            "service_cgroup_cpu_seconds": 0.49
+          },
+          "unit_sha256": "5f2040ffbc8e41dbe83ede103f860c78ecf463220b5385c444a360ad15e33536",
+          "unwind": 4,
+          "variant": "original",
+          "verdict": "counterexample"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 15,
+          "resources": {
+            "gate_wall_seconds": 1.65,
+            "payload_wall_seconds": 0.69,
+            "peak_service_cgroup_memory_mb": 38.23,
+            "service_cgroup_cpu_seconds": 0.52
+          },
+          "unit_sha256": "e284cf49bb0e2c0bd40fe25d067eafbb587371ab06c160754f2c86c28eea7e67",
+          "unwind": 4,
+          "variant": "fixed",
+          "verdict": "complete"
+        },
+        {
+          "confirmed_witnesses": 0,
+          "properties": 15,
+          "resources": {
+            "gate_wall_seconds": 1.44,
+            "payload_wall_seconds": 0.65,
+            "peak_service_cgroup_memory_mb": 38.19,
+            "service_cgroup_cpu_seconds": 0.53
+          },
+          "unit_sha256": "b395aa313675face96adf18eb537ccc8fc02a485ecfb46e56bbf060387515b12",
+          "unwind": 4,
+          "variant": "vacuous",
+          "verdict": "vacuous"
+        }
+      ]
+    }
+  ],
+  "rows_compared": 29,
+  "solver": "minisat2",
+  "suites_failed": 0
+}

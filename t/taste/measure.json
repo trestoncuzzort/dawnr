@@ -1,0 +1,19 @@
+{
+  "format": "dawnr-taste-measure/1",
+  "split": "2026-12-01",
+  "scans": [
+    {"scan": "libuv", "repo": "libuv/libuv", "revision": "770cd042402a3eab2a5da1d340748909ce71f5ee", "date": "2026-12-11", "includes": ["include", "src"], "defines": [], "prepare": null, "label": "not_useful"},
+    {"scan": "json-c", "repo": "json-c/json-c", "revision": "114482c954c66b7d421b9cf27684f84b72964c9a", "date": "2026-12-11", "includes": ["build", "."], "defines": [], "prepare": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug", "label": "not_useful"},
+    {"scan": "libcoap", "repo": "obgm/libcoap", "revision": "dbe1ca054910a9ef36bbddadf13aca57d0868a6e", "date": "2026-12-11", "includes": ["build", "build/include", "include"], "defines": ["HAVE_CONFIG_H=1"], "prepare": "cmake -S . -B build -DENABLE_DTLS=OFF -DENABLE_DOCS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF", "label": "not_useful"}
+  ],
+  "fixtures": [
+    {"case": "betaflight-uvarint-encode", "repository": "betaflight/betaflight", "revision": "d0c07fbf0efef6e218b786802f67bc56b582d84a", "function": "uvarintEncode"},
+    {"case": "flac-metaflac-parse-uint32", "repository": "xiph/flac", "revision": "59fa3402cb19b6b7c85b916f138cfb03c7b27504", "function": "parse_uint32"},
+    {"case": "inav-uvarint-encode", "repository": "iNavFlight/inav", "revision": "b006087bf26a12f3f7df478af4c6170d16b22755", "function": "uvarintEncode"},
+    {"case": "libcoap-opt-parse-delta", "repository": "obgm/libcoap", "revision": "45ace062bf5cbe60ef9e4e4883fc844228c5f8ca", "function": "coap_opt_parse"},
+    {"case": "libevent-servname-port-range", "repository": "libevent/libevent", "revision": "d82464a277d0f42703702c4dfd9af6af38595a83", "function": "parse_numeric_servname"},
+    {"case": "libuv-utf8-decode1", "repository": "libuv/libuv", "revision": "9e40720a0cdfd99970eacc43b39fa1404c6df38d", "function": "uv__utf8_decode1"},
+    {"case": "msgpack-c-print-buffer-empty-bin", "repository": "msgpack/msgpack-c", "revision": "319ae6edf016327738b707cdb0d222b6091ae9f2", "function": "msgpack_object_print_buffer"},
+    {"case": "open62541-datetime-parse-year", "repository": "open62541/open62541", "revision": "24fc6b296c53c42bc70349b7ded63c18339ff22f", "function": "UA_DateTime_parse"}
+  ]
+}

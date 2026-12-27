@@ -1,0 +1,124 @@
+{
+ "fn": "minimum_palindrome_partitions",
+ "tests": [
+  "assert minimum_palindrome_partitions('aab') == 1",
+  "assert minimum_palindrome_partitions('aaa') == 0",
+  "assert minimum_palindrome_partitions('ababbbabbababa') == 3",
+  "assert minimum_palindrome_partitions('') == 0",
+  "assert minimum_palindrome_partitions('a') == 0",
+  "assert minimum_palindrome_partitions('ab') == 1",
+  "assert minimum_palindrome_partitions('racecar') == 0",
+  "assert minimum_palindrome_partitions('noon') == 0",
+  "assert minimum_palindrome_partitions('abba') == 0",
+  "assert minimum_palindrome_partitions('abcde') == 4",
+  "assert minimum_palindrome_partitions('aabb') == 1",
+  "assert minimum_palindrome_partitions('aaabaa') == 1",
+  "assert minimum_palindrome_partitions('na\u00efve') == 4"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'end of input' [Stmt])",
+  "answer 2: does not parse (expected 'then', found ')' [Expr])",
+  "answer 3: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: not well formed (call of unknown fun min_mc)",
+  "answer 5: fails a test (`assert minimum_palindrome_partitions('aab') == 1`: it returns 0)",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: `r == mpp(s, len(s))` is false at your function's own answer `minimum_palindrome_partitions('ababbbabbababa') == 3`",
+  "specification 3: `` says too little: it accepts 100% of the wrong results tried on your examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'then', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun min_mc)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert minimum_palindrome_partitions('aab') == 1`: it returns 0)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == mpp(s, len(s))` is false at your function's own answer `minimum_palindrome_partitions('ababbbabbababa') == 3`",
+   "at": "minimum_palindrome_partitions('ababbbabbababa') == 3",
+   "scores": {
+    "correctness": 0.5384615384615384,
+    "completeness": 0.9565217391304348,
+    "tests": 13,
+    "mutants": 115
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`` says too little: it accepts 100% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 10,
+    "mutants": 86
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5384615384615384,
+    "completeness": 0.9565217391304348,
+    "tests": 13,
+    "mutants": 115
+   },
+   "spec": "t 1\ngate recursion\ntask f(s: seq) returns (r: int)\n  ensures r == mpp(s, len(s))\n  decreases len(s)\nspec fun mpp(s: seq, n: int): int\n  decreases n\n= if n == 0 then 0 else mpp_inner(s, n - 1, n)\nspec fun mpp_inner(s: seq, i: int, n: int): int\n  decreases i + 1\n= if i == 0 then if is_pal(s, 0, n - 1) then 0 else 1 else if is_pal(s, 0, i) then 0 else if is_pal(s, i, i) then mpp_inner(s, i - 1, n) + 1 else min3(mpp_inner(s, i - 1, n) + 1, mpp_inner2(s, i, n, i - 1), mpp_inner3(s, i, n, i - 1))\nspec fun mpp_inner2(s: seq, i: int, n: int, j: int): int\n  decreases j + 1\n= if j == 0 then if is_pal(s, 0, i) then 0 else 1 else if is_pal(s, 0, j) then 1 else min3(1 + mpp_inner2(s, i, n, j - 1), mpp_inner3(s, i, n, j - 1), mpp_inner4(s, i, n, j - 1, j - 1))\nspec fun mpp_inner3(s: seq, i: int, n: int, j: int): int\n  decreases j + 1\n= if j == 0 then if is_pal(s, 0, i) then 0 else 1 else if is_pal(s, i - j, i) then mpp_inner3(s, i, n, j - 1) else mpp_inner3(s, i, n, j - 1)\nspec fun mpp_inner4(s: seq, i: int, n: int, j: int, k: int): int\n  decreases k + 1\n= if k == 0 then mpp_inner3(s, i, n, j) else mpp_inner4(s, i, n, j, k - 1)\nspec fun is_pal(s: seq, lo: int, hi: int): bool\n= lo >= hi or s[lo] == s[hi] and is_pal(s, lo + 1, hi - 1)\nspec fun min3(a: int, b: int, c: int): int\n= if a <= b then if a <= c then a else c else if b <= c then b else c\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 10,
+    "mutants": 86
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: int)\n  requires r >= 0\n  requires r == 0 or len(s) == 0 or r + 1 <= len(s)\n  requires r == 0 ==> is_palindrome(s)\n  requires r > 0 ==> (exists k in [0, len(s)) . is_palindrome(s[0..k]) and r == min_cuts(s, k + 1) + 1)\n  requires forall k in [0, len(s)) . is_palindrome(s[0..k]) ==> r <= min_cuts(s, k + 1) + 1\nspec fun is_palindrome(s: seq): bool\n= forall i in [0, len(s)) . s[i] == s[len(s) - 1 - i]\nspec fun min_cuts(s: seq, start: int): int\n  decreases len(s) - start\n= if start >= len(s) then 0 else if is_palindrome(s[start..len(s)]) then 0 else 1 + min_cuts(s, start + 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

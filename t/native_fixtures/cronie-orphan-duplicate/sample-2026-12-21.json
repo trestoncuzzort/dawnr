@@ -1,0 +1,25 @@
+{
+  "format": "dawnr-native-case-v1-sample",
+  "case": "cronie-orphan-duplicate",
+  "what": "python3 t/native_sample.py CASE --variant VARIANT --count 200000: the harness run natively on the real code under ASan and UBSan",
+  "variants": {
+    "original": {
+      "status": "failed_assertions",
+      "draws": 200000,
+      "reached_the_end": 200000,
+      "rejected": 0,
+      "failed_assertions": 591,
+      "failed_properties": [
+        "database.one_copy_of_a_crontab"
+      ]
+    },
+    "fixed": {
+      "status": "no_failure",
+      "draws": 200000,
+      "reached_the_end": 200000,
+      "rejected": 0,
+      "failed_assertions": 0,
+      "failed_properties": []
+    }
+  }
+}

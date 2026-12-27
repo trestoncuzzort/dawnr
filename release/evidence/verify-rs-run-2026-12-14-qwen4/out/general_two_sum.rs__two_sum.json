@@ -1,0 +1,81 @@
+{
+ "fn": "two_sum",
+ "tests": [
+  "assert two_sum([1, 2, 3], 2) == None",
+  "assert two_sum([], 0) == None",
+  "assert two_sum([1], 1) == None",
+  "assert two_sum([3, 1, 2], 5) == (2, 0)",
+  "assert two_sum([2, 2], -1) == None",
+  "assert two_sum([-1, 5, 0, 4], 10) == None"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found 'p' [Expr])",
+  "answer 2: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 3: does not parse ('var' does not start an expression [Expr])",
+  "answer 4: does not parse ('var' does not start an expression [Expr])",
+  "answer 5: not well formed (unbound var Nothing)",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'p' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

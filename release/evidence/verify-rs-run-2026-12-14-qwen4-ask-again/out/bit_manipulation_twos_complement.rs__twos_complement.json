@@ -1,0 +1,328 @@
+{
+ "fn": "twos_complement",
+ "tests": [
+  "assert twos_complement(0) == '0b0'",
+  "assert twos_complement(-1) == '0b11'",
+  "assert twos_complement(-4) == '0b1100'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('var' does not start an expression [Expr])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: does not parse (unexpected character '^' [Id])",
+  "answer 4: fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 0, 1])",
+  "answer 5: not well formed (+ wants all ints or all reals (not ['int', 'seq']); write real(x) to convert)",
+  "specification 2: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 1: `number == 0 ==> r == [48, 98, 48]; number < 0 ==> r.startswith([48, 98, 49]); number < 0 ==> r[0..2] == [48, 98, 49]; number < 0 ==> (forall i in [2, len(r)) . r[i] == 48 or r[i] == 49); number < 0 ==> (forall i in [2, len(r)) . r[i] == 48) ==> len(r) == 2; number < 0 ==> bits_of(r[2..len(r)]) == -number - pow2(len(r) - 2); number < 0 ==> len(r) >= 3; number < 0 ==> (forall k in [0, len(r) - 3) . bit_at(r[2..len(r)], k) == 0 ==> pow2(k + 1) <= -number - pow2(len(r) - 2)); number < 0 ==> (forall k in [0, len(r) - 3) . bit_at(r[2..len(r)], k) == 1 ==> pow2(k + 1) > -number - pow2(len(r) - 2))` is false at your function's own answer `twos_complement(-1) == '0b11'`",
+  "specification 3: `r.startswith([48, 98]); number == 0 ==> r == [48, 98, 48]; number < 0 ==> r.startswith([48, 98, 49]); number < 0 ==> r[2..len(r)] == tostr(tcv(number)); number < 0 ==> len(r) == nbits(-number) + 3; number < 0 ==> tcv(number) == -number - 1 * pow2(nbits(-number)); number < 0 ==> 0 <= tcv(number) and tcv(number) < pow2(nbits(-number))` is false at your function's own answer `twos_complement(-1) == '0b11'`",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 1])",
+  "answer 3, asked again: not well formed (call of unknown fun tbit)",
+  "answer 3, asked again 2 times: the same task came back",
+  "answer 5, asked again: fails a test (`assert twos_complement(-4) == '0b1100'`: it returns [48, 98, 49, 49, 49, 49, 49])",
+  "specification 2, asked again: `r.startswith([48, 98]); number == 0 ==> r == [48, 98, 48]; number < 0 ==> r[0..2] == [48, 98] and (forall k in [2, len(r)) . r[k] == 48 or r[k] == 49) and (r[2] == 49 or r[3] == 49) and r[2] == 49 ==> r[3] == 49 and r[2] == 48 ==> r[3] == 48 and r[2] == 49 ==> r[3] == 48 or r[3] == 49 and twos_comp_val(number, len(r) - 2) == number and len(r) - 2 >= 2 and (forall k in [0, len(r) - 2) . not (r[2] == 49 and k + 2 < len(r) - 2 and r[k + 3] == 49 and (forall j in [0, k) . r[3 + j] == 48)))`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 0, 1])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['int', 'seq']); write real(x) to convert)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`number == 0 ==> r == [48, 98, 48]; number < 0 ==> r.startswith([48, 98, 49]); number < 0 ==> r[0..2] == [48, 98, 49]; number < 0 ==> (forall i in [2, len(r)) . r[i] == 48 or r[i] == 49); number < 0 ==> (forall i in [2, len(r)) . r[i] == 48) ==> len(r) == 2; number < 0 ==> bits_of(r[2..len(r)]) == -number - pow2(len(r) - 2); number < 0 ==> len(r) >= 3; number < 0 ==> (forall k in [0, len(r) - 3) . bit_at(r[2..len(r)], k) == 0 ==> pow2(k + 1) <= -number - pow2(len(r) - 2)); number < 0 ==> (forall k in [0, len(r) - 3) . bit_at(r[2..len(r)], k) == 1 ==> pow2(k + 1) > -number - pow2(len(r) - 2))` is false at your function's own answer `twos_complement(-1) == '0b11'`",
+   "at": "twos_complement(-1) == '0b11'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 23
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r.startswith([48, 98]); number == 0 ==> r == [48, 98, 48]; number < 0 ==> r.startswith([48, 98, 49]); number < 0 ==> r[2..len(r)] == tostr(tcv(number)); number < 0 ==> len(r) == nbits(-number) + 3; number < 0 ==> tcv(number) == -number - 1 * pow2(nbits(-number)); number < 0 ==> 0 <= tcv(number) and tcv(number) < pow2(nbits(-number))` is false at your function's own answer `twos_complement(-1) == '0b11'`",
+   "at": "twos_complement(-1) == '0b11'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 23
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 1])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun tbit)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert twos_complement(-4) == '0b1100'`: it returns [48, 98, 49, 49, 49, 49, 49])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "specification check",
+   "reason": "`r.startswith([48, 98]); number == 0 ==> r == [48, 98, 48]; number < 0 ==> r[0..2] == [48, 98] and (forall k in [2, len(r)) . r[k] == 48 or r[k] == 49) and (r[2] == 49 or r[3] == 49) and r[2] == 49 ==> r[3] == 49 and r[2] == 48 ==> r[3] == 48 and r[2] == 49 ==> r[3] == 48 or r[3] == 49 and twos_comp_val(number, len(r) - 2) == number and len(r) - 2 >= 2 and (forall k in [0, len(r) - 2) . not (r[2] == 49 and k + 2 < len(r) - 2 and r[k + 3] == 49 and (forall j in [0, k) . r[3 + j] == 48)))`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 3,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 80,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 518,
+    "mutants_accepted": 98,
+    "completeness": 0.841,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      -1
+     ],
+     "reference_said": "0b11",
+     "also_accepts": [
+      48,
+      98,
+      49,
+      49,
+      0
+     ]
+    },
+    "cross_rejected": 51,
+    "cross_accepted": 91,
+    "cross_completeness": 0.359,
+    "cross_witness": {
+     "args": [
+      -2
+     ],
+     "reference_said": "0b110",
+     "also_accepts": "0b11",
+     "which_is_the_answer_for": [
+      -1
+     ]
+    },
+    "domain_probes": 20,
+    "domain_admitted": 0,
+    "reference_ran": 80,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 23
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: seq)\n  requires number <= 0\n  ensures number == 0 ==> r == [48, 98, 48]\n  ensures number < 0 ==> r.startswith([48, 98, 49])\n  ensures number < 0 ==> r[0..2] == [48, 98, 49]\n  ensures number < 0 ==> (forall i in [2, len(r)) . r[i] == 48 or r[i] == 49)\n  ensures number < 0 ==> (forall i in [2, len(r)) . r[i] == 48) ==> len(r) == 2\n  ensures number < 0 ==> bits_of(r[2..len(r)]) == -number - pow2(len(r) - 2)\n  ensures number < 0 ==> len(r) >= 3\n  ensures number < 0 ==> (forall k in [0, len(r) - 3) . bit_at(r[2..len(r)], k) == 0 ==> pow2(k + 1) <= -number - pow2(len(r) - 2))\n  ensures number < 0 ==> (forall k in [0, len(r) - 3) . bit_at(r[2..len(r)], k) == 1 ==> pow2(k + 1) > -number - pow2(len(r) - 2))\nspec fun pow2(n: int): int\n  decreases n\n= if n <= 0 then 1 else 2 * pow2(n - 1)\nspec fun bit_at(s: seq, k: int): int\n  decreases len(s) - k\n= if k < 0 or k >= len(s) then 0 else if s[len(s) - 1 - k] == 49 then 1 else 0\nspec fun bits_of(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else s[len(s) - 1] - 48 * pow2(len(s) - 1) + bits_of(s[0..len(s) - 1])\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 23
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: seq)\n  requires number <= 0\n  ensures r.startswith([48, 98])\n  ensures number == 0 ==> r == [48, 98, 48]\n  ensures number < 0 ==> r.startswith([48, 98, 49])\n  ensures number < 0 ==> r[2..len(r)] == tostr(tcv(number))\n  ensures number < 0 ==> len(r) == nbits(-number) + 3\n  ensures number < 0 ==> tcv(number) == -number - 1 * pow2(nbits(-number))\n  ensures number < 0 ==> 0 <= tcv(number) and tcv(number) < pow2(nbits(-number))\nspec fun pow2(n: int): int\n  decreases n\n= if n <= 0 then 1 else 2 * pow2(n - 1)\nspec fun nbits(n: int): int\n  decreases n\n= if n <= 0 then 0 else if n < pow2(nbits(n - 1)) then nbits(n - 1) else nbits(n - 1) + 1\nspec fun tcv(n: int): int\n  decreases -n\n= if n == 0 then 0 else -n - 1 * pow2(nbits(-n))\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8695652173913043,
+    "tests": 3,
+    "mutants": 23
+   },
+   "spec": "t 1\ntask f(number: int) returns (r: seq)\n  requires number <= 0\n  ensures r.startswith([48, 98])\n  ensures number == 0 ==> r == [48, 98, 48]\n  ensures number < 0 ==> r[0..2] == [48, 98] and (forall k in [2, len(r)) . r[k] == 48 or r[k] == 49) and (r[2] == 49 or r[3] == 49) and r[2] == 49 ==> r[3] == 49 and r[2] == 48 ==> r[3] == 48 and r[2] == 49 ==> r[3] == 48 or r[3] == 49 and twos_comp_val(number, len(r) - 2) == number and len(r) - 2 >= 2 and (forall k in [0, len(r) - 2) . not (r[2] == 49 and k + 2 < len(r) - 2 and r[k + 3] == 49 and (forall j in [0, k) . r[3 + j] == 48)))\nspec fun pow2(n: int): int\n  decreases n\n= if n <= 0 then 1 else 2 * pow2(n - 1)\nspec fun twos_comp_val(s: seq, n: int): int\n  decreases n\n= if n <= 0 then 0 else (if s[0] == 49 then pow2(n - 1) else 0) + twos_comp_val(s[1..len(s)], n - 1)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 518,
+     "mutants_accepted": 98,
+     "completeness": 0.841,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       -1
+      ],
+      "reference_said": "0b11",
+      "also_accepts": [
+       48,
+       98,
+       49,
+       49,
+       0
+      ]
+     },
+     "cross_rejected": 51,
+     "cross_accepted": 91,
+     "cross_completeness": 0.359,
+     "cross_witness": {
+      "args": [
+       -2
+      ],
+      "reference_said": "0b110",
+      "also_accepts": "0b11",
+      "which_is_the_answer_for": [
+       -1
+      ]
+     },
+     "domain_probes": 20,
+     "domain_admitted": 0,
+     "reference_ran": 80,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`twos_complement(-1) == '0b11'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 6,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

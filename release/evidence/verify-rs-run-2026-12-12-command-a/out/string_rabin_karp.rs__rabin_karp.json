@@ -1,0 +1,115 @@
+{
+ "fn": "rabin_karp",
+ "tests": [
+  "assert rabin_karp('ab', 'ab') == [0]",
+  "assert rabin_karp('', '') == []",
+  "assert rabin_karp('na\u00efve', 'na\u00efve') == [0]",
+  "assert rabin_karp('a', 'a') == [0]",
+  "assert rabin_karp('hello', 'hello') == [0]",
+  "assert rabin_karp('Hello World', 'Hello World') == [0]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert rabin_karp('', '') == []`: it returns [0])",
+  "answer 2: fails a test (`assert rabin_karp('', '') == []`: it returns [0])",
+  "answer 3: fails a test (`assert rabin_karp('ab', 'ab') == [0]`: type)",
+  "answer 4: fails a test (`assert rabin_karp('', '') == []`: it returns [0])",
+  "answer 5: not well formed (>= compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))",
+  "specification 1: `forall i in [0, len(r)) . r[i] == [i] and (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i]); forall i in [0, len(text) - len(pattern)) . (forall j in [i, i + len(pattern)) . text[j] == pattern[j - i]) ==> (exists k in [0, len(r)) . r[k] == [i])` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+  "specification 2: `forall i in [0, len(r)) . forall j in [0, len(r[i])) . r[i][j] == text[r[i].0 + j]; forall i in [0, len(r)) . len(r[i]) == len(pattern); forall i in [0, len(r)) . forall j in [0, len(pattern)) . pattern[j] == r[i][j]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+  "specification 3: `forall i in [0, len(r)) . r[i] == [i] and (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i]); forall i in [0, len(text) - len(pattern)) . (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i]) ==> (exists k in [0, len(r)) . r[k] == [i])` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert rabin_karp('', '') == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert rabin_karp('', '') == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert rabin_karp('ab', 'ab') == [0]`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert rabin_karp('', '') == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (>= compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . r[i] == [i] and (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i]); forall i in [0, len(text) - len(pattern)) . (forall j in [i, i + len(pattern)) . text[j] == pattern[j - i]) ==> (exists k in [0, len(r)) . r[k] == [i])` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . forall j in [0, len(r[i])) . r[i][j] == text[r[i].0 + j]; forall i in [0, len(r)) . len(r[i]) == len(pattern); forall i in [0, len(r)) . forall j in [0, len(pattern)) . pattern[j] == r[i][j]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . r[i] == [i] and (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i]); forall i in [0, len(text) - len(pattern)) . (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i]) ==> (exists k in [0, len(r)) . r[k] == [i])` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ntask f(text: seq, pattern: seq) returns (r: seq<seq>)\n  ensures forall i in [0, len(r)) . r[i] == [i] and (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i])\n  ensures forall i in [0, len(text) - len(pattern)) . (forall j in [i, i + len(pattern)) . text[j] == pattern[j - i]) ==> (exists k in [0, len(r)) . r[k] == [i])\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ntask f(text: seq, pattern: seq) returns (r: seq<seq>)\n  requires forall i in [0, len(text)) . 0 <= text[i]\n  requires forall i in [0, len(pattern)) . 0 <= pattern[i]\n  ensures forall i in [0, len(r)) . forall j in [0, len(r[i])) . r[i][j] == text[r[i].0 + j]\n  ensures forall i in [0, len(r)) . len(r[i]) == len(pattern)\n  ensures forall i in [0, len(r)) . forall j in [0, len(pattern)) . pattern[j] == r[i][j]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ntask f(text: seq, pattern: seq) returns (r: seq<seq>)\n  ensures forall i in [0, len(r)) . r[i] == [i] and (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i])\n  ensures forall i in [0, len(text) - len(pattern)) . (forall j in [i, i + len(pattern)) . j < len(text) and text[j] == pattern[j - i]) ==> (exists k in [0, len(r)) . r[k] == [i])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

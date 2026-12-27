@@ -1,0 +1,274 @@
+{
+ "fn": "encode_ascii",
+ "tests": [
+  "assert encode_ascii('') == ''",
+  "assert encode_ascii('This is a test') == '4423244324431144154344'",
+  "assert encode_ascii('\ud83d\ude42') == ''"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 2: does not parse (unterminated literal [Strings as sequences of code points (v1)])",
+  "answer 3: does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])",
+  "answer 4: does not parse (expected 'id', found 't' [Stmt])",
+  "answer 5: not well formed (ite branches differ: {'seq': 'seq'} vs seq)",
+  "specification 2: it does not parse ('+' does not start an expression [Expr])",
+  "specification 1: `r == encode_ascii_spec(s)` is false at your function's own answer `encode_ascii('This is a test') == '4423244324431144154344'`",
+  "specification 3: `r == encode_ascii_spec(s)` is false at your function's own answer `encode_ascii('This is a test') == '4423244324431144154344'`",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: does not parse (expected ']', found 'end of input' [Expr])",
+  "answer 2, asked again 2 times: does not parse (expected '{', found 'v' [Stmt])",
+  "answer 3, asked again: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 3, asked again 2 times: the same task came back",
+  "answer 4, asked again: not well formed (call of unknown fun encode_code)",
+  "answer 4, asked again 2 times: fails a test (`assert encode_ascii('This is a test') == '4423244324431144154344'`: it returns [52, 53, 50, 51, 50, 52, 52, 52, 50, 52, 52, 52, 49, 49, 52,)",
+  "answer 5, asked again: not well formed (task decreases without a self-call)",
+  "answer 5, asked again 2 times: fails a test (`assert encode_ascii('This is a test') == '4423244324431144154344'`: it returns [52, 53, 50, 51, 50, 52, 52, 52, 50, 52, 52, 52, 49, 49, 52,)",
+  "specification 2, asked again: `len(r) == 2 * count_letters(s); forall k in [0, len(r)) . r[k] >= 49 and r[k] <= 53; r == encode_ascii_spec(s, 0)` is false at your function's own answer `encode_ascii('This is a test') == '4423244324431144154344'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unterminated literal [Strings as sequences of code points (v1)])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (ite branches differ: {'seq': 'seq'} vs seq)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('+' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == encode_ascii_spec(s)` is false at your function's own answer `encode_ascii('This is a test') == '4423244324431144154344'`",
+   "at": "encode_ascii('This is a test') == '4423244324431144154344'",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == encode_ascii_spec(s)` is false at your function's own answer `encode_ascii('This is a test') == '4423244324431144154344'`",
+   "at": "encode_ascii('This is a test') == '4423244324431144154344'",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'end of input' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'v' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun encode_code)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert encode_ascii('This is a test') == '4423244324431144154344'`: it returns [52, 53, 50, 51, 50, 52, 52, 52, 50, 52, 52, 52, 49, 49, 52,)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert encode_ascii('This is a test') == '4423244324431144154344'`: it returns [52, 53, 50, 51, 50, 52, 52, 52, 50, 52, 52, 52, 49, 49, 52,)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == 2 * count_letters(s); forall k in [0, len(r)) . r[k] >= 49 and r[k] <= 53; r == encode_ascii_spec(s, 0)` is false at your function's own answer `encode_ascii('This is a test') == '4423244324431144154344'`",
+   "at": "encode_ascii('This is a test') == '4423244324431144154344'",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 8
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures r == encode_ascii_spec(s)\nspec fun encode_ascii_spec(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else encode_ascii_spec(s[1..len(s)]) + polybius_char(s[0])\nspec fun polybius_char(c: int): seq\n= if c == 97 or c == 65 then [49, 49] else if c == 98 or c == 66 then [49, 50] else if c == 99 or c == 67 then [49, 51] else if c == 100 or c == 68 then [49, 52] else if c == 101 or c == 69 then [49, 53] else if c == 102 or c == 70 then [50, 49] else if c == 103 or c == 71 then [50, 50] else if c == 104 or c == 72 then [50, 51] else if c == 105 or c == 73 or c == 106 or c == 74 then [50, 52] else if c == 107 or c == 75 then [50, 53] else if c == 108 or c == 76 then [51, 49] else if c == 109 or c == 77 then [51, 50] else if c == 110 or c == 78 then [51, 51] else if c == 111 or c == 79 then [51, 52] else if c == 112 or c == 80 then [51, 53] else if c == 113 or c == 81 then [52, 49] else if c == 114 or c == 82 then [52, 50] else if c == 115 or c == 83 then [52, 51] else if c == 116 or c == 84 then [52, 52] else if c == 117 or c == 85 then [52, 53] else if c == 118 or c == 86 then [53, 49] else if c == 119 or c == 87 then [53, 50] else if c == 120 or c == 88 then [53, 51] else if c == 121 or c == 89 then [53, 52] else if c == 122 or c == 90 then [53, 53] else []\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures r == encode_ascii_spec(s)\nspec fun encode_ascii_spec(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else encode_ascii_spec(s[1..len(s)]) + polybius_code(s[0])\nspec fun polybius_code(c: int): seq\n= if c >= 97 and c <= 122 then polybius_code(c - 32) else if c == 97 then [49, 49] else if c == 98 then [49, 50] else if c == 99 then [49, 51] else if c == 100 then [49, 52] else if c == 101 then [49, 53] else if c == 102 then [50, 49] else if c == 103 then [50, 50] else if c == 104 then [50, 51] else if c == 105 then [50, 52] else if c == 107 then [50, 53] else if c == 108 then [51, 49] else if c == 109 then [51, 50] else if c == 110 then [51, 51] else if c == 111 then [51, 52] else if c == 112 then [51, 53] else if c == 113 then [52, 49] else if c == 114 then [52, 50] else if c == 115 then [52, 51] else if c == 116 then [52, 52] else if c == 117 then [52, 53] else if c == 118 then [53, 49] else if c == 119 then [53, 50] else if c == 120 then [53, 51] else if c == 121 then [53, 52] else if c == 122 then [53, 53] else []\n{\n}\n"
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 8
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  requires forall i in [0, len(s)) . s[i] >= 0 and s[i] <= 127\n  ensures len(r) == 2 * count_letters(s)\n  ensures forall k in [0, len(r)) . r[k] >= 49 and r[k] <= 53\n  ensures r == encode_ascii_spec(s, 0)\nspec fun count_letters(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else if is_alpha_code(s[0]) then 1 + count_letters(s[1..len(s)]) else count_letters(s[1..len(s)])\nspec fun is_alpha_code(c: int): bool\n= c >= 97 and c <= 122 or c >= 65 and c <= 90\nspec fun letter_row(c: int): int\n= if c >= 97 and c <= 122 then (c - 97) / 5 + 1 else (c - 65) / 5 + 1\nspec fun letter_col(c: int): int\n= if c >= 97 and c <= 122 then (c - 97) % 5 + 1 else (c - 65) % 5 + 1\nspec fun encode_ascii_spec(s: seq, i: int): seq\n  decreases len(s) - i\n= if i >= len(s) then [] else if is_alpha_code(s[i]) then [letter_row(s[i]), letter_col(s[i])] + encode_ascii_spec(s, i + 1) else encode_ascii_spec(s, i + 1)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`encode_ascii('This is a test') == '4423244324431144154344'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 10,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

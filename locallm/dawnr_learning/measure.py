@@ -264,7 +264,7 @@ def main(argv=None) -> int:
     everyone = [P.PERSONS[n] for n in a.eligible_persons.split(",")]
     if not {p.name for p in people} <= {p.name for p in everyone}:
         raise SystemExit("--persons must be among --eligible-persons")
-    convs = [json.loads(line) for line in a.conversations.read_text(encoding="utf-8").splitlines() if line.strip()]
+    convs = [json.loads(line) for line in a.conversations.read_text(encoding="utf-8").split("\n") if line.strip()]
     chosen = choose(convs, everyone, a.sessions, a.per_session, a.heldout_train, a.problem_seed, a.guard_prompts)
     heldout = chosen["heldout_train"] + chosen["heldout_val"]
     ident = identity_of(a, chosen)

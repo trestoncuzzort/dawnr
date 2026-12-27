@@ -10,7 +10,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,6 +167,16 @@ class BundleEvidenceTests(unittest.TestCase):
                 (self.log / "receipts.jsonl").write_bytes(raw)
                 self.assert_rejected("receipts.jsonl")
 
+    def test_a_row_whose_page_exit_or_time_has_another_type_is_named_and_not_lost(self):
+        good = {"page": "ch08/01-test.sh", "exit": 0, "seconds": 2}
+        self.assertEqual(bundle.parse_receipts(json.dumps(good).encode()), [good])
+        for field, value in (("page", None), ("page", 3), ("exit", None), ("exit", "0"), ("exit", True),
+                             ("seconds", None), ("seconds", "2"), ("seconds", False)):
+            with self.subTest(field=field, value=value):
+                raw = (json.dumps(good) + "\n" + json.dumps({**good, field: value}) + "\n").encode()
+                with self.assertRaisesRegex(bundle.EvidenceError, f"receipts.jsonl:2: `{field}` is not"):
+                    bundle.parse_receipts(raw)
+
     def test_invalid_or_empty_manifests_are_rejected_before_output(self):
         for raw in (b"", b"\r\n", b"not a checksum\n", b"0" * 63 + b"  file\n",
                     b"0" * 64 + b"  \n"):
@@ -283,6 +296,110 @@ class BundleEvidenceTests(unittest.TestCase):
 
         with patch.object(bundle.subprocess, "run", side_effect=fake_run):
             self.assertEqual(bundle.vm_read("/evidence/receipts.jsonl"), raw)
+
+
+class BundleReceiptProcessTests(unittest.TestCase):
+    """Whole-script runs from the standalone repository's commit 130a3ce.
+
+    The standalone controls compared reported hashes with the input bytes by
+    running bundle_receipts.py as a subprocess. They are kept as an independent
+    measurement of the same defect BundleEvidenceTests covers in-process: mixed
+    LF/CRLF separators, the report's retry and suite counts, and a fake `limactl`
+    that stands in for the VM transport (adapted to this tree's remote protocol:
+    `cat -- PATH`, the framed optional read, and the NUL-separated manifest list).
+    """
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        shutil.copyfile(Path(SPEC.origin), self.repo / "bundle_receipts.py")
+        self.log = self.root / "log"
+        self.log.mkdir()
+
+    def evidence(self, separators):
+        rows = [
+            {"page": "ch01/01-package.sh", "exit": 1, "seconds": 1},
+            {"page": "ch01/01-package.sh", "exit": 0, "seconds": 2, "package": "package-λ"},
+            {"page": "ch01/01-package", "tests_run": True, "check_exit": 0, "pass": 3, "fail": 0},
+            {"page": "zlib", "tests_skipped": True},
+        ]
+        receipts = b"".join(json.dumps(row, ensure_ascii=False).encode() + separators[i % len(separators)]
+                            for i, row in enumerate(rows))
+        data = {"receipts.jsonl": receipts,
+                "driver.state": b"ch01/01-package.sh" + separators[0],
+                "SHA256-MANIFEST-test.txt": ("a" * 64 + "  input-λ.tar.xz").encode() + separators[0]}
+        for name, payload in data.items():
+            (self.log / name).write_bytes(payload)
+        return data
+
+    def bundle(self, *, remote=False):
+        env = dict(os.environ)
+        args = [sys.executable, str(self.repo / "bundle_receipts.py")]
+        if remote:
+            binaries = self.root / "bin"
+            binaries.mkdir(exist_ok=True)
+            tool = binaries / "limactl"
+            tool.write_text('''#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+root = Path(os.environ["TEST_RECEIPT_LOG"])
+args = sys.argv[sys.argv.index("--") + 1:]
+out = sys.stdout.buffer
+if args[0] == "cat":
+    path = root / Path(args[-1]).name
+    if not path.exists():
+        sys.exit(1)
+    out.write(path.read_bytes())
+elif args[-2] == "tup-read":
+    path = root / Path(args[-1]).name
+    out.write(b"1" + path.read_bytes() if path.exists() else b"0")
+elif args[-2] == "tup-manifests":
+    for path in sorted(root.glob("SHA256-MANIFEST-*.txt")):
+        out.write(path.name.encode() + b"\\0")
+else:
+    sys.exit(2)
+''')
+            tool.chmod(0o755)
+            env.update(PATH=str(binaries) + os.pathsep + env["PATH"], TEST_RECEIPT_LOG=str(self.log))
+        else:
+            args.extend(["--local", str(self.log)])
+        result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = sorted((self.repo / "receipts").glob("BUILD-*.md"))[-1]
+        return report, report.read_text(encoding="utf-8")
+
+    def assert_original_hashes(self, data, text):
+        for name, payload in data.items():
+            with self.subTest(evidence=name):
+                self.assertIn(digest(payload), text)
+        self.assertIn("distinct pages built: **1** (1 retried attempts", text)
+        self.assertIn("Suites that RAN (1 records across 1 pages)", text)
+        self.assertIn("Suites skipped by policy (1)", text)
+        self.assertNotIn("MISMATCH", text)
+
+    def test_local_report_hashes_original_lf_crlf_and_mixed_bytes(self):
+        for separators in ((b"\n",), (b"\r\n",), (b"\r\n", b"\n")):
+            with self.subTest(separators=separators):
+                data = self.evidence(separators)
+                _, text = self.bundle()
+                self.assert_original_hashes(data, text)
+
+    def test_copied_receipt_and_manifest_keep_original_bytes(self):
+        data = self.evidence((b"\r\n",))
+        report, _ = self.bundle()
+        stamp = report.stem.removeprefix("BUILD-")
+        self.assertEqual((report.parent / f"receipts-{stamp}.jsonl").read_bytes(), data["receipts.jsonl"])
+        self.assertEqual((report.parent / f"SHA256-MANIFEST-{stamp}.txt").read_bytes(),
+                         data["SHA256-MANIFEST-test.txt"])
+
+    def test_vm_transport_preserves_hash_identity(self):
+        data = self.evidence((b"\r\n",))
+        _, text = self.bundle(remote=True)
+        self.assert_original_hashes(data, text)
 
 
 if __name__ == "__main__":

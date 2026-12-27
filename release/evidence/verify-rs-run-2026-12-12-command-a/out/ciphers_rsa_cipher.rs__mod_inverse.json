@@ -1,0 +1,182 @@
+{
+ "fn": "mod_inverse",
+ "tests": [
+  "assert mod_inverse(17, 3120) == 2753",
+  "assert mod_inverse(7, 40) == 23"
+ ],
+ "refused": [
+  "answer 1: does not parse ('forall' does not start an expression [Expr])",
+  "answer 2: does not parse ('forall' does not start an expression [Expr])",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse ('forall' does not start an expression [Expr])",
+  "answer 5: does not parse (expected '{', found '=' [Stmt])",
+  "specification 1: it does not parse (unexpected character '_' [Id])",
+  "specification 2: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 3, body 1: not well formed",
+  "specification 3, body 2: not well formed",
+  "specification 3, body 3: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found '=' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '_' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 28
+   },
+   "spec": "t 1\ngate recursion\ntask f(a: int, m: int) returns (r: int)\n  requires m > 0\n  ensures a * r % m == 1 or (exists x in [1, m) . a * x % m == 1) ==> a * r % m == 1\n  ensures a * r % m != 1 ==> (forall x in [1, m) . a * x % m != 1)\nspec fun mod_inverse_exists(a: int, m: int): bool\n  decreases m\n= m <= 1 or (exists x in [1, m) . a * x % m == 1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference result has no t value": 40
+     },
+     "mutants_rejected": 743,
+     "mutants_accepted": 11,
+     "completeness": 0.985,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       9,
+       4
+      ],
+      "reference_said": 1,
+      "also_accepts": -3
+     },
+     "cross_rejected": 145,
+     "cross_accepted": 5,
+     "cross_completeness": 0.967,
+     "cross_witness": {
+      "args": [
+       9,
+       4
+      ],
+      "reference_said": 1,
+      "also_accepts": 5,
+      "which_is_the_answer_for": [
+       13,
+       64
+      ]
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 36,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 491,
+      "mutants_accepted": 0,
+      "cross_rejected": 62,
+      "cross_accepted": 0,
+      "skipped": {
+       "reference result has no t value": 24
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 36,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 491,
+     "mutants_accepted": 0,
+     "cross_rejected": 62,
+     "cross_accepted": 0,
+     "skipped": {
+      "reference result has no t value": 24
+     },
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

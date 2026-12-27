@@ -1,0 +1,106 @@
+{
+ "fn": "is_isogram",
+ "tests": [
+  "assert is_isogram('ab') == True",
+  "assert is_isogram('') == True",
+  "assert is_isogram('a') == True",
+  "assert is_isogram('hello') == False",
+  "assert is_isogram('Hello World') == False",
+  "assert is_isogram('racecar') == False"
+ ],
+ "refused": [
+  "answer 1: does not parse (';' does not start an expression [Expr])",
+  "answer 2: does not parse (expected ')', found ']' [Expr])",
+  "answer 3: does not parse (':=' does not start a statement [Stmt])",
+  "answer 4: fails a test (`assert is_isogram('ab') == True`: undefined)",
+  "answer 5: does not parse (';' does not start an expression [Expr])",
+  "specification 3: it does not parse (expected 'in', found ',' [Expr])",
+  "specification 1: `r ==> (forall c in [0, len(s)) . s[c].isalpha() ==> s.count(s[c].lower()) == 1); not r ==> (exists c in [0, len(s)) . s[c].isalpha() and s.count(s[c].lower()) > 1); (exists c in [0, len(s)) . not s[c].isalpha() and not s[c].isspace()) ==> false` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 2: `r ==> (forall c in [0, len(s)) . s[c].isalpha() ==> s.count(s[c].lower()) == 1); not r ==> (exists c in [0, len(s)) . s[c].isalpha() and s.count(s[c].lower()) != 1); (exists c in [0, len(s)) . not s[c].isalpha() and not s[c].isspace()) ==> r == false` cannot be judged on your examples (TypeError: object of type 'int' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (':=' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert is_isogram('ab') == True`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'in', found ',' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r ==> (forall c in [0, len(s)) . s[c].isalpha() ==> s.count(s[c].lower()) == 1); not r ==> (exists c in [0, len(s)) . s[c].isalpha() and s.count(s[c].lower()) > 1); (exists c in [0, len(s)) . not s[c].isalpha() and not s[c].isspace()) ==> false` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r ==> (forall c in [0, len(s)) . s[c].isalpha() ==> s.count(s[c].lower()) == 1); not r ==> (exists c in [0, len(s)) . s[c].isalpha() and s.count(s[c].lower()) != 1); (exists c in [0, len(s)) . not s[c].isalpha() and not s[c].isspace()) ==> r == false` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: bool)\n  ensures r ==> (forall c in [0, len(s)) . s[c].isalpha() ==> s.count(s[c].lower()) == 1)\n  ensures not r ==> (exists c in [0, len(s)) . s[c].isalpha() and s.count(s[c].lower()) > 1)\n  ensures (exists c in [0, len(s)) . not s[c].isalpha() and not s[c].isspace()) ==> false\nspec fun isalpha(c: int): bool\n= c >= 97 and c <= 122 or c >= 65 and c <= 90\nspec fun isspace(c: int): bool\n= c == 32 or c == 9 or c == 10 or c == 13\nspec fun lower(c: int): int\n= if isalpha(c) then if c >= 65 and c <= 90 then c + 32 else c else c\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: bool)\n  ensures r ==> (forall c in [0, len(s)) . s[c].isalpha() ==> s.count(s[c].lower()) == 1)\n  ensures not r ==> (exists c in [0, len(s)) . s[c].isalpha() and s.count(s[c].lower()) != 1)\n  ensures (exists c in [0, len(s)) . not s[c].isalpha() and not s[c].isspace()) ==> r == false\nspec fun lower(c: int): int\n  decreases 0\n= if c >= 65 and c <= 90 then c + 32 else c\nspec fun isalpha(c: int): bool\n  decreases 0\n= 97 <= c and c <= 122 or 65 <= c and c <= 90\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -6,6 +6,11 @@ import tarfile
 import unittest
 from unittest.mock import patch
 
+import sys
+from pathlib import Path as _P
+# `tup` is a package of the repository root; make it importable when this module is run from tup/ (the CI check
+# `python3 -m unittest discover -s tests`) as well as from the repository root.
+sys.path.insert(0, str(_P(__file__).resolve().parents[2]))
 from tup.boot import host_tools as host
 from tup.boot.inputs import Refusal, canonical, file_hash
 

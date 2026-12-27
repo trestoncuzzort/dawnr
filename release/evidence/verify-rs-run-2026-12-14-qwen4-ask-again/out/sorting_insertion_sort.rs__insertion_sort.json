@@ -1,0 +1,396 @@
+{
+ "fn": "insertion_sort",
+ "tests": [
+  "assert insertion_sort([1, 2, 3]) == [1, 2, 3]",
+  "assert insertion_sort([]) == []",
+  "assert insertion_sort([1]) == [1]",
+  "assert insertion_sort([3, 1, 2]) == [1, 2, 3]",
+  "assert insertion_sort([2, 2]) == [2, 2]",
+  "assert insertion_sort([-1, 5, 0, 4]) == [-1, 0, 4, 5]"
+ ],
+ "refused": [
+  "answer 1: does not parse ('=>' does not start an expression [Expr])",
+  "answer 3: fails a test (`assert insertion_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 2, 3, 2, 2])",
+  "answer 4: fails a test (`assert insertion_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 1, 2])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: refuted by framac",
+  "specification 2: `len(r) == len(s); forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]; r == s[0..len(s)]` is false at your function's own answer `insertion_sort([3, 1, 2]) == [1, 2, 3]`",
+  "specification 3: `len(r) == len(s); is_sorted(r); is_permutation(r, s)` is false at your function's own answer `insertion_sort([1, 2, 3]) == [1, 2, 3]`",
+  "specification 1, body 1: refuted by framac",
+  "specification 1, body 2: not well formed",
+  "specification 1, body 3: fails a test",
+  "answer 1, asked again: does not parse ('=>' does not start an expression [Expr])",
+  "answer 1, asked again 2 times: does not parse ('=>' does not start an expression [Expr])",
+  "answer 5, asked again: no prover proved it",
+  "specification 1, body 2, asked again: fails a test"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert insertion_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 2, 3, 2, 2])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert insertion_sort([3, 1, 2]) == [1, 2, 3]`: it returns [1, 1, 2])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "refuted by framac",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "refuted / refuted",
+    "lean": "timeout / timeout",
+    "rocq": "timeout / refuted",
+    "fstar": "timeout / timeout"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]; r == s[0..len(s)]` is false at your function's own answer `insertion_sort([3, 1, 2]) == [1, 2, 3]`",
+   "at": "insertion_sort([3, 1, 2]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); is_sorted(r); is_permutation(r, s)` is false at your function's own answer `insertion_sort([1, 2, 3]) == [1, 2, 3]`",
+   "at": "insertion_sort([1, 2, 3]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "prover",
+   "reason": "refuted by framac",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "refuted / refuted",
+    "lean": "timeout / unproved",
+    "rocq": "timeout / refuted",
+    "fstar": "timeout / timeout"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('=>' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('=>' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / unproved",
+    "fstar": "timeout / timeout"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]\n  ensures forall v in [0, len(s)) . exists k in [0, len(s)) . s[v] == r[k]\n  ensures forall k in [0, len(s)) . exists v in [0, len(s)) . s[v] == r[k]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 506,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 277,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 403,
+      "mutants_accepted": 0,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 403,
+     "mutants_accepted": 0,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i < j ==> r[i] <= r[j]\n  ensures r == s[0..len(s)]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures is_sorted(r)\n  ensures is_permutation(r, s)\nspec fun is_sorted(s: seq): bool\n= forall i in [0, len(s) - 1) . s[i] <= s[i + 1]\nspec fun is_permutation(a: seq, b: seq): bool\n= forall v in [0, 1000) . count_in(a, v) == count_in(b, v)\nspec fun count_in(s: seq, v: int): int\n= if len(s) == 0 then 0 else if s[0] == v then 1 + count_in(s[1..len(s)], v) else count_in(s[1..len(s)], v)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`",
+  "the changed argument `arr` is returned as the answer"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 506,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 277,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 403,
+      "mutants_accepted": 0,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 403,
+     "mutants_accepted": 0,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 506,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 277,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 403,
+      "mutants_accepted": 0,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 403,
+     "mutants_accepted": 0,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 4,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

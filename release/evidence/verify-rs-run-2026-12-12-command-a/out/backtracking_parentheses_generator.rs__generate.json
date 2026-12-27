@@ -1,0 +1,117 @@
+{
+ "fn": "generate",
+ "tests": [
+  "assert generate('ab', 2, 2, 2, ['b', 'a']) == ['b', 'a']",
+  "assert generate('', 0, 0, 0, []) == ['']",
+  "assert generate('na\u00efve', 2, 2, 2, ['na\u00efve', 'na\u00efve']) == ['na\u00efve', 'na\u00efve']",
+  "assert generate('a', 1, 1, 1, ['a']) == ['a']",
+  "assert generate('hello', 5, 5, 5, ['hello', 'world', 'hi']) == ['hello', 'world', 'hi']",
+  "assert generate('a1b2', 10, 10, 10, []) == []"
+ ],
+ "refused": [
+  "answer 1: not well formed (self-recursive body without a task decreases)",
+  "answer 2: not well formed (len of a non-seq, non-map)",
+  "answer 3: not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+  "answer 4: not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+  "answer 5: not well formed (self-recursive body without a task decreases)",
+  "specification 1: `len(r) == len(result) + (if len(current) == 2 * n then 1 else 0); forall i in [0, len(result)) . r[i] == result[i]; len(current) == 2 * n ==> (exists j in [0, len(r)) . r[j] == current)` cannot be judged on your examples (the result is seq: list where an int is declared)",
+  "specification 2: `r == result + (if len(current) == 2 * n then [current] else if open_count < n then generate(current + [40], open_count + 1, close_count, n, result) else if close_count < open_count then generate(current + [41], open_count, close_count + 1, n, result) else [])` cannot be judged on your examples (the result is seq: list where an int is declared)",
+  "specification 3: `r == result + [current]` cannot be judged on your examples (the result is seq: list where an int is declared)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (len of a non-seq, non-map)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(result) + (if len(current) == 2 * n then 1 else 0); forall i in [0, len(result)) . r[i] == result[i]; len(current) == 2 * n ==> (exists j in [0, len(r)) . r[j] == current)` cannot be judged on your examples (the result is seq: list where an int is declared)",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == result + (if len(current) == 2 * n then [current] else if open_count < n then generate(current + [40], open_count + 1, close_count, n, result) else if close_count < open_count then generate(current + [41], open_count, close_count + 1, n, result) else [])` cannot be judged on your examples (the result is seq: list where an int is declared)",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == result + [current]` cannot be judged on your examples (the result is seq: list where an int is declared)",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   },
+   "spec": "t 1\ngate recursion\ntask f(current: seq, open_count: int, close_count: int, n: int, result: seq) returns (r: seq)\n  requires open_count >= 0\n  requires close_count >= 0\n  requires n >= 0\n  requires open_count <= n\n  requires close_count <= open_count\n  requires forall i in [0, len(current)) . current[i] == 40 or current[i] == 41\n  ensures len(r) == len(result) + (if len(current) == 2 * n then 1 else 0)\n  ensures forall i in [0, len(result)) . r[i] == result[i]\n  ensures len(current) == 2 * n ==> (exists j in [0, len(r)) . r[j] == current)\n  decreases n * 2 - len(current)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   },
+   "spec": "t 1\ngate recursion\ntask f(current: seq, open_count: int, close_count: int, n: int, result: seq) returns (r: seq)\n  requires n >= 0\n  requires open_count >= 0\n  requires close_count >= 0\n  requires open_count <= n\n  requires close_count <= open_count\n  ensures r == result + (if len(current) == 2 * n then [current] else if open_count < n then f(current + [40], open_count + 1, close_count, n, result) else if close_count < open_count then f(current + [41], open_count, close_count + 1, n, result) else [])\n  decreases 2 * n - len(current)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   },
+   "spec": "t 1\ngate loops\ntask f(current: seq, open_count: int, close_count: int, n: int, result: seq) returns (r: seq)\n  requires n >= 0\n  requires open_count >= 0\n  requires close_count >= 0\n  requires open_count <= n\n  requires close_count <= open_count\n  ensures r == result + [current]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed argument `result` is returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -22,6 +22,11 @@ import subprocess
 import sys
 import time
 
+try:
+    from . import native_run
+except ImportError:
+    import native_run
+
 FIXTURES = Path(__file__).resolve().parent / "native_fixtures" / "px4-wrap-bin"
 SOURCE_PATH = "src/lib/collision_prevention/ObstacleMath.cpp"
 SOURCES = {
@@ -142,6 +147,10 @@ def run_process(argv: list[str], cwd: Path, timeout: float, memory_limit_mb: int
 
 
 def document(run: dict) -> list[dict]:
+    if "document_error" in run:
+        raise ValueError(run["document_error"])
+    if "document" in run:
+        return run["document"]
     if run["state"] != "finished":
         raise ValueError(run["state"])
     data = json.loads(run["stdout"])
@@ -151,6 +160,20 @@ def document(run: dict) -> list[dict]:
     if errors:
         raise ValueError("CBMC reported a parser or tool error: " + "; ".join(errors)[:400])
     return data
+
+
+def compact_document(run: dict, collection: str) -> None:
+    """Keep only the parsed collection and terminal record needed after a stage log is saved."""
+    if out_of_memory(run) or run["state"] != "finished":
+        return
+    try:
+        data = document(run)
+    except ValueError as error:
+        run["document_error"] = str(error)
+        run["stdout"] = ""
+        return
+    run["document"] = [row for row in data if collection in row or "cProverStatus" in row]
+    run["stdout"] = ""
 
 
 def rows(data: list[dict], key: str) -> list[dict]:
@@ -191,9 +214,10 @@ def memory_access(stderr: str) -> str | None:
 
 
 def out_of_memory(run: dict) -> bool:
-    """CBMC catches the failed allocation, reports it and exits 6. During propositional reduction it says so in other words."""
+    """The cgroup kills the stage, or CBMC catches the failed allocation and exits 6."""
     stdout = run.get("stdout", "")
-    return run.get("exit") == 6 and ('"Out of memory"' in stdout or "Solver ran out of memory" in stdout)
+    return bool(run.get("memory_exhausted")) or (run.get("exit") == 6 and
+           ('"Out of memory"' in stdout or "Solver ran out of memory" in stdout))
 
 
 def library_goal(goal: dict) -> bool:
@@ -205,10 +229,10 @@ def library_goal(goal: dict) -> bool:
 
 def interpret(inventory: dict, coverage: dict, checking: dict, scope: dict) -> dict:
     for run in (inventory, coverage, checking):
-        if run["state"] != "finished":
-            return {"verdict": run["state"], "reason": "a required CBMC stage did not finish"}
         if out_of_memory(run):
             return {"verdict": "out_of_memory", "reason": "a required CBMC stage ran out of its memory limit"}
+        if run["state"] != "finished":
+            return {"verdict": run["state"], "reason": "a required CBMC stage did not finish"}
     try:
         listed, covered, checked = document(inventory), document(coverage), document(checking)
         props, every_goal, results = rows(listed, "properties"), rows(covered, "goals"), rows(checked, "result")
@@ -216,12 +240,25 @@ def interpret(inventory: dict, coverage: dict, checking: dict, scope: dict) -> d
         # "dereferenced function pointer must be one of [...]" at the same place ("must be f" when f is the only
         # target). That assumption is the tool's, not the harness's, and it has to be unreachable, so it is listed
         # apart and kept out of the count.
-        pointer_calls = {(prop.get("sourceLocation", {}).get("function"), prop.get("sourceLocation", {}).get("line")) for prop in props
-                         if str(prop.get("description", "")).startswith("dereferenced function pointer must be")}
+        # CBMC gives no identifier linking a goal to its property, so they are matched by place: at most the before and
+        # after goals of one ASSUME false for each such property there. Any other goal on that line stays counted.
+        def place(row: dict) -> tuple:
+            location = row.get("sourceLocation", {})
+            return location.get("file"), location.get("function"), location.get("line")
+        spare = {}
+        for prop in props:
+            if str(prop.get("description", "")).startswith("dereferenced function pointer must be"):
+                for side in ("before", "after"):
+                    key = (*place(prop), f"assert(false) {side} assume(FALSE)")
+                    spare[key] = spare.get(key, 0) + 1
+        through_pointer = []
+        for goal in every_goal:
+            key = (*place(goal), goal.get("description"))
+            if not library_goal(goal) and place(goal)[1] != "harness" and spare.get(key):
+                spare[key] -= 1
+                through_pointer.append(goal)
         def pointer_goal(goal: dict) -> bool:
-            location = goal.get("sourceLocation", {})
-            return location.get("function") != "harness" and (location.get("function"), location.get("line")) in pointer_calls
-        through_pointer = [goal for goal in every_goal if not library_goal(goal) and pointer_goal(goal)]
+            return goal in through_pointer
         # The coverage stage also lists the preconditions of an inlined library call (memcpy) at the call site in the
         # unit. They are properties checked in the checking stage, not assumptions, so they are listed apart as well.
         # Only a goal that is an inventoried property counts as one; any other goal is still the harness's own.
@@ -310,18 +347,32 @@ def witnesses(result: dict) -> list[dict]:
 
 
 def process_record(run: dict, args: list[str]) -> dict:
-    return {key: run[key] for key in ("state", "exit", "seconds")} | {
-        "arguments": args, "stdout_sha256": digest(run["stdout"]), "stderr_sha256": digest(run["stderr"])}
+    return ({key: run[key] for key in ("state", "exit", "seconds")} |
+            ({"memory_exhausted": True} if run.get("memory_exhausted") else {}) | {
+             "arguments": args, "stdout_sha256": digest(run["stdout"]), "stderr_sha256": digest(run["stderr"])} |
+            ({"resources": run["resources"]} if run.get("resources") else {}) |
+            ({"tool": run["tool"]} if run.get("tool") else {}) |
+            ({"limits": run["limits"]} if run.get("limits") else {}) |
+            ({"output_exhausted": run["output_exhausted"]} if run.get("output_exhausted") else {}) |
+            ({"artifact_exhausted": run["artifact_exhausted"]} if run.get("artifact_exhausted") else {}))
+
+
+def confined_identity(program: str, out: Path, timeout: float, arguments=("--version",)) -> tuple[dict, dict]:
+    """Identity and response from the same confined resolver used for tool work."""
+    response = native_run.tool([program, *arguments], out, timeout)
+    identity = {"name": Path(program).name}
+    if response.get("tool"):
+        identity["binary_sha256"] = response["tool"]["binary_sha256"]
+    if response["state"] == "finished" and response["exit"] == 0:
+        identity["version"] = response["stdout"].strip()
+    return identity, response
 
 
 def compiler_identity(compiler: str, out: Path, timeout: float) -> dict:
-    executable = shutil.which(compiler)
-    identity = {"name": Path(compiler).name}
-    if executable is not None:
-        identity["binary_sha256"] = digest(Path(executable).read_bytes())
-        for flag, key in (("--version", "version"), ("-dumpmachine", "target")):
-            response = run_process([executable, flag], out, timeout)
-            identity[key] = response["stdout"].strip()
+    identity, _ = confined_identity(compiler, out, timeout)
+    target_identity, response = confined_identity(compiler, out, timeout, ("-dumpmachine",))
+    if target_identity.get("binary_sha256") == identity.get("binary_sha256") and response["state"] == "finished" and response["exit"] == 0:
+        identity["target"] = response["stdout"].strip()
     return identity
 
 
@@ -340,9 +391,9 @@ _Static_assert(sizeof(int) == 4 && CHAR_BIT == 8, "int32 required");
 }
 '''
     (out / "replay.c").write_text(unit)
-    flags = ["-std=c11", "-O0", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "replay.c", "-o", "replay"]
     identity = compiler_identity(compiler, out, timeout)
-    build = run_process([compiler, *flags], out, timeout)
+    flags = ["-std=c11", "-O0", "-fsanitize=undefined", "-fno-sanitize-recover=undefined", "replay.c", "-o", "replay"]
+    build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
     report = {"source_sha256": digest(unit), "compiler": identity, "compile": process_record(build, flags), "witnesses": []}
@@ -350,10 +401,10 @@ _Static_assert(sizeof(int) == 4 && CHAR_BIT == 8, "int32 required");
         return report
     for index, witness in enumerate(found):
         args = [str(witness["bin"]), str(witness["bin_count"])]
-        run = run_process([str((out / "replay").resolve()), *args], out, timeout)
+        run = native_run.run(out / "replay", args, timeout)
         for stream in ("stdout", "stderr"):
             (out / (f"replay-{index}." + stream)).write_text(run[stream])
-        status = "unconfirmed"
+        status = "unconfirmed" if run["state"] == "finished" else run["state"]
         value = None
         if run["state"] == "finished" and run["exit"] == 0 and re.fullmatch(r"-?\d+\n", run["stdout"]):
             value = int(run["stdout"])
@@ -367,19 +418,21 @@ _Static_assert(sizeof(int) == 4 && CHAR_BIT == 8, "int32 required");
 def check(case: str, out: Path, cbmc: str = "cbmc", unwind: int = 4, timeout: float = 30, compiler: str = "gcc", root: Path = FIXTURES) -> dict:
     if unwind < 1 or not 0 < timeout <= 3600:
         raise ValueError("positive unwind and timeout <= 3600 required")
+    reason = native_run.unavailable(compiler)
+    if reason:
+        raise ValueError(reason)
     unit, scope, definition = build_case(case, root)
     out.mkdir(parents=True, exist_ok=False)
     (out / "unit.c").write_text(unit)
     receipt = {"format": "dawnr-native-cbmc-v1", "scope": scope, "unwind": unwind, "stages": {},
                "adapter_sha256": digest(Path(__file__).read_bytes()),
                "preprocessor": compiler_identity("gcc", out, timeout)}
-    executable = shutil.which(cbmc)
+    executable = native_run.resolve_program(cbmc)
     if executable is None:
         receipt.update(verdict="absent", reason="CBMC executable unavailable")
     else:
-        executable = str(Path(executable).resolve())
-        version = run_process([executable, "--version"], out, timeout)
-        receipt["tool"] = {"name": "CBMC", "binary_sha256": digest(Path(executable).read_bytes()), "version": version["stdout"].strip()}
+        identity, version = confined_identity(executable, out, timeout)
+        receipt["tool"] = {**identity, "name": "CBMC"}
         if version["state"] != "finished":
             receipt.update(verdict=version["state"], reason="tool version query did not finish")
         elif version["exit"] != 0 or version["stdout"].strip() != "6.11.0 (cbmc-6.11.0)":
@@ -391,10 +444,11 @@ def check(case: str, out: Path, cbmc: str = "cbmc", unwind: int = 4, timeout: fl
                               "checking": [*common, *CHECKS, "--unwinding-assertions", "--trace"]}
             runs = {}
             for name, args in configurations.items():
-                runs[name] = run_process([executable, *args], out, timeout)
+                runs[name] = native_run.tool([executable, *args], out, timeout)
                 for stream in ("stdout", "stderr"):
                     (out / (name + "." + stream)).write_text(runs[name][stream])
                 receipt["stages"][name] = process_record(runs[name], args)
+                compact_document(runs[name], {"inventory": "properties", "coverage": "goals", "checking": "result"}[name])
             receipt.update(interpret(runs["inventory"], runs["coverage"], runs["checking"], scope))
             if receipt["verdict"] == "counterexample" and case != "loop":
                 receipt["native_replay"] = replay(definition, witnesses(receipt), out, compiler, timeout)

@@ -1,0 +1,273 @@
+{
+ "fn": "bfs",
+ "tests": [
+  "assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])",
+  "assert bfs([[3], [], [1, 2]], 0, 0, [1]) == (False, [18446744073709551615])",
+  "assert bfs([[1]], 0, 7, [1]) == (False, [18446744073709551615])"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: type)",
+  "answer 2: does not parse (unexpected character '!' [Id])",
+  "answer 3: does not parse (unexpected character '!' [Id])",
+  "answer 4: does not parse (unexpected character '!' [Id])",
+  "answer 5: does not parse (expected ')', found ',' [Task])",
+  "specification 1: it does not parse (unexpected character '!' [Id])",
+  "specification 2: it does not parse (unexpected character '!' [Id])",
+  "specification 3: it does not parse (expected ')', found ',' [Task])",
+  "answer 2, asked again: does not parse (expected ')', found ',' [Task])",
+  "answer 2, asked again 2 times: fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: it returns [false, [2, 2]])",
+  "answer 3, asked again: does not parse (expected ')', found ',' [Task])",
+  "answer 3, asked again 2 times: does not parse ('exists' does not start an expression [Expr])",
+  "answer 4, asked again: fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: requires-excluded)",
+  "answer 5, asked again: fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: type)",
+  "specification 1, asked again: it does not parse (expected ')', found ',' [Task])",
+  "specification 2, asked again: it does not parse (expected ')', found ',' [Task])",
+  "specification 1, asked again 2 times: `len(r) == len(parent); r[source] == 18446744073709551615; r[sink] != 18446744073709551615 and sink != source ==> sink < len(graph) and graph[sink][sink] > 0; r[sink] != 18446744073709551615 and sink != source ==> (exists k in [0, len(graph)) . r[k] >= 0 and r[k] < len(graph) and graph[r[k]][k] > 0 and k != source); r[sink] == 18446744073709551615 or sink == source ==> (forall k in [0, len(parent)) . k == source ==> r[k] == 18446744073709551615); r[sink] == 18446744073709551615 or sink == source ==> (forall k in [0, len(parent)) . k != source ==> r[k] == parent[k])` cannot be judged on your examples (the result is seq, the test expects (bool, seq) (bool where an int is declared))",
+  "specification 2, asked again 2 times: `len(r) == len(parent) + 1; r[0] == 0 or r[0] == 1; r[0] == 1 ==> r[1 + sink] != -1 or sink == source; r[0] == 1 ==> (forall v in [0, len(graph)) . r[1 + v] != -1 ==> (exists u in [0, len(graph)) . r[1 + v] == u and graph[u][v] > 0)); r[0] == 0 ==> (forall v in [0, len(graph)) . v != source ==> r[1 + v] == -1)` cannot be judged on your examples (the result is seq, the test expects (bool, seq) (bool where an int is declared))",
+  "specification 3, asked again: `r ==> sink >= 0 and sink < len(graph); r ==> parent[source] == -1; r ==> parent[sink] != -1` cannot be judged on your examples (the result is bool, the test expects (bool, seq) (tuple where a bool is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: it returns [false, [2, 2]])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: requires-excluded)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert bfs([[1]], 0, 5, [2, 2]) == (False, [18446744073709551615, 2])`: type)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "examples",
+   "reason": "`len(r) == len(parent); r[source] == 18446744073709551615; r[sink] != 18446744073709551615 and sink != source ==> sink < len(graph) and graph[sink][sink] > 0; r[sink] != 18446744073709551615 and sink != source ==> (exists k in [0, len(graph)) . r[k] >= 0 and r[k] < len(graph) and graph[r[k]][k] > 0 and k != source); r[sink] == 18446744073709551615 or sink == source ==> (forall k in [0, len(parent)) . k == source ==> r[k] == 18446744073709551615); r[sink] == 18446744073709551615 or sink == source ==> (forall k in [0, len(parent)) . k != source ==> r[k] == parent[k])` cannot be judged on your examples (the result is seq, the test expects (bool, seq) (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq, the test expects (bool, seq) (bool where an int is declared)"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "`len(r) == len(parent) + 1; r[0] == 0 or r[0] == 1; r[0] == 1 ==> r[1 + sink] != -1 or sink == source; r[0] == 1 ==> (forall v in [0, len(graph)) . r[1 + v] != -1 ==> (exists u in [0, len(graph)) . r[1 + v] == u and graph[u][v] > 0)); r[0] == 0 ==> (forall v in [0, len(graph)) . v != source ==> r[1 + v] == -1)` cannot be judged on your examples (the result is seq, the test expects (bool, seq) (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq, the test expects (bool, seq) (bool where an int is declared)"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r ==> sink >= 0 and sink < len(graph); r ==> parent[source] == -1; r ==> parent[sink] != -1` cannot be judged on your examples (the result is bool, the test expects (bool, seq) (tuple where a bool is declared))",
+   "scores": {
+    "unscorable": "the result is bool, the test expects (bool, seq) (tuple where a bool is declared)"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq, the test expects (bool, seq) (bool where an int is declared)"
+   },
+   "spec": "t 1\ntask f(graph: seq<seq>, source: int, sink: int, parent: seq) returns (r: seq)\n  requires source >= 0 and source < len(graph)\n  requires sink >= 0 and sink < len(graph)\n  requires len(parent) == len(graph)\n  ensures len(r) == len(parent)\n  ensures r[source] == 18446744073709551615\n  ensures r[sink] != 18446744073709551615 and sink != source ==> sink < len(graph) and graph[sink][sink] > 0\n  ensures r[sink] != 18446744073709551615 and sink != source ==> (exists k in [0, len(graph)) . r[k] >= 0 and r[k] < len(graph) and graph[r[k]][k] > 0 and k != source)\n  ensures r[sink] == 18446744073709551615 or sink == source ==> (forall k in [0, len(parent)) . k == source ==> r[k] == 18446744073709551615)\n  ensures r[sink] == 18446744073709551615 or sink == source ==> (forall k in [0, len(parent)) . k != source ==> r[k] == parent[k])\n{\n}\n",
+   "again": 2
+  },
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq, the test expects (bool, seq) (bool where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(graph: seq<seq>, source: int, sink: int, parent: seq) returns (r: seq)\n  requires source >= 0\n  requires source < len(graph)\n  requires sink >= 0\n  requires sink < len(graph)\n  requires len(parent) == len(graph)\n  requires forall i in [0, len(graph)) . len(graph[i]) == len(graph)\n  ensures len(r) == len(parent) + 1\n  ensures r[0] == 0 or r[0] == 1\n  ensures r[0] == 1 ==> r[1 + sink] != -1 or sink == source\n  ensures r[0] == 1 ==> (forall v in [0, len(graph)) . r[1 + v] != -1 ==> (exists u in [0, len(graph)) . r[1 + v] == u and graph[u][v] > 0))\n  ensures r[0] == 0 ==> (forall v in [0, len(graph)) . v != source ==> r[1 + v] == -1)\n{\n}\n",
+   "again": 2
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is bool, the test expects (bool, seq) (tuple where a bool is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(graph: seq<seq>, source: int, sink: int, parent: seq) returns (r: bool)\n  requires len(parent) == len(graph)\n  requires source >= 0 and source < len(graph)\n  ensures r ==> sink >= 0 and sink < len(graph)\n  ensures r ==> parent[source] == -1\n  ensures r ==> parent[sink] != -1\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the answer is the returned value with the changed argument `parent`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 11,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,157 @@
+{
+ "fn": "optimal_search_tree",
+ "tests": [
+  "assert optimal_search_tree([1, 2, 3]) == 10",
+  "assert optimal_search_tree([]) == 0",
+  "assert optimal_search_tree([1]) == 1",
+  "assert optimal_search_tree([3, 1, 2]) == 10",
+  "assert optimal_search_tree([2, 2]) == 6",
+  "assert optimal_search_tree([-1, 5, 0, 4]) == 11"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'decreases', found 'end of input' [Stmt])",
+  "answer 2: does not parse (expected ')', found 'min_val' [Expr])",
+  "answer 3: not well formed (e[...] := writes e, not an array parameter named in modifies)",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: not well formed (call of unknown fun min3)",
+  "specification 1: it does not parse ('var' does not start an expression [Expr])",
+  "specification 2: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 3, body 1: specification changed: spec fun opt is defined twice",
+  "specification 3, body 2: specification changed: spec fun opt is defined twice",
+  "specification 3, body 3: does not parse"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'min_val' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (e[...] := writes e, not an array parameter named in modifies)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun min3)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "well formed",
+   "reason": "specification changed: spec fun opt is defined twice"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "well formed",
+   "reason": "specification changed: spec fun opt is defined twice"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 72
+   },
+   "spec": "t 1\ngate recursion\ntask f(freq: seq) returns (r: int)\n  ensures r == opt(freq, 0, len(freq) - 1)\n  decreases len(freq)\nspec fun opt(f: seq, i: int, j: int): int\n  decreases j - i + 1\n= if i > j then 0 else if i == j then f[i] else minroot(f, i, j, opt(f, i, j))\nspec fun minroot(f: seq, i: int, j: int, best: int): int\n  decreases 0\n= best\nspec fun sum(f: seq, lo: int, hi: int): int\n  decreases hi - lo + 1\n= if lo > hi then 0 else f[lo] + sum(f, lo + 1, hi)\nspec fun leftcost(f: seq, i: int, r: int): int\n  decreases 0\n= if r > i then opt(f, i, r - 1) else 0\nspec fun rightcost(f: seq, i: int, r: int, j: int): int\n  decreases 0\n= if r < j then opt(f, r + 1, j) else 0\nspec fun rootcost(f: seq, i: int, j: int, r: int): int\n  decreases 0\n= leftcost(f, i, r) + rightcost(f, i, r, j) + sum(f, i, j)\nspec fun min(f: seq, i: int, j: int, r: int, best: int): int\n  decreases 0\n= best\nspec fun opt(f: seq, i: int, j: int): int\n  decreases j - i + 1\n= if i > j then 0 else if i == j then f[i] else minover(f, i, j, i)\nspec fun minover(f: seq, i: int, j: int, r: int): int\n  decreases j - r + 1\n= if r > j then 0 else if r == j then rootcost(f, i, j, r) else if rootcost(f, i, j, r) < minover(f, i, j, r + 1) then rootcost(f, i, j, r) else minover(f, i, j, r + 1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 92,
+     "outside_requires": 0,
+     "unjudged_draws": 8,
+     "mutants_rejected": 972,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 235,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 3,
+      "outside_requires": 0,
+      "unjudged_draws": 57,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 41,
+      "mutants_accepted": 0,
+      "cross_rejected": 3,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 3,
+     "outside_requires": 0,
+     "unjudged_draws": 57,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 41,
+     "mutants_accepted": 0,
+     "cross_rejected": 3,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

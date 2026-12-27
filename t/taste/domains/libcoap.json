@@ -1,0 +1,50 @@
+{
+  "format": "dawnr-domain/1",
+  "project": "obgm/libcoap",
+  "revision": "dbe1ca054910a9ef36bbddadf13aca57d0868a6e",
+  "public_headers": ["include/coap3"],
+  "senders": [
+    {
+      "entry": "coap_base64_decode_buffer",
+      "input": "bufcoded",
+      "sender": "network",
+      "trusted": false,
+      "source": "src/coap_ws.c:343-352, its one call decodes the Sec-WebSocket-Key header value the peer sent"
+    },
+    {
+      "entry": "coap_pdu_parse_size",
+      "input": "data",
+      "sender": "network",
+      "trusted": false,
+      "source": "src/coap_net.c:2955-2961, its one call parses the header bytes read from the TCP stream; include/coap3/coap_pdu_internal.h:247-257"
+    }
+  ],
+  "assume": [
+    {
+      "function": "is_cache_key",
+      "line": "cache_ignore_count <= cache_ignore_options_len",
+      "why": "the header documents the options as the array of options to ignore and the count as the number of options, and the two are stored together, the count with the array it sizes",
+      "source": "include/coap3/coap_cache.h:116-128, src/coap_cache.c:64-72, src/coap_cache.c:121-122"
+    },
+    {
+      "function": "coap_pdu_parse_size",
+      "line": "(proto == COAP_PROTO_TCP || proto == COAP_PROTO_TLS) && data_len >= 1 && data_len >= coap_pdu_parse_header_size(proto, data)",
+      "why": "the header says length must be at least coap_pdu_parse_header_size(proto, data), which reads the first byte of data, and the function asserts a TCP or TLS protocol",
+      "source": "include/coap3/coap_pdu_internal.h:236-257, src/coap_pdu.c:1131-1141"
+    },
+    {
+      "function": "coap_base64_encode_buffer",
+      "line": "encoded_len >= (string_len + 2) / 3 * 4 + 1",
+      "why": "the function is static, it refuses a shorter buffer with assert(0), and each of its three calls passes a buffer that holds the encoding of the 16-byte key or the SHA-1 digest",
+      "source": "src/coap_ws.c:50-59, src/coap_ws.c:386-408, src/coap_ws.c:852-862"
+    },
+    {
+      "function": "coap_base64_decode_buffer",
+      "line": "len_len == 1",
+      "why": "its one call passes the address of one size_t to receive the decoded length",
+      "source": "src/coap_ws.c:343-352"
+    }
+  ],
+  "intended": [],
+  "note": "written 2026-12-17, after the scan rows' outcomes were known"
+}

@@ -1,0 +1,111 @@
+{
+ "fn": "find_eulerian_path",
+ "tests": [
+  "assert find_eulerian_path(0, []) == None",
+  "assert find_eulerian_path(5, [(0, 0), (1, 2), (3, 4)]) == None",
+  "assert find_eulerian_path(10, [(2, 5), (7, 7), (1, 2), (0, 0)]) == None",
+  "assert find_eulerian_path(7, [(1, 2)]) == [1, 2]",
+  "assert find_eulerian_path(12, [(0, 0), (1, 2), (3, 4)]) == None",
+  "assert find_eulerian_path(7, [(0, 0), (1, 2), (3, 4)]) == None"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'kw', found 'Option' [Type])",
+  "answer 2: does not parse (expected 'kw', found 'Option' [Type])",
+  "answer 3: does not parse (expected 'in', found ',' [Expr])",
+  "answer 4: does not parse (expected 'kw', found 'Option' [Type])",
+  "answer 5: does not parse (expected 'kw', found 'Option' [Type])",
+  "specification 1: it does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 2: `r == Nothing or r == Some(path) and len(path) > 0 and path[0] >= 0 and path[0] < node_count; r == Nothing ==> not_eulerian(node_count, edge_list); r != Nothing ==> is_eulerian_path(node_count, edge_list, path)` is false at your function's own answer `find_eulerian_path(0, []) == None`",
+  "specification 3: `r == Nothing or r == Some(path) and len(path) > 0 and path[0] >= 0 and path[0] < node_count and path[len(path) - 1] >= 0 and path[len(path) - 1] < node_count; r == Some(path) ==> (forall i in [0, len(path) - 1) . (path[i], path[i + 1]) in edge_list)` cannot be judged on your examples (AttributeError: 'tuple' object has no attribute 'items')"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'kw', found 'Option' [Type])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'kw', found 'Option' [Type])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'in', found ',' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'kw', found 'Option' [Type])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'kw', found 'Option' [Type])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == Nothing or r == Some(path) and len(path) > 0 and path[0] >= 0 and path[0] < node_count; r == Nothing ==> not_eulerian(node_count, edge_list); r != Nothing ==> is_eulerian_path(node_count, edge_list, path)` is false at your function's own answer `find_eulerian_path(0, []) == None`",
+   "at": "find_eulerian_path(0, []) == None",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 9
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == Nothing or r == Some(path) and len(path) > 0 and path[0] >= 0 and path[0] < node_count and path[len(path) - 1] >= 0 and path[len(path) - 1] < node_count; r == Some(path) ==> (forall i in [0, len(path) - 1) . (path[i], path[i + 1]) in edge_list)` cannot be judged on your examples (AttributeError: 'tuple' object has no attribute 'items')",
+   "scores": {
+    "unscorable": "AttributeError: 'tuple' object has no attribute 'items'"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 9
+   },
+   "spec": "datatype Option = Nothing | Some(v: seq)\nt 1\ntask f(node_count: int, edge_list: seq<seq>) returns (r: Option)\n  requires node_count >= 0\n  requires forall i in [0, len(edge_list)) . len(edge_list[i]) == 2\n  requires forall i in [0, len(edge_list)) . forall j in [0, 2) . 0 <= edge_list[i][j] and edge_list[i][j] < node_count\n  ensures r == Nothing or r == Some(path) and len(path) > 0 and path[0] >= 0 and path[0] < node_count\n  ensures r == Nothing ==> not_eulerian(node_count, edge_list)\n  ensures r != Nothing ==> is_eulerian_path(node_count, edge_list, path)\nspec fun not_eulerian(node_count: int, edge_list: seq<seq>): bool\n  decreases node_count\n= node_count == 0 or node_count > 0 and (len(edge_list) == 0 or not_eulerian(node_count - 1, edge_list))\nspec fun is_eulerian_path(node_count: int, edge_list: seq<seq>, path: seq): bool\n  decreases len(path)\n= len(path) == 0 or len(path) > 0 and path[0] >= 0 and path[0] < node_count and is_eulerian_path(node_count, edge_list, path[1..len(path)])\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "AttributeError: 'tuple' object has no attribute 'items'"
+   },
+   "spec": "datatype Option = Nothing | Some(v: seq)\nt 1\ntask f(node_count: int, edge_list: seq) returns (r: Option)\n  requires node_count >= 0\n  requires forall i in [0, len(edge_list)) . edge_list[i].0 >= 0 and edge_list[i].0 < node_count and edge_list[i].1 >= 0 and edge_list[i].1 < node_count\n  ensures r == Nothing or r == Some(path) and len(path) > 0 and path[0] >= 0 and path[0] < node_count and path[len(path) - 1] >= 0 and path[len(path) - 1] < node_count\n  ensures r == Some(path) ==> (forall i in [0, len(path) - 1) . (path[i], path[i + 1]) in edge_list)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

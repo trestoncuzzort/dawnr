@@ -127,20 +127,18 @@ quietly.
 
 ## The License
 
-This is **not** free software and not open source, and calling it either would be
-untrue. It is offered under a Research Use License: you may read it, run it,
-change it and pass it on **for research and education only**, and explicitly not
-as part of a product or a service, and not in production, without written
-permission first. The full terms are in the `LICENSE` file beside this one. Read
-it before you build anything on this. `NOTICE` beside it says who to ask if you
-want to do more than research and education.
+This is free and open-source software under the MIT License: you may use it,
+copy it, change it, pass it on and sell it, as long as the copyright notice and
+the licence text go with it. It comes with no warranty. The full terms are in
+the `LICENSE` file beside this one. `NOTICE` beside it names the code taken from
+other projects, which keeps its own licence.
 
 ## What is in this folder
 
 - `START-HERE.md`: this file.
 - `home.py` and the Python files beside it: the program.
 - `included-model/`: the model that came with this copy.
-- `LICENSE` and `NOTICE`: the terms in full, and who to ask for anything wider.
+- `LICENSE` and `NOTICE`: the terms in full, and the credits for code from other projects.
 - `MANIFEST.txt`: a sha256 and a byte count for every other file here, so a
   download that arrived damaged can be told from one that did not.
 

@@ -1,0 +1,669 @@
+{
+ "fn": "fast_power",
+ "tests": [
+  "assert fast_power(2, 2, 2) == 0",
+  "assert fast_power(1, 1, 1) == 0",
+  "assert fast_power(5, 5, 5) == 0",
+  "assert fast_power(10, 10, 10) == 0",
+  "assert fast_power(3, 3, 3) == 0",
+  "assert fast_power(7, 7, 7) == 0"
+ ],
+ "refused": [
+  "answer 1: not well formed (task decreases without a self-call)",
+  "answer 2: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 4: does not parse (expected 'else', found 'mod' [Expr])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: `r >= 0; r < modulus; r == fp_mod(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: `r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+  "specification 1, body 1: not well formed",
+  "specification 1, body 2: not well formed",
+  "specification 1, body 3: not well formed",
+  "answer 1, asked again: `r >= 0; r < modulus; r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+  "answer 2, asked again: `r == mod_pow(base, power, modulus); 0 <= r and r < modulus` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+  "answer 4, asked again: `r >= 0; r < modulus; r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+  "answer 5, asked again: `r >= 0; r < modulus; r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+  "specification 1, body 1, asked again: no prover proved it",
+  "specification 1, body 2, asked again: no prover proved it",
+  "specification 1, body 3, asked again: no prover proved it",
+  "specification 3, asked again: `r == fast_power_mod(base, power, modulus); 0 <= r and r < modulus` is false at your function's own answer `fast_power(2, 0, 1) == 1`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'else', found 'mod' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < modulus; r == fp_mod(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+   "at": "fast_power(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+   "at": "fast_power(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < modulus; r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+   "at": "fast_power(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "specification check",
+   "reason": "`r == mod_pow(base, power, modulus); 0 <= r and r < modulus` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+   "at": "fast_power(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < modulus; r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+   "at": "fast_power(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < modulus; r == fp(base, power, modulus)` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+   "at": "fast_power(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "timeout / timeout",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "specification check",
+   "reason": "`r == fast_power_mod(base, power, modulus); 0 <= r and r < modulus` is false at your function's own answer `fast_power(2, 0, 1) == 1`",
+   "at": "fast_power(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 54
+   },
+   "spec": "t 1\ngate loops\ntask f(base: int, power: int, modulus: int) returns (r: int)\n  requires base >= 1\n  requires power >= 0\n  requires modulus >= 1\n  ensures r == fp(base, power, modulus)\n  decreases base + power + modulus\nspec fun fp(b: int, p: int, m: int): int\n  decreases p\n= if p == 0 then 1 else if p % 2 == 1 then fp(b, p - 1, m) * b % m else fp(b * b % m, p / 2, m)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 70,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 637,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 153,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 28,
+     "domain_admitted": 0,
+     "reference_ran": 72,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 59,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 628,
+      "mutants_accepted": 0,
+      "cross_rejected": 154,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 628,
+     "mutants_accepted": 0,
+     "cross_rejected": 154,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 54
+   },
+   "spec": "t 1\ngate recursion\ntask f(base: int, power: int, modulus: int) returns (r: int)\n  requires base >= 1\n  requires power >= 0\n  requires modulus >= 1\n  ensures r == fp(base, power, modulus)\n  decreases power\nspec fun fp(b: int, p: int, m: int): int\n  decreases p\n= if p == 0 then 1 % m else if p % 2 == 1 then fp(b, p - 1, m) * b % m else fp(b * b % m, p / 2, m)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 54
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(base: int, power: int, modulus: int) returns (r: int)\n  requires base >= 1\n  requires power >= 0\n  requires modulus >= 1\n  ensures r == fast_power_mod(base, power, modulus)\n  ensures 0 <= r and r < modulus\nspec fun fast_power_mod(base: int, power: int, modulus: int): int\n  decreases power\n= if power <= 0 then 1 else if power % 2 == 1 then fast_power_mod(base, power - 1, modulus) * base % modulus else fast_power_mod(base * base, power / 2, modulus) % modulus\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 1, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 4, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 8,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, body 1",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, body 3",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

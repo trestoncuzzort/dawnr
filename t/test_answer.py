@@ -186,11 +186,11 @@ def test_save_python_writes_the_checked_function_and_nothing_when_there_is_none(
 
 
 def test_a_refusal_names_the_rule_the_answer_broke_or_what_the_parser_found():
-    not_wf = task("r == 2 * n").replace("task double(n: int) returns (r: int)\n", "task double(n: int) returns (r: int)\n  decreases n\n")
+    not_wf = task("r == 2 * n").replace("r := 2 * n;", "r := 2 * m;")
     no_parse = "```t\nt 1\ntask double(n: int) returns (r: int)\n  ensures r == 2 * n\n{\n  r := 2 ** n;\n}\n```"
     r = answer.answer(ENTRY, student(not_wf, no_parse), python(), answers=2, prover=prover(lambda t: dict(ALL)))
     assert r["shown"] is None
-    assert r["refused"][0].startswith("answer 1: not well formed (task decreases without a self-call")
+    assert r["refused"][0].startswith("answer 1: not well formed (unbound var m")
     assert r["refused"][1].startswith("answer 2: does not parse (") and len(r["refused"][1]) < 160
 
 
@@ -302,3 +302,35 @@ def test_an_answer_fewer_than_seven_prove_still_sends_the_next_and_the_better_on
     r = answer.answer(ENTRY, student(RIGHT, twin), python(), answers=2, prover=cells)
     assert len(sent) == 2 and r["shown"]["answer"] == 2 and r["shown"]["proved by"] == 7
 
+
+FIB = ("```t\nt 1\ngate recursion\ntask fib(n: int) returns (r: int)\n  requires n >= 0\n  ensures r == f(n)\n%s"
+       "spec fun f(n: int): int\n  decreases n\n= if n <= 1 then 1 else f(n - 1) + f(n - 2)\n{\n%s}\n```")
+TWICE = ("  if n <= 1 {\n    r := 1;\n  } else {\n    var a: int := fib(n - 1);\n    var b: int := fib(n - 2);\n"
+         "    r := a + b;\n  }\n")
+
+
+@pytest.mark.parametrize("decreases, body", [("", "  r := f(n);\n"), ("  decreases n\n", TWICE)],
+                         ids=["calls the spec function", "calls itself twice"])
+def test_a_right_program_that_repeats_its_calls_passes_its_examples(decreases, body):
+    """108 refusals of three recorded runs were `fails a test (...: budget)`, at a Fibonacci number from the 18th on."""
+    import certificate
+    import proof_repair
+    import prove
+    import spec_first
+    entry = answer.entry_of("The n-th Fibonacci number.", ["assert fib(25) == 121393", "assert fib(3) == 3"])
+    reply = FIB % (decreases, body)
+    kept, refused = answer.candidates([reply, reply.replace("then 1 else", "then 2 else").replace("r := 1;", "r := 2;")], entry)
+    assert [k["n"] for k in kept] == [1] and "it returns 242786" in refused[0]
+    assert proof_repair.cheap(reply, entry, None)[1] == "ok" and prove.failing(kept[0]["task"], entry) == []
+    assert spec_first.accept(reply, dict(kept[0]["task"], body=[]), entry)[0] is not None
+
+
+@pytest.mark.parametrize("body, said", [
+    ("  r := 0;\n  while r < 121393\n    decreases 121393 - r\n  {\n    r := r + 1;\n  }\n", "it ran out of steps before it answered"),
+    ("  r := n / (n - 25);\n", "it has no value there"),
+    ("  r := n;\n", "it returns 25")], ids=["budget", "undefined", "wrong"])
+def test_a_refusal_at_an_example_says_what_happened_there(body, said):
+    """Only the last of the three gave a wrong answer. The first may be a right program."""
+    entry = answer.entry_of("The n-th Fibonacci number.", ["assert fib(25) == 121393"])
+    (line,) = answer.candidates([FIB % ("", body)], entry)[1]
+    assert line == f"answer 1: fails a test (`assert fib(25) == 121393`: {said})"

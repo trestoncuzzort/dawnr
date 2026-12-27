@@ -1,0 +1,491 @@
+{
+ "fn": "is_power_of_two",
+ "tests": [
+  "assert is_power_of_two(2) == True",
+  "assert is_power_of_two(0) == True",
+  "assert is_power_of_two(1) == True",
+  "assert is_power_of_two(5) == False",
+  "assert is_power_of_two(10) == False",
+  "assert is_power_of_two(3) == False"
+ ],
+ "refused": [
+  "answer 1: does not parse ('exists' does not start an expression [Expr])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: does not parse (unexpected character '^' [Id])",
+  "answer 4: does not parse ('exists' does not start an expression [Expr])",
+  "answer 5: no prover proved it",
+  "specification 1: it does not parse (unexpected character '^' [Id])",
+  "specification 2: it does not parse ('=>' does not start an expression [Expr])",
+  "specification 3: it does not parse ('exists' does not start an expression [Expr])",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: does not parse (unexpected character '!' [Id])",
+  "answer 2, asked again 2 times: does not parse ('exists' does not start an expression [Expr])",
+  "answer 3, asked again: not well formed (call of unknown fun is_power_of_two)",
+  "answer 3, asked again 2 times: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4, asked again: does not parse ('exists' does not start an expression [Expr])",
+  "answer 4, asked again 2 times: `r == (number == 0 or number == 1 or number >= 2 and (exists k in [1, number) . 2 * k == number))` is false at your function's own answer `is_power_of_two(6) == False`",
+  "specification 1, asked again: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 2, asked again: it does not parse ('==>' does not start an expression [Expr])",
+  "specification 2, asked again 2 times: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 3, asked again: `r == is_pow2(number)` is false at your function's own answer `is_power_of_two(2) == True`",
+  "specification 1, asked again 2 times, body 1: no prover proved it",
+  "specification 1, asked again 2 times, body 2: no prover proved it",
+  "specification 1, asked again 2 times, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "timeout / unproved",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_power_of_two)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r == (number == 0 or number == 1 or number >= 2 and (exists k in [1, number) . 2 * k == number))` is false at your function's own answer `is_power_of_two(6) == False`",
+   "at": "is_power_of_two(6) == False",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      10
+     ],
+     "expected": false
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     6
+    ],
+    "reference_said": false,
+    "agreed_before": 7
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('==>' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r == is_pow2(number)` is false at your function's own answer `is_power_of_two(2) == True`",
+   "at": "is_power_of_two(2) == True",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.5,
+    "tests": 6,
+    "mutants": 6
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "unproved / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "unproved / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "unproved / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(number: int) returns (r: bool)\n  requires number >= 0\n  ensures r == (number == 0 or number == 1 or (exists k in [0, 32) . number == pow2(k)))\nspec fun pow2(k: int): int\n  decreases k\n= if k == 0 then 1 else 2 * pow2(k - 1)\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 100,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 149,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 60,
+      "mutants_accepted": 0,
+      "cross_rejected": 59,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 60,
+     "mutants_accepted": 0,
+     "cross_rejected": 59,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.5,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: bool)\n  requires number >= 0\n  ensures r == is_pow2(number)\nspec fun is_pow2(n: int): bool\n  decreases n\n= n <= 1 or n >= 2 and (forall k in [1, n) . n != 2 * k)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 100,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 149,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 60,
+      "mutants_accepted": 0,
+      "cross_rejected": 59,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 60,
+     "mutants_accepted": 0,
+     "cross_rejected": 59,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 4, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       10
+      ],
+      "expected": false
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      6
+     ],
+     "reference_said": false,
+     "agreed_before": 7
+    }
+   },
+   "again": 2
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 12,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,177 @@
+{
+ "fn": "mex_using_set",
+ "tests": [
+  "assert mex_using_set([1, 2, 3]) == 0",
+  "assert mex_using_set([]) == 0",
+  "assert mex_using_set([1]) == 0",
+  "assert mex_using_set([3, 1, 2]) == 0",
+  "assert mex_using_set([2, 2]) == 0",
+  "assert mex_using_set([-1, 5, 0, 4]) == 1"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '!' [Id])",
+  "answer 2: does not parse ('exists' does not start an expression [Expr])",
+  "answer 3: fails a test (`assert mex_using_set([1, 2, 3]) == 0`: budget)",
+  "answer 4: does not parse ('exists' does not start an expression [Expr])",
+  "answer 5: not well formed (bound var i shadows a name in scope)",
+  "specification 2: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 3: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 1, body 1: it does not answer as your function does (`mex_using_set(*[[1, 0]]) == 1` is the t program's answer, not yours)",
+  "specification 1, body 2: specification changed: a requires was changed, added or removed",
+  "specification 1, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert mex_using_set([1, 2, 3]) == 0`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (bound var i shadows a name in scope)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`mex_using_set(*[[1, 0]]) == 1` is the t program's answer, not yours)",
+   "inputs": 283,
+   "first": "assert mex_using_set(*[[1, 0]]) == 1",
+   "seeding": {
+    "attempted": 239,
+    "already drawn": 39,
+    "added": 200,
+    "mined literals": 14,
+    "probed literals": 14,
+    "skipped literals": {},
+    "skipped inputs": {}
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "well formed",
+   "reason": "specification changed: a requires was changed, added or removed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / timeout",
+    "framac": "timeout / refuted",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / refuted",
+    "fstar": "timeout / refuted"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 53
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: int)\n  ensures r >= 0\n  ensures forall i in [0, r) . exists j in [0, len(arr)) . arr[j] == i\n  ensures not (exists j in [0, len(arr)) . arr[j] == r)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 874,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 141,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 585,
+      "mutants_accepted": 0,
+      "cross_rejected": 152,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 585,
+     "mutants_accepted": 0,
+     "cross_rejected": 152,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

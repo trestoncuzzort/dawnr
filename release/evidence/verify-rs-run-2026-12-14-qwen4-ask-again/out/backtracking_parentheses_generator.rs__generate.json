@@ -1,0 +1,164 @@
+{
+ "fn": "generate",
+ "tests": [
+  "assert generate('ab', 2, 2, 2, ['b', 'a']) == ['b', 'a']",
+  "assert generate('', 0, 0, 0, []) == ['']",
+  "assert generate('na\u00efve', 2, 2, 2, ['na\u00efve', 'na\u00efve']) == ['na\u00efve', 'na\u00efve']",
+  "assert generate('a', 1, 1, 1, ['a']) == ['a']",
+  "assert generate('hello', 5, 5, 5, ['hello', 'world', 'hi']) == ['hello', 'world', 'hi']",
+  "assert generate('a1b2', 10, 10, 10, []) == []"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)",
+  "answer 2: not well formed (v0 has int only)",
+  "answer 3: fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)",
+  "answer 4: fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)",
+  "answer 5: fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1: `r == result` cannot be judged on your examples (the result is seq: list where an int is declared)",
+  "specification 3: `` cannot be judged on your examples (the result is seq: list where an int is declared)",
+  "answer 2, asked again: not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+  "answer 2, asked again 2 times: the same task came back",
+  "specification 2, asked again: it does not parse (expected ')', found 'ensures' [Expr])",
+  "specification 2, asked again 2 times: it does not parse (expected ')', found 'ensures' [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (v0 has int only)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert generate('', 0, 0, 0, []) == ['']`: type)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == result` cannot be judged on your examples (the result is seq: list where an int is declared)",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`` cannot be judged on your examples (the result is seq: list where an int is declared)",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['seq', {'seq': 'seq'}]); write real(x) to convert)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'ensures' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'ensures' [Expr])",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(current: seq, open_count: int, close_count: int, n: int, result: seq) returns (r: seq)\n  requires n >= 0\n  requires open_count >= 0\n  requires close_count >= 0\n  requires open_count <= n\n  requires close_count <= n\n  requires close_count <= open_count\n  requires len(current) == open_count + close_count\n  requires forall i in [0, len(current)) . current[i] == 40 or current[i] == 41\n  requires forall i in [0, len(current)) . i < open_count ==> current[i] == 40\n  requires forall i in [0, len(current)) . i >= open_count ==> current[i] == 41\n  ensures r == result\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq: list where an int is declared"
+   },
+   "spec": "t 1\ntask f(current: seq, open_count: int, close_count: int, n: int, result: seq) returns (r: seq)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed argument `result` is returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 4,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

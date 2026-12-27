@@ -1,0 +1,151 @@
+{
+ "fn": "int_to_roman",
+ "tests": [
+  "assert int_to_roman(2) == 'II'",
+  "assert int_to_roman(1) == 'I'",
+  "assert int_to_roman(5) == 'V'",
+  "assert int_to_roman(10) == 'X'",
+  "assert int_to_roman(3) == 'III'",
+  "assert int_to_roman(7) == 'VII'"
+ ],
+ "refused": [
+  "answer 1: not well formed (self-recursive body without a task decreases)",
+  "answer 2: not well formed (self-recursive body without a task decreases)",
+  "answer 3: not well formed (self-recursive body without a task decreases)",
+  "answer 4: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 5: no prover proved it",
+  "specification 1: it does not parse (a char literal holds exactly one code point, found 2 [Strings as sequences of code points )",
+  "specification 2: it does not parse ('/' does not start an expression [Expr])",
+  "specification 3: it does not parse (a char literal holds exactly one code point, found 2 [Strings as sequences of code points )"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (a char literal holds exactly one code point, found 2 [Strings as sequences of code points )"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('/' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (a char literal holds exactly one code point, found 2 [Strings as sequences of code points )"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 520,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 441,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 441,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": true
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

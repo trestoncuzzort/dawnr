@@ -1,0 +1,169 @@
+{
+ "fn": "hamming_distance_str",
+ "tests": [
+  "assert hamming_distance_str('1101', '1111') == 1",
+  "assert hamming_distance_str('1111', '1111') == 0",
+  "assert hamming_distance_str('0000', '1111') == 4",
+  "assert hamming_distance_str('alpha', 'alphb') == 1",
+  "assert hamming_distance_str('abcd', 'abcd') == 0",
+  "assert hamming_distance_str('dcba', 'abcd') == 4",
+  "assert hamming_distance_str('na\u00efve', 'na\u00efve') == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ']', found ')' [Expr])",
+  "answer 2: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 4: not well formed (count wants (seq, seq))",
+  "answer 5: not well formed (unbound var i)",
+  "answer 3: no prover proved it",
+  "specification 1: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 2: it does not parse (expected 'id', found '(' [Expr])",
+  "specification 3: `r == len(a) ==> (forall i in [0, len(a)) . a[i] == b[i]); r == (forall i in [0, len(a)) . a[i] == b[i] ==> 0); r == sum([if a[i] != b[i] then 1 else 0 for i in [0, len(a))])` is false at your function's own answer `hamming_distance_str('1101', '1111') == 1`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (count wants (seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var i)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found '(' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == len(a) ==> (forall i in [0, len(a)) . a[i] == b[i]); r == (forall i in [0, len(a)) . a[i] == b[i] ==> 0); r == sum([if a[i] != b[i] then 1 else 0 for i in [0, len(a))])` is false at your function's own answer `hamming_distance_str('1101', '1111') == 1`",
+   "at": "hamming_distance_str('1101', '1111') == 1",
+   "scores": {
+    "correctness": 0.42857142857142855,
+    "completeness": 1.0,
+    "tests": 7,
+    "mutants": 63
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.42857142857142855,
+    "completeness": 1.0,
+    "tests": 7,
+    "mutants": 63
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(a: seq, b: seq) returns (r: int)\n  requires len(a) == len(b)\n  ensures r == len(a) ==> (forall i in [0, len(a)) . a[i] == b[i])\n  ensures r == (forall i in [0, len(a)) . a[i] == b[i] ==> 0)\n  ensures r == sum([if a[i] != b[i] then 1 else 0 for i in [0, len(a))])\nspec fun sum(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else s[0] + sum(s[1..len(s)])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`hamming_distance_str('1101', '1111') == 1`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 7,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 7,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 11,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 96,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 18,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 89,
+     "domain_admitted": 0,
+     "reference_ran": 11,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 5,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 59,
+      "mutants_accepted": 0,
+      "cross_rejected": 9,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 5,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 59,
+     "mutants_accepted": 0,
+     "cross_rejected": 9,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

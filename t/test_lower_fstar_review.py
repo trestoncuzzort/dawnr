@@ -1,10 +1,11 @@
-import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from verifiers.fstar import FSTAR  # the adapter's own search: a release under ~/.local is not on PATH
 
 # Eight findings of the GPT-6 Astra review of 2026-10-13 on the F* lowering, each reproduced before its fix: dead and overwritten partial values keep their definedness obligations (an env that records what the generated text reads unconditionally), a pair projection keeps the discarded component's obligations, an ensures-level certificate must concern an evaluated subexpression, a chain's aliases are frozen before the loop that rebinds them, the source loop measure is asserted non-negative under the guard, a quantifier's compound index gets a ranged domain fact, real actuals use the real renderer, a parameterless method takes unit.
 
@@ -91,7 +92,7 @@ def test_chain_preserves_saved_sequence_value():
     assert not src.rstrip().endswith('\n  s'), 'Returned the rebound state instead of its saved value:\n' + src
 
 
-@pytest.mark.skipif(shutil.which("fstar.exe") is None, reason="fstar.exe is not installed")
+@pytest.mark.skipif(FSTAR is None, reason="fstar.exe is not installed")
 def test_negative_source_decreases_is_not_verified():
     import subprocess
     import tempfile
@@ -115,7 +116,7 @@ def test_negative_source_decreases_is_not_verified():
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / 'Metric.fst'
         path.write_text('module Metric\nmodule Seq = FStar.Seq\n' + src)
-        result = subprocess.run(['fstar.exe', '--z3rlimit', '50', str(path)], capture_output=True, text=True, timeout=60)
+        result = subprocess.run([FSTAR, '--z3rlimit', '50', str(path)], capture_output=True, text=True, timeout=60)
         assert result.returncode != 0, 'Kernel accepted a loop whose source measure is negative under its guard'
 
 

@@ -91,7 +91,10 @@ def check_url(url: str, allow_private: bool) -> tuple[str, str]:
         raise FetchRefused("the URL has no host")
     if parts.username or parts.password:
         raise FetchRefused("URLs carrying credentials are not fetched")
-    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError as e:                                     # http://host:99999/
+        raise FetchRefused(f"the URL's port is not one: {e}") from None
     try:
         infos = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError) as e:
@@ -101,10 +104,30 @@ def check_url(url: str, allow_private: bool) -> tuple[str, str]:
     if not allow_private:
         for info in infos:
             addr = ipaddress.ip_address(info[4][0].split("%", 1)[0])
-            if (addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
-                    or addr.is_reserved or addr.is_unspecified):
+            if not_public(addr):
                 raise FetchRefused(f"{parts.hostname} is a private or local address ({addr}); not fetched")
     return url, infos[0][4][0]
+
+
+NAT64 = ipaddress.ip_network("64:ff9b::/96")      # RFC 6052's well-known prefix: the last 32 bits are an IPv4 address
+
+
+def not_public(addr) -> bool:
+    """True for an address a fetch must not reach. is_global follows IANA's special-purpose registries; the shared
+    address space 100.64.0.0/10 (carrier-grade NAT, RFC 6598) is neither private nor global there, so a check of
+    is_private alone let it through, and Alibaba Cloud serves instance metadata at 100.100.100.200. Python before
+    3.13 has some of the registries' ranges wrong, so the older checks stay too. An IPv6 address that carries an
+    IPv4 one is judged by that address: a mapped or NAT64 one by it alone (the NAT64 prefix "MUST NOT be used to
+    represent non-global IPv4 addresses", RFC 6052; Python puts both prefixes inside ::/8 and calls them reserved,
+    which would refuse every IPv4 site on an IPv6-only network), a 6to4 one by it as well."""
+    if addr.version == 6:
+        inner = addr.ipv4_mapped or (ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF) if addr in NAT64 else None)
+        if inner is not None:
+            return not_public(inner)
+        if addr.is_site_local or (addr.sixtofour is not None and not_public(addr.sixtofour)):
+            return True
+    return (not addr.is_global or addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
+            or addr.is_reserved or addr.is_unspecified)
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
@@ -165,15 +188,24 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
 
 
+def _pin(req) -> str | None:
+    """The address to dial for `req`, or None to let http.client resolve its host. Through a proxy (urllib's
+    ProxyHandler, which reads <protocol>_proxy from the environment and honours no_proxy), the connection's host
+    is the proxy, and the target's name is the proxy's to resolve: a pinned target address dialled on the proxy's
+    port reached neither. check_url has still refused a target that resolves here to an address not public."""
+    if req.has_proxy() or getattr(req, "_tunnel_host", None):
+        return None
+    return getattr(req, "pinned_address", None)
+
+
 class _PinnedHTTPHandler(urllib.request.HTTPHandler):
     def http_open(self, req):
-        return self.do_open(_PinnedHTTPConnection, req, pinned_address=getattr(req, "pinned_address", None))
+        return self.do_open(_PinnedHTTPConnection, req, pinned_address=_pin(req))
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req):
-        return self.do_open(_PinnedHTTPSConnection, req, context=self._context,
-                            pinned_address=getattr(req, "pinned_address", None))
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context, pinned_address=_pin(req))
 
 
 class _Text(HTMLParser):
@@ -298,8 +330,10 @@ class SearxngBackend:
         page = fetch(url, self.cfg, allow_private=True, accept="application/json")
         try:
             data = json.loads(page["text"])
-        except ValueError:
-            raise FetchRefused("the search backend did not answer JSON (is format=json enabled?)") from None
+        except (ValueError, RecursionError):
+            data = None
+        if not isinstance(data, dict):
+            raise FetchRefused("the search backend did not answer JSON (is format=json enabled?)")
         return [{"title": str(r.get("title", "")), "url": str(r.get("url", "")), "snippet": str(r.get("content", ""))}
                 for r in (data.get("results") or [])[:n] if isinstance(r, dict)]
 
@@ -321,7 +355,7 @@ class CommandBackend:
             raise FetchRefused(f"the search command exited {p.returncode}: {p.stderr.strip()[:200]}")
         try:
             rows = json.loads(p.stdout)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise FetchRefused("the search command did not print a JSON list") from None
         return [{"title": str(r.get("title", "")), "url": str(r.get("url", "")), "snippet": str(r.get("snippet", ""))}
                 for r in (rows if isinstance(rows, list) else [])[:n] if isinstance(r, dict)]

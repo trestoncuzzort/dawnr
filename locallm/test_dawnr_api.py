@@ -439,6 +439,63 @@ class HttpEndpoints(unittest.TestCase):
         finally:
             srv.close()
 
+    def test_a_request_the_handler_must_refuse_gets_an_answer(self):
+        # each of these ended in a dropped connection with no reply, and a negative Content-Length was read to
+        # the end of the stream, past the size cap (the locallm review of 2026-12-16, finding H-7)
+        def post(srv, body: bytes, length: str | None = None):
+            conn = srv.connect()
+            conn.putrequest("POST", "/v1/chat/completions")
+            conn.putheader("Content-Type", "application/json")
+            conn.putheader("Content-Length", str(len(body)) if length is None else length)
+            conn.endheaders()
+            conn.send(body)
+            r = conn.getresponse()
+            return r.status, json.loads(r.read())["error"]["message"]
+
+        srv = ApiServer([], max_request_bytes=100)
+        try:
+            big = json.dumps({"messages": [{"role": "user", "content": "x" * 500}]}).encode()
+            for length in ("-1", "+5", "1_0", "0x10"):          # int() takes the first three
+                status, message = post(srv, big, length)
+                self.assertEqual(status, 400, length)
+                self.assertIn("Content-Length", message, length)
+        finally:
+            srv.close()
+        srv = ApiServer([])
+        try:
+            self.assertEqual(post(srv, b"[]"), (400, "the request body must be a JSON object"))
+            status, message = post(srv, b"[" * 100_000)
+            self.assertEqual(status, 400)
+            self.assertIn("nested", message)
+        finally:
+            srv.close()
+
+    def test_a_key_with_characters_outside_ascii_works_and_a_wrong_one_is_refused(self):
+        # secrets.compare_digest on str raises TypeError for any non-ASCII character: the right key could not
+        # log in, and a non-ASCII header dropped the connection
+        srv = ApiServer([], api_key="clé-ключ")
+        try:
+            def status(auth: bytes) -> int:
+                conn = srv.connect()
+                conn.request("GET", "/v1/models", headers={"Authorization": auth})
+                r = conn.getresponse()
+                r.read()
+                return r.status
+            self.assertEqual(status("Bearer clé-ключ".encode("utf-8")), 200)
+            self.assertEqual(status("Bearer clé-ключи".encode("utf-8")), 401)
+            self.assertEqual(status(b"Bearer cl\xe9"), 401)
+        finally:
+            srv.close()
+        srv = ApiServer([], api_key="secret")
+        try:
+            conn = srv.connect()
+            conn.request("GET", "/v1/models", headers={"Authorization": "Bearer sécret".encode("utf-8")})
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual(r.status, 401)
+        finally:
+            srv.close()
+
     def test_n_greater_than_one_refused_clearly(self):
         srv = ApiServer([])
         try:

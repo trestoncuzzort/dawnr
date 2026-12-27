@@ -1,0 +1,237 @@
+{
+ "fn": "nth_fibonacci_number_modulo_m",
+ "tests": [
+  "assert nth_fibonacci_number_modulo_m(5, 10) == 5",
+  "assert nth_fibonacci_number_modulo_m(10, 7) == 6",
+  "assert nth_fibonacci_number_modulo_m(20, 100) == 65",
+  "assert nth_fibonacci_number_modulo_m(1, 5) == 1",
+  "assert nth_fibonacci_number_modulo_m(0, 15) == 0",
+  "assert nth_fibonacci_number_modulo_m(50, 1000) == 25",
+  "assert nth_fibonacci_number_modulo_m(100, 37) == 7",
+  "assert nth_fibonacci_number_modulo_m(15, 2) == 0",
+  "assert nth_fibonacci_number_modulo_m(8, 1000000) == 21",
+  "assert nth_fibonacci_number_modulo_m(1000, 997) == 996",
+  "assert nth_fibonacci_number_modulo_m(200, 123) == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: not well formed (call of unknown fun fib_add)",
+  "answer 2: `r >= 0; r < m; r == fib_mod(n, m)`: some supplied examples could not be checked",
+  "answer 3: `r >= 0; r < m; r == fib_mod(n, m)` is false at your function's own answer `nth_fibonacci_number_modulo_m(36, 195) == 177`",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: it does not parse (expected '{', found 'fm' [Stmt])",
+  "specification 3: `r >= 0; r < m; nth_fibonacci_mod(n) == r + m * (nth_fibonacci_mod(n) - r) / m; nth_fibonacci_mod(n) >= 0; nth_fibonacci_mod(n) < m; (nth_fibonacci_mod(n) - r) % m == 0` is false at your function's own answer `nth_fibonacci_number_modulo_m(5, 10) == 5`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun fib_add)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < m; r == fib_mod(n, m)`: some supplied examples could not be checked",
+   "passes": false,
+   "why": "some supplied examples could not be checked",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 11,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 39,
+    "outside_requires": 0,
+    "unjudged_draws": 54,
+    "mutants_rejected": 383,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 87,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 7,
+    "domain_admitted": 5,
+    "reference_ran": 93,
+    "pre_completeness": 0.286,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      8,
+      1
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r >= 0; r < m; r == fib_mod(n, m)` is false at your function's own answer `nth_fibonacci_number_modulo_m(36, 195) == 177`",
+   "at": "nth_fibonacci_number_modulo_m(36, 195) == 177",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 6,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      5,
+      10
+     ],
+     "expected": 5
+    },
+    "points_total": 11,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     36,
+     195
+    ],
+    "reference_said": 177,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'fm' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r >= 0; r < m; nth_fibonacci_mod(n) == r + m * (nth_fibonacci_mod(n) - r) / m; nth_fibonacci_mod(n) >= 0; nth_fibonacci_mod(n) < m; (nth_fibonacci_mod(n) - r) % m == 0` is false at your function's own answer `nth_fibonacci_number_modulo_m(5, 10) == 5`",
+   "at": "nth_fibonacci_number_modulo_m(5, 10) == 5",
+   "scores": {
+    "correctness": 0.18181818181818182,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 129
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.18181818181818182,
+    "completeness": 1.0,
+    "tests": 11,
+    "mutants": 129
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(n: int, m: int) returns (r: int)\n  requires n >= 0\n  requires m > 0\n  ensures r >= 0\n  ensures r < m\n  ensures nth_fibonacci_mod(n) == r + m * (nth_fibonacci_mod(n) - r) / m\n  ensures nth_fibonacci_mod(n) >= 0\n  ensures nth_fibonacci_mod(n) < m\n  ensures (nth_fibonacci_mod(n) - r) % m == 0\nspec fun nth_fibonacci_mod(n: int): int\n  decreases n\n= if n == 0 then 0 else if n == 1 then 1 else (nth_fibonacci_mod(n - 1) + nth_fibonacci_mod(n - 2)) % m\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`nth_fibonacci_number_modulo_m(5, 10) == 5`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "some supplied examples could not be checked",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 11,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 39,
+     "outside_requires": 0,
+     "unjudged_draws": 54,
+     "mutants_rejected": 383,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 87,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 7,
+     "domain_admitted": 5,
+     "reference_ran": 93,
+     "pre_completeness": 0.286,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       8,
+       1
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 6,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       5,
+       10
+      ],
+      "expected": 5
+     },
+     "points_total": 11,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      36,
+      195
+     ],
+     "reference_said": 177,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,100 @@
+{
+ "fn": "decode_ascii",
+ "tests": [
+  "assert decode_ascii('') == ''",
+  "assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'",
+  "assert decode_ascii('\ud83d\ude42') == ''",
+  "assert decode_ascii('44\\n23\\t\\r24\\r\\n43   2443\\n 11 \\t 44\\r \\r15 \\n43 44') == 'THISISATEST'",
+  "assert decode_ascii('94 63 64 83 64 48 77 00 05 47 48 ') == ''",
+  "assert decode_ascii('11 22 33 4') == 'AGN'"
+ ],
+ "refused": [
+  "answer 1: not well formed (replace wants (seq, seq, seq))",
+  "answer 2: does not parse (expected 'decreases', found '{' [Stmt])",
+  "answer 3: does not parse (expected 'id', found 't' [Stmt])",
+  "answer 4: fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [73, 69, 69, 73, 69, 73, 67, 73, 67, 73, 73])",
+  "answer 5: fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [14, 3, 4, 13, 4, 13, -4, 14, 0, 13, 14])",
+  "specification 1: it does not parse (expected ':', found 'returns' [SpecFun])",
+  "specification 2: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 3: `forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(s)) . not (48 <= s[i] and s[i] <= 57) ==> r == decode_valid(s.replace([s[i]], [])); len(r) == len(valid_pairs(s)) / 2; forall i in [0, len(r)) . exists j in [0, len(valid_pairs(s))) . valid_pairs(s)[j] * 10 + valid_pairs(s)[j + 1] == r[i] + 48 * 10 + r[i] - 48` is false at your function's own answer `decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (replace wants (seq, seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found '{' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [73, 69, 69, 73, 69, 73, 67, 73, 67, 73, 73])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`: it returns [14, 3, 4, 13, 4, 13, -4, 14, 0, 13, 14])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ':', found 'returns' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(s)) . not (48 <= s[i] and s[i] <= 57) ==> r == decode_valid(s.replace([s[i]], [])); len(r) == len(valid_pairs(s)) / 2; forall i in [0, len(r)) . exists j in [0, len(valid_pairs(s))) . valid_pairs(s)[j] * 10 + valid_pairs(s)[j + 1] == r[i] + 48 * 10 + r[i] - 48` is false at your function's own answer `decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`",
+   "at": "decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 27
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 27
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: seq)\n  ensures forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90\n  ensures forall i in [0, len(s)) . not (48 <= s[i] and s[i] <= 57) ==> r == decode_valid(s.replace([s[i]], []))\n  ensures len(r) == len(valid_pairs(s)) / 2\n  ensures forall i in [0, len(r)) . exists j in [0, len(valid_pairs(s))) . valid_pairs(s)[j] * 10 + valid_pairs(s)[j + 1] == r[i] + 48 * 10 + r[i] - 48\nspec fun decode_valid(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if 48 <= s[0] and s[0] <= 57 then [s[0]] + decode_valid(s[1..len(s)]) else decode_valid(s[1..len(s)])\nspec fun valid_pairs(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if len(s) >= 2 and 48 <= s[0] and s[0] <= 57 and 48 <= s[1] and s[1] <= 57 then [s[0], s[1]] + valid_pairs(s[2..len(s)]) else valid_pairs(s[1..len(s)])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`decode_ascii('44 23 24 43 24 43 11 44 15 43 44 ') == 'THISISATEST'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

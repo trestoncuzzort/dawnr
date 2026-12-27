@@ -1,0 +1,614 @@
+{
+ "fn": "longest_increasing_subsequence",
+ "tests": [
+  "assert longest_increasing_subsequence([]) == []",
+  "assert longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]",
+  "assert longest_increasing_subsequence([0, 1, 0, 3, 2, 3]) == [0, 1, 2, 3]",
+  "assert longest_increasing_subsequence([7, 7, 7, 7, 7, 7, 7]) == [7]",
+  "assert longest_increasing_subsequence([-2, -1]) == [-2, -1]"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'in', found ':' [Expr])",
+  "answer 2: does not parse (expected 'id', found 't' [Expr])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: not well formed (call of unknown fun lis)",
+  "answer 5: does not parse (unterminated block [Stmt])",
+  "specification 1: it does not parse (expected 'id', found 't' [Expr])",
+  "specification 2: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 3: it does not parse ('forall' does not start an expression [Expr])",
+  "answer 1, asked again: does not parse (expected 'in', found ':' [Expr])",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 2, asked again: does not parse (expected 'id', found 't' [SpecFun])",
+  "answer 2, asked again 2 times: does not parse (';' does not start a statement [Stmt])",
+  "answer 3, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3, asked again 2 times: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4, asked again: not well formed (len of a non-seq, non-map)",
+  "answer 4, asked again 2 times: fails a test (`assert longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]`: it returns [18, 101])",
+  "answer 5, asked again: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 5, asked again 2 times: does not parse (expected ',', found 'end of input' [Expr])",
+  "specification 1, asked again: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 2, asked again: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 2, asked again 2 times: the same task came back",
+  "specification 3, asked again: `r == [] or len(r) > 0 and (forall i in [0, len(r) - 1) . r[i] < r[i + 1]); is_subsequence(r, a); forall b in [0, len(a)) . is_subsequence([a[b]], a) ==> len(r) >= 1; forall b in [0, len(a)) . is_increasing_subsequence_starting_at(b, a) ==> len(r) >= len(is_increasing_subsequence_starting_at(b, a)); len(r) == 0 ==> len(a) == 0` is false at your function's own answer `longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]`",
+  "specification 1, asked again 2 times, body 1: does not parse",
+  "specification 1, asked again 2 times, body 1, asked again: does not parse",
+  "specification 1, asked again 2 times, body 1, asked again 2 times: the same task came back",
+  "specification 1, asked again 2 times, body 2: does not parse",
+  "specification 1, asked again 2 times, body 2, asked again: the same task came back",
+  "specification 1, asked again 2 times, body 3: does not parse",
+  "specification 1, asked again 2 times, body 3, asked again: the same task came back"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'in', found ':' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun lis)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'in', found ':' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start a statement [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (len of a non-seq, non-map)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]`: it returns [18, 101])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected ',', found 'end of input' [Expr])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r == [] or len(r) > 0 and (forall i in [0, len(r) - 1) . r[i] < r[i + 1]); is_subsequence(r, a); forall b in [0, len(a)) . is_subsequence([a[b]], a) ==> len(r) >= 1; forall b in [0, len(a)) . is_increasing_subsequence_starting_at(b, a) ==> len(r) >= len(is_increasing_subsequence_starting_at(b, a)); len(r) == 0 ==> len(a) == 0` is false at your function's own answer `longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]`",
+   "at": "longest_increasing_subsequence([10, 9, 2, 5, 3, 7, 101, 18]) == [2, 3, 7, 18]",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.9285714285714286,
+    "tests": 5,
+    "mutants": 28
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 1",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 4
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 2",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 2, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 3",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 3
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8571428571428571,
+    "tests": 5,
+    "mutants": 28
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) >= 1 or len(s) == 0\n  ensures len(r) == 0 ==> len(s) == 0\n  ensures len(r) > 0 ==> (forall i in [0, len(r) - 1) . r[i] < r[i + 1])\n  ensures len(r) > 0 ==> is_subseq(r, s)\n  ensures len(r) > 0 ==> (forall k in [0, len(s)) . is_increasing_subseq(s, k, len(s)) ==> len(s[k..len(s)]) <= len(r))\n  ensures len(r) > 0 ==> (forall k in [0, len(s)) . is_increasing_subseq(s, k, len(s)) and len(s[k..len(s)]) == len(r) ==> s[k] >= r[0])\nspec fun is_subseq(r: seq, s: seq): bool\n  decreases len(r)\n= if len(r) == 0 then true else if len(s) == 0 then false else if r[0] == s[0] then is_subseq(r[1..len(r)], s[1..len(s)]) else is_subseq(r, s[1..len(s)])\nspec fun is_increasing_subseq(s: seq, start: int, end: int): bool\n  decreases end - start\n= if end - start <= 1 then true else if s[start] >= s[start + 1] then false else is_increasing_subseq(s, start + 1, end)\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 538,
+     "mutants_accepted": 77,
+     "completeness": 0.875,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        102,
+        97,
+        8,
+        32,
+        15,
+        63,
+        97,
+        57,
+        60
+       ]
+      ],
+      "reference_said": [
+       8,
+       15,
+       57,
+       60
+      ],
+      "also_accepts": [
+       8,
+       15,
+       57
+      ]
+     },
+     "cross_rejected": 281,
+     "cross_accepted": 8,
+     "cross_completeness": 0.972,
+     "cross_witness": {
+      "args": [
+       [
+        5,
+        6,
+        7,
+        8,
+        9,
+        9
+       ]
+      ],
+      "reference_said": [
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "also_accepts": [
+       5,
+       8
+      ],
+      "which_is_the_answer_for": [
+       [
+        5,
+        5,
+        8
+       ]
+      ]
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.753,
+      "cross_completeness": 0.942,
+      "mutants_rejected": 357,
+      "mutants_accepted": 117,
+      "cross_rejected": 162,
+      "cross_accepted": 10,
+      "weak_witness": {
+       "args": [
+        [
+         5,
+         5,
+         6,
+         7,
+         7,
+         7,
+         7,
+         8,
+         9,
+         9,
+         9
+        ]
+       ],
+       "reference_said": [
+        5,
+        6,
+        7,
+        8,
+        9
+       ],
+       "also_accepts": [
+        5,
+        6,
+        7,
+        8
+       ]
+      },
+      "cross_witness": {
+       "args": [
+        [
+         -5,
+         -6,
+         4,
+         -5,
+         2,
+         -3,
+         3
+        ]
+       ],
+       "reference_said": [
+        -6,
+        -5,
+        -3,
+        3
+       ],
+       "also_accepts": [
+        -6,
+        -3
+       ],
+       "which_is_the_answer_for": [
+        [
+         6,
+         3,
+         -6,
+         -3
+        ]
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.753,
+     "cross_completeness": 0.942,
+     "mutants_rejected": 357,
+     "mutants_accepted": 117,
+     "cross_rejected": 162,
+     "cross_accepted": 10,
+     "weak_witness": {
+      "args": [
+       [
+        5,
+        5,
+        6,
+        7,
+        7,
+        7,
+        7,
+        8,
+        9,
+        9,
+        9
+       ]
+      ],
+      "reference_said": [
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "also_accepts": [
+       5,
+       6,
+       7,
+       8
+      ]
+     },
+     "cross_witness": {
+      "args": [
+       [
+        -5,
+        -6,
+        4,
+        -5,
+        2,
+        -3,
+        3
+       ]
+      ],
+      "reference_said": [
+       -6,
+       -5,
+       -3,
+       3
+      ],
+      "also_accepts": [
+       -6,
+       -3
+      ],
+      "which_is_the_answer_for": [
+       [
+        6,
+        3,
+        -6,
+        -3
+       ]
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6,
+    "completeness": 0.9285714285714286,
+    "tests": 5,
+    "mutants": 28
+   },
+   "spec": "t 1\ngate loops\ntask f(a: seq) returns (r: seq)\n  ensures r == [] or len(r) > 0 and (forall i in [0, len(r) - 1) . r[i] < r[i + 1])\n  ensures is_subsequence(r, a)\n  ensures forall b in [0, len(a)) . is_subsequence([a[b]], a) ==> len(r) >= 1\n  ensures forall b in [0, len(a)) . is_increasing_subsequence_starting_at(b, a) ==> len(r) >= len(is_increasing_subsequence_starting_at(b, a))\n  ensures len(r) == 0 ==> len(a) == 0\nspec fun is_subsequence(s: seq, a: seq): bool\n  decreases len(a)\n= if len(s) == 0 then true else if len(a) == 0 then false else if len(s) > len(a) then false else if s[len(s) - 1] == a[len(a) - 1] then is_subsequence(s[0..len(s) - 1], a[0..len(a) - 1]) else is_subsequence(s, a[0..len(a) - 1])\nspec fun is_increasing_subsequence_starting_at(i: int, a: seq): seq\n  decreases len(a) - i\n= if i >= len(a) then [] else if len(is_increasing_subsequence_starting_at(i + 1, a)) == 0 then [a[i]] else if a[i] < is_increasing_subsequence_starting_at(i + 1, a)[0] then [a[i]] + is_increasing_subsequence_starting_at(i + 1, a) else is_increasing_subsequence_starting_at(i + 1, a)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 19,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, asked again 2 times, body 1",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1, asked again 2 times, body 2",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1, asked again 2 times, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

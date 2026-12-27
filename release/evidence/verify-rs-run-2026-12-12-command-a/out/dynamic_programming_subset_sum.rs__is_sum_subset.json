@@ -1,0 +1,100 @@
+{
+ "fn": "is_sum_subset",
+ "tests": [
+  "assert is_sum_subset([1, 2, 3], 2) == True",
+  "assert is_sum_subset([], 0) == True",
+  "assert is_sum_subset([1], 1) == True",
+  "assert is_sum_subset([3, 1, 2], 5) == True",
+  "assert is_sum_subset([], 7) == False",
+  "assert is_sum_subset([1], 12) == False"
+ ],
+ "refused": [
+  "answer 1: not well formed (argument type mismatch calling sum)",
+  "answer 2: not well formed (argument type mismatch calling sum)",
+  "answer 3: not well formed (argument type mismatch calling sum)",
+  "answer 4: not well formed (argument type mismatch calling sum)",
+  "answer 5: not well formed (argument type mismatch calling sum)",
+  "specification 1: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 3: it does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 2: `result ==> (exists subset in [0, len(arr)) . target == sum(i in subset.arr[i])); not result ==> not (exists subset in [0, len(arr)) . target == sum(i in subset.arr[i]))` is false at your function's own answer `is_sum_subset([1, 2, 3], 2) == True`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (argument type mismatch calling sum)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (argument type mismatch calling sum)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (argument type mismatch calling sum)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (argument type mismatch calling sum)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (argument type mismatch calling sum)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`result ==> (exists subset in [0, len(arr)) . target == sum(i in subset.arr[i])); not result ==> not (exists subset in [0, len(arr)) . target == sum(i in subset.arr[i]))` is false at your function's own answer `is_sum_subset([1, 2, 3], 2) == True`",
+   "at": "is_sum_subset([1, 2, 3], 2) == True",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.8333333333333334,
+    "tests": 6,
+    "mutants": 6
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.8333333333333334,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq, target: int) returns (result: bool)\n  requires forall i in [0, len(arr)) . arr[i] >= 0\n  ensures result ==> (exists subset in [0, len(arr)) . target == sum(i in subset.arr[i]))\n  ensures not result ==> not (exists subset in [0, len(arr)) . target == sum(i in subset.arr[i]))\nspec fun sum(subset: seq): int\n  decreases len(subset)\n= if len(subset) == 0 then 0 else subset[0] + sum(subset[1..len(subset)])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`is_sum_subset([1, 2, 3], 2) == True`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

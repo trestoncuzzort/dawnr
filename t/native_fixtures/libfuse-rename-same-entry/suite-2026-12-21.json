@@ -1,0 +1,51 @@
+{
+  "case": "libfuse-rename-same-entry",
+  "format": "dawnr-native-case-v1-suite",
+  "ok": true,
+  "rows": [
+    {
+      "confirmed_witnesses": 1,
+      "expected": "counterexample",
+      "ok": true,
+      "properties": 559,
+      "reason": "a checked property has a concrete failing trace",
+      "unit_sha256": "e863af58a6070a8190fea9598c5e197a969c245e236f29232004cd3d311e5fc0",
+      "unwind": 2,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "ok": true,
+      "properties": 559,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "unit_sha256": "7f62fc916e34cb26ccb1b02265773152c853b5b6850c4f628959f02417728f77",
+      "unwind": 2,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "ok": true,
+      "properties": 556,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "3bd0a58646ba1199410839916af7d77bd0909c6522494ccd3f96d8d2106c053a",
+      "unwind": 2,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "incomplete or vacuous",
+      "ok": true,
+      "properties": 557,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "7f62fc916e34cb26ccb1b02265773152c853b5b6850c4f628959f02417728f77",
+      "unwind": 1,
+      "variant": "fixed",
+      "verdict": "vacuous"
+    }
+  ]
+}

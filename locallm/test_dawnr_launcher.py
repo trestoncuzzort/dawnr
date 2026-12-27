@@ -46,6 +46,26 @@ def test_unknown_command_and_missing_setup_have_actionable_errors(tmp_path):
     assert missing.returncode == 1 and './install.sh' in missing.stderr
 
 
+def test_the_help_for_verify_names_the_option_to_ask_again(tmp_path):
+    # `dawnr verify` hands every option after the file to t/verify_py.py or t/verify_rs.py, and both take
+    # --ask-again N; a person learns of it from the launcher's help or not at all
+    env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'help', 'verify'], input='', env=env,
+                            capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0, result.stderr
+    assert '[--ask-again N]' in result.stdout.splitlines()[0]
+
+
+def test_the_help_for_verify_names_both_checks_whose_refusals_are_asked_about_again(tmp_path):
+    # t/ask_again.py asks about a reply the parser refused and about one the well-formed check refused; help that
+    # names the parser alone tells a person less than the option does
+    env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'help', 'verify'], input='', env=env,
+                            capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0, result.stderr
+    assert 'each reply the parser or the well-formed check refused' in result.stdout
+
+
 @pytest.mark.parametrize('arg', ['version', '--version'])
 def test_version_prints_the_checkout_release_without_setup(tmp_path, arg):
     env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}
@@ -197,6 +217,73 @@ def test_a_bad_rounds_or_steps_setting_stops_the_assistant_before_the_gateway_st
     assert not planted.exists()
 
 
+# The model that writes t is a provider's now. The installed one, trained on t, went away when providers came in
+# (99aef2df), and with it the options a writer elsewhere had been asked with since 6100d8e1. Without the language's
+# reference a hosted model writes something that is not t, and every answer is refused.
+# The gateway answers its health check here and nothing else; the Python the launcher starts writes down what it was
+# given and stops.
+FAKE_PYTHON = """#!/usr/bin/env bash
+case $1 in
+  t/*.py) printf '%s\\n' "$@" > "$DAWNR_TEST_RECORD";;
+  model_gateway.py) exit 1;;
+esac
+exit 0
+"""
+
+
+@pytest.fixture
+def gateway_health():
+    import http.server
+    import threading
+
+    class Health(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b'{"service":"dawnr-model-gateway","ok":true}'
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Health)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server.server_address[1]
+    server.shutdown()
+
+
+@pytest.mark.parametrize('command, script, options', [
+    (['ask', 'Double a number.', '--test', 'assert double(3) == 6'], 't/answer.py', ['--reference', '--max-new', '3072']),
+    (['spec', 'Double a number.', '--test', 'assert double(3) == 6'], 't/prove.py', ['--reference', '--max-new', '3072']),
+    (['prove', 'double.t', '--test', 'assert double(3) == 6'], 't/prove.py', ['--reference', '--max-new', '3072']),
+    (['verify', 'double.py'], 't/verify_py.py', ['--reference', '--max-new', '3072']),
+    (['verify', 'double.rs'], 't/verify_rs.py', ['--reference', '--max-new', '3072']),
+    (['serve', 'api'], 't/serve_api.py', ['--reference']),
+])
+def test_every_command_that_has_a_model_write_t_sends_it_the_language_reference(tmp_path, gateway_health, command, script,
+                                                                                options):
+    data, record, python = tmp_path / 'data', tmp_path / 'argv.txt', tmp_path / 'python'
+    data.mkdir()
+    python.write_text(FAKE_PYTHON)
+    python.chmod(0o755)
+    (data / 'env').write_text(f'DAWNR_PYTHON={shlex.quote(str(python))}\nDAWNR_REPO={shlex.quote(str(ROOT))}\n')
+    for name in ('double.t', 'double.py', 'double.rs'):
+        (tmp_path / name).write_text('')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('DAWNR_')}
+    env.update(DAWNR_HOME=str(data), DAWNR_MODEL_PORT=str(gateway_health), DAWNR_TEST_RECORD=str(record))
+    result = subprocess.run(['bash', str(ROOT / 'bin/dawnr'), *command], cwd=tmp_path, env=env, capture_output=True,
+                            text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    argv = record.read_text().splitlines()
+    assert argv[0] == script
+    start = argv.index(options[0])
+    assert argv[start:start + len(options)] == options, argv
+    # what the person adds comes after, so an option of theirs (a larger --max-new) is the one that counts
+    if command[0] != 'serve':
+        assert start < argv.index('--test' if '--test' in command else '--file'), argv
+
+
 # `dawnr forget` as the person runs it. Every folder it is told about (HOME, XDG_STATE_HOME, DAWNR_HOME) is the test's
 # own, and no process id is written, so the model servers it stops first are none.
 
@@ -278,6 +365,10 @@ def test_forget_leaves_nothing_of_what_dawnr_kept_in_any_place_it_keeps_it(tmp_p
     (job / 'files').mkdir(parents=True)
     (job / 'files' / 'invoice.txt').write_text('Total due: 120\n')
     (job / 'stdout.txt').write_text('the answer\n')
+    # triage's record of every model call, and the marks given with `dawnr triage --mark` (t/triage.py)
+    (data / 'taste').mkdir()
+    (data / 'taste' / 'record.jsonl').write_text('{"prompt": "the finding card", "reply": "{}"}\n')
+    (data / 'taste' / 'marks.jsonl').write_text('{"id": "scan:x", "value": "useful"}\n')
     # the run folder: a gateway log, the API's token, and the file that opens the page; no process id
     (data / 'run').mkdir(exist_ok=True)
     for name in ('model-gateway.log', 'api.token', 'open.html'):
@@ -296,6 +387,23 @@ def test_forget_leaves_nothing_of_what_dawnr_kept_in_any_place_it_keeps_it(tmp_p
     left = [str(p) for p in (default, given) if os.path.lexists(p)] + sorted(p.name for p in data.iterdir())
     assert left == ([] if args else sorted({rel.split('/')[0] for rel in installed} | {'env'})), f'left: {left}\n{got.stdout}'
     assert 'PRIVACY.md (What leaves this machine)' in got.stdout.splitlines()[-1]
+
+
+def test_forget_erases_triages_record_and_marks_by_name(tmp_path):
+    _home, data, env, _default = forget_place(tmp_path)
+    (data / 'taste').mkdir()
+    (data / 'taste' / 'record.jsonl').write_text('a model call\n')
+    (data / 'taste' / 'marks.jsonl').write_text('a mark\n')
+    got = forget(env)
+    assert got.returncode == 0, got.stderr
+    assert f'erased {data / "taste"}' in got.stdout.splitlines(), got.stdout
+    assert not os.path.lexists(data / 'taste') and (data / 'env').is_file()
+
+
+def test_the_forget_help_and_the_summary_line_name_what_triage_keeps():
+    help_line = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'forget', '--help'], capture_output=True, text=True, timeout=60).stdout
+    summary = next(line for line in (ROOT/'bin/dawnr').read_text().splitlines() if line.startswith('#   dawnr forget'))
+    assert 'triage' in help_line and 'triage' in summary
 
 
 def test_forget_keeps_a_recorded_folder_that_is_not_a_dawnr_state_folder(tmp_path):
@@ -367,3 +475,151 @@ def test_forget_erases_a_state_folder_holding_the_lock_file_and_keeps_one_where_
         assert f'kept {kept}: it does not look like a dawnr state folder' in got.stdout.splitlines(), got.stdout
     assert {str(top): snapshot(top) for top in (linked, folder)} == before
     assert (tmp_path / 'theirs.txt').read_text() == 'my own file\n'
+
+
+# `dawnr triage` puts t/triage.py behind the launcher. Findings go through caller counting, the domain gate and the
+# named rules first; a model is asked only about what R4 showed, and runs whenever a provider is configured
+# unless the person gives --no-model.
+
+@pytest.mark.parametrize('args', [['help', 'triage'], ['triage', '--help']])
+def test_the_help_for_triage_names_its_options_and_never_starts_the_gateway(tmp_path, args):
+    data = tmp_path / 'data'
+    data.mkdir()
+    marker = tmp_path / 'configuration-was-read'
+    (data / 'env').write_text('touch ' + shlex.quote(str(marker)) + '\nexit 99\n')
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), *args], input='', text=True, capture_output=True,
+                            env={**os.environ, 'DAWNR_HOME': str(data)}, timeout=5)
+    assert result.returncode == 0, result.stderr
+    assert 'Usage: dawnr triage' in result.stdout
+    for option in ('--project', '--domain', '--no-model', '--mark'):
+        assert option in result.stdout, option
+    assert not marker.exists() and not (data / 'run').exists()
+
+
+def triage_place(tmp_path, python=None):
+    """(data folder, environment) for one run of `dawnr triage`; the launcher's settings name `python`, or the real one."""
+    data = tmp_path / 'data'
+    data.mkdir(exist_ok=True)
+    (data / 'env').write_text(f'DAWNR_PYTHON={shlex.quote(str(python or sys.executable))}\n'
+                              f'DAWNR_REPO={shlex.quote(str(ROOT))}\n')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('DAWNR_')}
+    env.update(DAWNR_HOME=str(data))
+    return data, env
+
+
+def fake_python(tmp_path):
+    python = tmp_path / 'python'
+    python.write_text(FAKE_PYTHON)
+    python.chmod(0o755)
+    return python
+
+
+def test_triage_mark_writes_under_the_data_folder_without_a_model(tmp_path):
+    import json
+    data, env = triage_place(tmp_path)
+    env['DAWNR_MODEL_PORT'] = '9'     # nothing answers here: a gateway start would fail the run
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'triage', '--mark', 'scan:x@y:f', 'useful', '--why', 'a maintainer fixed it'],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    lines = (data / 'taste' / 'marks.jsonl').read_text(encoding='utf-8').splitlines()
+    assert len(lines) == 1
+    line = json.loads(lines[0])
+    assert (line['format'], line['id'], line['value'], line['why']) == ('dawnr-taste-mark/1', 'scan:x@y:f', 'useful', 'a maintainer fixed it')
+    assert not (data / 'run' / 'model-gateway.pid').exists()
+
+
+def triage_run(tmp_path, port, provider, *extra):
+    """Run `dawnr triage scans --project proj ...` with the fake Python; (result, the argv t/triage.py got, whether the gateway was started)."""
+    data, env = triage_place(tmp_path, fake_python(tmp_path))
+    record = tmp_path / 'argv.txt'
+    env.update(DAWNR_TEST_RECORD=str(record), DAWNR_MODEL_PORT=str(port))
+    if provider:
+        (data / 'providers.json').write_text('{}')
+    (tmp_path / 'scans').mkdir(exist_ok=True)
+    (tmp_path / 'proj').mkdir(exist_ok=True)
+    (tmp_path / 'proj.json').write_text('{}')
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'triage', 'scans', '--project', 'proj', *extra], cwd=tmp_path,
+                            env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    return result, record.read_text().splitlines(), (data / 'run' / 'model-gateway.pid').exists()
+
+
+def test_triage_with_a_provider_and_no_option_asks_the_gateway_and_passes_the_model_and_the_student(tmp_path, gateway_health):
+    # t/PREDICT-2026-12-17-taste-filter.md, amendment: the model runs whenever a provider is configured.
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--domain', 'proj.json', '--json', 'out/report.json')
+    assert argv[0] == 't/triage.py'
+    assert argv[1:3] == [str(tmp_path / 'scans'), str(tmp_path / 'proj')], argv
+    assert argv[argv.index('--domain') + 1] == str(tmp_path / 'proj.json')
+    assert argv[argv.index('--json') + 1] == str(tmp_path / 'out' / 'report.json')
+    assert '--model' in argv and '--no-model' not in argv
+    assert argv[argv.index('--student') + 1] == f'127.0.0.1:{gateway_health}'
+    assert 'no model provider' not in result.stderr
+
+
+def test_triage_with_a_provider_and_no_model_runs_on_its_rules_alone_and_starts_nothing(tmp_path):
+    # Port 9 answers nothing, so a gateway start would fail the run.
+    result, argv, started = triage_run(tmp_path, 9, True, '--no-model')
+    assert '--no-model' in argv and '--model' not in argv and '--student' not in argv
+    assert 'no model provider' not in result.stderr
+    assert not started
+
+
+def test_triage_with_no_provider_and_no_option_says_so_and_runs_on_its_rules_alone(tmp_path):
+    result, argv, started = triage_run(tmp_path, 9, False)
+    assert 'dawnr: no model provider; triage runs on its rules alone\n' in result.stderr
+    assert '--no-model' in argv and '--model' not in argv and '--student' not in argv
+    assert not started
+
+
+def test_triage_with_model_and_no_provider_says_so_and_runs_on_its_rules_alone(tmp_path):
+    result, argv, started = triage_run(tmp_path, 9, False, '--model')
+    assert 'dawnr: no model provider; triage runs on its rules alone\n' in result.stderr
+    assert '--no-model' in argv and '--model' not in argv and '--student' not in argv
+    assert not started
+
+
+def test_triage_with_no_model_and_no_provider_runs_on_its_rules_alone_without_a_word(tmp_path):
+    result, argv, started = triage_run(tmp_path, 9, False, '--no-model')
+    assert 'no model provider' not in result.stderr
+    assert '--no-model' in argv and '--student' not in argv
+    assert not started
+
+
+def test_triage_takes_model_and_no_model_and_the_last_of_the_two_options_wins(tmp_path, gateway_health):
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--model')
+    assert '--model' in argv and '--student' in argv and '--no-model' not in argv
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--no-model', '--model')
+    assert '--model' in argv and '--student' in argv and '--no-model' not in argv
+    result, argv, _ = triage_run(tmp_path, gateway_health, True, '--model', '--no-model')
+    assert '--no-model' in argv and '--student' not in argv and '--model' not in argv
+
+
+def test_triage_needs_a_scan_and_a_project(tmp_path):
+    data, env = triage_place(tmp_path, fake_python(tmp_path))
+    for args in (['triage'], ['triage', 'scans'], ['triage', 'scans', '--project']):
+        result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), *args], cwd=tmp_path, env=env, capture_output=True,
+                                text=True, timeout=60)
+        assert result.returncode == 2 and 'usage: dawnr triage' in result.stderr, (args, result.stderr)
+
+
+def test_a_file_option_written_with_an_equals_sign_is_the_callers_path_too(tmp_path):
+    # dawnr runs the Python from its own checkout, so `--json=report.json` wrote the report there and `--spec=my.t`
+    # was looked for there
+    text = (ROOT/'bin/dawnr').read_text(encoding='utf-8')
+    parts = [next(line for line in text.splitlines() if line.startswith('abspath()')),
+             text[text.index('own_paths() {'):text.index('gateway_up() {')]]
+    script = '\n'.join(parts) + '\nown_paths "$@"; printf "%s\\n" "${ARGS[@]}"'
+    def run(*args):
+        return subprocess.run(['bash', '-c', script, 'x', *args], cwd=tmp_path, capture_output=True, text=True, timeout=5)
+    here = run('--json', 'a b.json').stdout.splitlines()[1].removesuffix('/a b.json')
+    for option in ('--json', '--spec', '--save', '--save-t', '--save-python', '--certificate'):
+        assert run(f'{option}=a=b.json', '--test=x').stdout.splitlines() == [option, f'{here}/a=b.json', '--test=x']
+    assert run('--json=/tmp/x').stdout.splitlines() == ['--json', '/tmp/x']
+    empty = run('--json=')
+    assert empty.returncode == 2 and '--json needs a file name' in empty.stderr
+
+
+def test_every_command_the_help_lists_has_help_of_its_own(tmp_path):
+    env = {**os.environ, 'DAWNR_HOME': str(tmp_path/'missing')}
+    result = subprocess.run(['bash', str(ROOT/'bin/dawnr'), 'help', 'version'], input='', env=env, capture_output=True, text=True, timeout=5)
+    assert result.returncode == 0 and 'Usage: dawnr version' in result.stdout, result.stderr

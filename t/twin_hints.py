@@ -497,8 +497,7 @@ def render_readme(recs: list[dict], census: dict | None) -> str:
               "(`t/twins/`, `t/AGREEMENT.md`, or a sweep table); every twin's class comes from its own",
               "run through `t/run_par.py` over `grade/tasks/`, read back by `twin_hints.py classify`.",
               "", "## Licence", "",
-              "Research and education only, as the repository's `LICENSE` states; commercial use, and",
-              "training a model on this artifact outside research, need written permission.", ""]
+              "MIT, as the repository's `LICENSE` states.", ""]
     return "\n".join(lines)
 
 

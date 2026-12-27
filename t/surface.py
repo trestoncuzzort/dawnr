@@ -259,6 +259,7 @@ KEYWORDS = {
     "break", "continue",   # SPEC.md "Early exits (v1)" (2026-10-06): the two loop exits
     "map",         # SPEC.md "Maps (v1)" (2026-10-06): the type map<K, V> and the display map[k := v, ...]
     "forall", "exists", "in", "len", "true", "false", "and", "or", "not",
+    "null",        # SPEC.md "Memory (v1)": the ref that addresses nothing
     "int", "bool", "seq",
     "real", "floor", "ceil",   # SPEC.md "Exact rationals (v1)" (2026-10-06): the type, and two
                                 # functions like len(x); real(x) is the conversion, by the type's name
@@ -314,6 +315,24 @@ STR_METHODS = {"split", "join", "count", "find", "strip", "lstrip", "rstrip",
 SYMBOLS = ["==>", "==", "=>", "!=", "<=", ">=", ":=", "=", "<", ">", "+", "-",
            "*", "/", "%", "(", ")", "[", "]", "{", "}", ",", "..", ".", ":", ";",
            "|"]
+
+# What to write where the parser expected one token and found another. Keyed by (expected, found).
+_EAT_HINTS = {
+    (":=", "="): "; write := to assign, and == to compare",
+    (":", ":="): "; write the name, then a colon and the type before :=, such as i: int",
+    ("t", "task"): "; write t 1 as the first line, then the task",
+    ("decreases", "{"): "; a while loop needs a measure that falls each time: write decreases n - i before the {",
+    (")", "|"): "; | is not an operator: write or for logical or",
+}
+# What to write where an expression was to end (a parenthesis expected) and found an assignment.
+_FOUND_HINTS = {
+    ":=": "; := is a statement, not an operator inside an expression: write == to compare",
+}
+
+# What to write for a character that is no t symbol, for a beginner who wrote it from another language.
+_LEX_HINTS = {"&": " (t has no operator &): write and for logical and",
+              "!": " (t has no operator !): write (not x) for logical not, such as (not (x > 0))",
+              "#": " (t has no comments): delete the # and the text after it"}
 
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _NAT = re.compile(r"[0-9]+")
@@ -434,7 +453,7 @@ def lex(src: str, file: str = "<string>") -> list:
             pts, i = _lex_quoted(src, i + 1, line, line_start, file, "'")
             if len(pts) != 1:
                 raise SurfaceError(
-                    "a char literal holds exactly one code point, found %d"
+                    "a char literal holds exactly one code point, found %d; write \"...\" for a string"
                     % len(pts), file=file, line=line, col=col,
                     production=LIT_PRODUCTION)
             toks.append(Tok("char", pts[0], start, line, col))
@@ -467,7 +486,7 @@ def lex(src: str, file: str = "<string>") -> list:
                 i += len(s)
                 break
         else:
-            raise SurfaceError("unexpected character %r" % c, file=file,
+            raise SurfaceError("unexpected character %r%s" % (c, _LEX_HINTS.get(c, "")), file=file,
                                line=line, col=col, production="Id")
     toks.append(Tok("eof", "", n, line, n - line_start + 1))
     return toks
@@ -529,8 +548,10 @@ class Parser:
         t = self.tok
         if not self.at(kind, text):
             want = text if text is not None else kind
-            self.err(t, "expected %r, found %r"
-                     % (want, t.text or "end of input"), production)
+            self.err(t, "expected %r, found %r%s"
+                     % (want, t.text or "end of input",
+                        _EAT_HINTS.get((want, t.text)) or (_FOUND_HINTS.get(t.text, "") if want == ")" else "")),
+                     production)
         self.i += 1
         return t
 
@@ -585,10 +606,23 @@ class Parser:
             # only ever accepts a KEYWORD, so the name is read here first.
             name = self.eat("id", production="Type").text
             return self.mark(start, {"datatype": name})
-        if self.tok.kind == "id" and self.tok.text == "float" and "float" not in self.datatypes:
-            # SPEC.md "Floats (v1)" (2026-10-07, PREDICT T48): IEEE-754 binary64. Contextual, as `array` is
+        if self.tok.kind == "id" and self.tok.text == "ref" and "ref" not in self.datatypes:
+            # SPEC.md "Memory (v1)": a reference. Contextual, as `array` is, and so is `table`
             self.eat("id", production="Type")
-            return "float"
+            return "ref"
+        if self.tok.kind == "id" and self.tok.text == "table" and "table" not in self.datatypes:
+            self.eat("id", production="Type")
+            if not self.opt("sym", "<"):
+                return "table"
+            inner = self.ptype()
+            self.eat("sym", ">", "Type")
+            if inner != "ref":
+                self.err(start, "a table holds ints, written table, or refs, written table<ref>", "Type")
+            return self.mark(start, {"table": "ref"})
+        if self.tok.kind == "id" and self.tok.text in ("float", "float32") and self.tok.text not in self.datatypes:
+            # SPEC.md "Floats (v1)" (2026-10-07, PREDICT T48): IEEE-754 binary64; "Floats (v1): binary32": binary32.
+            # Contextual, as `array` is
+            return self.eat("id", production="Type").text
         if self.tok.kind == "id" and self.tok.text == "array" and "array" not in self.datatypes:
             # SPEC.md "Heap (v1)" (2026-10-07, PREDICT T46): a seq of ints passed by reference; check_wf keeps it to
             # task parameters (`array-param-only`). Contextual, so an existing name `array` still reads as a name
@@ -803,6 +837,8 @@ class Parser:
                 if dec is not None:
                     self.err(wtok, "a method has at most one decreases")
                 dec = e
+        if self.at("id", "modifies"):
+            self.err(self.tok, "a method that modifies a table or an array is not supported yet")
         m["requires"] = requires
         m["ensures"] = ensures
         if dec is not None:
@@ -898,6 +934,8 @@ class Parser:
         if self.opt("kw", "decreases"):    # required iff the body self-calls (check_wf's rule, 2026-10-13), as a
             fn["decreases"] = self.expr()  # method's is; Dafny asks a measure of possibly recursive functions only
             self.production = "SpecFun"    # expr() left it on "Expr"
+        if self.at("sym", ":="):
+            self.err(self.tok, "expected '=', found ':='; write = before the body, such as = n", "SpecFun")
         self.eat("sym", "=")
         fn["body"] = self.expr()
         self.production = "SpecFun"
@@ -926,6 +964,9 @@ class Parser:
             # context to run it; the notation fills the name from the header.
             if self.ret_name is None:
                 self.err(t, "return outside a task")
+            if self.at("sym", ";") or self.at("sym", "}"):
+                self.err(self.tok, "return with no value; write return followed by the value, such as return x + 1",
+                         "Expr")
             e = self.expr()
             self.opt("sym", ";")
             return self.mark(t, {"return": [self.ret_name, e]})
@@ -998,6 +1039,11 @@ class Parser:
             return self.mark(t, {"aset": [target, idx, e]})
         if t.kind == "id":
             target = self.name()
+            if target == "elif" and not self.at("sym", ":="):
+                # `elif` is no keyword: an assignment to it, or a lemma call `elif(...)`, is valid. Anything else
+                # here is the else-if written the way other languages write it; the position is the token after it.
+                self.err(self.tok, "'elif' is not a keyword in t; write else { if ... } with the test inside the braces",
+                         "Stmt")
             self.eat("sym", ":=", "Stmt")
             e = self.expr()
             self.opt("sym", ";")
@@ -1020,7 +1066,12 @@ class Parser:
             self.production = "Stmt"       # block() left it on "Stmt" already
             # the else may be omitted (2026-10-06, with SPEC.md "Loops as sugar (v1)"): an empty else, the AST's
             # `"else": []`, which the printer writes back without the clause
-            els = self.block() if self.opt("kw", "else") else []
+            els = []
+            if self.opt("kw", "else"):
+                if self.at("kw", "if"):
+                    self.err(self.tok, "expected '{', found 'if'; for an else-if write else { if ... } with the if "
+                             "inside the braces", "Stmt")
+                els = self.block()
             return self.mark(t, {"if": {"cond": cond, "then": then,
                                         "else": els}})
         if self.opt("kw", "while"):
@@ -1178,6 +1229,23 @@ class Parser:
             self.production = "Expr"
             return self.mark(start, {"ite": {"cond": cond, "then": then,
                                              "else": els}})
+        if self.at_unchanged():
+            # SPEC.md "Memory (v1)": `unchanged f except p, q` and `unchanged f except in s`, a whole clause or a
+            # parenthesised part of one (contextual words)
+            self.eat("id")
+            table = self.name("Expr")
+            word = self.eat("id", production="Expr")
+            if word.text != "except":
+                self.err(word, "expected 'except', found %r" % word.text, "Expr")
+            if self.opt("kw", "in"):
+                rest = {"table": table, "in": self.p_add()}
+            else:
+                excluded = [self.p_add()]
+                while self.opt("sym", ","):
+                    excluded.append(self.p_add())
+                rest = {"table": table, "except": excluded}
+            self.production = "Expr"
+            return self.mark(start, {"unchanged": rest})
         if self.opt("kw", "case"):
             # SPEC.md "Datatypes (v1)" (2026-09-27): `match e { C1 => e1,
             # C2 => e2, ... }`, total over the scrutinee's datatype
@@ -1211,13 +1279,18 @@ class Parser:
             return self.mark(start, {"match": {"scrutinee": scrut, "arms": arms}})
         return self.p_implies()
 
+    def at_unchanged(self) -> bool:
+        """`unchanged` followed by a name starts the frame clause; two names never stand side by side otherwise."""
+        return (self.tok.kind == "id" and self.tok.text == "unchanged" and self.i + 1 < len(self.toks)
+                and self.toks[self.i + 1].kind == "id")
+
     def p_implies(self) -> dict:
         start = self.tok
         left = self.p_or()
         if self.opt("sym", "==>"):
             right = self.expr() if (self.at("kw", "forall")
                                     or self.at("kw", "exists")
-                                    or self.at("kw", "if")) else self.p_implies()
+                                    or self.at("kw", "if") or self.at_unchanged()) else self.p_implies()
             self.production = "Expr"
             return self.mark(start, {"op": "implies", "args": [left, right]})
         return left
@@ -1650,6 +1723,19 @@ class Parser:
                 # Neither .0/.1 nor a known string-library member nor a field: "Op"
                 # again, since the message names the set of valid operators
                 # a dot may introduce.
+                if (self.tok.text in FUNCTION_ONLY and self.i + 1 < len(self.toks)
+                        and self.toks[self.i + 1].text == "("):
+                    ntok = self.eat("kw") if self.tok.kind == "kw" else self.eat("id")
+                    self.eat("sym", "(")
+                    margs = []
+                    if not self.at("sym", ")"):
+                        while True:
+                            margs.append(self.expr())
+                            if not self.opt("sym", ","):
+                                break
+                    self.eat("sym", ")")
+                    self.err(ntok, "%s is a function, not a method: %s"
+                             % (ntok.text, function_hint(ntok.text, pexpr(e), [pexpr(a) for a in margs])), "Op")
                 self.err(self.tok, "a dot must be followed by a projection "
                          ".0, .1, .2, ..., a string-library member or a field", "Op")
             break
@@ -1690,6 +1776,9 @@ class Parser:
             self.production = "Expr"
             self.eat("sym", ")")
             return self.mark(t, {"old": inner})
+        if self.at("kw", "null"):
+            self.eat("kw")
+            return self.mark(t, {"null": True})
         if self.at("kw", "true"):
             self.eat("kw")
             return self.mark(t, {"bool": True})
@@ -1891,8 +1980,22 @@ class Parser:
                 self.eat("sym", ")")
                 return self.mark(t, {"call": {"fun": ident, "args": args}})
             return self.mark(t, {"var": ident})
-        self.err(t, "%r does not start an expression"
-                 % (t.text or "end of input"))
+        self.err(t, "%r does not start an expression%s"
+                 % (t.text or "end of input", self._atom_hint(t)))
+
+    def _atom_hint(self, t) -> str:
+        """What to write where an operand was expected, for the operator-like tokens a beginner from another
+        language writes: a quantifier after an operator, `<>`, `//` and `**`."""
+        prev = self.toks[self.i - 1].text if self.i >= 1 else ""
+        if t.text in ("forall", "exists"):
+            return ("; a quantifier after an operator needs parentheses: write (%s ...)" % t.text)
+        if t.text == ">" and prev == "<":
+            return "; write != for not equal, not <>"
+        if t.text == "/" and prev == "/":
+            return "; // is not an operator: write / for integer division"
+        if t.text == "*" and prev == "*":
+            return "; ** is not an operator: write x * x for a product, or pow(x, 2) when x is an int"
+        return ""
 
 
 def _assigned_names(stmts: list) -> set:
@@ -1947,7 +2050,19 @@ LIB_NAMES = frozenset({"min", "max", "abs", "sum", "gcd", "pow", "isqrt", "rev",
                        "any", "all", "toset",                                               # SPEC.md "Reductions (v1)" (2026-10-06)
                        "isint", "toint",                                                    # SPEC.md "The string library (v2)" (2026-10-06)
                        "fold", "sort_by", "max_by", "min_by",                               # SPEC.md "Higher-order calls (v1)"
-                       "float", "sqrt"})                                                    # SPEC.md "Floats (v1)" (2026-10-07)
+                       "float", "sqrt", "float32"})                                         # SPEC.md "Floats (v1)" (2026-10-07); "binary32"
+# The names t has only as a function call, `len(s)`: a dot call of one of them is a beginner's method call.
+FUNCTION_ONLY = frozenset((LIB_NAMES | {"len", "tostr"}) - STR_METHODS)
+
+
+def function_hint(name: str, recv: str, args: list) -> str:
+    """What to write for `recv.name(args)` where name is a function: the function with the receiver as an
+    argument. fold takes its function and init first and the sequence last (SPEC.md "Higher-order calls")."""
+    if name == "fold":
+        if len(args) == 2:
+            return "write fold(%s, %s, %s), the sequence last" % (args[0], args[1], recv)
+        return "the sequence is the last argument of fold: write fold(f, init, s)"
+    return "write %s(%s)" % (name, ", ".join([recv] + list(args)))
 
 
 def _resolve_library(task: dict) -> None:
@@ -2169,6 +2284,13 @@ def pexpr(e, floor: int = P_QUANT) -> str:
         return _wrap(str(n), P_UNARY if n < 0 else P_POSTFIX, floor)
     if kind == "old":
         return "old(%s)" % pexpr(e["old"])           # SPEC.md "Heap (v1)": a call-like atom, so no floor
+    if kind == "null":
+        return "null"
+    if kind == "unchanged":
+        # SPEC.md "Memory (v1)": it binds as loosely as a quantifier; the exceptions are sums or tighter
+        u = e["unchanged"]
+        tail = "in %s" % pexpr(u["in"], P_ADD) if "in" in u else ", ".join(pexpr(x, P_ADD) for x in u["except"])
+        return _wrap("unchanged %s except %s" % (_ident(u["table"]), tail), P_QUANT, floor)
     if kind == "lam":
         # SPEC.md "Higher-order calls (v1)" (2026-10-06): `x => e`, `(a, x) => e`; only ever an argument, so no floor
         lv = e["lam"]["vars"]
@@ -2456,9 +2578,11 @@ def _print_type(t) -> str:
             return "map<%s, %s>" % (_print_type(inner[0]), _print_type(inner[1]))   # SPEC.md "Maps (v1)"
         if kind == "datatype" and isinstance(inner, str):
             return inner
+        if kind == "table" and inner == "ref":
+            return "table<ref>"                    # SPEC.md "Memory (v1)"
         raise SurfaceError("not a t type: %r" % (t,))
-    if t in ("array", "float"):
-        return t                       # SPEC.md "Heap (v1)": a parameter's mode; "Floats (v1)": binary64
+    if t in ("array", "float", "float32", "ref", "table"):
+        return t                       # SPEC.md "Heap (v1)": a parameter's mode; "Floats (v1)"; "Memory (v1)"
     if t not in VAL_TYPES:
         raise SurfaceError("not a t type: %r" % (t,))
     return t

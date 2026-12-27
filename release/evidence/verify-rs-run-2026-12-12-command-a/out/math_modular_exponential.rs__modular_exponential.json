@@ -1,0 +1,85 @@
+{
+ "fn": "modular_exponential",
+ "tests": [
+  "assert modular_exponential(2, 3, 5) == 3",
+  "assert modular_exponential(7, 2, 13) == 10",
+  "assert modular_exponential(5, 5, 31) == 25",
+  "assert modular_exponential(10, 8, 11) == 1",
+  "assert modular_exponential(123, 45, 67) == 62",
+  "assert modular_exponential(0, 0, 1) == 0",
+  "assert modular_exponential(0, 10, 1) == 0",
+  "assert modular_exponential(10, 0, 1) == 0",
+  "assert modular_exponential(1, 1, 1) == 0",
+  "assert modular_exponential(-1, 2, 1) == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: does not parse (unexpected character '^' [Id])",
+  "answer 4: does not parse ('/' does not start an expression [Expr])",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "specification 1: it does not parse (unexpected character '^' [Id])",
+  "specification 2: it does not parse ('*' does not start an expression [Expr])",
+  "specification 3: it does not parse (unexpected character '_' [Id])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '_' [Id])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

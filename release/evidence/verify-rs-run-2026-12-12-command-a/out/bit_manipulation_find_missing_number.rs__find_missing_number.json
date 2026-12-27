@@ -1,0 +1,117 @@
+{
+ "fn": "find_missing_number",
+ "tests": [
+  "assert find_missing_number([1, 2, 3]) == 3",
+  "assert find_missing_number([3, 1, 2]) == 2",
+  "assert find_missing_number([2, 2]) == 2"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (expected ')', found ']' [Expr])",
+  "answer 3: does not parse (unexpected character '^' [Id])",
+  "answer 4: does not parse (unexpected character '^' [Id])",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "specification 3: it does not parse (expected ')', found ']' [Expr])",
+  "specification 1: `r == (forall i in [0, len(nums)) . nums[i] == i + min(nums) or nums[i] == r); r >= min(nums) and r <= max(nums)` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+  "specification 2: `r != -1; forall i in [0, len(nums)) . nums[i] >= min(nums) and nums[i] <= max(nums); exists i in [min(nums), max(nums) + 1) . (forall j in [0, len(nums)) . nums[j] != i) and r == i` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == (forall i in [0, len(nums)) . nums[i] == i + min(nums) or nums[i] == r); r >= min(nums) and r <= max(nums)` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+   "at": "find_missing_number([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r != -1; forall i in [0, len(nums)) . nums[i] >= min(nums) and nums[i] <= max(nums); exists i in [min(nums), max(nums) + 1) . (forall j in [0, len(nums)) . nums[j] != i) and r == i` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+   "at": "find_missing_number([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   },
+   "spec": "t 1\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 2\n  ensures r == (forall i in [0, len(nums)) . nums[i] == i + min(nums) or nums[i] == r)\n  ensures r >= min(nums) and r <= max(nums)\nspec fun min(s: seq): int\n  decreases len(s)\n= if len(s) == 1 then s[0] else if s[0] < s[1] then min(s[0..len(s)]) else min(s[1..len(s)])\nspec fun max(s: seq): int\n  decreases len(s)\n= if len(s) == 1 then s[0] else if s[len(s) - 1] > s[len(s) - 2] then s[len(s) - 1] else max(s[0..len(s) - 1])\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   },
+   "spec": "t 1\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 2\n  ensures r != -1\n  ensures forall i in [0, len(nums)) . nums[i] >= min(nums) and nums[i] <= max(nums)\n  ensures exists i in [min(nums), max(nums) + 1) . (forall j in [0, len(nums)) . nums[j] != i) and r == i\nspec fun min(s: seq): int\n= if len(s) == 0 then 0 else if len(s) == 1 then s[0] else if s[0] < s[1] then min(s[1..len(s)]) else min(s[0..1] + s[2..len(s)])\nspec fun max(s: seq): int\n= if len(s) == 0 then 0 else if len(s) == 1 then s[0] else if s[len(s) - 2] > s[len(s) - 1] then max(s[0..len(s) - 1]) else s[len(s) - 1]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`find_missing_number([1, 2, 3]) == 3`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

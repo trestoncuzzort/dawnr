@@ -1,0 +1,364 @@
+{
+ "fn": "base10_to_85",
+ "tests": [
+  "assert base10_to_85(2) == '#'",
+  "assert base10_to_85(0) == ''",
+  "assert base10_to_85(1) == '\"'",
+  "assert base10_to_85(5) == '&'",
+  "assert base10_to_85(10) == '+'",
+  "assert base10_to_85(3) == '$'"
+ ],
+ "refused": [
+  "answer 3: fails a test (`assert base10_to_85(0) == ''`: type)",
+  "answer 4: not well formed (self-recursive body without a task decreases)",
+  "answer 5: not well formed (call of unknown fun pow85)",
+  "answer 1: `r == [] or len(r) >= 1; r == [] ==> n == 0; r != [] ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117); r != [] ==> n == val(r); r != [] ==> (forall i in [0, len(r) - 1) . digit_val(r[i]) * pow85(len(r) - 1 - i) <= 55240); len(r) <= 4`: the specification is false at the Python's answer on an input larger than the examples",
+  "answer 2: `r == b10to85(n)`: the specification is false at the Python's answer on an input larger than the examples",
+  "specification 2: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 3: `d == 0 ==> r == []; d > 0 ==> len(r) == base10_to_85_len(d); d > 0 ==> (forall i in [0, len(r)) . r[i] == base10_to_85_digit(d, i) + 33); d > 0 ==> len(r) == 0 or r[len(r) - 1] >= 49` is false at your function's own answer `base10_to_85(2) == '#'`",
+  "specification 1: `d == 0 ==> r == []; d > 0 ==> len(r) > 0; d > 0 ==> r[0] >= 33 and r[0] <= 116; d > 0 ==> len(r) > 1 ==> (forall i in [1, len(r)) . r[i] >= 33 and r[i] <= 116); d > 0 ==> eval85(r) == d`: the specification is false at the Python's answer on an input larger than the examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert base10_to_85(0) == ''`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun pow85)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r == [] or len(r) >= 1; r == [] ==> n == 0; r != [] ==> (forall i in [0, len(r)) . r[i] >= 33 and r[i] <= 117); r != [] ==> n == val(r); r != [] ==> (forall i in [0, len(r) - 1) . digit_val(r[i]) * pow85(len(r) - 1 - i) <= 55240); len(r) <= 4`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 412,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 257,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 3,
+     "requires_caps_size": true
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     98
+    ],
+    "reference_said": ".\"",
+    "ensures": 3,
+    "requires_caps_size": true
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r == b10to85(n)`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 412,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 257,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     98
+    ],
+    "reference_said": ".\"",
+    "ensures": 0,
+    "requires_caps_size": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`d == 0 ==> r == []; d > 0 ==> len(r) == base10_to_85_len(d); d > 0 ==> (forall i in [0, len(r)) . r[i] == base10_to_85_digit(d, i) + 33); d > 0 ==> len(r) == 0 or r[len(r) - 1] >= 49` is false at your function's own answer `base10_to_85(2) == '#'`",
+   "at": "base10_to_85(2) == '#'",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`d == 0 ==> r == []; d > 0 ==> len(r) > 0; d > 0 ==> r[0] >= 33 and r[0] <= 116; d > 0 ==> len(r) > 1 ==> (forall i in [1, len(r)) . r[i] >= 33 and r[i] <= 116); d > 0 ==> eval85(r) == d`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 412,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 257,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 4,
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     98
+    ],
+    "reference_said": ".\"",
+    "ensures": 4,
+    "requires_caps_size": false
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "spec": "t 1\ngate recursion\ntask f(d: int) returns (r: seq)\n  requires d >= 0\n  ensures d == 0 ==> r == []\n  ensures d > 0 ==> len(r) > 0\n  ensures d > 0 ==> r[0] >= 33 and r[0] <= 116\n  ensures d > 0 ==> len(r) > 1 ==> (forall i in [1, len(r)) . r[i] >= 33 and r[i] <= 116)\n  ensures d > 0 ==> eval85(r) == d\n  decreases d\nspec fun eval85(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else eval85(s[0..len(s) - 1]) * 85 + (s[len(s) - 1] - 33)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 412,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 257,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       98
+      ],
+      "reference_said": ".\"",
+      "ensures": 4,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 4,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 26
+   },
+   "spec": "t 1\ngate recursion\ntask f(d: int) returns (r: seq)\n  requires d >= 0\n  ensures d == 0 ==> r == []\n  ensures d > 0 ==> len(r) == base10_to_85_len(d)\n  ensures d > 0 ==> (forall i in [0, len(r)) . r[i] == base10_to_85_digit(d, i) + 33)\n  ensures d > 0 ==> len(r) == 0 or r[len(r) - 1] >= 49\n  decreases d\nspec fun base10_to_85_len(d: int): int\n  decreases d\n= if d == 0 then 0 else 1 + base10_to_85_len(d / 85)\nspec fun base10_to_85_digit(d: int, i: int): int\n  decreases d\n= if i >= base10_to_85_len(d) then 0 else d % 85 + base10_to_85_digit(d / 85, i + 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 412,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 257,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       98
+      ],
+      "reference_said": ".\"",
+      "ensures": 3,
+      "requires_caps_size": true
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 3,
+     "requires_caps_size": true
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 412,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 257,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       98
+      ],
+      "reference_said": ".\"",
+      "ensures": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      98
+     ],
+     "reference_said": ".\"",
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

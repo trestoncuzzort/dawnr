@@ -1,0 +1,124 @@
+{
+ "fn": "z_array",
+ "tests": [
+  "assert z_array([1, 2, 3]) == [0, 0, 0]",
+  "assert z_array([]) == []",
+  "assert z_array([1]) == [0]",
+  "assert z_array([3, 1, 2]) == [0, 0, 0]",
+  "assert z_array([2, 2]) == [0, 1]",
+  "assert z_array([-1, 5, 0, 4]) == [0, 0, 0, 0]"
+ ],
+ "refused": [
+  "answer 1: does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])",
+  "answer 2: not well formed (len of a non-seq, non-map)",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])",
+  "answer 5: does not parse (expected ']', found ')' [Expr])",
+  "specification 1: `len(r) == len(s); forall i in [0, len(s)) . r[i] == len(forall j in [0, r[i]) . i + j < len(s) ==> s[i + j] == s[j])` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+  "specification 2: `len(r) == len(s); forall i in [0, len(s)) . (i == 0 or s[i..i + r[i]] != s[0..r[i]]) and (forall j in [0, r[i]) . s[i + j] == s[j])` is false at your function's own answer `z_array([1, 2, 3]) == [0, 0, 0]`",
+  "specification 3: `len(r) == len(s); forall i in [0, len(s)) . r[i] == len(forall j in [0, r[i]) . i + j < len(s) ==> s[i + j] == s[j])` cannot be judged on your examples (TypeError: object of type 'bool' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (len of a non-seq, non-map)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(s)) . r[i] == len(forall j in [0, r[i]) . i + j < len(s) ==> s[i + j] == s[j])` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(s)) . (i == 0 or s[i..i + r[i]] != s[0..r[i]]) and (forall j in [0, r[i]) . s[i + j] == s[j])` is false at your function's own answer `z_array([1, 2, 3]) == [0, 0, 0]`",
+   "at": "z_array([1, 2, 3]) == [0, 0, 0]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9130434782608695,
+    "tests": 6,
+    "mutants": 23
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(s)) . r[i] == len(forall j in [0, r[i]) . i + j < len(s) ==> s[i + j] == s[j])` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(s)) . r[i] == len(forall j in [0, r[i]) . i + j < len(s) ==> s[i + j] == s[j])\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9130434782608695,
+    "tests": 6,
+    "mutants": 23
+   },
+   "spec": "t 1\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(s)) . (i == 0 or s[i..i + r[i]] != s[0..r[i]]) and (forall j in [0, r[i]) . s[i + j] == s[j])\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(s)) . r[i] == len(forall j in [0, r[i]) . i + j < len(s) ==> s[i + j] == s[j])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -174,8 +174,8 @@ fresh source checkout, `./bin/dawnr --help` works before installation too.
 
 The assistant's web tools are off unless `--online` is set. A hosted model
 provider still receives model requests whenever one is selected.
-See [privacy](../PRIVACY.md), the [command reference](COMMANDS.md), and the
-[assistant's tool boundaries](../DAWNR-AGENT.md) for details.
+See [privacy](PRIVACY.md), the [command reference](COMMANDS.md), and the
+[assistant's tool boundaries](DAWNR-AGENT.md) for details.
 
 Training scripts and older research interfaces are documented in the
 [historical harness guide](HISTORICAL-HARNESS-GUIDE.md). They are not needed

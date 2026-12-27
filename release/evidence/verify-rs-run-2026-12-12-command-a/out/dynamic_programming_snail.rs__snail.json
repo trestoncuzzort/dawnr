@@ -1,0 +1,99 @@
+{
+ "fn": "snail",
+ "tests": [
+  "assert snail([[1, 2], [3, 4]]) == [1, 2, 4, 3]",
+  "assert snail([]) == []",
+  "assert snail([[1]]) == [1]"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found 'for' [Expr])",
+  "answer 2: does not parse (expected ']', found ')' [Expr])",
+  "answer 3: does not parse (expected ')', found 'for' [Expr])",
+  "answer 4: does not parse (expected ']', found ':' [Stmt])",
+  "answer 5: does not parse (expected ')', found 'for' [Expr])",
+  "specification 1: it does not parse ('for' does not start an expression [Expr])",
+  "specification 2: it does not parse ('for' does not start an expression [Expr])",
+  "specification 3: `forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . exists k in [0, len(result)) . result[k] == matrix[i][j]; len(result) == (forall i in [0, len(matrix)) . len(matrix[i]))` is false at your function's own answer `snail([[1, 2], [3, 4]]) == [1, 2, 4, 3]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'for' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'for' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ':' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'for' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('for' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('for' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . exists k in [0, len(result)) . result[k] == matrix[i][j]; len(result) == (forall i in [0, len(matrix)) . len(matrix[i]))` is false at your function's own answer `snail([[1, 2], [3, 4]]) == [1, 2, 4, 3]`",
+   "at": "snail([[1, 2], [3, 4]]) == [1, 2, 4, 3]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9166666666666666,
+    "tests": 3,
+    "mutants": 12
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9166666666666666,
+    "tests": 3,
+    "mutants": 12
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(matrix: seq<seq>) returns (result: seq)\n  ensures forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . exists k in [0, len(result)) . result[k] == matrix[i][j]\n  ensures len(result) == (forall i in [0, len(matrix)) . len(matrix[i]))\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`snail([[1, 2], [3, 4]]) == [1, 2, 4, 3]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,81 @@
+{
+ "fn": "find_highest_set_bit",
+ "tests": [
+  "assert find_highest_set_bit(2) == 1",
+  "assert find_highest_set_bit(0) == None",
+  "assert find_highest_set_bit(1) == 0",
+  "assert find_highest_set_bit(5) == 2",
+  "assert find_highest_set_bit(10) == 3",
+  "assert find_highest_set_bit(3) == 1"
+ ],
+ "refused": [
+  "answer 1: not well formed (unbound var n)",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 4: not well formed (unbound var Nothing)",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (unexpected character '^' [Id])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (unexpected character '^' [Id])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var n)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var Nothing)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

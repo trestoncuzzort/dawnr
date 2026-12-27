@@ -1,0 +1,392 @@
+{
+ "fn": "factors",
+ "tests": [
+  "assert factors(59) == [1, 59]",
+  "assert factors(360) == [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 18, 20, 24, 30, 36, 40, 45, 60, 72, 90, 120, 180, 360]",
+  "assert factors(69) == [1, 3, 23, 69]"
+ ],
+ "refused": [
+  "answer 3: does not parse (expected ')', found ']' [Expr])",
+  "answer 4: fails a test (`assert factors(360) == [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 18, 20, 24, 30, 36, 40, 45, 60`: it returns [1, 360, 2, 180, 3, 120, 4, 90, 5, 72, 6, 60, 8, 45, 9, 40, )",
+  "answer 1: no prover proved it",
+  "answer 2: no prover proved it",
+  "answer 5: `len(r) >= 2; r[0] == 1; r[len(r) - 1] == n; forall i in [0, len(r)) . n % r[i] == 0; forall i in [0, len(r) - 1) . r[i] <= r[i + 1]` is false at your function's own answer `factors(1) == [1]`",
+  "specification 1: it does not parse (expected ')', found ']' [Expr])",
+  "specification 2: it does not parse (expected ')', found ']' [Expr])",
+  "specification 3, body 1: does not parse",
+  "specification 3, body 2: does not parse",
+  "specification 3, body 3: does not parse"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert factors(360) == [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 18, 20, 24, 30, 36, 40, 45, 60`: it returns [1, 360, 2, 180, 3, 120, 4, 90, 5, 72, 6, 60, 8, 45, 9, 40, )"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "unproved / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "timeout / refuted",
+    "fstar": "unproved / timeout"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`len(r) >= 2; r[0] == 1; r[len(r) - 1] == n; forall i in [0, len(r)) . n % r[i] == 0; forall i in [0, len(r) - 1) . r[i] <= r[i + 1]` is false at your function's own answer `factors(1) == [1]`",
+   "at": "factors(1) == [1]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 3,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     1
+    ],
+    "reference_said": [
+     1
+    ],
+    "agreed_before": 52
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 20
+   },
+   "spec": "t 1\ngate loops\ntask f(n: int) returns (r: seq)\n  requires n > 0\n  ensures len(r) > 0\n  ensures forall i in [0, len(r)) . r[i] > 0 and n % r[i] == 0\n  ensures forall i in [0, len(r)) . exists j in [0, len(r)) . r[i] == n / r[j]\n  ensures forall i in [1, len(r)) . r[i] >= r[i - 1]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 1,
+     "unjudged_draws": 0,
+     "mutants_rejected": 669,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 291,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 410,
+      "mutants_accepted": 0,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 410,
+     "mutants_accepted": 0,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 1,
+     "unjudged_draws": 0,
+     "mutants_rejected": 669,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 291,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 58,
+      "outside_requires": 0,
+      "unjudged_draws": 2,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 396,
+      "mutants_accepted": 0,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 58,
+     "outside_requires": 0,
+     "unjudged_draws": 2,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 396,
+     "mutants_accepted": 0,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 99,
+     "outside_requires": 1,
+     "unjudged_draws": 0,
+     "mutants_rejected": 493,
+     "mutants_accepted": 176,
+     "completeness": 0.737,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       72
+      ],
+      "reference_said": [
+       1,
+       2,
+       3,
+       4,
+       6,
+       8,
+       9,
+       12,
+       18,
+       24,
+       36,
+       72
+      ],
+      "also_accepts": [
+       72,
+       36,
+       24,
+       18,
+       12,
+       9,
+       8,
+       6,
+       4,
+       3,
+       2,
+       1
+      ]
+     },
+     "cross_rejected": 291,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 58,
+      "outside_requires": 0,
+      "unjudged_draws": 2,
+      "completeness": 0.732,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 290,
+      "mutants_accepted": 106,
+      "cross_rejected": 168,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        2159
+       ],
+       "reference_said": [
+        1,
+        17,
+        127,
+        2159
+       ],
+       "also_accepts": [
+        2159,
+        127,
+        17,
+        1
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 58,
+     "outside_requires": 0,
+     "unjudged_draws": 2,
+     "completeness": 0.732,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 290,
+     "mutants_accepted": 106,
+     "cross_rejected": 168,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       2159
+      ],
+      "reference_said": [
+       1,
+       17,
+       127,
+       2159
+      ],
+      "also_accepts": [
+       2159,
+       127,
+       17,
+       1
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      1
+     ],
+     "reference_said": [
+      1
+     ],
+     "agreed_before": 52
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

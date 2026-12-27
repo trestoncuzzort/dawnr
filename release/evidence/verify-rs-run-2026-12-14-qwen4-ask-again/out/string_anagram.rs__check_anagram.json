@@ -1,0 +1,579 @@
+{
+ "fn": "check_anagram",
+ "tests": [
+  "assert check_anagram('ab', 'ab') == True",
+  "assert check_anagram('', '') == True",
+  "assert check_anagram('na\u00efve', 'na\u00efve') == True",
+  "assert check_anagram('a', 'a') == True",
+  "assert check_anagram('hello', 'hello') == True",
+  "assert check_anagram('Hello World', 'Hello World') == True"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'id', found 't' [Task])",
+  "answer 2: does not parse (expected 'id', found 't' [Task])",
+  "answer 3: does not parse (expected ')', found 'ensures' [Expr])",
+  "answer 4: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 5: does not parse (expected 'id', found 't' [Task])",
+  "specification 1: it does not parse (expected 'id', found 't' [Task])",
+  "specification 2: it does not parse (expected 'id', found 't' [Task])",
+  "specification 3: it does not parse (expected 'id', found 't' [Task])",
+  "answer 1, asked again: `r == (forall c in [0, 26) . count_alpha(s, c) == count_alpha(t_str, c))` is false at your function's own answer `check_anagram([209], [181]) == False`",
+  "answer 2, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2, asked again 2 times: not well formed (join wants (seq<seq>, seq))",
+  "answer 3, asked again: does not parse (expected ')', found 'ensures' [Expr])",
+  "answer 3, asked again 2 times: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4, asked again: does not parse (expected 'id', found 't' [Task])",
+  "answer 4, asked again 2 times: does not parse ('forall' does not start an expression [Expr])",
+  "answer 5, asked again: not well formed (local s_norm init type mismatch)",
+  "answer 5, asked again 2 times: no prover proved it",
+  "specification 1, asked again: `r == (sorted_chars(clean(s)) == sorted_chars(clean(u)))`: the requires excludes a supplied example",
+  "specification 2, asked again: `r == anagram_ok(s, u)` is false at your function's own answer `check_anagram([209], [181]) == False`",
+  "specification 3, asked again: `r == anagram_eq(s, u)`: the requires excludes a supplied example"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'ensures' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "specification check",
+   "reason": "`r == (forall c in [0, 26) . count_alpha(s, c) == count_alpha(t_str, c))` is false at your function's own answer `check_anagram([209], [181]) == False`",
+   "at": "check_anagram([209], [181]) == False",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      209
+     ],
+     [
+      181
+     ]
+    ],
+    "reference_said": false,
+    "agreed_before": 9
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (join wants (seq<seq>, seq))",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'ensures' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (local s_norm init type mismatch)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / timeout",
+    "fstar": "timeout / timeout"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "specification check",
+   "reason": "`r == (sorted_chars(clean(s)) == sorted_chars(clean(u)))`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 25,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "mutants_rejected": 25,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 11,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 73,
+    "domain_admitted": 0,
+    "reference_ran": 27,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "specification check",
+   "reason": "`r == anagram_ok(s, u)` is false at your function's own answer `check_anagram([209], [181]) == False`",
+   "at": "check_anagram([209], [181]) == False",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      209
+     ],
+     [
+      181
+     ]
+    ],
+    "reference_said": false,
+    "agreed_before": 9
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "specification check",
+   "reason": "`r == anagram_eq(s, u)`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 25,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "mutants_rejected": 25,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 11,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 73,
+    "domain_admitted": 0,
+    "reference_ran": 27,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 5
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq, u: seq) returns (r: bool)\n  requires valid_input(s)\n  requires valid_input(u)\n  ensures r == (sorted_chars(clean(s)) == sorted_chars(clean(u)))\nspec fun is_valid_char(c: int): bool\n= c >= 97 and c <= 122 or c >= 65 and c <= 90\nspec fun valid_input(s: seq): bool\n= forall i in [0, len(s)) . is_valid_char(s[i]) or s[i] == 32\nspec fun clean(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[0] == 32 then clean(s[1..len(s)]) else if is_valid_char(s[0]) then [to_lower(s[0])] + clean(s[1..len(s)]) else clean(s[1..len(s)])\nspec fun to_lower(c: int): int\n= if c >= 65 and c <= 90 then c + 32 else c\nspec fun sorted_chars(s: seq): seq\n  decreases len(s)\n= if len(s) <= 1 then s else merge_sorted(s[0..1], sorted_chars(s[1..len(s)]))\nspec fun merge_sorted(a: seq, b: seq): seq\n  decreases len(a) + len(b)\n= if len(a) == 0 then b else if len(b) == 0 then a else if a[0] <= b[0] then [a[0]] + merge_sorted(a[1..len(a)], b) else [b[0]] + merge_sorted(a, b[1..len(b)])\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 25,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 25,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 11,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 73,
+     "domain_admitted": 0,
+     "reference_ran": 27,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ntask f(s: seq, u: seq) returns (r: bool)\n  ensures r == anagram_ok(s, u)\nspec fun clean(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[0] == 32 then clean(s[1..len(s)]) else if s[0] == 9 then clean(s[1..len(s)]) else if s[0] == 10 then clean(s[1..len(s)]) else if s[0] == 13 then clean(s[1..len(s)]) else if s[0] >= 65 and s[0] <= 90 then [s[0] + 32] + clean(s[1..len(s)]) else if s[0] >= 97 and s[0] <= 122 then [s[0]] + clean(s[1..len(s)]) else []\nspec fun valid(s: seq): bool\n  decreases len(s)\n= len(s) == 0 or (s[0] == 32 or s[0] == 9 or s[0] == 10 or s[0] == 13 or s[0] >= 65 and s[0] <= 90 or s[0] >= 97 and s[0] <= 122) and valid(s[1..len(s)])\nspec fun count(s: seq, c: int): int\n  decreases len(s)\n= if len(s) == 0 then 0 else (if s[0] == c then 1 else 0) + count(s[1..len(s)], c)\nspec fun anagram_ok(s: seq, u: seq): bool\n  decreases len(s) + len(u)\n= not valid(s) or not valid(u) or count(clean(s), 97) == count(clean(u), 97) and count(clean(s), 98) == count(clean(u), 98) and count(clean(s), 99) == count(clean(u), 99) and count(clean(s), 100) == count(clean(u), 100) and count(clean(s), 101) == count(clean(u), 101) and count(clean(s), 102) == count(clean(u), 102) and count(clean(s), 103) == count(clean(u), 103) and count(clean(s), 104) == count(clean(u), 104) and count(clean(s), 105) == count(clean(u), 105) and count(clean(s), 106) == count(clean(u), 106) and count(clean(s), 107) == count(clean(u), 107) and count(clean(s), 108) == count(clean(u), 108) and count(clean(s), 109) == count(clean(u), 109) and count(clean(s), 110) == count(clean(u), 110) and count(clean(s), 111) == count(clean(u), 111) and count(clean(s), 112) == count(clean(u), 112) and count(clean(s), 113) == count(clean(u), 113) and count(clean(s), 114) == count(clean(u), 114) and count(clean(s), 115) == count(clean(u), 115) and count(clean(s), 116) == count(clean(u), 116) and count(clean(s), 117) == count(clean(u), 117) and count(clean(s), 118) == count(clean(u), 118) and count(clean(s), 119) == count(clean(u), 119) and count(clean(s), 120) == count(clean(u), 120) and count(clean(s), 121) == count(clean(u), 121) and count(clean(s), 122) == count(clean(u), 122)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       209
+      ],
+      [
+       181
+      ]
+     ],
+     "reference_said": false,
+     "agreed_before": 9
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 5
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq, u: seq) returns (r: bool)\n  requires valid_anagram(s)\n  requires valid_anagram(u)\n  ensures r == anagram_eq(s, u)\nspec fun valid_anagram(s: seq): bool\n  decreases len(s)\n= forall i in [0, len(s)) . is_alpha_or_ws(s[i])\nspec fun is_alpha_or_ws(c: int): bool\n= c >= 97 and c <= 122 or c >= 65 and c <= 90 or c == 32\nspec fun norm(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[len(s) - 1] == 32 then norm(s[0..len(s) - 1]) else [to_lower(s[len(s) - 1])] + norm(s[0..len(s) - 1])\nspec fun to_lower(c: int): int\n= if c >= 65 and c <= 90 then c + 32 else c\nspec fun count_char(s: seq, c: int): int\n  decreases len(s)\n= if len(s) == 0 then 0 else (if s[len(s) - 1] == c then 1 else 0) + count_char(s[0..len(s) - 1], c)\nspec fun anagram_eq(s: seq, u: seq): bool\n= anagram_check(norm(s), norm(u))\nspec fun anagram_check(a: seq, b: seq): bool\n  decreases len(a)\n= if len(a) == 0 then len(b) == 0 else len(b) > 0 and count_char(b, a[len(a) - 1]) > 0 and anagram_check(a[0..len(a) - 1], remove_first(b, a[len(a) - 1]))\nspec fun remove_first(s: seq, c: int): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[0] == c then s[1..len(s)] else [s[0]] + remove_first(s[1..len(s)], c)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 25,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 25,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 11,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 73,
+     "domain_admitted": 0,
+     "reference_ran": 27,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       209
+      ],
+      [
+       181
+      ]
+     ],
+     "reference_said": false,
+     "agreed_before": 9
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 5, asked again 2 times",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 27,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 27,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 11,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 73,
+     "domain_admitted": 73,
+     "reference_ran": 27,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "mutants_rejected": 15,
+      "mutants_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "mutants_rejected": 15,
+     "mutants_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 2
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 12,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

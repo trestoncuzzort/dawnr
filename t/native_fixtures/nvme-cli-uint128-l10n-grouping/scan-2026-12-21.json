@@ -1,0 +1,58 @@
+{
+  "format": "dawnr-native-scan",
+  "what": "dawnr's whole-file scan of the unchanged file, before the case was written",
+  "command": "python3 t/native_scaffold.py shared/uint128-util.c --scan --out OUT -I . -I ccan -I shared -D HAVE_LITTLE_ENDIAN=1 --machine LP64 --max-length 200 --unwind 6 --timeout 20 --sample 20000 --jobs 4 --cbmc CBMC",
+  "repository": "linux-nvme/nvme-cli",
+  "revision": "fdbd7dc9de32ab241f8e63e795da2d45d1842496",
+  "source": "shared/uint128-util.c",
+  "functions": 7,
+  "drafted": 2,
+  "verdicts": {
+    "out_of_memory": 2
+  },
+  "refused": [
+    {
+      "function": "uint128_t_to_double",
+      "refused": "takes an aggregate by value (data: shr_uint128_t)"
+    },
+    {
+      "function": "uint128_to_str",
+      "refused": "takes an aggregate by value (val: shr_uint128_t)"
+    },
+    {
+      "function": "uint128_t_to_string",
+      "refused": "takes an aggregate by value (val: shr_uint128_t)"
+    },
+    {
+      "function": "uint128_t_to_l10n_string",
+      "refused": "takes an aggregate by value (val: shr_uint128_t)"
+    },
+    {
+      "function": "uint128_t_to_si_string",
+      "refused": "takes an aggregate by value (val: shr_uint128_t)"
+    }
+  ],
+  "candidates": [
+    {
+      "function": "le128_to_cpu",
+      "doubt": null,
+      "guesses": [
+        "data is a string"
+      ],
+      "read_as": "the draft drew a buffer shorter than the 16 bytes every caller passes"
+    },
+    {
+      "function": "int128_to_double",
+      "doubt": null,
+      "guesses": [
+        "data is a string"
+      ],
+      "read_as": "the draft drew a buffer shorter than the 16 bytes every caller passes"
+    }
+  ],
+  "listed_the_defect": false,
+  "why_not": [
+    "uint128_to_str() and its two callers take the 128-bit union by value, which the scan refuses by name",
+    "the defect needs a locale whose thousands separator has more than one byte; a drafted harness runs in the C locale, where the separator is empty"
+  ]
+}

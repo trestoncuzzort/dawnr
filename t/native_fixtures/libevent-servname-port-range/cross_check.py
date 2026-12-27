@@ -55,6 +55,9 @@ import native_case
 out = pathlib.Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 case = native_case.load(root)
+standin_prelude = case["prelude"].replace(
+    "#ifdef __CPROVER__", "#define strtol case_strtol\n#ifdef __CPROVER__", 1
+)
 
 ENUMERATION = r'''
 static const unsigned char ALPHA[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ', '\t', '\n', '\v', '\f', '\r',
@@ -180,7 +183,7 @@ standin = r'''#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #define __CPROVER__ 1
-''' + case["prelude"] + r'''
+''' + standin_prelude + r'''
 #undef strtol
 ''' + ENUMERATION + r'''
 static unsigned long long compared, bad;

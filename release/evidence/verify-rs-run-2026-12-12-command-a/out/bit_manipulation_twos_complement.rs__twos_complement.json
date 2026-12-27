@@ -1,0 +1,99 @@
+{
+ "fn": "twos_complement",
+ "tests": [
+  "assert twos_complement(0) == '0b0'",
+  "assert twos_complement(-1) == '0b11'",
+  "assert twos_complement(-4) == '0b1100'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 51])",
+  "answer 2: fails a test (`assert twos_complement(-1) == '0b11'`: budget)",
+  "answer 3: fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 49, 49, 49])",
+  "answer 4: does not parse ('forall' does not start a statement [Stmt])",
+  "answer 5: not well formed (+ wants all ints or all reals (not ['int', 'bool']); write real(x) to convert)",
+  "specification 2: it does not parse (expected ')', found 'abs_num' [Expr])",
+  "specification 3: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 1: `number == 0 ==> r == [48, 98, 48]; number < 0 ==> r.startswith([48, 98, 49]) and len(r) == 3 + len(tostr(number.abs)); number < 0 ==> (forall i in [2, len(r)) . r[i] == 48 or r[i] == 49)` is false at your function's own answer `twos_complement(-1) == '0b11'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 51])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert twos_complement(-1) == '0b11'`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert twos_complement(-1) == '0b11'`: it returns [48, 98, 49, 49, 49])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['int', 'bool']); write real(x) to convert)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'abs_num' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`number == 0 ==> r == [48, 98, 48]; number < 0 ==> r.startswith([48, 98, 49]) and len(r) == 3 + len(tostr(number.abs)); number < 0 ==> (forall i in [2, len(r)) . r[i] == 48 or r[i] == 49)` is false at your function's own answer `twos_complement(-1) == '0b11'`",
+   "at": "twos_complement(-1) == '0b11'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 23
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 23
+   },
+   "spec": "t 1\ntask f(number: int) returns (r: seq)\n  requires number <= 0\n  ensures number == 0 ==> r == [48, 98, 48]\n  ensures number < 0 ==> r.startswith([48, 98, 49]) and len(r) == 3 + len(tostr(number.abs))\n  ensures number < 0 ==> (forall i in [2, len(r)) . r[i] == 48 or r[i] == 49)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`twos_complement(-1) == '0b11'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

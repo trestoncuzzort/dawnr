@@ -1,7 +1,7 @@
 # Preregistration: does decoding against t's grammar produce more clean answers?
 
 Written 2026-09-18, before any constrained answer was generated. The grammar, the arms, the metrics and the
-decision rule below are fixed now. WS-21 in [`ROADMAP.md`](../ROADMAP.md) is the measurement this opens.
+decision rule below are fixed now. WS-21 in [`ROADMAP.md`](../docs/ROADMAP.md) is the measurement this opens.
 
 ## The claim under test
 

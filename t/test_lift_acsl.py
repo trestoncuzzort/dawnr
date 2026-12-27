@@ -611,3 +611,64 @@ def test_explicit_function_selection_is_not_replaced():
         with unittest.TestCase().assertRaises(L.AcslRefusal) as cm:
             L.translate(p, root, function='missing')
         assert cm.exception.reason == 'no-function'
+
+
+# Which function a contract belongs to, and in whose parameter names it reads.
+
+def _lift(src):
+    import lift_acsl as L
+    return L.Translator(L.Program(L.Unit(L.scan(src), {}, [])), 'f').run()
+
+
+def _refusal(src):
+    import lift_acsl as L
+    try:
+        _lift(src)
+    except L.AcslRefusal as r:
+        return r.reason
+    return None
+
+
+_ONE = r'/*@ assigns \nothing; ensures \result == 1; */ '
+
+
+def test_contract_before_a_global_or_a_type_is_not_dropped_or_moved():
+    for between in ('static const int k = 1;', 'typedef int T;', 'struct s { int a; };'):
+        assert _refusal(_ONE + between + ' int f(void) { return 1; }') == 'contract-placement', between
+
+
+def test_contract_at_the_end_of_the_file_is_refused():
+    assert _refusal(r'int f(void) { return 1; } ' + _ONE) == 'contract-placement'
+
+
+def test_prototype_contract_is_renamed_by_position():
+    out = _lift(r'/*@ assigns \nothing; ensures \result == a - b; */ int f(int a, int b);'
+                r' int f(int b, int a) { return b - a; }')
+    assert 'ensures (result == (b - a))' in out.dafny
+
+
+def test_contract_after_the_definition_is_read():
+    out = _lift(r'int f(int x) { return x; } ' + r'/*@ assigns \nothing; ensures \result == x; */ int f(int x);')
+    assert 'ensures (result == x)' in out.dafny
+
+
+def test_two_contracts_are_refused():
+    assert _refusal(_ONE + 'int f(void); ' + _ONE + 'int f(void) { return 1; }') == 'contract-count'
+
+
+def test_declarations_that_disagree_are_refused():
+    assert _refusal(_ONE + 'int f(int x); int f(long x) { return 1; }') == 'declaration-mismatch'
+
+
+def test_contract_names_of_the_definition_only_are_refused():
+    assert _refusal(r'/*@ assigns \nothing; ensures \result == x; */ int f(int);'
+                    r' int f(int x) { return x; }') == 'contract-names'
+
+
+def test_unreadable_declaration_of_the_target_is_refused():
+    assert _refusal('int f(const int a[], int n); ' + _ONE + 'int f(int n) { return 1; }') == 'array-parameter'
+
+
+def test_contract_of_an_unreadable_function_does_not_move_on():
+    src = r'/*@ assigns \nothing; ensures \result == 2; */ int g(int a[]); int f(void) { return 1; }'
+    assert _refusal(src) == 'no-contract'

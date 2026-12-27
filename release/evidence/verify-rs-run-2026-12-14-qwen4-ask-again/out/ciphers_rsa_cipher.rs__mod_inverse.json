@@ -1,0 +1,414 @@
+{
+ "fn": "mod_inverse",
+ "tests": [
+  "assert mod_inverse(17, 3120) == 2753",
+  "assert mod_inverse(7, 40) == 23"
+ ],
+ "refused": [
+  "answer 1: not well formed (task decreases without a self-call)",
+  "answer 2: not well formed (task decreases without a self-call)",
+  "answer 3: not well formed (call of unknown fun mod_inv_helper)",
+  "answer 4: fails a test (`assert mod_inverse(17, 3120) == 2753`: it returns 1)",
+  "answer 5: does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1, body 1: fails a test",
+  "specification 1, body 2: fails a test",
+  "specification 1, body 3: fails a test",
+  "specification 2, body 1: it does not answer as your function does (`mod_inverse(*[0, 2]) == -1` is the t program's answer, not yours)",
+  "specification 2, body 2: it does not answer as your function does (`mod_inverse(*[0, 2]) == -1` is the t program's answer, not yours)",
+  "specification 2, body 3: does not parse",
+  "answer 1, asked again: fails a test (`assert mod_inverse(17, 3120) == 2753`: budget)",
+  "answer 2, asked again: not well formed (task decreases without a self-call)",
+  "answer 2, asked again 2 times: not well formed (local r shadows a name in scope)",
+  "answer 3, asked again: not well formed (task decreases without a self-call)",
+  "answer 3, asked again 2 times: fails a test (`assert mod_inverse(17, 3120) == 2753`: it returns -367)",
+  "answer 5, asked again: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 5, asked again 2 times: not well formed (task decreases without a self-call)",
+  "specification 2, body 3, asked again: fails a test",
+  "specification 3, asked again: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3, asked again 2 times: it does not parse (expected '=', found 'requires' [SpecFun])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun mod_inv_helper)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert mod_inverse(17, 3120) == 2753`: it returns 1)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`mod_inverse(*[0, 2]) == -1` is the t program's answer, not yours)",
+   "inputs": 206,
+   "first": "assert mod_inverse(*[0, 2]) == -1",
+   "seeding": {
+    "attempted": 544,
+    "already drawn": 51,
+    "added": 200,
+    "mined literals": 32,
+    "probed literals": 32,
+    "skipped literals": {},
+    "skipped inputs": {
+     "outside requires": 213,
+     "loop cap": 80
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "same as the function",
+   "reason": "it does not answer as your function does (`mod_inverse(*[0, 2]) == -1` is the t program's answer, not yours)",
+   "inputs": 206,
+   "first": "assert mod_inverse(*[0, 2]) == -1",
+   "seeding": {
+    "attempted": 544,
+    "already drawn": 51,
+    "added": 200,
+    "mined literals": 32,
+    "probed literals": 32,
+    "skipped literals": {},
+    "skipped inputs": {
+     "outside requires": 213,
+     "loop cap": 80
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert mod_inverse(17, 3120) == 2753`: budget)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (local r shadows a name in scope)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert mod_inverse(17, 3120) == 2753`: it returns -367)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 28
+   },
+   "spec": "t 1\ntask f(a: int, m: int) returns (r: int)\n  requires m > 1\n  ensures r >= 0 and r < m\n  ensures a * r % m == 1 or (forall k in [0, m) . a * k % m != 1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 1,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference result has no t value": 40
+     },
+     "mutants_rejected": 745,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 147,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 36,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 491,
+      "mutants_accepted": 0,
+      "cross_rejected": 64,
+      "cross_accepted": 0,
+      "skipped": {
+       "reference result has no t value": 24
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 36,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 491,
+     "mutants_accepted": 0,
+     "cross_rejected": 64,
+     "cross_accepted": 0,
+     "skipped": {
+      "reference result has no t value": 24
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 28
+   },
+   "spec": "t 1\ntask f(a: int, m: int) returns (r: int)\n  requires m > 1\n  ensures r >= 0 and r < m\n  ensures a * r % m == 1 or (forall x in [0, m) . a * x % m != 1 and r == -1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 1,
+     "unjudged_draws": 0,
+     "skipped": {
+      "reference result has no t value": 40
+     },
+     "mutants_rejected": 745,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 147,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 36,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 491,
+      "mutants_accepted": 0,
+      "cross_rejected": 64,
+      "cross_accepted": 0,
+      "skipped": {
+       "reference result has no t value": 24
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 36,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 491,
+     "mutants_accepted": 0,
+     "cross_rejected": 64,
+     "cross_accepted": 0,
+     "skipped": {
+      "reference result has no t value": 24
+     },
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 10,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "specification 2, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

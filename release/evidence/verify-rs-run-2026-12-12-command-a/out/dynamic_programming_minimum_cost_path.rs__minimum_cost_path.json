@@ -1,0 +1,98 @@
+{
+ "fn": "minimum_cost_path",
+ "tests": [
+  "assert minimum_cost_path([[1, 2], [3, 4]]) == 7",
+  "assert minimum_cost_path([[1]]) == 1"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 3: does not parse (expected '{', found 'row' [Stmt])",
+  "answer 4: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 5: does not parse (expected 'id', found '(' [Stmt])",
+  "specification 1: it does not parse (expected '{', found 'row' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'first_row' [Stmt])",
+  "specification 2: `r >= 0; r == min_cost(matrix)` is false at your function's own answer `minimum_cost_path([[1, 2], [3, 4]]) == 7`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'row' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'row' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'first_row' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= 0; r == min_cost(matrix)` is false at your function's own answer `minimum_cost_path([[1, 2], [3, 4]]) == 7`",
+   "at": "minimum_cost_path([[1, 2], [3, 4]]) == 7",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9523809523809523,
+    "tests": 2,
+    "mutants": 21
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.9523809523809523,
+    "tests": 2,
+    "mutants": 21
+   },
+   "spec": "t 1\ntask f(matrix: seq<seq>) returns (r: int)\n  requires len(matrix) > 0\n  requires forall row in [0, len(matrix)) . len(matrix[row]) == len(matrix[0])\n  requires forall row in [0, len(matrix)) . forall col in [0, len(matrix[row])) . matrix[row][col] >= 0\n  ensures r >= 0\n  ensures r == min_cost(matrix)\nspec fun min_cost(matrix: seq<seq>): int\n  decreases len(matrix)\n= if len(matrix) == 1 then sum(matrix[0]) else min_cost(matrix[0..len(matrix) - 1]) + min(sum(matrix[len(matrix) - 1]), min_cost(matrix[0..len(matrix) - 1]) + matrix[len(matrix) - 1][len(matrix[0]) - 1])\nspec fun sum(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else s[0] + sum(s[1..len(s)])\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`minimum_cost_path([[1, 2], [3, 4]]) == 7`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

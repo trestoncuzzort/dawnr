@@ -1,0 +1,342 @@
+{
+ "fn": "rabin_karp",
+ "tests": [
+  "assert rabin_karp('ab', 'ab') == [0]",
+  "assert rabin_karp('', '') == []",
+  "assert rabin_karp('na\u00efve', 'na\u00efve') == [0]",
+  "assert rabin_karp('a', 'a') == [0]",
+  "assert rabin_karp('hello', 'hello') == [0]",
+  "assert rabin_karp('Hello World', 'Hello World') == [0]"
+ ],
+ "refused": [
+  "answer 3: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 5: does not parse (expected ']', found ')' [Expr])",
+  "answer 1: `r == [] or len(r) > 0; forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(text) and text[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(text) - len(pattern) + 1) . text[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i); forall j in [0, len(r)) . exists i in [0, len(text) - len(pattern) + 1) . i == r[j] and text[i..i + len(pattern)] == pattern` is false at your function's own answer `rabin_karp([], []) == []`",
+  "answer 2: no prover proved it",
+  "answer 4: `forall i in [0, len(r)) . 0 <= i and i <= len(text) - len(pattern) and text[i..i + len(pattern)] == pattern; forall i in [0, len(text) - len(pattern) + 1) . text[i..i + len(pattern)] == pattern ==> (exists k in [0, len(r)) . r[k] == i); forall k in [0, len(r)) . forall j in [0, k) . r[j] != r[k]` is false at your function's own answer `rabin_karp([], []) == []`",
+  "specification 1: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 2: it does not parse ('=>' does not start an expression [Expr])",
+  "specification 3: `len(text) == 0 or len(pattern) == 0 ==> len(r) == 0; len(pattern) == 0 ==> len(r) == 0; len(r) == text.count(pattern); forall i in [0, len(r)) . i + len(pattern) <= len(text) and text[i..i + len(pattern)] == pattern; forall i in [0, len(text) - len(pattern) + 1) . text[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `rabin_karp([], []) == []`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r == [] or len(r) > 0; forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(text) and text[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(text) - len(pattern) + 1) . text[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i); forall j in [0, len(r)) . exists i in [0, len(text) - len(pattern) + 1) . i == r[j] and text[i..i + len(pattern)] == pattern` is false at your function's own answer `rabin_karp([], []) == []`",
+   "at": "rabin_karp([], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . 0 <= i and i <= len(text) - len(pattern) and text[i..i + len(pattern)] == pattern; forall i in [0, len(text) - len(pattern) + 1) . text[i..i + len(pattern)] == pattern ==> (exists k in [0, len(r)) . r[k] == i); forall k in [0, len(r)) . forall j in [0, k) . r[j] != r[k]` is false at your function's own answer `rabin_karp([], []) == []`",
+   "at": "rabin_karp([], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`len(text) == 0 or len(pattern) == 0 ==> len(r) == 0; len(pattern) == 0 ==> len(r) == 0; len(r) == text.count(pattern); forall i in [0, len(r)) . i + len(pattern) <= len(text) and text[i..i + len(pattern)] == pattern; forall i in [0, len(text) - len(pattern) + 1) . text[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `rabin_karp([], []) == []`",
+   "at": "rabin_karp([], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 2
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ntask f(text: seq, pattern: seq) returns (r: seq)\n  ensures len(text) == 0 or len(pattern) == 0 ==> len(r) == 0\n  ensures len(pattern) == 0 ==> len(r) == 0\n  ensures len(r) == text.count(pattern)\n  ensures forall i in [0, len(r)) . i + len(pattern) <= len(text) and text[i..i + len(pattern)] == pattern\n  ensures forall i in [0, len(text) - len(pattern) + 1) . text[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`rabin_karp([], []) == []`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 83,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 52,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 55,
+      "mutants_accepted": 0,
+      "cross_rejected": 6,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 52,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 55,
+     "mutants_accepted": 0,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

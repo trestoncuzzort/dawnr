@@ -1,7 +1,8 @@
 # tup
 
-> **tup now has its own repository, with its history: [github.com/trestoncuzzort/tup](https://github.com/trestoncuzzort/tup).**
-> This folder is the copy it was split from on 2026-10-08; the build continues there.
+> **tup is built here.** [github.com/trestoncuzzort/tup](https://github.com/trestoncuzzort/tup) is the copy split off on
+> 2026-10-08; it keeps the history up to then, and the work since 2026-11-05 is in this folder
+> ([`HANDOFF-CLAUDE.md`](HANDOFF-CLAUDE.md)).
 
 **A Linux distribution built from source with a receipt on every step.**
 
@@ -35,7 +36,7 @@ with its Python version; digests that differed by platform) are what make
 | `extract_book.py` | Fetches an LFS book (`--arch arm64`, the default, or `--arch x86_64`) and writes one script per page, in TOC order, containing that page's `<pre class="userinput">` blocks verbatim. Package pages are resolved against the wget-list's actual filenames; an unresolved package page is a loud WARNING, never a silent skip. |
 | `driver.sh` | Runs a chapter: extract tarball, enter, execute the page, delete the tree, append a receipt. Resumes from `driver.state`, stops loudly on the first failure. Reads its ORDER list on fd 3 with pages' stdin on `/dev/null`, because a page that reads stdin would otherwise eat the build list. |
 | `overrides/` | The only sanctioned deviation mechanism. One file per page it replaces, each stating in its own header what it changes and why. Keyed by page NAME within a chapter (`ch08/glibc.sh`), never by page number, because the two books number chapter 8 differently; arch-bound pages (kernel, bootloader, fstab) live under `overrides/arm64/` and `overrides/x86_64/`. `check_overrides.py` proves every override hooks a real page in every book it applies to. |
-| `chain7.sh`, `chain8.sh`, `chain-home.sh` | The chroot legs, each waiting on the previous chapter's completion marker. |
+| `chain7.sh`, `chain8.sh`, `chain-home.sh` | The chroot legs of the 0.1 build, each waiting on the previous chapter's completion marker. They call the driver as it was then: today's `driver.sh` also needs `buildlib/`, `TUP_BUILD_INPUTS` and `TUP_PROFILE`, so these scripts, `buildvm/` and `layers/*/build.sh` stop at their first page. `native/run-stage.sh` and `target/run.sh` call it as it is now. |
 | `boot_witness.sh` | Boots the finished disk under QEMU with **nothing but firmware and the disk** (EDK2 for arm64, SeaBIOS for x86_64; no `-kernel`, no `-initrd`, no `-append`) and records the console transcript. The acceptance test is a conjunction, not a sighting: `boot_verdict.sh` has it. |
 | `boot_verdict.sh` | The one definition of “tup booted”, sourced by `boot_witness.sh` and by `release.sh`'s ship gate rather than copied into each. BOOTED is banked only if a `tup login:` line is in the transcript, no kernel panic is anywhere in it, the guest is still alive at the moment the verdict is taken, and the settle window really elapsed; any one failing names its own verdict. The file records how that set of clauses was derived from what a witness can observe, and what it does not cover. |
 | `bundle_receipts.py` | Collects `receipts.jsonl`, the source manifest, and the test-policy record into one auditable file under `receipts/`. |

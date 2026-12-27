@@ -1,0 +1,358 @@
+{
+ "fn": "match_with_z_array",
+ "tests": [
+  "assert match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []",
+  "assert match_with_z_array([], [], 0, False) == []",
+  "assert match_with_z_array([1], [1], 1, True) == []",
+  "assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]",
+  "assert match_with_z_array([-1, 5, 0, 4], [-1, 5, 0, 4], 10, False) == [0, 0, 0, 0]",
+  "assert match_with_z_array([10, -3, 7, 7, 0], [10, -3, 7, 7, 0], 3, True) == []"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '!' [Id])",
+  "answer 2: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: fails a test (`assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`: it returns [])",
+  "answer 5: does not parse (unexpected character '!' [Id])",
+  "answer 3: `len(pattern) == 0 ==> r == []; len(pattern) > 0 and only_full_matches and start_index > 0 ==> r == []; len(pattern) > 0 and (not only_full_matches or start_index <= 0) ==> r == seq(len(pattern), 0)` is false at your function's own answer `match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]`",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: it does not parse (expected ')', found 'end of input' [SpecFun])",
+  "specification 3: it does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 1, asked again: fails a test (`assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`: it returns [])",
+  "answer 2, asked again: fails a test (`assert match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []`: it returns [2])",
+  "answer 5, asked again: `start_index >= len(input_string) ==> only_full_matches ==> r == []; start_index >= len(input_string) ==> not only_full_matches ==> r == seq(len(pattern), 0)` is false at your function's own answer `match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]`",
+  "specification 1, asked again: it does not parse ('var' does not start an expression [Expr])",
+  "specification 1, asked again 2 times: the same task came back",
+  "specification 2, asked again: `r == zf(input_string, pattern, start_index); only_full_matches ==> (forall k in [0, len(r)) . zf_at(input_string, pattern, start_index, k) == len(pattern)); not only_full_matches ==> len(r) == len(input_string); len(r) <= len(input_string)` cannot be judged on your examples (ValueError: zf2: 7 args for 6 params)",
+  "specification 3, asked again: `len(r) == count_matches(input_string, pattern, start_index, only_full_matches); forall k in [0, len(r)) . is_match_at(input_string, pattern, r[k], only_full_matches); forall i in [0, len(input_string)) . is_match_at(input_string, pattern, i, only_full_matches) ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`len(pattern) == 0 ==> r == []; len(pattern) > 0 and only_full_matches and start_index > 0 ==> r == []; len(pattern) > 0 and (not only_full_matches or start_index <= 0) ==> r == seq(len(pattern), 0)` is false at your function's own answer `match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]`",
+   "at": "match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      -1
+     ],
+     [
+      -1,
+      5,
+      2
+     ],
+     6,
+     false
+    ],
+    "reference_said": [
+     0
+    ],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'end of input' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`: it returns [])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []`: it returns [2])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "specification check",
+   "reason": "`start_index >= len(input_string) ==> only_full_matches ==> r == []; start_index >= len(input_string) ==> not only_full_matches ==> r == seq(len(pattern), 0)` is false at your function's own answer `match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]`",
+   "at": "match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      -1
+     ],
+     [
+      -1,
+      5,
+      2
+     ],
+     6,
+     false
+    ],
+    "reference_said": [
+     0
+    ],
+    "agreed_before": 1
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('var' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r == zf(input_string, pattern, start_index); only_full_matches ==> (forall k in [0, len(r)) . zf_at(input_string, pattern, start_index, k) == len(pattern)); not only_full_matches ==> len(r) == len(input_string); len(r) <= len(input_string)` cannot be judged on your examples (ValueError: zf2: 7 args for 6 params)",
+   "scores": {
+    "unscorable": "ValueError: zf2: 7 args for 6 params"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == count_matches(input_string, pattern, start_index, only_full_matches); forall k in [0, len(r)) . is_match_at(input_string, pattern, r[k], only_full_matches); forall i in [0, len(input_string)) . is_match_at(input_string, pattern, i, only_full_matches) ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []`",
+   "at": "match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.75,
+    "tests": 6,
+    "mutants": 12
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "ValueError: zf2: 7 args for 6 params"
+   },
+   "spec": "t 1\ntask f(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool) returns (r: seq)\n  requires len(pattern) >= 0\n  ensures r == zf(input_string, pattern, start_index)\n  ensures only_full_matches ==> (forall k in [0, len(r)) . zf_at(input_string, pattern, start_index, k) == len(pattern))\n  ensures not only_full_matches ==> len(r) == len(input_string)\n  ensures len(r) <= len(input_string)\nspec fun zf_at(s: seq, p: seq, si: int, idx: int): int\n  decreases len(s)\n= if idx < 0 or idx >= len(s) then 0 else if si > idx then 0 else if idx + 1 < len(s) and s[idx + 1] == s[0] then zf_at(s, p, si, idx + 1) else 0\nspec fun zf(s: seq, p: seq, si: int): seq\n  decreases len(s)\n= if si >= len(s) then seq(len(s), 0) else if len(p) == 0 then seq(len(s), 0) else if len(s) == 0 then [] else zf2(s, p, si, 0, 0, zf(s[1..len(s)], p, si))\nspec fun zf2(s: seq, p: seq, si: int, i: int, me: int, rest: seq): seq\n  decreases len(s) - i\n= if i >= len(s) then rest else if i >= si and i <= me and i - 1 >= 0 then zf3(s, p, si, i, me, i - 1, zf2(s, p, si, i + 1, me, i - 1, rest)) else zf3(s, p, si, i, me, -1, zf2(s, p, si, i + 1, me, -1, rest))\nspec fun zf3(s: seq, p: seq, si: int, i: int, me: int, lm: int, rest: seq): seq\n  decreases len(s) - i\n= if i < 0 then rest else if i >= si and i <= me then if lm >= 0 and lm < len(s) then zf4(s, p, si, i, me, lm, zf3(s, p, si, i + 1, me, lm, rest)) else zf4(s, p, si, i, me, -1, zf3(s, p, si, i + 1, me, -1, rest)) else zf3(s, p, si, i + 1, me, lm, rest)\nspec fun zf4(s: seq, p: seq, si: int, i: int, me: int, lm: int, rest: seq): seq\n  decreases len(s) - i\n= if i >= len(s) then rest else if lm >= 0 and i - lm < len(rest) then zf5(s, p, si, i, me, lm, rest[i - lm], zf4(s, p, si, i + 1, me, lm, rest)) else zf5(s, p, si, i, me, -1, 0, zf4(s, p, si, i + 1, me, -1, rest))\nspec fun zf5(s: seq, p: seq, si: int, i: int, me: int, lm: int, zv: int, rest: seq): seq\n  decreases len(s) - i\n= if i >= len(s) then rest else if zv < len(p) and i + zv < len(s) and s[i + zv] == s[zv] then zf5(s, p, si, i, me, lm, zv + 1, rest) else if i + zv > me + 1 then zf6(s, p, si, i, i + zv - 1, i, zv, rest) else zf6(s, p, si, i, me, lm, zv, rest)\nspec fun zf6(s: seq, p: seq, si: int, i: int, me: int, lm: int, zv: int, rest: seq): seq\n  decreases len(s) - i\n= if i >= len(s) then rest else [zv] + zf2(s, p, si, i + 1, me, lm, rest)\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.75,
+    "tests": 6,
+    "mutants": 12
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool) returns (r: seq)\n  ensures len(r) == count_matches(input_string, pattern, start_index, only_full_matches)\n  ensures forall k in [0, len(r)) . is_match_at(input_string, pattern, r[k], only_full_matches)\n  ensures forall i in [0, len(input_string)) . is_match_at(input_string, pattern, i, only_full_matches) ==> (exists k in [0, len(r)) . r[k] == i)\nspec fun is_match_at(input_string: seq, pattern: seq, i: int, only_full_matches: bool): bool\n= i >= 0 and i < len(input_string) and i + len(pattern) <= len(input_string) and (forall j in [0, len(pattern)) . input_string[i + j] == pattern[j]) and (not only_full_matches or i + len(pattern) == len(input_string))\nspec fun count_matches(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool): int\n= count_from(input_string, pattern, start_index, only_full_matches, 0)\nspec fun count_from(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool, i: int): int\n  decreases len(input_string) - i\n= if i >= len(input_string) then 0 else if is_match_at(input_string, pattern, i, only_full_matches) then 1 + count_from(input_string, pattern, start_index, only_full_matches, i + 1) else count_from(input_string, pattern, start_index, only_full_matches, i + 1)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       -1
+      ],
+      [
+       -1,
+       5,
+       2
+      ],
+      6,
+      false
+     ],
+     "reference_said": [
+      0
+     ],
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       -1
+      ],
+      [
+       -1,
+       5,
+       2
+      ],
+      6,
+      false
+     ],
+     "reference_said": [
+      0
+     ],
+     "agreed_before": 1
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

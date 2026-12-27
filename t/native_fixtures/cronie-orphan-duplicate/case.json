@@ -1,0 +1,162 @@
+{
+  "format": "dawnr-native-case-v1",
+  "id": "cronie-orphan-duplicate",
+  "repository": "cronie-crond/cronie",
+  "path": "src/database.c",
+  "machine": "LP64",
+  "sources": {
+    "original": {
+      "file": "original.c",
+      "sha256": "6611a679d545c6b17cd762a9d6570d0ced3e58a48d3be9331af46bfbf220a052",
+      "revision": "eac3e3dddab58a3ac1fbb95c1db265091e38c1a2",
+      "definitions": [
+        {
+          "name": "free_orphan",
+          "line": 115,
+          "end_line": 121,
+          "starts_with": "static void"
+        },
+        {
+          "name": "check_orphans",
+          "line": 123,
+          "end_line": 152,
+          "starts_with": "void"
+        },
+        {
+          "name": "find_orphan",
+          "line": 154,
+          "end_line": 180,
+          "starts_with": "static int"
+        },
+        {
+          "name": "add_orphan",
+          "line": 182,
+          "end_line": 211,
+          "starts_with": "static void"
+        },
+        {
+          "name": "process_crontab",
+          "line": 213,
+          "end_line": 282,
+          "starts_with": "static void"
+        },
+        {
+          "name": "overwrite_database",
+          "line": 433,
+          "end_line": 448,
+          "starts_with": "static void overwrite_database(cron_db * old_db, cron_db * new_db) {"
+        },
+        {
+          "name": "link_user",
+          "line": 584,
+          "end_line": 592,
+          "starts_with": "void link_user(cron_db * db, user * u) {"
+        },
+        {
+          "name": "unlink_user",
+          "line": 594,
+          "end_line": 604,
+          "starts_with": "void unlink_user(cron_db * db, user * u) {"
+        },
+        {
+          "name": "find_user",
+          "line": 606,
+          "end_line": 617,
+          "starts_with": "user *find_user(cron_db * db, const char *name, const char *tabname) {"
+        }
+      ]
+    },
+    "fixed": {
+      "file": "fixed.c",
+      "sha256": "6caa5d4a99f2e3846f8eeee51f977cbc50eb0f13d0905e9ada065e833cc531bf",
+      "revision": "eac3e3dddab58a3ac1fbb95c1db265091e38c1a2 with the proposed change",
+      "definitions": [
+        {
+          "name": "free_orphan",
+          "line": 115,
+          "end_line": 121,
+          "starts_with": "static void"
+        },
+        {
+          "name": "check_orphans",
+          "line": 123,
+          "end_line": 156,
+          "starts_with": "void"
+        },
+        {
+          "name": "find_orphan",
+          "line": 158,
+          "end_line": 184,
+          "starts_with": "static int"
+        },
+        {
+          "name": "add_orphan",
+          "line": 186,
+          "end_line": 215,
+          "starts_with": "static void"
+        },
+        {
+          "name": "process_crontab",
+          "line": 217,
+          "end_line": 286,
+          "starts_with": "static void"
+        },
+        {
+          "name": "overwrite_database",
+          "line": 437,
+          "end_line": 452,
+          "starts_with": "static void overwrite_database(cron_db * old_db, cron_db * new_db) {"
+        },
+        {
+          "name": "link_user",
+          "line": 588,
+          "end_line": 596,
+          "starts_with": "void link_user(cron_db * db, user * u) {"
+        },
+        {
+          "name": "unlink_user",
+          "line": 598,
+          "end_line": 608,
+          "starts_with": "void unlink_user(cron_db * db, user * u) {"
+        },
+        {
+          "name": "find_user",
+          "line": 610,
+          "end_line": 621,
+          "starts_with": "user *find_user(cron_db * db, const char *name, const char *tabname) {"
+        }
+      ]
+    }
+  },
+  "prelude": "/* Stand-ins for what crond's crontab database takes from the rest of cronie and from the C library. */\n#include <pwd.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <time.h>\n\n/* macros.h lines 91 and 134; the debug print is left out */\n#define Debug(mask, message) do { } while (0)\n#define TMIN(a,b) ((a)<(b)?(a):(b))\n/* pathnames.h: the system crontab, which is not part of the case */\n#define SYSCRONTAB \"/etc/crontab\"\n\n/* structs.h lines 62 to 89 (Copyright 1988,1990,1993,1994 by Paul Vixie; (c) 2004 by Internet\n   Systems Consortium, Inc.; ISC license, the notice is at the top of original.c). The entries of a\n   crontab are not looked at here, so the entry type stays opaque. WITH_SELINUX and WITH_INOTIFY are\n   taken as not set. */\ntypedef struct _entry entry;\n\ntypedef\tstruct _user {\n\tstruct _user\t*next, *prev;\t/* links */\n\tchar\t\t*name;\n\tchar\t\t*tabname;       /* /etc/cron.d/ file name or NULL */\n\ttime_t\t\tmtime;\t\t/* last modtime of crontab */\n\tentry\t\t*crontab;\t/* this person's crontab */\n\tunsigned\tscontext;    /* SELinux security context */\n\tint\t\tsystem;\t\t/* is it a system crontab */\n} user;\n\ntypedef\tstruct _orphan {\n\tstruct _orphan\t*next;\t\t/* link */\n\tchar\t\t*uname;\n\tchar\t\t*fname;\n\tchar\t\t*tabname;\n} orphan;\n\ntypedef\tstruct _cron_db {\n\tuser\t\t*head, *tail;\t/* links */\n\ttime_t\t\tmtime;\t\t/* last modtime on spooldir */\n} cron_db;\n\n/* funcs.h and database.c lines 57 to 60 */\nvoid link_user(cron_db *, user *);\nvoid unlink_user(cron_db *, user *);\nuser *find_user(cron_db *, const char *, const char *);\nstatic void overwrite_database(cron_db *, cron_db *);\nstatic void process_crontab(const char *, const char *, const char *, cron_db *, cron_db *);\n\n/* database.c line 113 */\nstatic orphan *orphans;\n\n/* The user database. Lookup number i (counted from 0, over the whole run) finds the owner of the\n   crontab when bit i of case_lookups is set, and finds nobody when it is clear: a name service\n   that is not up yet, or that answers some calls and not others. */\nstatic unsigned case_lookups;\nstatic unsigned case_lookup_count;\nstatic struct passwd case_pw;\n\nstatic struct passwd *case_getpwnam(const char *name)\n{\n\tunsigned found = (case_lookups >> case_lookup_count) & 1u;\n\n\t(void) name;\n\tif (case_lookup_count < 31)\n\t\tcase_lookup_count++;\n\treturn found ? &case_pw : NULL;\n}\n#define getpwnam(name) case_getpwnam(name)\n\n/* The crontab file is there, has the right owner and mode, and is never changed: check_open()\n   (database.c lines 68 to 111) gives a descriptor and the same modification time every time. */\n#define CASE_FILE_MTIME 1000\nstatic int check_open(const char *tabname, const char *uname, struct passwd *pw, time_t *mtime)\n{\n\t(void) tabname;\n\t(void) uname;\n\t(void) pw;\n\t*mtime = CASE_FILE_MTIME;\n\treturn 3;\n}\n#define close(fd) ((void) (fd))\n\n/* load_user() (user.c) reads the file into a new user; here the new user has its two names and\n   no entries. As there, a failed allocation gives no user at all. free_user() gives a user back. */\nstatic user *load_user(int crontab_fd, struct passwd *pw, const char *uname, const char *fname, const char *tabname)\n{\n\tuser *u = calloc(1, sizeof(*u));\n\n\t(void) crontab_fd;\n\t(void) pw;\n\t(void) uname;\n\tif (u == NULL)\n\t\treturn NULL;\n\tif ((u->name = strdup(fname)) == NULL || (u->tabname = strdup(tabname)) == NULL) {\n\t\tfree(u->name);\n\t\tfree(u);\n\t\treturn NULL;\n\t}\n\treturn u;\n}\n\nstatic void free_user(user *u)\n{\n\tfree(u->name);\n\tfree(u->tabname);\n\tfree(u);\n}\n\n#define log_it(user, pid, event, detail, err) do { } while (0)\n#define getpid() 0\n\n/* The clock, in seconds. */\nstatic time_t case_now = 100000;\n\n/* What load_database() (database.c lines 450 to 581) and check_inotify_database() do once they\n   have decided to read the directories again, for a spool directory that holds the one crontab\n   file \"a\": a new database, the file processed against the old one (line 571), and the old one\n   replaced (line 579). */\nstatic void case_reload(cron_db *old_db)\n{\n\tcron_db new_db;\n\n\tnew_db.mtime = case_now - 1;\n\tnew_db.head = new_db.tail = NULL;\n\tprocess_crontab(\"a\", \"a\", \"/s/a\", &new_db, old_db);\n\toverwrite_database(old_db, &new_db);\n}\n",
+  "inputs": [
+    {
+      "name": "lookups",
+      "type": "uint32_t"
+    },
+    {
+      "name": "reloads",
+      "type": "uint32_t"
+    }
+  ],
+  "harness": "    /* crond with one crontab file in its spool directory, owned by the user \"a\". Nobody changes\n       the file. `lookups` says which lookups of that user find them (bit i for lookup i), and\n       `reloads` in which of the next two minutes crond reads its directories again (bit t for\n       minute t), as it does when any file in /etc/cron.d or the spool directory changes. */\n    cron_db db;\n    user *u;\n    orphan *o;\n    unsigned minute;\n\n    db.head = db.tail = NULL;\n    db.mtime = 0;\n    case_lookups = lookups;\n    case_lookup_count = 0;\n    case_now = 100000;\n\n    /* cron.c line 361: the database is loaded when crond starts. */\n    case_reload(&db);\n\n    for (minute = 0; minute < 2; minute++) {\n        unsigned copies = 0;\n\n        case_now += 60;\n        /* cron.c lines 396 to 407: every minute, first the orphans, then the directories. */\n        check_orphans(&db);\n        if ((reloads >> minute) & 1u)\n            case_reload(&db);\n\n        /* find_jobs() (cron.c line 590) walks every user of the database and queues the entries\n           that are due, and job_add() tells two queued jobs apart by their user and entry\n           pointers. So a crontab that is in the database twice has each of its jobs started\n           twice in the same minute. One file is one crontab. */\n        for (u = db.head; u != NULL; u = u->next)\n            copies++;\n        __CPROVER_assert(copies <= 1, \"database.one_copy_of_a_crontab\");\n    }\n\n    /* give everything back, so the native run ends without a leak report */\n    while ((u = db.head) != NULL) {\n        unlink_user(&db, u);\n        free_user(u);\n    }\n    while ((o = orphans) != NULL) {\n        orphans = o->next;\n        free_orphan(o);\n    }\n    /* a plain statement after the loop: the gate's check that the end of the harness can be reached\n       looks at the statement that follows, and a loop exit jumps past a check placed right behind it */\n    case_lookups = 0;\n",
+  "assertions": [
+    "database.one_copy_of_a_crontab"
+  ],
+  "assumptions": 0,
+  "models": [],
+  "input_domain": "crond's start and its next two minutes with one crontab file that nobody changes: every pattern of lookups of its owner that find them or do not, and every choice of the minutes in which crond reads its directories again",
+  "limitations": "two minutes and one user crontab; the file is always readable and never changes, so check_open() and load_user() are stand-ins that succeed; getpwnam() is a stand-in that answers from the input; the system crontab, /etc/cron.d, clustering and SELinux are left out; the directory reading of load_database() and check_inotify_database() is the stand-in case_reload(), which makes the same two calls for the one file; that a crontab which is in the database twice has its jobs started twice (find_jobs() and job_add()) is read from the code and shown with the real crond, not part of the case",
+  "unwind": 2,
+  "loops": 10,
+  "unwindset": {
+    "harness.0": 4,
+    "harness.1": 3,
+    "harness.2": 4,
+    "overwrite_database.2": 4,
+    "find_user.0": 4,
+    "strcmp.0": 5,
+    "strcpy.0": 5,
+    "strlen.0": 5
+  }
+}

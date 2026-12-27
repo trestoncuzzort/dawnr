@@ -1,0 +1,397 @@
+{
+ "fn": "aliquot_sum",
+ "tests": [
+  "assert aliquot_sum(2) == 1",
+  "assert aliquot_sum(1) == 0",
+  "assert aliquot_sum(5) == 1",
+  "assert aliquot_sum(10) == 8",
+  "assert aliquot_sum(3) == 1",
+  "assert aliquot_sum(7) == 1"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: does not parse (expected '=', found 'requires' [SpecFun])",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 5: not well formed (quantifier body is not bool)",
+  "answer 4: `r == 0 or r >= 1; forall d in [1, n) . n % d == 0 ==> n == 1 ==> r == 0; n == 1 ==> r == 0; n > 1 ==> r >= 1`: weak specification",
+  "specification 1: `r == sum_proper_divisors(n)` is false at your function's own answer `aliquot_sum(5) == 1`",
+  "specification 2: `r == sum_proper(1, number)` is false at your function's own answer `aliquot_sum(2) == 1`",
+  "specification 3: `r == sum_proper_divisors(number)` is false at your function's own answer `aliquot_sum(5) == 1`",
+  "answer 1, asked again: not well formed (call of unknown fun aliquot_helper)",
+  "answer 1, asked again 2 times: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2, asked again: does not parse (expected '=', found 'requires' [SpecFun])",
+  "answer 2, asked again 2 times: not well formed (task decreases without a self-call)",
+  "answer 3, asked again: no prover proved it",
+  "answer 5, asked again: not well formed (quantifier body is not bool)",
+  "answer 5, asked again 2 times: not well formed (== wants two values of one type, found 'int' and 'bool')"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '=', found 'requires' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier body is not bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`r == 0 or r >= 1; forall d in [1, n) . n % d == 0 ==> n == 1 ==> r == 0; n == 1 ==> r == 0; n > 1 ==> r >= 1`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 86,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 408,
+    "mutants_accepted": 421,
+    "completeness": 0.492,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": 1,
+     "also_accepts": 2
+    },
+    "cross_rejected": 80,
+    "cross_accepted": 107,
+    "cross_completeness": 0.428,
+    "cross_witness": {
+     "args": [
+      15
+     ],
+     "reference_said": 9,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      2
+     ]
+    },
+    "domain_probes": 14,
+    "domain_admitted": 0,
+    "reference_ran": 86,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == sum_proper_divisors(n)` is false at your function's own answer `aliquot_sum(5) == 1`",
+   "at": "aliquot_sum(5) == 1",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 54
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == sum_proper(1, number)` is false at your function's own answer `aliquot_sum(2) == 1`",
+   "at": "aliquot_sum(2) == 1",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 54
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == sum_proper_divisors(number)` is false at your function's own answer `aliquot_sum(5) == 1`",
+   "at": "aliquot_sum(5) == 1",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9814814814814815,
+    "tests": 6,
+    "mutants": 54
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun aliquot_helper)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected '=', found 'requires' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "vacuous / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier body is not bool)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (== wants two values of one type, found 'int' and 'bool')",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 54
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(n: int) returns (r: int)\n  requires n >= 1\n  ensures r == sum_proper_divisors(n)\nspec fun sum_proper_divisors(n: int): int\n  decreases n\n= if n == 1 then 0 else 1 + (if n > 2 then sum_proper_divisors(n - 1) else 0)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 54
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(number: int) returns (r: int)\n  requires number >= 1\n  ensures r == sum_proper(1, number)\nspec fun sum_proper(k: int, n: int): int\n  decreases n - k\n= if k > n then 0 else (if n % k == 0 then k else 0) + sum_proper(k + 1, n)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9814814814814815,
+    "tests": 6,
+    "mutants": 54
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(number: int) returns (r: int)\n  requires number >= 1\n  ensures r == sum_proper_divisors(number)\nspec fun sum_proper_divisors(number: int): int\n  decreases number\n= if number == 1 then 0 else if number == 2 then 1 else sum_proper_divisors(number - 1) + (if (number - 1) % 2 == 0 then number - 1 else 0)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`aliquot_sum(5) == 1`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 408,
+     "mutants_accepted": 421,
+     "completeness": 0.492,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 1,
+      "also_accepts": 2
+     },
+     "cross_rejected": 80,
+     "cross_accepted": 107,
+     "cross_completeness": 0.428,
+     "cross_witness": {
+      "args": [
+       15
+      ],
+      "reference_said": 9,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       2
+      ]
+     },
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "answer 3, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 829,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 187,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 0,
+     "reference_ran": 86,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 58,
+      "outside_requires": 0,
+      "unjudged_draws": 2,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 722,
+      "mutants_accepted": 0,
+      "cross_rejected": 151,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 58,
+     "outside_requires": 0,
+     "unjudged_draws": 2,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 722,
+     "mutants_accepted": 0,
+     "cross_rejected": 151,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

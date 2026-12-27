@@ -1,0 +1,445 @@
+{
+ "fn": "ch",
+ "tests": [
+  "assert ch(2, 2, 2) == 2",
+  "assert ch(0, 0, 0) == 0",
+  "assert ch(1, 1, 1) == 1",
+  "assert ch(5, 5, 5) == 5",
+  "assert ch(10, 10, 10) == 10",
+  "assert ch(3, 3, 3) == 3"
+ ],
+ "refused": [
+  "answer 1: not well formed (not over non-bool)",
+  "answer 2: not well formed (not over non-bool)",
+  "answer 4: does not parse (unexpected character '&' [Id])",
+  "answer 5: does not parse (unexpected character '&' [Id])",
+  "answer 3: `r == x or r == y or r == z` is false at your function's own answer `ch(3, 6, 1) == 2`",
+  "specification 3: it does not parse ('if' does not start an expression [Expr])",
+  "specification 1: `r == (if b == c then b else d)` is false at your function's own answer `ch(3, 6, 1) == 2`",
+  "specification 2: `r == (if b == c then b else if b == d then d else c)` is false at your function's own answer `ch(2, 0, 1) == 1`",
+  "answer 1, asked again: fails a test (`assert ch(2, 2, 2) == 2`: it returns 1)",
+  "answer 2, asked again: not well formed (not over non-bool)",
+  "answer 2, asked again 2 times: not well formed (and over non-bool)",
+  "answer 4, asked again: not well formed (not over non-bool)",
+  "answer 4, asked again 2 times: not well formed (v1 expression form in a v0 task)",
+  "answer 5, asked again: `r == (if x == y then x else z)` is false at your function's own answer `ch(3, 6, 1) == 2`",
+  "specification 3, asked again: `(b == 1 ==> r == d) and (b == 0 ==> r == c)` is false at your function's own answer `ch(0, 1, 0) == 0`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (not over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (not over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r == x or r == y or r == z` is false at your function's own answer `ch(3, 6, 1) == 2`",
+   "at": "ch(3, 6, 1) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     3,
+     6,
+     1
+    ],
+    "reference_said": 2,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r == (if b == c then b else d)` is false at your function's own answer `ch(3, 6, 1) == 2`",
+   "at": "ch(3, 6, 1) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     3,
+     6,
+     1
+    ],
+    "reference_said": 2,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r == (if b == c then b else if b == d then d else c)` is false at your function's own answer `ch(2, 0, 1) == 1`",
+   "at": "ch(2, 0, 1) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     2,
+     0,
+     1
+    ],
+    "reference_said": 1,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert ch(2, 2, 2) == 2`: it returns 1)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (not over non-bool)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (not over non-bool)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (v1 expression form in a v0 task)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "specification check",
+   "reason": "`r == (if x == y then x else z)` is false at your function's own answer `ch(3, 6, 1) == 2`",
+   "at": "ch(3, 6, 1) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     3,
+     6,
+     1
+    ],
+    "reference_said": 2,
+    "agreed_before": 2
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "specification check",
+   "reason": "`(b == 1 ==> r == d) and (b == 0 ==> r == c)` is false at your function's own answer `ch(0, 1, 0) == 0`",
+   "at": "ch(0, 1, 0) == 0",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 4,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     0,
+     1,
+     0
+    ],
+    "reference_said": 0,
+    "agreed_before": 0
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 0\ntask f(b: int, c: int, d: int) returns (r: int)\n  ensures r == (if b == c then b else d)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      3,
+      6,
+      1
+     ],
+     "reference_said": 2,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 0\ntask f(b: int, c: int, d: int) returns (r: int)\n  ensures r == (if b == c then b else if b == d then d else c)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 17
+   },
+   "spec": "t 0\ntask f(b: int, c: int, d: int) returns (r: int)\n  requires b == 0 or b == 1\n  requires c == 0 or c == 1\n  requires d == 0 or d == 1\n  ensures (b == 1 ==> r == d) and (b == 0 ==> r == c)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 4,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      0,
+      1,
+      0
+     ],
+     "reference_said": 0,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`ch(3, 6, 1) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      3,
+      6,
+      1
+     ],
+     "reference_said": 2,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 5, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      3,
+      6,
+      1
+     ],
+     "reference_said": 2,
+     "agreed_before": 2
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

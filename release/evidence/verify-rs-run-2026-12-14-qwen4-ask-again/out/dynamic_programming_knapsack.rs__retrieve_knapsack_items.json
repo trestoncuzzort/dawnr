@@ -1,0 +1,523 @@
+{
+ "fn": "retrieve_knapsack_items",
+ "tests": [
+  "assert retrieve_knapsack_items([], [], 0, 0) == []",
+  "assert retrieve_knapsack_items([2, 2], [[1]], 0, 7) == []"
+ ],
+ "refused": [
+  "answer 1: not well formed (local row init type mismatch)",
+  "answer 4: not well formed (at wants (a seq of any element type, int))",
+  "answer 5: not well formed (call of unknown fun retrieve_knapsack_items)",
+  "answer 2: `r == [] or len(r) > 0 and r[0] >= 0 and r[0] < len(item_weights); len(r) <= item_index`: too few draws inside the requires",
+  "answer 3: `r == [] or len(r) >= 1`: weak specification",
+  "specification 2: it does not parse (expected '{', found '=' [Stmt])",
+  "specification 1: `item_index == 0 ==> r == []; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] > knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]) + [item_index]; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] <= knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity)`: too few draws inside the requires",
+  "specification 3: `item_index == 0 ==> r == []; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] > knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]) + [item_index] and remaining_capacity >= item_weights[item_index - 1]; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] <= knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity)`: too few draws inside the requires",
+  "answer 1, asked again: not well formed (at wants (a seq of any element type, int))",
+  "answer 1, asked again 2 times: not well formed (len of a non-seq, non-map)",
+  "answer 4, asked again: the same task came back",
+  "answer 5, asked again: the same task came back",
+  "specification 2, asked again: it does not parse (expected '{', found 'ensures' [Stmt])",
+  "specification 2, asked again 2 times: `r == retrieve_knapsack_items_spec(item_weights, knapsack_matrix, item_index, remaining_capacity)` cannot be judged on your examples (no test inside the requires)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (local row init type mismatch)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun retrieve_knapsack_items)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r == [] or len(r) > 0 and r[0] >= 0 and r[0] < len(item_weights); len(r) <= item_index`: too few draws inside the requires",
+   "passes": false,
+   "why": "too few draws inside the requires",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 6,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 6,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "domain_probes": 94,
+    "domain_admitted": 68,
+    "reference_ran": 6,
+    "pre_completeness": 0.277,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       3
+      ],
+      [],
+      1,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r == [] or len(r) >= 1`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 2,
+    "exploited_by": "returns its first argument",
+    "lazy_programs_tried": 6,
+    "wrong_at_points": 1,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 6,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 0,
+    "mutants_accepted": 6,
+    "completeness": 0.0,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [],
+      [],
+      0,
+      2
+     ],
+     "reference_said": [],
+     "also_accepts": [
+      0
+     ]
+    },
+    "domain_probes": 94,
+    "domain_admitted": 94,
+    "reference_ran": 6,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       3
+      ],
+      [],
+      1,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found '=' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`item_index == 0 ==> r == []; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] > knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]) + [item_index]; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] <= knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity)`: too few draws inside the requires",
+   "passes": false,
+   "why": "too few draws inside the requires",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 6,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 6,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "domain_probes": 94,
+    "domain_admitted": 68,
+    "reference_ran": 6,
+    "pre_completeness": 0.277,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       3
+      ],
+      [],
+      1,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`item_index == 0 ==> r == []; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] > knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]) + [item_index] and remaining_capacity >= item_weights[item_index - 1]; item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] <= knapsack_matrix[item_index - 1][remaining_capacity] ==> r == retrieve_knapsack_items(item_weights, knapsack_matrix, item_index - 1, remaining_capacity)`: too few draws inside the requires",
+   "passes": false,
+   "why": "too few draws inside the requires",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 2,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 6,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 6,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "domain_probes": 94,
+    "domain_admitted": 68,
+    "reference_ran": 6,
+    "pre_completeness": 0.277,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       3
+      ],
+      [],
+      1,
+      0
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (len of a non-seq, non-map)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'ensures' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "`r == retrieve_knapsack_items_spec(item_weights, knapsack_matrix, item_index, remaining_capacity)` cannot be judged on your examples (no test inside the requires)",
+   "scores": {
+    "unscorable": "no test inside the requires"
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 2
+   },
+   "spec": "t 1\ngate recursion\ntask f(item_weights: seq, knapsack_matrix: seq, item_index: int, remaining_capacity: int) returns (r: seq)\n  requires item_index >= 0\n  requires item_index <= len(item_weights)\n  requires remaining_capacity >= 0\n  ensures item_index == 0 ==> r == []\n  ensures item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] > knapsack_matrix[item_index - 1][remaining_capacity] ==> r == f(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]) + [item_index]\n  ensures item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] <= knapsack_matrix[item_index - 1][remaining_capacity] ==> r == f(item_weights, knapsack_matrix, item_index - 1, remaining_capacity)\n  decreases item_index\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "too few draws inside the requires",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 6,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 6,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "domain_probes": 94,
+     "domain_admitted": 68,
+     "reference_ran": 6,
+     "pre_completeness": 0.277,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        3
+       ],
+       [],
+       1,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 2
+   },
+   "spec": "t 1\ngate recursion\ntask f(item_weights: seq, knapsack_matrix: seq, item_index: int, remaining_capacity: int) returns (r: seq)\n  requires item_index >= 0\n  requires item_index <= len(item_weights)\n  requires remaining_capacity >= 0\n  ensures item_index == 0 ==> r == []\n  ensures item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] > knapsack_matrix[item_index - 1][remaining_capacity] ==> r == f(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]) + [item_index] and remaining_capacity >= item_weights[item_index - 1]\n  ensures item_index > 0 ==> knapsack_matrix[item_index][remaining_capacity] <= knapsack_matrix[item_index - 1][remaining_capacity] ==> r == f(item_weights, knapsack_matrix, item_index - 1, remaining_capacity)\n  decreases item_index\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "too few draws inside the requires",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 6,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 6,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "domain_probes": 94,
+     "domain_admitted": 68,
+     "reference_ran": 6,
+     "pre_completeness": 0.277,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        3
+       ],
+       [],
+       1,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "no test inside the requires"
+   },
+   "spec": "t 1\ngate recursion\ntask f(item_weights: seq, knapsack_matrix: seq, item_index: int, remaining_capacity: int) returns (r: seq)\n  requires item_index >= 0 and item_index <= len(item_weights)\n  requires len(knapsack_matrix) == len(item_weights) + 1\n  requires remaining_capacity >= 0\n  ensures r == retrieve_knapsack_items_spec(item_weights, knapsack_matrix, item_index, remaining_capacity)\n  decreases item_index\nspec fun retrieve_knapsack_items_spec(item_weights: seq, knapsack_matrix: seq, item_index: int, remaining_capacity: int): seq\n  decreases item_index\n= if item_index == 0 then [] else if knapsack_matrix[item_index][remaining_capacity] > knapsack_matrix[item_index - 1][remaining_capacity] then retrieve_knapsack_items_spec(item_weights, knapsack_matrix, item_index - 1, remaining_capacity - item_weights[item_index - 1]) + [item_index] else retrieve_knapsack_items_spec(item_weights, knapsack_matrix, item_index - 1, remaining_capacity)\n{\n}\n",
+   "again": 2
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "too few draws inside the requires",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 6,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 6,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "domain_probes": 94,
+     "domain_admitted": 68,
+     "reference_ran": 6,
+     "pre_completeness": 0.277,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        3
+       ],
+       [],
+       1,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 2,
+     "exploited_by": "returns its first argument",
+     "lazy_programs_tried": 6,
+     "wrong_at_points": 1,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 6,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 0,
+     "mutants_accepted": 6,
+     "completeness": 0.0,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [],
+       [],
+       0,
+       2
+      ],
+      "reference_said": [],
+      "also_accepts": [
+       0
+      ]
+     },
+     "domain_probes": 94,
+     "domain_admitted": 94,
+     "reference_ran": 6,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        3
+       ],
+       [],
+       1,
+       0
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 6,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

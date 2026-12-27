@@ -1,0 +1,694 @@
+{
+ "fn": "sieve_of_eratosthenes",
+ "tests": [
+  "assert sieve_of_eratosthenes(2) == [2]",
+  "assert sieve_of_eratosthenes(0) == []",
+  "assert sieve_of_eratosthenes(1) == []",
+  "assert sieve_of_eratosthenes(5) == [2, 3, 5]",
+  "assert sieve_of_eratosthenes(10) == [2, 3, 5, 7]",
+  "assert sieve_of_eratosthenes(3) == [2, 3]"
+ ],
+ "refused": [
+  "answer 1: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 2: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 5: does not parse (expected ')', found ']' [Expr])",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2, body 1: not well formed",
+  "specification 2, body 2: no prover proved it",
+  "specification 2, body 3: not well formed",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: does not parse (expected ']', found ':=' [Stmt])",
+  "answer 2, asked again 2 times: `num < 2 ==> r == []; num >= 2 ==> (forall i in [0, len(r)) . r[i] >= 2 and r[i] <= num and (forall d in [2, r[i]) . d * d > r[i])); num >= 2 ==> (forall i in [0, len(r)) . forall j in [0, len(r)) . j != i ==> r[i] != r[j]); num >= 2 ==> (forall p in [2, num + 1) . (forall d in [2, p) . d * d > p) ==> (exists i in [0, len(r)) . r[i] == p))` is false at your function's own answer `sieve_of_eratosthenes(7) == [2, 3, 5, 7]`",
+  "answer 3, asked again: no prover proved it",
+  "answer 4, asked again: no prover proved it",
+  "answer 5, asked again: does not parse ('forall' does not start an expression [Expr])",
+  "answer 5, asked again 2 times: does not parse (expected ')', found ']' [Expr])",
+  "specification 2, body 1, asked again: no prover proved it",
+  "specification 2, body 3, asked again: no prover proved it",
+  "specification 1, asked again: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 3, asked again: `len(r) == 0 or r[0] == 2; forall i in [1, len(r)) . r[i - 1] < r[i]; forall i in [0, len(r)) . r[i] <= num and is_prime(r[i]); forall p in [2, num + 1) . is_prime(p) ==> (exists i in [0, len(r)) . r[i] == p)` is false at your function's own answer `sieve_of_eratosthenes(5) == [2, 3, 5]`",
+  "specification 1, asked again 2 times, body 1: no prover proved it",
+  "specification 1, asked again 2 times, body 2: no prover proved it",
+  "specification 1, asked again 2 times, body 3: does not parse",
+  "specification 1, asked again 2 times, body 3, asked again: the same task came back"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ':=' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`num < 2 ==> r == []; num >= 2 ==> (forall i in [0, len(r)) . r[i] >= 2 and r[i] <= num and (forall d in [2, r[i]) . d * d > r[i])); num >= 2 ==> (forall i in [0, len(r)) . forall j in [0, len(r)) . j != i ==> r[i] != r[j]); num >= 2 ==> (forall p in [2, num + 1) . (forall d in [2, p) . d * d > p) ==> (exists i in [0, len(r)) . r[i] == p))` is false at your function's own answer `sieve_of_eratosthenes(7) == [2, 3, 5, 7]`",
+   "at": "sieve_of_eratosthenes(7) == [2, 3, 5, 7]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      5
+     ],
+     "expected": [
+      2,
+      3,
+      5
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     7
+    ],
+    "reference_said": [
+     2,
+     3,
+     5,
+     7
+    ],
+    "agreed_before": 3
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == 0 or r[0] == 2; forall i in [1, len(r)) . r[i - 1] < r[i]; forall i in [0, len(r)) . r[i] <= num and is_prime(r[i]); forall p in [2, num + 1) . is_prime(p) ==> (exists i in [0, len(r)) . r[i] == p)` is false at your function's own answer `sieve_of_eratosthenes(5) == [2, 3, 5]`",
+   "at": "sieve_of_eratosthenes(5) == [2, 3, 5]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / unproved"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "unproved / unproved",
+    "fstar": "timeout / timeout"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 3",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times, body 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 3
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: seq)\n  requires num >= 0\n  ensures num < 2 ==> r == []\n  ensures num >= 2 ==> len(r) > 0\n  ensures forall k in [0, len(r)) . r[k] >= 2 and r[k] <= num\n  ensures forall k in [0, len(r)) . forall m in [2, r[k]) . r[k] % m != 0\n  ensures forall k in [0, len(r) - 1) . r[k] < r[k + 1]\n  ensures forall p in [2, num + 1) . (forall m in [2, p) . p % m != 0) ==> (exists k in [0, len(r)) . r[k] == p)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 481,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 237,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 59,
+      "outside_requires": 0,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 470,
+      "mutants_accepted": 0,
+      "cross_rejected": 150,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 470,
+     "mutants_accepted": 0,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: seq)\n  ensures forall i in [0, len(r)) . r[i] >= 2 and (forall d in [2, r[i]) . r[i] % d != 0)\n  ensures forall i in [0, len(r)) . r[i] <= num\n  ensures forall i in [1, len(r)) . r[i - 1] < r[i]\n  ensures forall p in [2, num + 1) . (forall d in [2, p) . p % d != 0) ==> (exists i in [0, len(r)) . r[i] == p)\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 481,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 237,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 59,
+      "outside_requires": 0,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 470,
+      "mutants_accepted": 0,
+      "cross_rejected": 150,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 470,
+     "mutants_accepted": 0,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: seq)\n  ensures len(r) == 0 or r[0] == 2\n  ensures forall i in [1, len(r)) . r[i - 1] < r[i]\n  ensures forall i in [0, len(r)) . r[i] <= num and is_prime(r[i])\n  ensures forall p in [2, num + 1) . is_prime(p) ==> (exists i in [0, len(r)) . r[i] == p)\nspec fun is_prime(n: int): bool\n  decreases n\n= n >= 2 and (forall d in [2, n) . n * d >= n * n ==> n % d != 0)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 2, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       5
+      ],
+      "expected": [
+       2,
+       3,
+       5
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      7
+     ],
+     "reference_said": [
+      2,
+      3,
+      5,
+      7
+     ],
+     "agreed_before": 3
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 3, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 481,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 237,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 59,
+      "outside_requires": 0,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 470,
+      "mutants_accepted": 0,
+      "cross_rejected": 150,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 470,
+     "mutants_accepted": 0,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 4, asked again",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 481,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 237,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 59,
+      "outside_requires": 0,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 470,
+      "mutants_accepted": 0,
+      "cross_rejected": 150,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 470,
+     "mutants_accepted": 0,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 13,
+  "bodies asked": 3,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 2, body 1",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2, body 3",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, asked again 2 times, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

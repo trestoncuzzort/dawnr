@@ -1,0 +1,713 @@
+{
+ "fn": "clean_string",
+ "tests": [
+  "assert clean_string('ab') == 'ab'",
+  "assert clean_string('') == ''",
+  "assert clean_string('na\u00efve') == 'na\u00efve'",
+  "assert clean_string('a') == 'a'",
+  "assert clean_string('hello') == 'hello'",
+  "assert clean_string('Hello World') == 'helloworld'"
+ ],
+ "refused": [
+  "answer 2: not well formed (replace wants (seq, seq, seq))",
+  "answer 3: not well formed (find wants (seq, seq))",
+  "answer 5: fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [72, 101, 108, 108, 111, 87, 111, 114, 108, 100])",
+  "answer 1: `r == s.lower(); r == s.lower().replace([32], [])`: the specification contradicts a supplied example",
+  "answer 4: `r == s.lower(); r == s.replace([32], [])` is false at your function's own answer `clean_string([74, 67]) == 'jc'`",
+  "specification 1: `(forall i in [0, len(s)) . s[i] == 32 or s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122) ==> (forall k in [0, len(r)) . r[k] >= 97 and r[k] <= 122 and len(r) == (forall i in [0, len(s)) . if s[i] == 32 then 0 else 1) and (forall i in [0, len(s)) . s[i] != 32 ==> (exists k in [0, len(r)) . r[k] == (if s[i] >= 65 and s[i] <= 90 then s[i] + 32 else s[i]))))` is false at your function's own answer `clean_string('ab') == 'ab'`",
+  "specification 3: `forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122; (forall i in [0, len(s)) . s[i] != 32) and (forall i in [0, len(s)) . s[i] == r[i]) ==> r == s; len(r) == s.count([32]) + len(s.lower())`: the specification contradicts a supplied example",
+  "specification 2, body 1: no prover proved it",
+  "specification 2, body 2: fails a test",
+  "specification 2, body 3: no prover proved it",
+  "answer 2, asked again: fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [72, 101, 108, 108, 111, 87, 111, 114, 108, 100])",
+  "answer 3, asked again: fails a test (`assert clean_string('') == ''`: requires-excluded)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (replace wants (seq, seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (find wants (seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [72, 101, 108, 108, 111, 87, 111, 114, 108, 100])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r == s.lower(); r == s.lower().replace([32], [])`: the specification contradicts a supplied example",
+   "passes": false,
+   "why": "the specification contradicts a supplied example",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       72,
+       101,
+       108,
+       108,
+       111,
+       32,
+       87,
+       111,
+       114,
+       108,
+       100
+      ]
+     ],
+     "expected": [
+      104,
+      101,
+      108,
+      108,
+      111,
+      119,
+      111,
+      114,
+      108,
+      100
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 37,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 183,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 96,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 63,
+    "domain_admitted": 63,
+    "reference_ran": 37,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       121,
+       176,
+       102
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`r == s.lower(); r == s.replace([32], [])` is false at your function's own answer `clean_string([74, 67]) == 'jc'`",
+   "at": "clean_string([74, 67]) == 'jc'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       72,
+       101,
+       108,
+       108,
+       111,
+       32,
+       87,
+       111,
+       114,
+       108,
+       100
+      ]
+     ],
+     "expected": [
+      104,
+      101,
+      108,
+      108,
+      111,
+      119,
+      111,
+      114,
+      108,
+      100
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      74,
+      67
+     ]
+    ],
+    "reference_said": "jc",
+    "agreed_before": 12
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`(forall i in [0, len(s)) . s[i] == 32 or s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122) ==> (forall k in [0, len(r)) . r[k] >= 97 and r[k] <= 122 and len(r) == (forall i in [0, len(s)) . if s[i] == 32 then 0 else 1) and (forall i in [0, len(s)) . s[i] != 32 ==> (exists k in [0, len(r)) . r[k] == (if s[i] >= 65 and s[i] <= 90 then s[i] + 32 else s[i]))))` is false at your function's own answer `clean_string('ab') == 'ab'`",
+   "at": "clean_string('ab') == 'ab'",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.7567567567567568,
+    "tests": 6,
+    "mutants": 37
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122; (forall i in [0, len(s)) . s[i] != 32) and (forall i in [0, len(s)) . s[i] == r[i]) ==> r == s; len(r) == s.count([32]) + len(s.lower())`: the specification contradicts a supplied example",
+   "passes": false,
+   "why": "the specification contradicts a supplied example",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 1,
+    "points_excluded": 1,
+    "contradicts_example": {
+     "args": [
+      [
+       72,
+       101,
+       108,
+       108,
+       111,
+       32,
+       87,
+       111,
+       114,
+       108,
+       100
+      ]
+     ],
+     "expected": [
+      104,
+      101,
+      108,
+      108,
+      111,
+      119,
+      111,
+      114,
+      108,
+      100
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 35,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "mutants_rejected": 98,
+    "mutants_accepted": 75,
+    "completeness": 0.566,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       109,
+       105,
+       111,
+       102,
+       100,
+       106,
+       99
+      ]
+     ],
+     "reference_said": "miofdjc",
+     "also_accepts": [
+      110,
+      105,
+      111,
+      102,
+      100,
+      106,
+      99
+     ]
+    },
+    "cross_rejected": 43,
+    "cross_accepted": 10,
+    "cross_completeness": 0.811,
+    "cross_witness": {
+     "args": [
+      [
+       109,
+       101,
+       104,
+       107,
+       113,
+       110
+      ]
+     ],
+     "reference_said": "mehkqn",
+     "also_accepts": "lpcjfn",
+     "which_is_the_answer_for": [
+      [
+       108,
+       112,
+       99,
+       106,
+       102,
+       110
+      ]
+     ]
+    },
+    "domain_probes": 63,
+    "domain_admitted": 0,
+    "reference_ran": 37,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [72, 101, 108, 108, 111, 87, 111, 114, 108, 100])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert clean_string('') == ''`: requires-excluded)",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.7567567567567568,
+    "tests": 6,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures (forall i in [0, len(s)) . s[i] == 32 or s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122) ==> (forall k in [0, len(r)) . r[k] >= 97 and r[k] <= 122 and len(r) == (forall i in [0, len(s)) . if s[i] == 32 then 0 else 1) and (forall i in [0, len(s)) . s[i] != 32 ==> (exists k in [0, len(r)) . r[k] == (if s[i] >= 65 and s[i] <= 90 then s[i] + 32 else s[i]))))\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures r == clean_string_r(s, 0)\nspec fun clean_string_r(s: seq, i: int): seq\n  decreases len(s) - i\n= if i >= len(s) then [] else if s[i] == 32 then clean_string_r(s, i + 1) else if s[i] >= 65 and s[i] <= 90 then [s[i] + 32] + clean_string_r(s, i + 1) else [s[i]] + clean_string_r(s, i + 1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 37,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 183,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 96,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 63,
+     "domain_admitted": 63,
+     "reference_ran": 37,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 112,
+      "mutants_accepted": 0,
+      "cross_rejected": 36,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 112,
+     "mutants_accepted": 0,
+     "cross_rejected": 36,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8,
+    "completeness": 0.7586206896551724,
+    "tests": 5,
+    "mutants": 29
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  requires forall i in [0, len(s)) . s[i] == 32 or s[i] >= 97 and s[i] <= 122 or s[i] >= 65 and s[i] <= 90\n  ensures forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122\n  ensures (forall i in [0, len(s)) . s[i] != 32) and (forall i in [0, len(s)) . s[i] == r[i]) ==> r == s\n  ensures len(r) == s.count([32]) + len(s.lower())\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification contradicts a supplied example",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 1,
+     "points_excluded": 1,
+     "contradicts_example": {
+      "args": [
+       [
+        72,
+        101,
+        108,
+        108,
+        111,
+        32,
+        87,
+        111,
+        114,
+        108,
+        100
+       ]
+      ],
+      "expected": [
+       104,
+       101,
+       108,
+       108,
+       111,
+       119,
+       111,
+       114,
+       108,
+       100
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 35,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 98,
+     "mutants_accepted": 75,
+     "completeness": 0.566,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        109,
+        105,
+        111,
+        102,
+        100,
+        106,
+        99
+       ]
+      ],
+      "reference_said": "miofdjc",
+      "also_accepts": [
+       110,
+       105,
+       111,
+       102,
+       100,
+       106,
+       99
+      ]
+     },
+     "cross_rejected": 43,
+     "cross_accepted": 10,
+     "cross_completeness": 0.811,
+     "cross_witness": {
+      "args": [
+       [
+        109,
+        101,
+        104,
+        107,
+        113,
+        110
+       ]
+      ],
+      "reference_said": "mehkqn",
+      "also_accepts": "lpcjfn",
+      "which_is_the_answer_for": [
+       [
+        108,
+        112,
+        99,
+        106,
+        102,
+        110
+       ]
+      ]
+     },
+     "domain_probes": 63,
+     "domain_admitted": 0,
+     "reference_ran": 37,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification contradicts a supplied example",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        72,
+        101,
+        108,
+        108,
+        111,
+        32,
+        87,
+        111,
+        114,
+        108,
+        100
+       ]
+      ],
+      "expected": [
+       104,
+       101,
+       108,
+       108,
+       111,
+       119,
+       111,
+       114,
+       108,
+       100
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 37,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 183,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 96,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 63,
+     "domain_admitted": 63,
+     "reference_ran": 37,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        72,
+        101,
+        108,
+        108,
+        111,
+        32,
+        87,
+        111,
+        114,
+        108,
+        100
+       ]
+      ],
+      "expected": [
+       104,
+       101,
+       108,
+       108,
+       111,
+       119,
+       111,
+       114,
+       108,
+       100
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       74,
+       67
+      ]
+     ],
+     "reference_said": "jc",
+     "agreed_before": 12
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 2,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,148 @@
+{
+ "fn": "naive_levenshtein_distance",
+ "tests": [
+  "assert naive_levenshtein_distance('ab', 'ab') == 0",
+  "assert naive_levenshtein_distance('', '') == 0",
+  "assert naive_levenshtein_distance('na\u00efve', 'na\u00efve') == 0",
+  "assert naive_levenshtein_distance('a', 'a') == 0",
+  "assert naive_levenshtein_distance('hello', 'hello') == 0",
+  "assert naive_levenshtein_distance('Hello World', 'Hello World') == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse ('forall' does not start an expression [Expr])",
+  "answer 2: does not parse ('forall' does not start an expression [Expr])",
+  "answer 3: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 4: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 5: does not parse (expected 'id', found '(' [Stmt])",
+  "specification 1: it does not parse ('var' does not start an expression [Expr])",
+  "specification 3: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 2: `r >= 0; r == lev_dist(s1, s2)` is false at your function's own answer `naive_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r == lev_dist(s1, s2)` is false at your function's own answer `naive_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`",
+   "at": "naive_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      183,
+      95,
+      232,
+      233,
+      179,
+      212
+     ],
+     []
+    ],
+    "reference_said": 11,
+    "agreed_before": 5
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 54
+   },
+   "spec": "t 1\ngate loops\ntask f(s1: seq, s2: seq) returns (r: int)\n  ensures r >= 0\n  ensures r == lev_dist(s1, s2)\nspec fun lev_dist(s1: seq, s2: seq): int\n  decreases len(s1) + len(s2)\n= if len(s1) == 0 then len(s2) else if len(s2) == 0 then len(s1) else if s1[0] == s2[0] then lev_dist(s1[1..len(s1)], s2[1..len(s2)]) else 1 + min3(lev_dist(s1[1..len(s1)], s2), lev_dist(s1, s2[1..len(s2)]), lev_dist(s1[1..len(s1)], s2[1..len(s2)]))\nspec fun min3(a: int, b: int, c: int): int\n  decreases 1\n= if a <= b and a <= c then a else if b <= a and b <= c then b else c\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       183,
+       95,
+       232,
+       233,
+       179,
+       212
+      ],
+      []
+     ],
+     "reference_said": 11,
+     "agreed_before": 5
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`naive_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

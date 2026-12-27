@@ -193,7 +193,7 @@ reads identical to AGREEMENT.md's framac column, wall unchanged at
 fz_p_ret_* probes, 1 a deliberate wf-error) moved from real counts
 verified 22 / timeout 2 / vacuous 1 to verified 23 / timeout 2 / vacuous
 0: the one vacuous cell was fz_p_ret_bothbranches, now verified. Of the
-ten framac vacuous/vacuous rows in COVERAGE-lifted-785.md, nine used
+ten framac vacuous/vacuous rows in the coverage census, nine used
 div/mod and all nine stopped reading vacuous after the fix (seven now
 verify outright; extra_mod2__mod2 reads an honest timeout;
 isArmstrong reads an honest timeout, having also read MALFORMED under the
@@ -378,7 +378,7 @@ same way at scale, measured by running every task through
 `harness.run_task` (T_CELL_SERIAL=1, an outer 6-way task pool, so total
 kernel concurrency stays at 6, never the 36 that an ungated outer pool
 times `cell_pair`'s own 2*n=6 fan-out would reach). Framac column,
-COVERAGE-lifted-785.md before -> measured after: verified/refuted 87 ->
+the coverage census before -> measured after: verified/refuted 87 ->
 125 (+38), verified/timeout 65 -> 14 (-51), timeout/timeout 16 -> 6
 (-10), timeout/refuted 4 -> 14 (+10, the other end of the same 10 moves),
 verified/unproved 2 -> 4 (+2: two `exit`-witness certificates the kernel
@@ -428,7 +428,7 @@ lowering (a conditionally-evaluated `at`/`div`/`mod` in a `while`
 condition, or a `spec_fun` call in executable position), completely
 unrelated to the certificate gate: the traceback bottoms out in
 `stmts()`/`code_ats()` before `certificate()` is ever reached, so it
-fires identically with the gate in place. COVERAGE-lifted-785.md already
+fires identically with the gate in place. the coverage census already
 reads these four `abstain / abstain`, which is `run_par.py`'s own
 wrapper catching this same exception, not measured directly here since
 RULES scoped this pass away from `run_par.py`/`run_all.py`; counted as
@@ -437,7 +437,7 @@ below `at_asserts`/`stmts()`'s `while` case: invertArray's own abstain
 was actually the UNCONDITIONAL case that note fixes, not the conditional
 one this paragraph names, and it now lowers; the other three still
 abstain for the reasons stated here, unchanged). Six more lifted tasks
-that read `no-twin / no-twin` in COVERAGE-lifted-785.md print a REFUSED
+that read `no-twin / no-twin` in the coverage census print a REFUSED
 reason from `harness.run_task` instead (twin_cached found no operator,
 no input, or no witness) -- the identical refusal, before `certificate()`
 runs at all, just a different label than the sweep driver's; also
@@ -571,7 +571,7 @@ length has no buffer to give it.
   one). Each raises `NotImplementedError` by name, never guesses.
 
 WHILE-GUARD DEFINEDNESS, added 2026-09-09, the eighth sweep's residual
-(COVERAGE-lifted-785.md): the two MBPP-DFY tasks (`dafny_synthesis_
+(the coverage census): the two MBPP-DFY tasks (`dafny_synthesis_
 task_id_3__isNonPrime`, `dafny_synthesis_task_id_605__isPrime`) loop on
 `while i <= n / 2`, and this lowering used to ABSTAIN on any `at`/`div`/
 `mod` appearing unconditionally in a `while` guard, full stop: there was
@@ -608,7 +608,7 @@ harness.run_task with OUT pointed at out/agent-framac-guard):
        `..._ensures` failing every time, well under a second of actual
        solver work reported each try -- a wall/step ceiling never
        reached, not a close call). Consistent with the wider census:
-       COVERAGE-lifted-785.md already reads this same real function
+       the coverage census already reads this same real function
        unproved or timeout on five of the other six kernels (verus,
        spark, lean, rocq, fstar); only dafny's automation closes it.
     2. Independently, the invariant-drop twin's witness for both tasks
@@ -1022,7 +1022,7 @@ case above are reached by none of them, and the file's existing
 behaviour for a plain seq, a pair, or neither is unaffected.
 
 THE BUFFER-LENGTH GATE and THE INT-LITERAL GATE, both 2026-09-10, the
-tenth sweep's own residual (COVERAGE-lifted-785.md, "Sole blockers"):
+tenth sweep's own residual (the coverage census, "Sole blockers"):
 framac was the only column keeping 11 lifted-785 tasks out of the
 seven-kernel bar, six `verified / malformed`, two `verified / unproved`,
 one `verified / timeout`, two `abstain / abstain`. Measured against each
@@ -2111,7 +2111,7 @@ message, unchanged from before this pass (measured both sides,
   after.json` under that same scratchpad directory) -- no other
   cell's verdict moved either direction, no PASS lost.
 
-  ROADMAP 16.2's own framac rows (t/COVERAGE-lifted-785.md,
+  ROADMAP 16.2's own framac rows (the coverage census,
   2026-09-10, RE-MEASURED 2026-09-11 rather than trusted: `python3
   grade.py --tasks <task-set> --kernels framac,dafny --flake 3 --jobs
   8`, twelve named tasks copied from the 59-lifted set into
@@ -2336,7 +2336,7 @@ fz_p_nest_eq's own outcome.
   since `fz_p_nest_eq` is the only one reaching the fixed branch on a
   row operand and its own cell stays ABSTAIN either side, moved from a
   crash to a named refusal, not to a PASS). ROADMAP 16.2's own named
-  framac cells (t/COVERAGE-lifted-785.md, r20: 240, 262, 414, 576, 577,
+  framac cells (the coverage census, r20: 240, 262, 414, 576, 577,
   586, 603, 69, 470, copied into `<scratchpad>/framac-seq4/
   roadmap162-tasks`, graded `python3 grade.py --tasks
   roadmap162-tasks --kernels framac,dafny --flake 3 --jobs 8`): all
@@ -2423,7 +2423,7 @@ rather than assumed from the wave-I note:
     typed_nat_dafny_synthesis_task_id_460_getFirstElements_t_ensures_2,
     ..._loop_5_preserved, ..._assert_2".
 
-The nine named abstains/malformed (COVERAGE-lifted-785.md r21) were
+The nine named abstains/malformed (the coverage census r21) were
 each re-measured against this wave's own edited file (`lower_framac.lower`
 called directly on the copied task JSON; none of the nine's lowering
 path touches `seq_assign_lines`'s `"var" in e` branch or a `while`
@@ -2490,7 +2490,7 @@ framac --tasks fz_p_nest_eq,... --flake 3` for the probe itself):
   conformance manifest and the 34-task AGREEMENT.md matrix do not
   contain this task (it is a ROADMAP 16.2 lifted-sweep row, not a
   committed task or a fuzz probe), so this is a NEW pass, not a moved
-  cell in either of those two files; ROADMAP 16.2/COVERAGE-lifted-785.md
+  cell in either of those two files; ROADMAP 16.2/the coverage census
   itself is not this pass's file to edit.
 
   MOVED, not landed: `fz_p_nest_eq` (the 66-item framac conformance
@@ -2631,7 +2631,7 @@ framac --tasks fz_p_nest_eq,... --flake 3` for the probe itself):
   identical cell for cell (fz_p_nest_eq is the only cell whose own
   RAW OUTCOME text differs, `abstain -> timeout`, both sides still
   scored FAIL, matching `_expect` neither before nor after). The 66
-  `dafny_synthesis_*` rows of t/COVERAGE-lifted-785.md that read
+  `dafny_synthesis_*` rows of the coverage census that read
   `verified / refuted` in the framac column TODAY (grepped from the
   live file, copied into <scratch>
   441b-804f-aa0d13f350ee/scratchpad/framac-nested/ds-verified-refuted-
@@ -2839,7 +2839,7 @@ SmallestListLength`, `792 CountLists`, `69 ContainsSequence`, all
 seq<seq> PARAMETERS, read only) declares a nested seq<seq> RETURN or
 LOCAL or calls `lower`/`upper`, confirmed by direct inspection of each
 task's own JSON, so none of this pass's new code paths is even reached
-by any of them -- the dafny_synthesis rows of t/COVERAGE-lifted-785.md
+by any of them -- the dafny_synthesis rows of the coverage census
 that read `verified`/`refuted` in the framac column are therefore
 PROVABLY unmoved, not merely unmeasured.
 
@@ -2915,7 +2915,7 @@ unrelated to spec_funs). The conformance suite's framac column
 framac backend alone) reads 61 of 66 PASS, the SAME five FAIL cells as
 before this pass (fz_p_biglen, fz_p_seqlen, fz_p_pair_seq, fz_p_nest_eq,
 fz_p_str_tab) -- no PASS lost, no new FAIL. The dafny_synthesis rows of
-t/COVERAGE-lifted-785.md that read verified/refuted in the framac column
+the coverage census that read verified/refuted in the framac column
 are unmoved BY CONSTRUCTION, not merely unmeasured: `cexpr`'s "call"
 case only reaches its NEW branch when `c["fun"] != task_name`, a
 position that unconditionally raised NotImplementedError (ABSTAIN)
@@ -3028,7 +3028,7 @@ cells as before (`fz_p_biglen`, `fz_p_seqlen`, `fz_p_pair_seq`,
 `test_framac_seq4.py` and `test_framac_while_cert.py` all pass
 unchanged. None of the thirteen tasks named above (240, 262, 307, 412,
 426, 436, 460, 554, 577, 629, 743, 86, ghost_triple) read `verified /
-refuted` in the framac column of t/COVERAGE-lifted-785.md before this
+refuted` in the framac column of the coverage census before this
 pass (every one was `abstain / abstain` or `timeout / timeout`), so the
 "no real may move" regression bar on that document's own verified/
 refuted cells is vacuously satisfied, not merely unmeasured.
@@ -3036,7 +3036,7 @@ refuted cells is vacuously satisfied, not merely unmeasured.
 FRAMAC-SEQ5, 2026-09-19 (ROADMAP 13.4, the three ADDRESSABLE framac
 conformance cells still FAILing after wave Q). Measured first, before
 anything was written, because the brief this pass was handed named six
-cells from a stale reading of internal/ROADMAP-LOG.md's 13.4 section
+cells from a stale reading of the design notes's 13.4 section
 (which stops at pass 8) and three of those six had already been closed
 by wave O: `python3 t/conformance.py`'s own committed table
 (t/CONFORMANCE.md, 2026-09-15 20:23Z) and a direct re-measurement of
@@ -3144,6 +3144,7 @@ component as a RETURN or LOCAL, and a general (non-folded) `split`, are
 the two named residuals of this pass."""
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -3360,12 +3361,12 @@ def _ws_or(term: str) -> str:
 
 T_WORDCOUNT_ACSL = (
     "/*@\n"
+    "  lemma t_wc_terminates:\n"
+    "    \\forall int *s, integer n; n > 0 ==> (n - 1) < n && (n - 1) >= 0;\n"
     "  logic integer t_wc{L}(int *s, integer n) =\n"
     "    n <= 0 ? 0 :\n"
     f"    t_wc(s, n - 1) + ((!({_ws_or('s[n - 1]')}) &&\n"
     f"                       (n - 1 == 0 || ({_ws_or('s[n - 2]')}))) ? 1 : 0);\n"
-    "  lemma t_wc_terminates:\n"
-    "    \\forall int *s, integer n; n > 0 ==> (n - 1) < n && (n - 1) >= 0;\n"
     "*/\n"
     "/*@\n"
     "  requires n >= 0 && \\valid_read(s + (0 .. n - 1));\n"
@@ -3419,20 +3420,20 @@ def _has_wordcount(x) -> bool:
 # every integer lo/hi (the base case `hi <= lo` fires immediately when
 # the range is empty or ill-formed, and the recursive step strictly
 # decreases the measure `hi - lo`), so it can never make the ACSL theory
-# inconsistent regardless of the caller's own bounds; the accompanying
-# lemma is the same non-required sanity check `t_wc_terminates` already
-# is for `t_wc`, not something WP needs to accept the definition. Emitted
+# inconsistent regardless of the caller's own bounds. WP does not need the
+# accompanying lemma to accept the definition; the adapter does, before it,
+# as for every recursive definition. Emitted
 # only when `_has_seq_slice_sf` finds a seq-valued spec_fun whose body
 # reaches a `slice`, the same "unused costs nothing, so gate rather than
 # always emit" discipline T_DIVMOD_ACSL/T_WORDCOUNT_ACSL already follow.
 T_SEQ_OF_RANGE_ACSL = (
     "/*@\n"
-    "  logic \\list<integer> t_seq_of_range{L}(int *s, integer lo, "
-    "integer hi) =\n"
-    "    hi <= lo ? \\Nil : \\Cons(s[lo], t_seq_of_range(s, lo + 1, hi));\n"
     "  lemma t_seq_of_range_terminates:\n"
     "    \\forall int *s, integer lo, integer hi;\n"
     "    hi > lo ==> ((hi - (lo + 1)) >= 0 && (hi - (lo + 1)) < (hi - lo));\n"
+    "  logic \\list<integer> t_seq_of_range{L}(int *s, integer lo, "
+    "integer hi) =\n"
+    "    hi <= lo ? \\Nil : \\Cons(s[lo], t_seq_of_range(s, lo + 1, hi));\n"
     "*/\n"
 )
 
@@ -3558,7 +3559,6 @@ def _wordcount(s: list) -> int:
 # whose invariant carries the recursive value at the CURRENT index equal
 # to the recursive value at the START index, exactly `t_wc_c`'s own
 # `wc == t_wc(s, i)` shape one level up).
-#
 # MEASURED (frama-c 33.0 / alt-ergo 2.4.3-free, 2026-09-11, standalone
 # file, <scratch>
 # aa0d13f350ee/scratchpad/framac-seq2/t_strfind.c): `t_find_c`,
@@ -3591,6 +3591,18 @@ T_STRFIND_ACSL = (
     "  predicate t_eqat{L}(int *s, int *t, integer i, integer nt) =\n"
     "    \\forall integer k; 0 <= k < nt ==> s[i + k] == t[k];\n"
     "\n"
+    # each step leaves less of `s`: the measure falls and stays >= 0 (a negative nt, which no sequence has, included)
+    "  lemma t_find_terminates:\n"
+    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
+    "      i <= ns - nt ==> ns - nt - i >= 0 && ns - nt - i < ns - nt - i + 1;\n"
+    "  lemma t_count_terminates:\n"
+    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
+    "      i <= ns - nt ==>\n"
+    "        ns - (i + 1) + 1 - (nt > 0 ? 0 : nt) >= 0 &&\n"
+    "        ns - (i + 1) + 1 - (nt > 0 ? 0 : nt) < ns - i + 1 - (nt > 0 ? 0 : nt) &&\n"
+    "        ns - (i + (nt > 0 ? nt : 1)) + 1 - (nt > 0 ? 0 : nt) >= 0 &&\n"
+    "        ns - (i + (nt > 0 ? nt : 1)) + 1 - (nt > 0 ? 0 : nt) < ns - i + 1 - (nt > 0 ? 0 : nt);\n"
+    "\n"
     "  logic integer t_find{L}(int *s, integer ns, int *t, integer nt,\n"
     "                          integer i) =\n"
     "    i > ns - nt ? -1 :\n"
@@ -3602,14 +3614,6 @@ T_STRFIND_ACSL = (
     "    (t_eqat(s, t, i, nt) ?\n"
     "       1 + t_count(s, ns, t, nt, i + (nt > 0 ? nt : 1))\n"
     "     : t_count(s, ns, t, nt, i + 1));\n"
-    "\n"
-    "  lemma t_find_terminates:\n"
-    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
-    "      i <= ns - nt ==> (i + 1) > i;\n"
-    "  lemma t_count_terminates:\n"
-    "    \\forall int *s, integer ns, int *t, integer nt, integer i;\n"
-    "      i <= ns - nt ==>\n"
-    "        (i + 1) > i && (i + (nt > 0 ? nt : 1)) > i;\n"
     "*/\n"
     "/*@\n"
     "  requires ns >= 0 && nt >= 0 && \\valid_read(s + (0 .. ns - 1));\n"
@@ -3730,7 +3734,7 @@ def _has_partial_op(x) -> bool:
 SEQOPS = ("update", "fill")
 
 
-# DATATYPES in Frama-C (PREDICT T37, 2026-10-07; SPEC.md "Datatypes (v1)", "(v2): fields"). A t datatype is a C
+# DATATYPES in Frama-C (2026-10-07, SPEC.md "Datatypes (v1)", "(v2): fields"). A t datatype is a C
 # struct passed BY VALUE, the encoding this file's pairs already use (the PAIRS section above `_pair_field_c`): `int
 # tag`, an enum constant `dt_<D>_<C>` per constructor, and one field `f_<C>_<f>` per constructor's field, int for an
 # int or bool, so every variant's storage is present and a constructor is a C99 compound literal with the others zero.
@@ -3739,7 +3743,7 @@ SEQOPS = ("update", "fill")
 # on the tag, each binder bound by ACSL's `\let` (in C, substituted by its field). A field read owes its constructor:
 # in a specification `defs()` states it, in code `code_ats` asserts it before the statement (its guard included).
 # Each datatype parameter `requires dt_D_ok(p)`, the tag one of its constructors' (a t value is always built by one).
-# Since PREDICT T40 a datatype is a return or local too (a struct value, as a pair's). `==` on datatypes in executable
+# Since the landing a datatype is a return or local too (a struct value, as a pair's). `==` on datatypes in executable
 # position, a recursive datatype (a C struct cannot hold itself by value) and a seq, set or pair field refuse by name.
 _DTS: dict = {}
 
@@ -3772,7 +3776,7 @@ def _dt_field_ctors(d: str, f: str) -> list:
     return [k["name"] for k in _DTS[d]["ctors"] if any(fd["name"] == f for fd in k.get("fields", []))]
 
 
-# PREDICT T43: a single-constructor, non-recursive datatype with a seq field cannot be a struct by value (a struct
+# a single-constructor, non-recursive datatype with a seq field cannot be a struct by value (a struct
 # field holds neither a buffer nor its `\\valid` obligation, the PAIRS section's reason). As a PARAMETER it is
 # FLATTENED instead, as a pair with a seq component is (`_pair_flat`): each field its own C parameter, the seq field
 # `int *p_f, int p_f_n`, so `p.f` IS the bare name `p_f` everywhere (`_dt_flat_field`). `_DT_FLAT` maps each such
@@ -3807,12 +3811,12 @@ def _dt_check(task: dict, body: list) -> None:
                         "framac: a recursive datatype (SPEC.md 'Datatypes (v3): recursion'): a C struct cannot hold "
                         "itself by value, and the pointer encoding is not built")
                 if t == "seq" and _dt_flattens(d["name"]):
-                    continue                              # PREDICT T43: flattened, as a parameter only (below)
+                    continue                              # flattened, as a parameter only (below)
                 if t == "seq":
                     raise NotImplementedError(
                         "framac: a seq field in a datatype with several constructors or a field other than int, bool "
                         "or seq (SPEC.md 'Datatypes (v2): fields'): a C struct field cannot hold a seq buffer, and "
-                        "only a single-constructor datatype is flattened into parameters (PREDICT T43)")
+                        "only a single-constructor datatype is flattened into parameters")
                 if t not in ("int", "bool") and _dt_of(t) not in names:
                     raise NotImplementedError(
                         f"framac: a datatype field of type {t!r} (SPEC.md 'Datatypes (v2): fields'): only int, bool "
@@ -3820,7 +3824,7 @@ def _dt_check(task: dict, body: list) -> None:
     flat_types = {d["name"] for d in task.get("datatypes", []) if any(
         fd["type"] == "seq" for k in d["ctors"] for fd in k.get("fields", []))}
     if flat_types:
-        # PREDICT T43: such a datatype exists only as flattened task parameters, each read only as `p.f` (that read
+        # such a datatype exists only as flattened task parameters, each read only as `p.f` (that read
         # is the bare C name `p_f`); any other use of `p`, and any return, local, spec-function parameter,
         # constructor or field of the type, would need a value of it that C has no struct for
         flat_params = {p["name"] for p in task["params"] if _dt_of(p["type"]) in flat_types}
@@ -3861,7 +3865,7 @@ def _dt_decls(task: dict) -> list:
     for d in task.get("datatypes", []):
         name = d["name"]
         if any(fd["type"] == "seq" for k in d["ctors"] for fd in k.get("fields", [])):
-            continue                                      # PREDICT T43: flattened, no struct
+            continue                                      # flattened, no struct
         tags = ", ".join(_ctag(name, k["name"]) for k in d["ctors"])
         out.append(f"enum dt_{name}_tag {{ {tags} }};")
         fields = []
@@ -3932,7 +3936,7 @@ def typ(e: dict, env: dict, funs: dict):
     `pred()`'s `==`/`!=` dispatch, which gains a pair branch below it, and
     this function's own recursion)."""
     if "ctor" in e:
-        return {"datatype": e["ctor"]["dtype"]}          # PREDICT T37
+        return {"datatype": e["ctor"]["dtype"]}          # the landing
     if "_dtf" in e:
         return e["_dtf"]["type"]
     if "field" in e:
@@ -3981,7 +3985,10 @@ def typ(e: dict, env: dict, funs: dict):
         # add. The first operand's type decides which (ill-typed mixes are
         # not this lowering's job to reject; t's own well-formedness check
         # is).
-        return "seq" if typ(e["args"][0], env, funs) == "seq" else "int"
+        if typ(e["args"][0], env, funs) == "seq":
+            return "seq"
+        # SPEC.md "Floats (v1): binary32": a sum over floats is a float of their size, never an int
+        return fsize(e, env, funs) or "int"
     if op == "pair":
         return {"pair": [typ(e["args"][0], env, funs),
                          typ(e["args"][1], env, funs)]}
@@ -3996,49 +4003,123 @@ def typ(e: dict, env: dict, funs: dict):
         # again); `at` on a plain "seq" stays "int", unchanged.
         bt = typ(e["args"][0], env, funs)
         return "seq" if is_nested_seq_type(bt) else "int"
-    if op == "float":
-        return "float"                           # SPEC.md "Floats (v1)" (PREDICT T51)
+    if op in ("float", "float32"):
+        return op                                # SPEC.md "Floats (v1)"; "Floats (v1): binary32"
     if op in ("neg", "div", "min", "max", "abs") or op in ARITH:
-        if args_float(e, env, funs):
-            return "float"
+        size = fsize(e, env, funs)               # the operands' size, binary64 or binary32
+        if size is not None:
+            return size
     if op in ("len", "neg") or op in ARITH or op in DIVMOD:
         return "int"
     if op in ("min", "max", "abs", "gcd", "pow", "isqrt", "sum"):
-        return "int"                             # SPEC.md "The library (v1)" (PREDICT T11)
-    return "bool"                                # cmp, and, or, not, implies, in
+        return "int"                             # SPEC.md "The library (v1)"
+    if op in _BOOL_RESULT_OPS:
+        return "bool"                            # cmp, and, or, not, implies, in
+    if _float_inside(e, env):
+        # SPEC.md "Floats (v1): binary32": a node whose type this typer does not read, with a float inside it, is
+        # refused by name; its answer would otherwise be the default bool or int and lose the float's rounding
+        raise NotImplementedError(f"framac: {op} over a float is not lowered yet (SPEC.md 'Floats (v1): binary32')")
+    return "bool"                                # the other nodes with no float inside, as before
+
+
+# The operators whose answer is a bool whatever their operands (SPEC.md "Floats (v1): binary32": the other bool
+# answers are the ones typ returns explicitly above).
+_BOOL_RESULT_OPS = frozenset(CMP) | {"and", "or", "not", "implies", "in"}
+
+
+def _float_inside(e, env: dict) -> bool:
+    """Whether a node contains a float operation or a variable the environment types as a float of either size."""
+    if isinstance(e, dict):
+        if e.get("op") in ("float", "float32", "sqrt"):
+            return True
+        if "var" in e and isinstance(env.get(e["var"]), str) and env.get(e["var"]) in FLOAT_C:
+            return True
+        return any(_float_inside(v, env) for v in e.values())
+    if isinstance(e, list):
+        return any(_float_inside(v, env) for v in e)
+    return False
+
+
+# SPEC.md "Floats (v1)" and "Floats (v1): binary32": the two sizes, by t's type name, with their C types
+FLOAT_C = {"float": "double", "float32": "float"}
+
+
+def fsize(e: dict, env: dict, funs: dict):
+    """The size ("float" or "float32") of an arithmetic or library node over floats, or None when it is not over floats
+    (its first operand decides, as check_wf refuses a mix)."""
+    a = e.get("args") or []
+    if not a:
+        return None
+    try:
+        t = typ(a[0], env, funs)
+    except (KeyError, TypeError, ValueError):
+        # a call `code_ats` cannot type here (no funs) is not a float one, unless the operand holds a float: then
+        # its size is unknown, and the operation refuses by name
+        if _float_inside(a[0], env):
+            raise NotImplementedError("framac: an operation whose operand's float size cannot be read here is not "
+                                      "lowered yet (SPEC.md 'Floats (v1): binary32')") from None
+        return None
+    return t if isinstance(t, str) and t in FLOAT_C else None
+
+
+def float_ctype(t):
+    """The C type of a t float type, or None for any other type (a pair or seq type is a dict, never a float)."""
+    return FLOAT_C[t] if isinstance(t, str) and t in FLOAT_C else None
 
 
 def args_float(e: dict, env: dict, funs: dict) -> bool:
-    """SPEC.md "Floats (v1)": an arithmetic or library node over floats (its first operand decides, as check_wf
-    refuses a mix)."""
-    a = e.get("args") or []
-    if not a:
+    """SPEC.md "Floats (v1)": an arithmetic or library node over floats of either size."""
+    return fsize(e, env, funs) is not None
+
+
+def _is_float_const(e: dict) -> bool:
+    """Whether e is float() or float32() of a literal, or of another such constant."""
+    while e.get("op") in ("float", "float32") and e.get("args"):
+        e = e["args"][0]
+        if "int" in e or "rat" in e:
+            return True
+    return False
+
+
+def _size_conversion(e: dict, env: dict, funs: dict) -> bool:
+    """SPEC.md "Floats (v1): binary32": a conversion between the two sizes at run time, float(f) of a float32 (exact)
+    or float32(d) of a float (one rounding). Any other conversion of a variable stays refused by name. A conversion of
+    a literal is none: Frama-C reads a cast written directly on a literal as the literal's own value, unrounded, so
+    `_float_const` works it out."""
+    op, a = e.get("op"), e.get("args") or []
+    if op not in ("float", "float32") or not a or _is_float_const(e):
         return False
     try:
-        return typ(a[0], env, funs) == "float"
+        t = typ(a[0], env, funs)
     except (KeyError, TypeError, ValueError):
-        return False                          # a call `code_ats` cannot type here (no funs) is not a float one
+        return False
+    return (op == "float" and t == "float32") or (op == "float32" and t == "float")
 
 
-def float_lit(v: float) -> str:
-    """SPEC.md "Floats (v1)" (PREDICT T51): a double as the exact decimal value it has, `d.ddde±x`. C reads it back as
-    that same double (it is one), and ACSL reads it as that same real. A hexadecimal literal was the first choice,
-    but WP warned "Unexpected constant literal" on `0x0.0p+0` and could prove nothing about it (measured)."""
+def float_lit(v: float, ty: str = "float") -> str:
+    """SPEC.md "Floats (v1)" and "(v1): binary32": a value of the size `ty` as the exact decimal value it has,
+    `d.ddde±x`. C reads it back as that same value (it is one), and ACSL reads it as that same real. A hexadecimal
+    literal was the first choice, but WP warned "Unexpected constant literal" on `0x0.0p+0` and could prove nothing
+    about it (measured)."""
     from decimal import Decimal
     sign, digits, exp = Decimal(v).as_tuple()
     ds = "".join(str(d) for d in digits) or "0"
     return f"{'-' if sign else ''}{ds[0]}.{ds[1:] or '0'}e{exp + len(ds) - 1}"
 
 
-def _float_const(e: dict) -> float:
-    """float(literal) rounded as t rounds it; a non-literal argument is refused by name."""
+def _float_const(e: dict, ty: str = "float") -> float:
+    """float(literal) or float32(literal), or a conversion of one, rounded as t rounds it to the size `ty` (an F32 for
+    binary32, so the replay keeps its size); a non-literal argument is refused by name."""
     a0 = e["args"][0]
     from fractions import Fraction
-    if "int" in a0:
-        return float(a0["int"])
-    if "rat" in a0:
-        return float(Fraction(*a0["rat"]))
-    raise NotImplementedError("framac: float() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
+    if _is_float_const(e):
+        q = a0["int"] if "int" in a0 else Fraction(*a0["rat"]) if "rat" in a0 else Fraction(_float_const(a0, a0["op"]))
+        try:
+            return interp.round_fraction(q, ty)
+        except OverflowError:
+            raise NotImplementedError(f"framac: {e['op']}() of a literal past the largest finite value "
+                                      f"(SPEC.md 'Floats (v1)')") from None
+    raise NotImplementedError(f"framac: {e['op']}() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
 
 
 def is_nested_seq_type(t) -> bool:
@@ -4065,13 +4146,14 @@ def seq_var(e: dict, env: dict) -> str:
     note below `assigned_names`), which every caller of `seq_var` renders
     by checking the variable's OWN type, not by this function returning
     anything different."""
+    e = _written_pair_part(e)
     if "var" in e:
         t = env.get(e["var"])
         if t == "seq" or is_nested_seq_type(t):
             return e["var"]
     dflat = _dt_flat_field(e)
     if dflat is not None and dflat[1] == "seq":
-        return dflat[0]                                   # PREDICT T43: a flattened datatype's seq field
+        return dflat[0]                                   # a flattened datatype's seq field
     flat = _pair_flat(e, env)
     if flat is not None and (flat[1] == "seq" or is_nested_seq_type(flat[1])):
         # A PAIR WITH A SEQ COMPONENT, 2026-09-19: `fst(p)` IS a bare
@@ -4169,6 +4251,7 @@ def _seq_len_render(e: dict, ctx) -> str:
     rendering since ACSL terms are logic, not memory, unlike a slice
     materialized into an OUTPUT buffer (`seq_assign_lines`'s `slice`
     case), which is real pointer arithmetic over real memory."""
+    e = _written_pair_part(e)
     if e.get("op") == "seq":
         # SEQ VALUE, executable position, item 1 (literal), 2026-09-11
         # (framac-seq): `len([e0, ..., en-1])` in ACSL TERM position
@@ -4177,7 +4260,7 @@ def _seq_len_render(e: dict, ctx) -> str:
         # below, never a materialized buffer.
         return str(len(e.get("args", ())))
     if e.get("op") == "rev":
-        return _seq_len_render(e["args"][0], ctx)       # PREDICT T20: rev keeps the length
+        return _seq_len_render(e["args"][0], ctx)       # rev keeps the length
     if e.get("op") == "slice":
         _, lo, hi = e["args"]
         return f"(({term(hi, ctx)}) - ({term(lo, ctx)}))"
@@ -4261,7 +4344,7 @@ def _seq_at_render(e: dict, k_render: str, ctx) -> str:
         s, lo, _ = e["args"]
         return f"{seq_var(s, ctx.env)}[({term(lo, ctx)}) + ({k_render})]"
     if e.get("op") == "rev":
-        # SPEC.md "The library (v1)" in Frama-C (PREDICT T20): element k of rev(s) is element len(s) - 1 - k of s,
+        # SPEC.md "The library (v1)" in Frama-C : element k of rev(s) is element len(s) - 1 - k of s,
         # a formula rewrite like the slice's
         s0 = e["args"][0]
         return _seq_at_render(s0, f"(({_seq_len_render(s0, ctx)}) - 1 - ({k_render}))", ctx)
@@ -4351,11 +4434,11 @@ class Ctx:
         return Ctx(env2, self.funs, self.ret, self.label, self.seq_len)
 
 
-# PREDICT T65: the task's read-only sequence inputs, for exactly one lower() call (set there)
+# the task's read-only sequence inputs, for exactly one lower() call (set there)
 _RO_SEQ: set = set()
 
 
-def acsl_call(c: dict, ctx: Ctx) -> str:
+def acsl_call(c: dict, ctx: Ctx, name=None) -> str:
     fun = c["fun"]
     info = ctx.funs[fun]
     if info.get("is_task"):
@@ -4373,11 +4456,11 @@ def acsl_call(c: dict, ctx: Ctx) -> str:
     seq_args = [a for p, a in zip(info["params"], c["args"]) if p["type"] == "seq"]
     if (info["labeled"] and ctx.label == "Here" and seq_args
             and all(isinstance(a, dict) and a.get("var") in _RO_SEQ for a in seq_args)):
-        # PREDICT T65: every memory the call reads is an input no code writes, so its value at entry is its value
+        # every memory the call reads is an input no code writes, so its value at entry is its value
         # everywhere; read there, a write elsewhere (a result buffer, a loop's accumulator) needs no frame fact,
         # which WP does not derive for a recursive logic function (filter_pos stepped out at 1,000,000 steps)
         lab = "{Pre}"
-    return f"{fun}{lab}({', '.join(parts)})"
+    return f"{name or fun}{lab}({', '.join(parts)})"
 
 
 def list_term(e: dict, ctx: Ctx) -> str:
@@ -4415,7 +4498,7 @@ def list_term(e: dict, ctx: Ctx) -> str:
     if e.get("op") == "seq":
         out = "\\Nil"
         for a in reversed(e.get("args", ())):
-            # PREDICT T55: an element read from a C array is an `int`, and \Cons takes its element type from its
+            # an element read from a C array is an `int`, and \Cons takes its element type from its
             # argument, so `\Cons(s[i], \Nil)` is a \list<int> that does not unify with the \list<integer> the
             # function returns (Frama-C 33: annot-error "Failure"); ACSL makes int a subtype of integer, so the cast is
             # exact (https://raw.githubusercontent.com/acsl-language/acsl/master/speclang_modern.tex, "implicit coercions")
@@ -4458,7 +4541,7 @@ def _gap(rendered: str) -> str:
 
 
 def _lib_term(op: str, args: list, ctx: "Ctx") -> str:
-    """A library call in an ACSL term (SPEC.md "The library (v1)", PREDICT T11): ACSL's own \\min/\\max/\\abs, the
+    """A library call in an ACSL term (SPEC.md "The library (v1)"): ACSL's own \\min/\\max/\\abs, the
     prelude's logic functions, a sum over a seq variable or (its definitional unfolding) over a display."""
     if op in ("min", "max") and len(args) == 2:
         return f"\\{op}({term(args[0], ctx)}, {term(args[1], ctx)})"
@@ -4479,7 +4562,7 @@ def _lib_term(op: str, args: list, ctx: "Ctx") -> str:
     return f"t_sum({sv}, {ctx.seq_len.get(sv, sv + '_n')})"
 
 
-# SPEC.md "Heap (v1)" (PREDICT T50): the label `old(...)` reads at, "Pre" in the function's contract and loops, the
+# SPEC.md "Heap (v1)" : the label `old(...)` reads at, "Pre" in the function's contract and loops, the
 # certificate's own entry label in a certificate; and a counter for the `\let` names it binds
 _OLD_LABEL = ["Pre"]
 _OLD_N = [0]
@@ -4495,7 +4578,7 @@ def _old_array_read(e):
 
 
 def _old_check(x) -> None:
-    """SPEC.md "Heap (v1)" (PREDICT T50): Frama-C reads the entry state element by element (`old(a)[i]`,
+    """SPEC.md "Heap (v1)" : Frama-C reads the entry state element by element (`old(a)[i]`,
     `len(old(a))`); a whole array in old(...), e.g. `a == rev(old(a))`, would need the entry contents as a value of
     their own, and refuses by name."""
     if isinstance(x, list):
@@ -4520,22 +4603,27 @@ def term(e: dict, ctx: Ctx) -> str:
     """ACSL term. int-typed terms are `integer`-valued; bool-typed terms are
     ACSL boolean terms (comparisons / && / || / ! coerce in term position,
     measured on the count spec_fun's guard)."""
+    e = _written_pair_part(e)
     if "int" in e:
         return str(e["int"])
     if "bool" in e:
         return "\\true" if e["bool"] else "\\false"
-    if e.get("op") == "float":
-        return float_lit(_float_const(e))         # SPEC.md "Floats (v1)" (PREDICT T51)
+    if e.get("op") in ("float", "float32") and _size_conversion(e, ctx.env, ctx.funs):
+        # SPEC.md "Floats (v1): binary32": the explicit cast, exact one way and one rounding the other
+        return f"(({FLOAT_C[e['op']]})({term(e['args'][0], ctx)}))"
+    if e.get("op") in ("float", "float32"):
+        return float_lit(float(_float_const(e, e["op"])), e["op"])    # SPEC.md "Floats (v1)"; "(v1): binary32"
     if e.get("op") in ("+", "-", "*", "div") and args_float(e, ctx.env, ctx.funs):
-        # ACSL computes on reals; t's float operation is the RNE-rounded double, made explicit by the cast
+        # ACSL computes on reals; t's float operation is the rounded value of its size, made explicit by the cast
         o = "/" if e["op"] == "div" else e["op"]
-        return f"((double)({term(e['args'][0], ctx)} {o} {term(e['args'][1], ctx)}))"
-    if e.get("op") in ("sqrt",) or (e.get("op") == "toreal" and e["args"] and typ(e["args"][0], ctx.env, ctx.funs)
-                                    == "float"):
+        ct = FLOAT_C[fsize(e, ctx.env, ctx.funs)]
+        return f"(({ct})({term(e['args'][0], ctx)} {o} {term(e['args'][1], ctx)}))"
+    if e.get("op") in ("sqrt",) or (e.get("op") == "toreal" and e["args"]
+                                    and fsize(e, ctx.env, ctx.funs) is not None):
         raise NotImplementedError(f"framac: {e['op']} on a float is not lowered yet (SPEC.md 'Floats (v1)')")
     old_read = _old_array_read(e)
     if old_read is not None:
-        # SPEC.md "Heap (v1)" (PREDICT T50): `old(a)[i]` is a's element in the entry state, with i read NOW (a loop
+        # SPEC.md "Heap (v1)" : `old(a)[i]` is a's element in the entry state, with i read NOW (a loop
         # index), so the index is bound first: `\let` takes it from the current state, `\at` reads the array at Pre
         a, idx = old_read
         if idx is None:
@@ -4560,17 +4648,17 @@ def term(e: dict, ctx: Ctx) -> str:
     if "call" in e:
         return acsl_call(e["call"], ctx)
     if "_dtf" in e:
-        txt = f"({term(e['_dtf']['of'], ctx)}).{e['_dtf']['field']}"      # PREDICT T37: a match binder
+        txt = f"({term(e['_dtf']['of'], ctx)}).{e['_dtf']['field']}"      # a match binder
         return f"({txt} != 0)" if e["_dtf"]["type"] == "bool" else txt
     if _dt_flat_field(e) is not None:
-        name, ft = _dt_flat_field(e)                      # PREDICT T43
+        name, ft = _dt_flat_field(e)                      # the landing
         if ft == "seq":
             raise NotImplementedError(
                 "a seq-typed datatype field in ACSL TERM position (not under `len`/`at`): a seq has no ACSL term "
                 "of its own in this lowering, the same gap a bare seq-typed variable already has there")
         return f"({name} != 0)" if ft == "bool" else name
     if "field" in e:
-        # PREDICT T37: the constructor's own field (a field several constructors declare: chosen by the tag)
+        # the constructor's own field (a field several constructors declare: chosen by the tag)
         f = e["field"]
         d = _dt_of(typ(f["of"], ctx.env, ctx.funs))
         of = term(f["of"], ctx)
@@ -4583,13 +4671,13 @@ def term(e: dict, ctx: Ctx) -> str:
         return _dt_match_acsl(e, ctx, term)
     if "ctor" in e:
         raise NotImplementedError("framac: a constructor in ACSL term position other than one side of `==` "
-                                  "(PREDICT T37) is not lowered yet")
+                                  "is not lowered yet")
     if "forall" in e or "exists" in e:
         raise NotImplementedError("quantifier in ACSL term position")
     op, args = e["op"], e.get("args", [])
     _strlib_abstain(op, "ACSL term position")
     if op in ("min", "max", "abs", "gcd", "pow", "isqrt", "sum"):
-        return _lib_term(op, args, ctx)          # SPEC.md "The library (v1)" (PREDICT T11)
+        return _lib_term(op, args, ctx)          # SPEC.md "The library (v1)" 
     if op == "len":
         return _seq_len_render(args[0], ctx)
     if op == "at":
@@ -4603,7 +4691,6 @@ def term(e: dict, ctx: Ctx) -> str:
         # the `var` case above) in both committed tasks, but the
         # rendering is generic over any pair-typed term this backend can
         # otherwise express (never `pair(...)` itself, see below).
-        #
         # A PAIR WITH A SEQ COMPONENT, 2026-09-19: there is no struct at
         # all for that shape (see `_pair_flat`), so the SCALAR sibling
         # is a plain C name and the seq half never reaches here (it
@@ -4698,11 +4785,21 @@ def term(e: dict, ctx: Ctx) -> str:
 
 
 
+class _Conjunction(str):
+    """Keep the top-level facts that this predicate proves together."""
+
+    def __new__(cls, parts):
+        value = super().__new__(cls, "(" + " && ".join(parts) + ")")
+        value.facts = tuple(fact for p in parts for fact in getattr(p, "facts", (p,)))
+        return value
+
+
 def _conj(parts):
     parts = [x for x in parts if x is not None]
+    parts = [p for i, p in enumerate(parts) if "t_defined_" not in p or p not in parts[:i]]
     if not parts:
         return None
-    return parts[0] if len(parts) == 1 else "(" + " && ".join(parts) + ")"
+    return parts[0] if len(parts) == 1 else _Conjunction(parts)
 
 
 _DEFS_OPEN: set = set()          # spec_funs whose bodies are being expanded for definedness (no regress on recursion)
@@ -4722,12 +4819,6 @@ def defs(e: dict, ctx: Ctx):
     evaluate, and a quantifier body must be defined at EVERY range point,
     for exists as much as forall.
 
-    Residual, stated rather than hidden: spec_fun bodies are axiomatized
-    as total ACSL logic functions, so an `at` INSIDE a spec_fun applied
-    outside its guarded range keeps the reflexivity hole; the committed
-    tasks guard their ranges, and hostile tasks are the ground-truth
-    fuzzer's beat.
-
     `div`/`mod` (2026-09-08) is t's second partial operator: SPEC.md leaves
     both undefined at y == 0, so the domain obligation emitted here is
     `y != 0`, the same shape as `at`'s bound check. t_div/t_mod (see
@@ -4740,7 +4831,7 @@ def defs(e: dict, ctx: Ctx):
     if _old_array_read(e) is not None:
         a, idx = _old_array_read(e)            # SPEC.md "Heap (v1)": old(a) has a's length
         return None if idx is None else defs({"op": "at", "args": [{"var": a}, idx]}, ctx)
-    if "int" in e or "bool" in e or "var" in e:
+    if "int" in e or "bool" in e or "var" in e or "rat" in e:
         return None
     if "ite" in e:
         i = e["ite"]
@@ -4769,7 +4860,9 @@ def defs(e: dict, ctx: Ctx):
         c = e["call"]
         parts = [defs(a, ctx) for a in c.get("args", [])]
         info = ctx.funs.get(c["fun"]) if isinstance(ctx.funs, dict) else None
-        if (info and not info.get("is_task") and isinstance(info.get("body"), dict)
+        if info and info.get("domain"):
+            parts.append(acsl_call(c, ctx, info["domain"]))
+        elif (info and not info.get("is_task") and isinstance(info.get("body"), dict)
                 and c["fun"] not in _DEFS_OPEN and len(info.get("params", [])) == len(c.get("args", []))):
             # the callee's body must be defined at these arguments too (a `1 / x` inside it is a `1 / 0` here)
             _DEFS_OPEN.add(c["fun"])
@@ -4780,9 +4873,9 @@ def defs(e: dict, ctx: Ctx):
                 _DEFS_OPEN.discard(c["fun"])
         return _conj(parts)
     if "ctor" in e:
-        return _conj([defs(a, ctx) for a in e["ctor"]["args"]])   # PREDICT T37
+        return _conj([defs(a, ctx) for a in e["ctor"]["args"]])   # the landing
     if "field" in e:
-        # PREDICT T37: `e.f` owes a constructor that declares f
+        # `e.f` owes a constructor that declares f
         f = e["field"]
         d = _dt_of(typ(f["of"], ctx.env, ctx.funs))
         cs = _dt_field_ctors(d, f["name"])
@@ -4790,7 +4883,7 @@ def defs(e: dict, ctx: Ctx):
             "(" + " || ".join(f"({term(f['of'], ctx)}).tag == {_ctag(d, c)}" for c in cs) + ")")
         return _conj([defs(f["of"], ctx), tag])
     if "match" in e:
-        # PREDICT T37: each arm's body defined on its own constructor, its binders bound
+        # each arm's body defined on its own constructor, its binders bound
         m = e["match"]
         d = _dt_of(typ(m["scrutinee"], ctx.env, ctx.funs))
         scr = term(m["scrutinee"], ctx)
@@ -4806,6 +4899,12 @@ def defs(e: dict, ctx: Ctx):
                 parts.append(f"(({scr}).tag == {_ctag(d, arm['ctor'])} ==> ({lets}{db}))")
         return _conj(parts)
     op, args = e["op"], e.get("args", [])
+    # The rule for every operation below: its result is defined when each of
+    # its arguments is defined and its own condition holds, so each branch
+    # takes the obligations of all its arguments (a sequence argument
+    # included, through its own sub-expression). Only `and`, `or`, `implies`
+    # and `ite` leave an argument's obligation to a guard, and a quantifier
+    # leaves its body's to the range (above).
     if op == "at":
         i = term(args[1], ctx)
         base = args[0]
@@ -4843,7 +4942,7 @@ def defs(e: dict, ctx: Ctx):
                           f"(0 <= ({i}) && ({i}) < {n})"])
         n = ctx.seq_len.get(seq_var(base, ctx.env),
                             f"{seq_var(base, ctx.env)}_n")
-        return _conj([defs(args[1], ctx), f"(0 <= ({i}) && ({i}) < {n})"])
+        return _conj([defs(base, ctx), defs(args[1], ctx), f"(0 <= ({i}) && ({i}) < {n})"])
     if op == "slice":
         # s[a..b]: DEFINED IFF 0 <= a <= b <= len(s) (SPEC.md "Sequences:
         # literals, concatenation, slices", 2026-09-09), the same
@@ -4857,7 +4956,7 @@ def defs(e: dict, ctx: Ctx):
         lo_t, hi_t = term(lo, ctx), term(hi, ctx)
         n = seq_var(s_e, ctx.env)
         nlen = ctx.seq_len.get(n, f"{n}_n")
-        return _conj([defs(lo, ctx), defs(hi, ctx),
+        return _conj([defs(s_e, ctx), defs(lo, ctx), defs(hi, ctx),
                       f"(0 <= ({lo_t}) && ({lo_t}) <= ({hi_t}) "
                       f"&& ({hi_t}) <= {nlen})"])
     if op == "update":
@@ -4866,15 +4965,20 @@ def defs(e: dict, ctx: Ctx):
         # bound, over the update's base seq rather than a read.
         i = term(args[1], ctx)
         n = seq_var(args[0], ctx.env) + "_n"
-        return _conj([defs(args[1], ctx), defs(args[2], ctx),
+        return _conj([defs(args[0], ctx), defs(args[1], ctx), defs(args[2], ctx),
                       f"(0 <= ({i}) && ({i}) < {n})"])
     if op == "fill":
         # `seq(n, v)` is DEFINED IFF `n >= 0`.
         n = term(args[0], ctx)
         return _conj([defs(args[0], ctx), defs(args[1], ctx),
                       f"(({n}) >= 0)"])
+    if op in ("float", "float32") and _size_conversion(e, ctx.env, ctx.funs):
+        # SPEC.md "Floats (v1): binary32": float(f) owes nothing (exact); float32(d) owes a finite result
+        if op == "float":
+            return defs(args[0], ctx)
+        return _conj([defs(args[0], ctx), f"\\is_finite({term(e, ctx)})"])
     if op in ("+", "-", "*", "div") and args_float(e, ctx.env, ctx.funs):
-        # SPEC.md "Floats (v1)" (PREDICT T51): the rounded result finite, a divisor nonzero
+        # SPEC.md "Floats (v1)" : the rounded result finite, a divisor nonzero
         y = term(args[1], ctx)
         return _conj([defs(args[0], ctx), defs(args[1], ctx), (f"(({y}) != 0)" if op == "div" else None),
                       f"\\is_finite({term(e, ctx)})"])
@@ -4887,7 +4991,7 @@ def defs(e: dict, ctx: Ctx):
         return _conj([defs(a, ctx) for a in args] + [f"(({k}) >= 0)"])
     if op in ("min", "max") and len(args) == 1:
         sv = seq_var(args[0], ctx.env)
-        return f"({ctx.seq_len.get(sv, sv + '_n')} > 0)"
+        return _conj([defs(args[0], ctx), f"({ctx.seq_len.get(sv, sv + '_n')} > 0)"])
     if op in ("and", "or", "implies"):
         acc, guards = [defs(args[0], ctx)], []
         for k, a in enumerate(args[1:], 1):
@@ -4904,7 +5008,7 @@ def defs(e: dict, ctx: Ctx):
 
 
 def _dt_match_acsl(e: dict, ctx, render) -> str:
-    """PREDICT T37: a match as a conditional on the tag, each arm's binders bound by ACSL's `\\let`."""
+    """a match as a conditional on the tag, each arm's binders bound by ACSL's `\\let`."""
     m = e["match"]
     d = _dt_of(typ(m["scrutinee"], ctx.env, ctx.funs))
     scr = term(m["scrutinee"], ctx)
@@ -4924,7 +5028,7 @@ def _dt_match_acsl(e: dict, ctx, render) -> str:
 
 
 def _dt_eq_acsl(x: str, e: dict, d: str, ctx) -> str:
-    """PREDICT T37: the ACSL predicate "the struct value `x` equals the t value `e`" -- a constructor expanded field
+    """the ACSL predicate "the struct value `x` equals the t value `e`" -- a constructor expanded field
     by field, anything else through `dt_D_eq`."""
     if "ctor" in e:
         c = e["ctor"]
@@ -4943,10 +5047,11 @@ def _dt_eq_acsl(x: str, e: dict, d: str, ctx) -> str:
 
 def pred(e: dict, ctx: Ctx) -> str:
     """ACSL predicate (for requires/ensures/invariants/asserts/lemmas)."""
+    e = _written_pair_part(e)
     if "field" in e or "_dtf" in e:
-        return term(e, ctx)                              # PREDICT T37: a bool field, `!= 0`
+        return term(e, ctx)                              # a bool field, `!= 0`
     if "match" in e:
-        return _dt_match_acsl(e, ctx, pred)              # PREDICT T37
+        return _dt_match_acsl(e, ctx, pred)              # the landing
     if "bool" in e:
         return "\\true" if e["bool"] else "\\false"
     if "var" in e:
@@ -4971,7 +5076,7 @@ def pred(e: dict, ctx: Ctx) -> str:
         return f"({acsl_call(e['call'], ctx)} == \\true)"
     op, args = e["op"], e.get("args", [])
     if op == "in" and typ(args[1], ctx.env, ctx.funs) == "seq":
-        # SPEC.md "The library (v1)" (PREDICT T11): membership in a seq is some index holding it
+        # SPEC.md "The library (v1)" : membership in a seq is some index holding it
         sv = seq_var(args[1], ctx.env)
         n = ctx.seq_len.get(sv, f"{sv}_n")
         return f"(\\exists integer t_k; 0 <= t_k < {n} && {sv}[t_k] == ({term(args[0], ctx)}))"
@@ -4986,12 +5091,12 @@ def pred(e: dict, ctx: Ctx) -> str:
     if op in ("==", "!="):
         t0 = typ(args[0], ctx.env, ctx.funs)
         if _dt_of(t0) is not None:
-            # PREDICT T37: by constructor and fields; a constructor operand expanded, never a struct literal
+            # by constructor and fields; a constructor operand expanded, never a struct literal
             a, b = args
             if "ctor" in a and "ctor" not in b:
                 a, b = b, a
             if "ctor" in a:
-                raise NotImplementedError("framac: `==` between two constructors (PREDICT T37) is not lowered yet")
+                raise NotImplementedError("framac: `==` between two constructors is not lowered yet")
             eq = _dt_eq_acsl(term(a, ctx), b, _dt_of(t0), ctx)
             return eq if op == "==" else f"(!{eq})"
         if t0 == "bool":
@@ -5103,7 +5208,6 @@ def pred(e: dict, ctx: Ctx) -> str:
         # `term()`, never here), so this applies the SAME `!= 0` bool
         # convention the `var` case above already applies to a bare
         # bool-typed C name, to the field read instead of the name.
-        #
         # A PAIR WITH A SEQ COMPONENT, 2026-09-19: the bool sibling of a
         # seq component is a plain C name, not a field (see
         # `_pair_flat`); the same `!= 0` convention applies to it.
@@ -5116,7 +5220,6 @@ def pred(e: dict, ctx: Ctx) -> str:
 
 
 # ------------------------------------------------------------- C (code) -----
-#
 # PAIRS (SPEC.md "Pairs", 2026-09-10, ROADMAP 12.7). C has no product value
 # either, so this is a second MEASURED encoding choice next to seq's own
 # (the seq value machinery section, above): a struct returned/held BY
@@ -5141,7 +5244,6 @@ def pred(e: dict, ctx: Ctx) -> str:
 # struct equality this backend would trust (a bitwise/representation
 # equality on a struct is not the value equality SPEC.md means, and this
 # backend never asks WP for one).
-#
 # T1/T2 are restricted to "int"/"bool" by this backend, not by SPEC.md
 # (which also allows "seq"): a pair with a seq component has no clean
 # value semantics in a struct returned BY VALUE, since a seq is itself a
@@ -5155,7 +5257,6 @@ def pred(e: dict, ctx: Ctx) -> str:
 # moment a "seq" component is seen, never guessing a struct layout for it;
 # neither committed task has one (`divmod_pair`, `min_max`: both
 # `(int, int)`).
-#
 # FIXED 2026-09-10 (the framac fuzz family v1pairs's own 18-task residual,
 # measured on the fuzz corpus, not on a committed task): a pair-typed
 # PARAMETER or LOCAL. Both committed tasks use a pair only as a RETURN,
@@ -5187,7 +5288,6 @@ def pred(e: dict, ctx: Ctx) -> str:
 # type -- `cexpr()` now has a componentwise `==`/`!=` case mirroring
 # `pred()`'s own (below), so this is fixed rather than traded for a
 # different malformed cause.
-#
 # Still NOT implemented, found by construction, kept as a named refusal
 # because nothing in the framac residual needs it measured: a pair
 # inside another pair's component (SPEC.md itself excludes this, "no
@@ -5210,6 +5310,23 @@ def _pair_seq_type(t) -> bool:
     the shape `_pair_field_c` refuses a struct field for and
     `_pair_flat` below encodes by FLATTENING instead."""
     return isinstance(t, dict) and "pair" in t and "seq" in t["pair"]
+
+
+def _written_pair_part(e):
+    """`e` with each projection of a written pair replaced by the component
+    it selects: `fst(pair(x, y))` is `x` and `snd(pair(x, y))` is `y`. A pair
+    node has no ACSL term of its own, but its projections are ordinary terms,
+    predicates and sequences, so the projection stands for its component
+    wherever one of those can occur. The loop reduces a pair nested in a
+    component too. Any other node is returned unchanged."""
+    while isinstance(e, dict) and e.get("op") in ("fst", "snd"):
+        args = e.get("args") or []
+        if len(args) == 1 and isinstance(args[0], dict) \
+                and args[0].get("op") == "pair" and len(args[0].get("args") or []) == 2:
+            e = args[0]["args"][0 if e["op"] == "fst" else 1]
+        else:
+            break
+    return e
 
 
 def _pair_flat(e: dict, env: dict):
@@ -5381,6 +5498,40 @@ def _pair_types_needed(task: dict, body: list, env: dict, funs: dict
 _EXEC_SEQ_LEN: dict = {}
 
 
+def _divmod_c(op: str, xc: str, yc: str, ternary: bool) -> str:
+    """t's Euclidean `div` or `mod` of two C expressions, by C's truncating `/` and `%`."""
+    rem = f"(({xc}) % ({yc}))"
+    if ternary:
+        # ACSL-annotation-safe, see `_divmod_ternary_cexpr`: the
+        # pre-2026-09-09 shape, syntactically parallel to
+        # T_DIVMOD_ACSL's own definition.
+        if op == "mod":
+            return (f"({rem} < 0 ? {rem} + "
+                    f"(({yc}) < 0 ? -({yc}) : ({yc})) : {rem})")
+        quo = f"(({xc}) / ({yc}))"
+        return (f"({rem} < 0 ? {quo} - (({yc}) > 0 ? 1 : -1) : {quo})")
+    # BRANCH-FREE, corrected 2026-09-09 (see the DIV/MOD SMOKE note
+    # below): C's `/`/`%` truncate toward zero (measured, see
+    # T_DIVMOD_ACSL), and the correction from truncating to Euclidean
+    # used to be a C `?:` matching t_mod/t_div's own ternary shape.
+    # That ternary is a live branch in EXECUTABLE position, and once a
+    # task's invariants pin the sign of x or y (x >= 0 in a loop, a
+    # fixed positive y), one arm becomes provably unreachable and
+    # -wp-smoke-tests dooms it. So this rendering never emits `?:`:
+    # `(cond)` used as a C int is already 0 or 1 with no branch node,
+    # and the correction term is built by arithmetic on that 0/1
+    # value instead of by selecting between two evaluated arms.
+    neg = f"({rem} < 0)"          # 0 or 1, not a branch
+    y_neg = f"(({yc}) < 0)"       # 0 or 1
+    if op == "mod":
+        abs_y = f"((1 - 2 * {y_neg}) * ({yc}))"
+        return f"({rem} + {neg} * {abs_y})"
+    quo = f"(({xc}) / ({yc}))"
+    y_pos = f"(({yc}) > 0)"       # 0 or 1
+    sign_y = f"({y_pos} - {y_neg})"          # 1 or -1 (y != 0)
+    return f"({quo} - {neg} * {sign_y})"
+
+
 def cexpr(e: dict, env: dict, funs: dict, task_name: str,
          _div_style: str = "bf") -> str:
     """`_div_style` picks how a `div`/`mod` node renders: "bf" (the
@@ -5395,8 +5546,12 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
     (Q)`) inside an ACSL annotation, which Frama-C rejects as MALFORMED
     ("invalid operands to binary -; unexpected bool and bool") rather
     than a smoke or proof failure."""
-    if e.get("op") == "float":
-        return float_lit(_float_const(e))         # SPEC.md "Floats (v1)" (PREDICT T51): the exact double
+    if e.get("op") in ("float", "float32") and _size_conversion(e, env, funs):
+        return f"(({FLOAT_C[e['op']]})({cexpr(e['args'][0], env, funs, task_name, _div_style)}))"
+    if e.get("op") in ("float", "float32"):
+        # SPEC.md "Floats (v1)" : the exact double; "(v1): binary32": the exact float, with the f suffix so that C
+        # does not promote it to double before the operation it is in
+        return float_lit(float(_float_const(e, e["op"])), e["op"]) + ("f" if e["op"] == "float32" else "")
     if e.get("op") == "div" and args_float(e, env, funs):
         # C's own double division (RNE), its divisor and finiteness asserted first by code_ats ("fin")
         return (f"({cexpr(e['args'][0], env, funs, task_name, _div_style)} / "
@@ -5415,7 +5570,7 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
                 f"? ({cexpr(i['then'], env, funs, task_name, _div_style)}) "
                 f": ({cexpr(i['else'], env, funs, task_name, _div_style)}))")
     if "ctor" in e:
-        # PREDICT T37: a C99 compound literal, the other variants' fields zero
+        # a C99 compound literal, the other variants' fields zero
         c = e["ctor"]
         d = c["dtype"]
         inits = [f".tag = {_ctag(d, c['name'])}"] + [
@@ -5423,7 +5578,7 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
             for a, fd in zip(c["args"], _dt_fields(d, c["name"]), strict=True)]
         return f"((struct dt_{d}){{{', '.join(inits)}}})"
     if _dt_flat_field(e) is not None:
-        name, ft = _dt_flat_field(e)                      # PREDICT T43
+        name, ft = _dt_flat_field(e)                      # the landing
         if ft == "seq":
             raise NotImplementedError(
                 "a seq-typed datatype field in C VALUE position (not under `len`/`at`): a seq has no single C "
@@ -5439,7 +5594,7 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
             txt = f"(({of}).tag == {_ctag(d, c)} ? ({of}).{_cfield(c, f['name'])} : {txt})"
         return txt
     if "match" in e:
-        # PREDICT T37: a conditional on the tag, each binder replaced by its constructor's field
+        # a conditional on the tag, each binder replaced by its constructor's field
         m = e["match"]
         d = _dt_of(typ(m["scrutinee"], env, funs))
         scr = cexpr(m["scrutinee"], env, funs, task_name, _div_style)
@@ -5577,7 +5732,7 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
         return f"{fn}({sv}, {sv}_n, {t_ptr}, {t_n})"
     _strlib_abstain(op, "executable position")
     if op in ("min", "max", "abs", "gcd", "pow", "isqrt", "sum", "in"):
-        # SPEC.md "The library (v1)" in Frama-C (PREDICT T11): a C conditional, or the prelude's helper
+        # SPEC.md "The library (v1)" in Frama-C : a C conditional, or the prelude's helper
         c = [cexpr(a, env, funs, task_name, _div_style) if op not in ("sum", "in") or k > 0 or op == "in"
              else None for k, a in enumerate(args)]
         if op in ("min", "max") and len(args) == 2:
@@ -5718,7 +5873,6 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
     if op in ("fst", "snd"):
         # p.0 / p.1: a plain field read on whatever `cexpr` already
         # renders for the pair-typed operand.
-        #
         # A PAIR WITH A SEQ COMPONENT, 2026-09-19: no struct exists for
         # that shape (see `_pair_flat`), so the scalar sibling is its
         # own C parameter; a seq-typed projection has no C VALUE, the
@@ -5750,40 +5904,11 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
     if op in DIVMOD:
         xc = cexpr(args[0], env, funs, task_name, _div_style)
         yc = cexpr(args[1], env, funs, task_name, _div_style)
-        rem = f"(({xc}) % ({yc}))"
-        if _div_style == "ternary":
-            # ACSL-annotation-safe, see `_divmod_ternary_cexpr`: the
-            # pre-2026-09-09 shape, syntactically parallel to
-            # T_DIVMOD_ACSL's own definition.
-            if op == "mod":
-                return (f"({rem} < 0 ? {rem} + "
-                        f"(({yc}) < 0 ? -({yc}) : ({yc})) : {rem})")
-            quo = f"(({xc}) / ({yc}))"
-            return (f"({rem} < 0 ? {quo} - (({yc}) > 0 ? 1 : -1) : {quo})")
-        # BRANCH-FREE, corrected 2026-09-09 (see the DIV/MOD SMOKE note
-        # below): C's `/`/`%` truncate toward zero (measured, see
-        # T_DIVMOD_ACSL), and the correction from truncating to Euclidean
-        # used to be a C `?:` matching t_mod/t_div's own ternary shape.
-        # That ternary is a live branch in EXECUTABLE position, and once a
-        # task's invariants pin the sign of x or y (x >= 0 in a loop, a
-        # fixed positive y), one arm becomes provably unreachable and
-        # -wp-smoke-tests dooms it. So this rendering never emits `?:`:
-        # `(cond)` used as a C int is already 0 or 1 with no branch node,
-        # and the correction term is built by arithmetic on that 0/1
-        # value instead of by selecting between two evaluated arms.
-        neg = f"({rem} < 0)"          # 0 or 1, not a branch
-        y_neg = f"(({yc}) < 0)"       # 0 or 1
-        if op == "mod":
-            abs_y = f"((1 - 2 * {y_neg}) * ({yc}))"
-            return f"({rem} + {neg} * {abs_y})"
-        quo = f"(({xc}) / ({yc}))"
-        y_pos = f"(({yc}) > 0)"       # 0 or 1
-        sign_y = f"({y_pos} - {y_neg})"          # 1 or -1 (y != 0)
-        return f"({quo} - {neg} * {sign_y})"
+        return _divmod_c(op, xc, yc, _div_style == "ternary")
     if op in ("==", "!=") and _dt_of(typ(args[0], env, funs)) is not None:
-        raise NotImplementedError("framac: `==` on datatypes in executable position (PREDICT T37) is not lowered yet")
+        raise NotImplementedError("framac: `==` on datatypes in executable position is not lowered yet")
     if op in ("==", "!=") and typ(args[0], env, funs) == "bool":
-        # PREDICT T68: a t bool is carried by a C int, and WP's model of an int bool may hold any truthy value. C's
+        # a t bool is carried by a C int, and WP's model of an int bool may hold any truthy value. C's
         # `a != b` on two of them compares the ints, so 1 and 2 count as different (CERT EXP20-C's class), and a
         # program true of t's bools went unproved (px4_hysteresis_set, px4_hysteresis_switches). `!x` is 0 or 1, so
         # comparing the negations compares the truth values, as `pred()`'s `<==>` already does in ACSL.
@@ -5828,7 +5953,6 @@ def cexpr(e: dict, env: dict, funs: dict, task_name: str,
             # cause on the same task, only visible once the first one
             # was fixed). Componentwise, the same rule `pred()`'s own
             # branch above uses.
-            #
             # BRANCH-FREE, not `cexpr()`'s ordinary "and" (`&&`):
             # MEASURED on `fz_v1pairs_053`'s own wrong-var twin (`p == q`
             # mutated to `q == q`, a certificate whose replay substitutes
@@ -5957,13 +6081,14 @@ def code_ats(e: dict, env: dict, guard: tuple = ()) -> list:
     if "call" in e:
         for a in e["call"]["args"]:
             out += code_ats(a, env, guard)
+        out.append(("call", e["call"], guard))
         return out
     if "ctor" in e:
         for a in e["ctor"]["args"]:
-            out += code_ats(a, env, guard)               # PREDICT T37
+            out += code_ats(a, env, guard)               # the landing
         return out
     if "field" in e:
-        # PREDICT T37: the read owes its constructor, asserted under the guard that reaches it
+        # the read owes its constructor, asserted under the guard that reaches it
         f = e["field"]
         out += code_ats(f["of"], env, guard)
         d = _dt_of(typ(f["of"], env, {}))
@@ -5972,7 +6097,7 @@ def code_ats(e: dict, env: dict, guard: tuple = ()) -> list:
             out.append(("dtf", _dt_is(f["of"], d, cs), guard))
         return out
     if "match" in e:
-        # PREDICT T37: each arm's obligations under the guard that its constructor was matched, its binders read as
+        # each arm's obligations under the guard that its constructor was matched, its binders read as
         # the constructor's fields
         m = e["match"]
         out += code_ats(m["scrutinee"], env, guard)
@@ -6019,7 +6144,7 @@ def code_ats(e: dict, env: dict, guard: tuple = ()) -> list:
             out.append(("at", seq_var(base, env), args[1], guard))
         return out
     if op in ("pow", "isqrt"):
-        # SPEC.md "The library (v1)" (PREDICT T11): pow(a, n) and isqrt(n) DEFINED IFF n >= 0
+        # SPEC.md "The library (v1)" : pow(a, n) and isqrt(n) DEFINED IFF n >= 0
         for a in args:
             out += code_ats(a, env, guard)
         out.append(("ge0", args[-1], guard))
@@ -6028,8 +6153,14 @@ def code_ats(e: dict, env: dict, guard: tuple = ()) -> list:
         # SPEC.md "Reductions (v1)": max(s)/min(s) DEFINED IFF len(s) > 0
         out.append(("pos", seq_var(args[0], env), guard))
         return out
+    if op in ("float", "float32") and _size_conversion(e, env, {}):
+        # SPEC.md "Floats (v1): binary32": the conversion's operand, then float32(d)'s finite result
+        out += code_ats(args[0], env, guard)
+        if op == "float32":
+            out.append(("fin", e, guard))
+        return out
     if op in ("+", "-", "*", "div") and args_float(e, env, {}):
-        # SPEC.md "Floats (v1)" (PREDICT T51): defined iff the rounded result is finite (and a divisor nonzero)
+        # SPEC.md "Floats (v1)" : defined iff the rounded result is finite (and a divisor nonzero)
         out += code_ats(args[0], env, guard)
         out += code_ats(args[1], env, guard)
         if op == "div":
@@ -6103,6 +6234,11 @@ def at_asserts(e: dict, ctx: Ctx, indent: str, funs=None,
             body = (f"0 <= ({term(ix, ctx)}) "
                     f"&& ({term(ix, ctx)}) < "
                     f"({m}_off[({i_c}) + 1] - {m}_off[({i_c})])")
+        elif tag == "call":
+            (call,) = rest
+            domain = ctx.funs.get(call["fun"], {}).get("domain")
+            if domain:
+                body = acsl_call(call, ctx, domain)
         elif tag == "nz":
             (yx,) = rest
             body = f"({term(yx, ctx)}) != 0"
@@ -6117,7 +6253,7 @@ def at_asserts(e: dict, ctx: Ctx, indent: str, funs=None,
             body = f"{sv}_n > 0"
         elif tag == "dtf":
             (cond,) = rest
-            body = pred(cond, ctx)                       # PREDICT T37: a field read's constructor
+            body = pred(cond, ctx)                       # a field read's constructor
         else:                                      # "dm": bridging assert
             (node,) = rest
             if funs is not None and task_name is not None:
@@ -6149,7 +6285,6 @@ def at_asserts(e: dict, ctx: Ctx, indent: str, funs=None,
 
 
 # --------------------------------------------------- seq value machinery ----
-#
 # THE ENCODING (2026-09-09, SPEC.md "Sequences as values"). C has no
 # sequence value at all, so every column measures its own answer to what a
 # `seq` local/return IS in C; this one is measured on the two committed
@@ -6168,7 +6303,6 @@ def at_asserts(e: dict, ctx: Ctx, indent: str, funs=None,
 # ghost-only encoding): every `s[i := v]`/`seq(n, v)` becomes a REAL
 # memory store into that buffer, proven by WP's own points-to reasoning
 # over ordinary C writes, nothing bespoke.
-#
 # What this candidate CANNOT express, stated rather than discovered late:
 # the return buffer's requires-time validity bound must be a term over
 # PARAMS ALONE (ACSL's `requires` scope), so a `fill` whose length is not
@@ -6184,7 +6318,6 @@ def at_asserts(e: dict, ctx: Ctx, indent: str, funs=None,
 # still needs an expression fixed in advance; not implemented, since
 # neither committed task needs it (both `update` and `fill` here reduce to
 # `len(s)`, a bare param length).
-#
 # A seq-typed LOCAL (`var a: seq := s;`, SPEC.md's other new position) is
 # NOT implemented: it would need its own backing storage with no external
 # contract to size it from (v1's own scope rule keeps locals out of
@@ -6222,9 +6355,9 @@ def _expr_seq_len(e: dict, lens: dict) -> dict | None:
     if "var" in e:
         return lens.get(e["var"])
     if e.get("op") == "rev":
-        return _expr_seq_len(e["args"][0], lens)          # PREDICT T20: rev keeps the length
+        return _expr_seq_len(e["args"][0], lens)          # rev keeps the length
     if "comp" in e and e["comp"].get("cond") == {"bool": True}:
-        # SPEC.md "Comprehensions (v1)" (PREDICT T19): a map has its source's length, over a range `[lo, hi)` the
+        # SPEC.md "Comprehensions (v1)" : a map has its source's length, over a range `[lo, hi)` the
         # count `hi - lo` (the write loop asserts it equal to the buffer's length; a negative one cannot be)
         c = e["comp"]
         if "seq" in c:
@@ -6662,7 +6795,7 @@ def _flatten_slice_at(e, obls: list):
     """`s[a..b][i]` as `s[a + i]` (SPEC.md: the element of the slice at i is the element of s at a + i), collecting the
     slice's definedness, `0 <= a <= b <= len(s)` and `0 <= i < b - a`, into `obls`: Frama-C indexes only a buffer by
     name ("seq position holds non-variable"), and a stepped slice reaches a comprehension in exactly this form
-    (`every_other`, `odd_positions`; PREDICT T19)."""
+    (`every_other`, `odd_positions`)."""
     if isinstance(e, list):
         return [_flatten_slice_at(x, obls) for x in e]
     if not isinstance(e, dict):
@@ -6681,7 +6814,7 @@ def _flatten_slice_at(e, obls: list):
 
 
 def _comp_map_lines(target: str, xn: str, e: dict, ctx, indent: str, funs: dict, task_name: str) -> list:
-    """SPEC.md "Comprehensions (v1)" in Frama-C (PREDICT T19): `target := [body for x in s]` (or over `[lo, hi)`) as
+    """SPEC.md "Comprehensions (v1)" in Frama-C : `target := [body for x in s]` (or over `[lo, hi)`) as
     one write loop of `xn` steps, the count asserted equal to `xn` first (EXACT mode pins `xn` from the ensures, as a
     slice's copy does), each step asserting the body's definedness at that element and writing its value, with the
     loop invariant stating every element written so far. A filter refuses by name (`_comp_refusal`)."""
@@ -6794,7 +6927,7 @@ def seq_assign_lines(target: str, e: dict, ctx: Ctx, indent: str,
         ]
 
     if e.get("op") == "rev" and "var" in e["args"][0]:
-        # SPEC.md "The library (v1)" in Frama-C (PREDICT T20): `target := rev(s)` is the map
+        # SPEC.md "The library (v1)" in Frama-C : `target := rev(s)` is the map
         # `[s[len(s) - 1 - i] for i in [0, len(s))]` (SPEC.md's definition of rev, element by element), so it is
         # T19's write loop with that body; the bound name t_rv is reserved (t's own names never begin with t_)
         s0 = e["args"][0]
@@ -6803,7 +6936,7 @@ def seq_assign_lines(target: str, e: dict, ctx: Ctx, indent: str,
                       "body": {"op": "at", "args": [s0, {"op": "-", "args": [
                           {"op": "-", "args": [n0, {"int": 1}]}, {"var": "t_rv"}]}]}}}
     if "comp" in e:
-        # SPEC.md "Comprehensions (v1)" in Frama-C (PREDICT T19): a map is a write loop, the copy loop above with
+        # SPEC.md "Comprehensions (v1)" in Frama-C : a map is a write loop, the copy loop above with
         # the body's value in place of the source's element
         if cap is not None:
             raise NotImplementedError("framac: a comprehension appended to a capacity-tracked buffer is not lowered "
@@ -6918,7 +7051,6 @@ def seq_assign_lines(target: str, e: dict, ctx: Ctx, indent: str,
         # own shape) or, more generally, `r := r + t` for a bare seq `t`:
         # CAPACITY mode only, self-referential on the left. See this
         # function's own docstring for what is and is not measured here.
-        #
         # SEQ VALUE, executable position, item 1 (literal), 2026-09-11
         # (framac-seq): `[] + e` is `e` by SPEC.md's own concatenation
         # identity (len([]) == 0, so every index of the result shifts by
@@ -7014,7 +7146,6 @@ def seq_assign_lines(target: str, e: dict, ctx: Ctx, indent: str,
         # CAPACITY bound), one loop mapping each cell through the same
         # ternary T_CASE_ACSL states, invariant `target[t] ==
         # t_lower_c(src[t])` (or `t_upper_c`) for `t` below the counter.
-        #
         # Two source shapes, both measured: `fz_p_str_lowernonletter`'s
         # own probe body is `r := lower([32, 64, 91, 96, 123, 1000000])`,
         # a fully LITERAL argument with no backing buffer at all (no
@@ -7255,7 +7386,6 @@ def _assigns_target(n: str, ctx: Ctx) -> str:
 
 
 # -------------------------------------------- seq extensional equality -----
-#
 # FRAMAC-NESTED, ROADMAP 13.4 item (a), 2026-09-12 (the design order's
 # design note above `lower_framac`'s own docstring names the three cells:
 # fz_p_nest_eq, 576 isSublist, 69 containsSequence). `cexpr`'s own
@@ -7673,7 +7803,6 @@ def _seq_eq_hoist(e, ctx: Ctx, indent: str, funs: dict, task_name: str):
 
 
 # ------------------------------------------------------------- methods ----
-#
 # SPEC.md "Methods (v1)" (2026-09-26). Each method is its own C function
 # `{m}_t` with its own ACSL contract, lowered by `lower()` itself on a
 # task-shaped view of the method (`_lower_method`), so its body, loops,
@@ -7687,7 +7816,6 @@ def _seq_eq_hoist(e, ctx: Ctx, indent: str, funs: dict, task_name: str):
 # `assigns` are unchanged), never through its body, which is Dafny's
 # modular call rule. `t/methods_probe/opaque_callee.t` is the probe: a
 # caller needing more than the callee's `ensures` must not verify.
-#
 # A seq argument is passed as its (pointer, length) pair. A seq RESULT is
 # written into a caller-provided buffer, the same encoding a seq-returning
 # task already uses for its own return: the callee's contract states the
@@ -7867,7 +7995,7 @@ def _method_scratch(task: dict, body: list, funs: dict, used: set) -> list:
     return scratch
 
 
-# SEQ LOCALS AS WORKSPACE (PREDICT T31, 2026-10-07). A seq-typed local `var w: seq := e` whose initializer this
+# SEQ LOCALS AS WORKSPACE (2026-10-07). A seq-typed local `var w: seq := e` whose initializer this
 # lowering can already write into a buffer (`seq_assign_lines`: a copy, `fill`, `update` of a variable, a literal,
 # `rev` of a variable, a map) and whose length is a function of the params alone (`_expr_seq_len`) gets the method
 # call's workspace: a caller-provided buffer `int *w, int w_n`, `\valid`, separated from every other buffer, sized by
@@ -7953,6 +8081,27 @@ def _lemma_call_lines(c: dict, ctx: "Ctx", indent: str, task_name: str) -> list:
     return out
 
 
+def _entry_definedness(unit, ctx, cparams, type_clauses):
+    """Prove each entry expression is defined using only earlier preconditions."""
+    earlier, goals = [], []
+    for e in unit.get("requires", []):
+        d = defs(e, ctx)
+        if d is not None:
+            goals.append((_conj(earlier), d))
+        earlier.append(f"({pred(e, ctx)})")
+    if "decreases" in unit:
+        d = defs(unit["decreases"], ctx)
+        if d is not None:
+            goals.append((_conj(earlier), d))
+    if not goals:
+        return ""
+    clauses = [*type_clauses, "  assigns \\nothing;"]
+    for guard, goal in goals:
+        clauses.append(f"  ensures {guard} ==> {goal};" if guard else f"  ensures {goal};")
+    return ("/*@ ghost\n  /@\n" + "\n".join(clauses) + "\n  @/\n"
+            + f"  void {unit['name']}_entry_wf({', '.join(cparams) or 'void'}) {{}}\n*/\n")
+
+
 def _lemma_text(l: dict, funs: dict) -> str:
     """One t lemma as a ghost C function with its ACSL contract."""
     env = {}
@@ -7968,6 +8117,7 @@ def _lemma_text(l: dict, funs: dict) -> str:
     for s in seqs:
         clauses.append(f"  requires {s}_n >= 0;")
         clauses.append(f"  requires \\valid_read({s} + (0 .. {s}_n - 1));")
+    type_clauses = clauses.copy()
     for e in l["requires"]:
         d = defs(e, ctx)
         if d is not None:
@@ -8016,7 +8166,8 @@ def _lemma_text(l: dict, funs: dict) -> str:
             return x.replace("/*@", "/@").replace("*/", "@/")
         return x
     lines = [ghostly(x) for x in body(l["body"], "    ")]
-    return ("/*@ ghost\n  /@\n" + "\n".join(clauses) + "\n  @/\n"
+    return (_entry_definedness(l, ctx, cparams, type_clauses)
+            + "/*@ ghost\n  /@\n" + "\n".join(clauses) + "\n  @/\n"
             + f"  void {l['name']}_t({', '.join(cparams) or 'void'}) {{\n"
             + "".join(x + "\n" for x in lines)
             + "  }\n*/\n")
@@ -8098,7 +8249,7 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
     out = []
     for s in body:
         if "aset" in s:
-            # SPEC.md "Heap (v1)" (PREDICT T50): one element written in place, C's own `a[i] = e;`, the index's range
+            # SPEC.md "Heap (v1)" : one element written in place, C's own `a[i] = e;`, the index's range
             # asserted first (the write's definedness), as an `at` read's is
             name, ie, ve = s["aset"]
             out += at_asserts(ie, ctx, indent, ctx.funs, task_name)
@@ -8182,7 +8333,6 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             # file's), so no dead-code smoke goal can arise from it: the
             # code after the enclosing `if` remains reachable on the other
             # branch, never on this one.
-            #
             # A seq-typed return (2026-09-09) has no scalar C `return`
             # value at all: `lower()` gives it an output buffer parameter
             # instead (see the seq value machinery section), so an early
@@ -8251,7 +8401,7 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
                 ctx = ctx.bind(v["name"], v["type"])
                 continue
             if v["type"] == "seq" and v["name"] in _LOCAL_WS:
-                # PREDICT T31: a workspace buffer `lower()` added to the function's own parameters (`_local_scratch`),
+                # a workspace buffer `lower()` added to the function's own parameters (`_local_scratch`),
                 # written here exactly as an assignment to a seq name is
                 out += seq_assign_lines(v["name"], v["init"], ctx, indent, ctx.funs, task_name)
                 ctx = ctx.bind(v["name"], "seq")
@@ -8341,7 +8491,7 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             out += at_asserts(v["init"], ctx, indent, ctx.funs, task_name)
             ctx = ctx.bind(v["name"], v["type"])
             if _dt_of(v["type"]) is not None:
-                # PREDICT T40: a datatype local, its struct by value
+                # a datatype local, its struct by value
                 out.append(f"{indent}struct dt_{_dt_of(v['type'])} {v['name']} = "
                            f"{cexpr(v['init'], ctx.env, ctx.funs, task_name)};")
             elif isinstance(v["type"], dict) and "pair" in v["type"]:
@@ -8363,7 +8513,7 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
                 out.append(f"{indent}struct {sname} {v['name']} = "
                            f"{cexpr(v['init'], ctx.env, ctx.funs, task_name)};")
             else:
-                out.append(f"{indent}{'double' if v['type'] == 'float' else 'int'} {v['name']} = "
+                out.append(f"{indent}{float_ctype(v['type']) or 'int'} {v['name']} = "
                            f"{cexpr(v['init'], ctx.env, ctx.funs, task_name)};")
                 # THE FRAME-FACT GAP (see this function's own docstring
                 # comment above): a scalar local's defining expression is
@@ -8424,7 +8574,7 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
         elif "while" in s:
             w = s["while"]
             # WHILE-GUARD DEFINEDNESS, added 2026-09-09 (the eighth sweep's
-            # residual, COVERAGE-lifted-785.md: the two MBPP-DFY
+            # residual, the coverage census: the two MBPP-DFY
             # IsPrime/IsNonPrime tasks loop on `while i <= n / 2`). A
             # `div`/`mod`/`at` in the GUARD is evaluated once before the loop
             # and once more per iteration, and unlike every other position
@@ -8434,7 +8584,6 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             # assert could go in front of, so this lowering used to ABSTAIN
             # (NotImplementedError) on any such guard rather than emit an
             # under-checked one.
-            #
             # The fix: emit the same `at_asserts` twice. Once immediately
             # before the `while` -- this discharges the guard's FIRST
             # evaluation, proved from whatever state the code before the
@@ -8459,9 +8608,11 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             guard_ats_body = at_asserts(w["cond"], ctx, indent + "  ",
                                         ctx.funs, task_name)
             ann = []
+            invariant_facts = set()
             for i in w.get("invariants", []):
                 d_i = defs(i, ctx)
                 if d_i is not None:
+                    invariant_facts.update(getattr(d_i, "facts", (d_i,)))
                     ann.append(f"{indent}  loop invariant {d_i};")   # the invariant is defined at every header
                 ann.append(f"{indent}  loop invariant {pred(i, ctx)};")
             hit, dec = assigned_names(w["body"], ctx.seq_len)
@@ -8478,7 +8629,7 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             # about it would be sound to state as an invariant.
             for pn, pinit in prefix.items():
                 if pn not in hit:
-                    # PREDICT T70: an annotation is an ACSL term. cexpr's `%`/`div` is C's branchless Euclidean form,
+                    # an annotation is an ACSL term. cexpr's `%`/`div` is C's branchless Euclidean form,
                     # which multiplies a comparison as an int and is ill-typed in ACSL (Frama-C: annot-error), so an
                     # initializer using them is written with term(), as every other annotation is. Others keep cexpr,
                     # byte-identical to before.
@@ -8497,7 +8648,6 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             # honest ALT-ERGO STEP LIMIT, because that lower bound has no
             # other source (the task's own invariants never state it;
             # nothing about `i`'s own bound implies it).
-            #
             # Deliberately NOT the matching upper bound `r_len <= {n}_n`:
             # that one is TASK semantics, not an encoding artifact -- on
             # `filter_pos` it already follows from the task's OWN stated
@@ -8532,6 +8682,14 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
                        f"({cexpr(w['cond'], ctx.env, ctx.funs, task_name)}) "
                        f"{{")
             out += guard_ats_body
+            domain = defs(w["decreases"], ctx)
+            if domain is not None:
+                guard_facts = {line.strip()[len("/*@ assert "):-len("; */")] for line in guard_ats_body}
+                missing = [fact for fact in getattr(domain, "facts", (domain,))
+                           if fact not in invariant_facts and fact not in guard_facts
+                           and not (fact.startswith("(") and fact.endswith(")") and fact[1:-1] in guard_facts)]
+                if missing:
+                    out.append(f"{indent}  /*@ assert {_conj(dict.fromkeys(missing))}; */")
             # THE NESTED-LOOP FRAME-FACT BUG (2026-09-18, ROADMAP WS-20
             # move 1). The prefix copy handed to the loop BODY must drop
             # every name this loop assigns, and so must this list's own
@@ -8540,7 +8698,6 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             # the state BEFORE the loop, and the moment the loop writes
             # `pn` it stops holding, at the loop head of any inner loop
             # and at any later loop in this list alike.
-            #
             # MEASURED on has_duplicate.t, the nested `while` task, which
             # is where this surfaced: `var i := 0;` sits in the function
             # prefix, the OUTER loop assigns `i`, and the INNER loop does
@@ -8565,7 +8722,6 @@ def stmts(body: list, ctx: Ctx, task_name: str, indent: str,
             # -wp-smoke-timeout, not the stepout, which ran alongside it
             # -- so raising -wp-steps or -wp-timeout would have bought
             # nothing here, only a longer wall on a false goal.
-            #
             # `hit` (this loop's own assignment targets, recursive) is
             # exactly the set `loop assigns` already frames and the same
             # set the invariant emitter above skips; reusing it keeps the
@@ -8616,6 +8772,16 @@ def self_calls(e: dict, fun: str, path: list) -> list:
     definedness-relevant branching structure (ite branches, and/or/implies
     short-circuit)."""
     out = []
+    if "match" in e:
+        m = e["match"]
+        scr = m["scrutinee"]
+        out += self_calls(scr, fun, path)
+        for arm in m["arms"]:
+            taken = {"match": {"scrutinee": scr, "arms": [{**a, "body": {"bool": a is arm}} for a in m["arms"]]}}
+            d = next((n for n, v in _DTS.items() if any(c["name"] == arm["ctor"] for c in v["ctors"])), None)
+            binds = {b: {"field": {"of": scr, "name": n}} for b, n, _ in _dt_arm_binds(d, arm)} if d else {}
+            out += self_calls(_dt_subst(arm["body"], binds), fun, path + [taken])
+        return out
     if "ite" in e:
         i = e["ite"]
         out += self_calls(i["cond"], fun, path)
@@ -8637,6 +8803,10 @@ def self_calls(e: dict, fun: str, path: list) -> list:
                 out += self_calls(sub, fun, path)
             return out
     if "op" not in e:
+        for v in e.values():          # a field read, a constructor, `old(..)`: look inside
+            for x in v if isinstance(v, list) else [v]:
+                if isinstance(x, dict):
+                    out += self_calls(x, fun, path)
         return out
     op, args = e["op"], e.get("args", [])
     if op in ("and", "or"):
@@ -8653,6 +8823,39 @@ def self_calls(e: dict, fun: str, path: list) -> list:
     for a in args:
         out += self_calls(a, fun, path)
     return out
+
+
+def _any_value(e, fun: str, seen: dict, prefix: str, bound: frozenset = frozenset()):
+    """`e` with every call of `fun` replaced by a variable, one per different call, inner calls first; `seen` maps
+    each call to its variable. A termination lemma written this way holds for any value of the function, so its
+    proof cannot lean on the definition it is there to justify."""
+    if isinstance(e, list):
+        return [_any_value(x, fun, seen, prefix, bound) for x in e]
+    if not isinstance(e, dict):
+        return e
+    q = e.get("forall") or e.get("exists")
+    if q:
+        bound = bound | {q["var"]}
+    out = {k: _any_value(v, fun, seen, prefix, bound) for k, v in e.items()}
+    if "call" not in e or e["call"]["fun"] != fun:
+        return out
+    if bound & _t_vars(out, set()):
+        raise NotImplementedError(f"framac: spec_fun {fun!r} calls itself on a quantifier's variable inside a "
+                                  "termination condition, which no lemma can state")
+    return {"var": seen.setdefault(json.dumps(out, sort_keys=True), f"{prefix}{len(seen) + 1}")}
+
+
+def _lemmas_first(prelude: str) -> str:
+    """A library prelude with its termination lemmas, which use arithmetic only, ahead of the definitions."""
+    block = re.compile(r"^/\*@ lemma \w+_terminates:.*?\*/\n", re.M | re.S)
+    return "".join(block.findall(prelude)) + block.sub("", prelude)
+
+
+def _spec_domain(f, ctx):
+    checks = [defs(f["body"], ctx)]
+    if "decreases" in f:
+        checks.append(defs(f["decreases"], ctx))
+    return _conj(checks)
 
 
 def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
@@ -8712,31 +8915,61 @@ def spec_fun_acsl(f: dict, funs: dict, declare_only: bool = False) -> list:
     for p in f["params"]:
         if p["type"] == "seq":
             sig += [f"int *{p['name']}", f"integer {p['name']}_n"]
+        elif float_ctype(p["type"]):
+            # SPEC.md "Floats (v1): binary32": a float parameter keeps its C type, so its operations round as t's do
+            sig.append(f"{float_ctype(p['type'])} {p['name']}")
         else:
             sig.append(f"integer {p['name']}")
+    if f["result"] not in ("int", "bool", "seq"):
+        from tshape import shape
+        raise NotImplementedError(
+            f"framac: spec_fun {f['name']!r} has unsupported ACSL result type "
+            f"{shape(f['result'])} (SPEC.md 'Compositional types (v1)')")
     res = {"int": "integer", "bool": "boolean",
            "seq": "\\list<integer>"}[f["result"]]
+    domain = funs[f["name"]].get("domain")
+    signature = f"{domain}{lab}({', '.join(sig)})"
     if declare_only:
-        return [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}); */"]
+        lines = [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}); */"]
+        if domain:
+            lines.append(f"/*@ predicate {signature}; */")
+        return lines
     body_ctx = Ctx(env, funs, ret=None, label="L")
     body_txt = (list_term(f["body"], body_ctx) if f["result"] == "seq"
                 else term(f["body"], body_ctx))
-    lines = [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}) =",
-             f"      {body_txt};", "*/"]
-    quant = ", ".join(
-        (f"int *{p['name']}, integer {p['name']}_n"
-         if p["type"] == "seq" else f"integer {p['name']}")
-        for p in f["params"])
+    # The termination lemmas come BEFORE the definition and never call it (nor the predicate): WP assumes the
+    # definition's equation for anything after it, and a function that does not terminate has a contradictory one,
+    # which would prove the very lemma meant to rule it out.
+    lines = []
+    prefix = "t_any"
+    while prefix in json.dumps(f):
+        prefix += "_"
     for k, (args, path) in enumerate(self_calls(f["body"], f["name"], []), 1):
         m = {p["name"]: a for p, a in zip(f["params"], args, strict=True)}
-        measure = term(f["decreases"], body_ctx)
-        measure2 = term(subst(f["decreases"], m), body_ctx)
+        seen: dict = {}
+        here = _any_value(f["decreases"], f["name"], seen, prefix)
+        there = _any_value(subst(f["decreases"], m), f["name"], seen, prefix)
+        conds = [_any_value(p, f["name"], seen, prefix) for p in path]
+        if seen and f["result"] == "seq":
+            raise NotImplementedError(f"framac: spec_fun {f['name']!r} needs its own seq value to show that it "
+                                      "terminates, which no lemma can state")
+        ctx = Ctx({**env, **{v: f["result"] for v in seen.values()}}, funs, ret=None, label="L")
+        quant = ", ".join(sig + [f"integer {v}" for v in seen.values()])
+        measure, measure2 = term(here, ctx), term(there, ctx)
         concl = f"(({measure2}) >= 0 && ({measure2}) < ({measure}))"
-        guard = " && ".join(f"({pred(p, body_ctx)})" for p in path)
+        guard = " && ".join(f"({pred(p, ctx)})" for p in conds)
         prop = f"({guard}) ==> {concl}" if guard else concl
-        lines += [f"/*@ lemma {f['name']}_terminates_{k}{lab}:",
-                  f"      \\forall {quant};",
-                  f"      {prop};", "*/"]
+        # The definedness predicate recurses at the same arguments, so it owes the same termination obligation.
+        for owner in [f["name"]] + ([domain] if domain else []):
+            lines += [f"/*@ lemma {owner}_terminates_{k}{lab}:",
+                      f"      \\forall {quant};",
+                      f"      {prop};", "*/"]
+    lines += [f"/*@ logic {res} {f['name']}{lab}({', '.join(sig)}) =",
+              f"      {body_txt};", "*/"]
+    if domain:
+        # A recursive call owes the same predicate at its own arguments.
+        obligation = _spec_domain(f, body_ctx)
+        lines.append(f"/*@ predicate {signature} = {obligation}; */")
     return lines
 
 
@@ -8800,7 +9033,8 @@ def _spec_fun_c(f: dict, funs: dict) -> list:
     # proves the frame clause from that body, and without it a caller's
     # own `assigns \nothing` was unprovable (multiply's `last_digit_c`
     # call: every assigns goal of the caller ended in Stepout, 2026-09-26).
-    params_c = ", ".join(f"int {p['name']}" for p in f["params"])
+    # SPEC.md "Floats (v1): binary32": a float parameter of the executable form keeps its C type, as in the logic form
+    params_c = ", ".join(f"{float_ctype(p['type']) or 'int'} {p['name']}" for p in f["params"])
     env = {p["name"]: p["type"] for p in f["params"]}
     body_c = cexpr(f["body"], env, funs, None)
     args_acsl = ", ".join(p["name"] for p in f["params"])
@@ -8809,6 +9043,9 @@ def _spec_fun_c(f: dict, funs: dict) -> list:
     else:
         contract = f"\\result == {f['name']}({args_acsl})"
     lines = ["/*@"]
+    domain = funs[f["name"]].get("domain")
+    if domain:
+        lines.append(f"  requires {domain}({args_acsl});")
     if self_calls(f["body"], f["name"], []):
         # ACSL's clause order puts `decreases` before assigns/ensures.
         measure = term(f["decreases"], Ctx(env, funs, ret=None, label="Here"))
@@ -8869,7 +9106,6 @@ def _place_mirrors(text: str, mirrors: list) -> str:
 
 
 # ------------------------------------------------ refutation certificate ----
-#
 # THE CERTIFICATE (shared protocol, ROADMAP 10.7): WP with alt-ergo never
 # distinguishes a false goal from a hard one (verifiers/framac.py records the
 # side-by-side measurement), so the adapter no longer mints REFUTED from an
@@ -8881,7 +9117,6 @@ def _place_mirrors(text: str, mirrors: list) -> str:
 # unsatisfied). The adapter mints REFUTED only when the kernel accepts that
 # assert AND every other goal of the certificate function; a rejected
 # certificate is UNPROVED, never REFUTED.
-#
 # Branch discipline, measured 2026-09-02: a ground-decided `if` in the
 # certificate makes its untaken arm dead code, and -wp-smoke-tests fails the
 # dead-code smoke goal (`Failed smoke-test` on cert_deadif.c), which scores
@@ -8893,18 +9128,15 @@ def _place_mirrors(text: str, mirrors: list) -> str:
 # if the lowering's replay disagrees with the program, some assert fails,
 # the certificate is rejected, and the file honestly reads UNPROVED. A
 # mis-replay can never mint, only fail.
-#
 # Scope, stated rather than stretched: a whole-program `value` witness whose
 # twin value falsifies `ensures` (_ens is True) is certificatable by
 # `_value_certificate`, straight-line ground replay from the params, exactly
 # as above. A twin body carrying a task self-call (recursion has no bounded
 # ground unrolling here) is skipped there. Skipping means the twin cell reads
 # timeout/unproved and the flip is honestly lost.
-#
 # Two more kinds, added 2026-09-09 for SPEC.md "Sequences as values" (the
 # construct that also added `update`/`fill`, whose committed tasks measure
 # one of each):
-#
 #   `undefined` (`_undef_certificate`): the twin has NO VALUE at the
 #   witness, because some statement's right-hand side hit a partial
 #   operator (`at`, `update`, `fill`, `div`, `mod`) outside its domain
@@ -8925,7 +9157,6 @@ def _place_mirrors(text: str, mirrors: list) -> str:
 #   replay this shortcut exists to avoid); swap's own undefined witness
 #   fails on the body's FIRST statement, so this is not exercised there,
 #   only documented for the next task that might need it.
-#
 #   `exit` (`_exit_certificate`): interp.invariant_witness's own
 #   obligation restated: a loop STATE where the surviving invariants hold,
 #   the guard is false, but `ensures` is false there. Unlike a `value`
@@ -8940,7 +9171,6 @@ def _place_mirrors(text: str, mirrors: list) -> str:
 #   when the witness already has the guard false, exactly reverse's own
 #   measured case. Scope limit: only a TOP-LEVEL loop (not nested under an
 #   `if`) is handled; no committed task's exit witness has needed more.
-#
 # Both new kinds reuse `_cert_stmts`/`_cev`/`_cert_cexpr` only where those
 # already work (ground replay of ordinary, non-seq-assigning statements);
 # neither extends them to emit a seq-typed assignment's C text (the copy
@@ -8952,7 +9182,6 @@ def _place_mirrors(text: str, mirrors: list) -> str:
 # something unmeasured.
 
 # --------------------------------------- the divisor-bound lemma -----
-#
 # DIVISOR-BOUND LEMMA (2026-09-12, ROADMAP 16.2, framac-cert): ported from
 # `lower_verus.py`/`lower_fstar.py`'s own functions of the same name
 # (2026-09-11), restated over THIS file's own t-AST access (`exists`/
@@ -8975,13 +9204,11 @@ def _place_mirrors(text: str, mirrors: list) -> str:
 # and `[lo, i)` lets it instantiate at the two ground integers already
 # in the goal's own context (the function's `n`, the loop's own final
 # `i`) with no explicit trigger syntax to write (ACSL/WP has none).
-#
 # `_divisor_bound_target` recognizes the shape from the task's own AST:
 # an `ensures` of the form `result == (forall|exists) k in [lo, N) .
 # (N mod k) RELOP 0`, a matching loop invariant of the SAME shape over
 # `[lo, i)` (`i` the loop's own counter), and a guard `cond` exactly
 # `i <= N div 2`. A task with none of it is untouched.
-#
 # NOT WIRED into `lower()`, measured 2026-09-12 (see the dated note just
 # above the `spec_fun_acsl` header loop in `lower()`, where a hook that
 # called these two functions was tried and then removed): the compound
@@ -9362,7 +9589,7 @@ def _flush_trace(out: list, ind: str) -> None:
 
 
 def _cev_dt(e: dict, st: dict):
-    """PREDICT T37: a datatype expression's ground value, interp's own `Ctor`."""
+    """a datatype expression's ground value, interp's own `Ctor`."""
     import interp
     if "ctor" in e:
         c = e["ctor"]
@@ -9381,7 +9608,7 @@ def _cev_dt(e: dict, st: dict):
 
 
 def _cert_dt_resolve(e, ctx, st: dict, asserts: list, ind: str):
-    """PREDICT T37: `e` with every match and every read of a field several constructors share resolved at the
+    """`e` with every match and every read of a field several constructors share resolved at the
     ground state, each decision asserted as a kernel goal (`(s).tag == dt_D_C`), the way an `if` is: no live `?:`
     reaches the certificate, whose audit has no exemption for a dead arm."""
     if isinstance(e, list):
@@ -9415,6 +9642,15 @@ def _dt_has_choice(e) -> bool:
     return "match" in e or "field" in e or any(_dt_has_choice(x) for x in e.values())
 
 
+def _cev_float_op(op: str, a, b):
+    """A float operation of the replay, as t computes it (SPEC.md "Floats (v1)" and "(v1): binary32"): the exact result
+    rounded once to the operands' size, and no value (the certificate is skipped) where t has none."""
+    try:
+        return interp._float_arith(op, a, b, None)
+    except interp.Undef:
+        raise _CertSkip(f"undefined float {op} in replay") from None
+
+
 def _cev(e: dict, st: dict):
     """Ground evaluation of an EXECUTABLE t expression at concrete state,
     used only to pick branches and count loop iterations. Every decision it
@@ -9434,7 +9670,7 @@ def _cev(e: dict, st: dict):
     if "call" in e:
         return _cev_call(e["call"], st)
     if "ctor" in e or "field" in e or "_dtf" in e or "match" in e:
-        return _cev_dt(e, st)                            # PREDICT T37
+        return _cev_dt(e, st)                            # the landing
     if "forall" in e or "exists" in e:
         raise _CertSkip("quantifier in executable position")
     op, args = e["op"], e.get("args", [])
@@ -9472,7 +9708,7 @@ def _cev(e: dict, st: dict):
             raise _CertSkip("undefined fill in replay")
         return [v] * n
     if op == "rev":
-        return list(_cev(args[0], st))[::-1]          # PREDICT T31: SPEC.md's rev
+        return list(_cev(args[0], st))[::-1]          # SPEC.md's rev
     if op == "pair":
         # SPEC.md "Pairs" (2026-09-10): a pair value, defined iff both
         # components are (both already evaluated above by the time this
@@ -9498,15 +9734,19 @@ def _cev(e: dict, st: dict):
             raise _CertSkip(f"undefined {op} in replay")
         r = x % abs(y)
         return r if op == "mod" else (x - r) // y
-    if op == "float":
-        return _float_const(e)                      # SPEC.md "Floats (v1)": the double t rounds the literal to
+    if op in ("float", "float32"):
+        return _float_const(e, op)                  # SPEC.md "Floats (v1)": the double t rounds the literal to
     if op == "div" and isinstance(_cev(args[0], st), float):
         y = _cev(args[1], st)
         if y == 0.0:
             raise _CertSkip("float division by zero in replay")
-        return _cev(args[0], st) / y               # Python's float division is IEEE's (RNE), as C's
+        x = _cev(args[0], st)
+        if isinstance(x, interp.F32) or isinstance(y, interp.F32):
+            return _cev_float_op("div", x, y)     # binary32: one rounding to its size, as t's
+        return x / y                               # Python's float division is IEEE's (RNE), as C's
     if op == "neg":
-        return -_cev(args[0], st)
+        x = _cev(args[0], st)
+        return interp.F32(-x) if isinstance(x, interp.F32) else -x
     if op == "not":
         return not _cev(args[0], st)
     if op == "and":
@@ -9517,13 +9757,15 @@ def _cev(e: dict, st: dict):
         return (not _cev(args[0], st)) or _cev(args[1], st)
     if op in ARITH:
         a, b = _cev(args[0], st), _cev(args[1], st)
+        if isinstance(a, interp.F32) or isinstance(b, interp.F32):
+            return _cev_float_op(op, a, b)        # binary32: one rounding to its size, as t's
         return {"+": a + b, "-": a - b, "*": a * b}[op]
     if op in CMP:
         a, b = _cev(args[0], st), _cev(args[1], st)
         return {"==": a == b, "!=": a != b, "<": a < b, "<=": a <= b,
                 ">": a > b, ">=": a >= b}[op]
     if op in ("min", "max", "abs", "gcd", "pow", "isqrt", "sum", "in"):
-        # SPEC.md "The library (v1)" (PREDICT T11): the interpreter's own values, undefined where it is
+        # SPEC.md "The library (v1)" : the interpreter's own values, undefined where it is
         import math
         vs = [_cev(a, st) for a in args]
         if op in ("min", "max"):
@@ -9560,7 +9802,7 @@ def _has_ite(x) -> bool:
 
 
 def _has_libcond(x) -> bool:
-    """True iff a `min`/`max` of two arguments or an `abs` occurs strictly INSIDE `x` (PREDICT T37): each is a C
+    """True iff a `min`/`max` of two arguments or an `abs` occurs strictly INSIDE `x` : each is a C
     conditional, so nested under an operator it reached `cexpr` as a live `?:` whose dead arm the certificate's own
     audit rejects (measured on manhattan's twin, `abs(..) + abs(..)`); routed through the recursive arms below, the
     top-level rule decides each one at the ground state. False for a lone top-level one, which that rule already
@@ -9622,9 +9864,9 @@ def _cert_cexpr(e: dict, ctx: Ctx, st: dict, funs: dict, name: str,
     containing a partial operator anywhere falls through to the ordinary
     path below unchanged."""
     if _DTS and _dt_has_choice(e):
-        e = _cert_dt_resolve(e, ctx, st, asserts, ind)   # PREDICT T37: matches decided at the ground tag
+        e = _cert_dt_resolve(e, ctx, st, asserts, ind)   # matches decided at the ground tag
     if e.get("op") in ("min", "max", "abs") and (e["op"] == "abs" or len(e.get("args", [])) == 2):
-        # SPEC.md "The library (v1)" (PREDICT T11): min/max/abs are C conditionals, so in the replay they are their
+        # SPEC.md "The library (v1)" : min/max/abs are C conditionals, so in the replay they are their
         # `ite`, resolved branch-free below (measured: clamp's twin read UNPROVED on a live `?:` arm at ground values)
         a = e["args"]
         if e["op"] == "abs":
@@ -9857,7 +10099,7 @@ def _cert_method_call(target: str, e: dict, ctx: Ctx, st: dict, name: str,
 
 
 def _cert_seq_cells(e: dict, ctx: Ctx, st: dict, name: str, out: list, ind: str) -> tuple:
-    """PREDICT T31: a seq local's ground value and, cell by cell, the C rvalue the replay stores there -- SPEC.md's
+    """a seq local's ground value and, cell by cell, the C rvalue the replay stores there -- SPEC.md's
     definition of each initializer element by element at ground indices (a copy, `rev`, `fill`, `update`, a literal,
     a map), each ground fact it leans on (a length, an index) asserted first as a kernel goal."""
     if "var" in e:
@@ -9947,7 +10189,7 @@ def _cert_stmts(body: list, ctx: Ctx, st: dict, name: str,
             ctx = ctx.bind(v["name"], v["type"])
             _cert_method_call(v["name"], v["init"], ctx, st, name, out, count)
         elif "var" in s and s["var"]["type"] == "seq":
-            # PREDICT T31: a seq local is a fresh ground array, written cell by cell (`_cert_seq_cells`)
+            # a seq local is a fresh ground array, written cell by cell (`_cert_seq_cells`)
             v = s["var"]
             if v["name"] in st:
                 raise _CertSkip(f"seq local {v['name']} declared twice in the replay")
@@ -9959,7 +10201,7 @@ def _cert_stmts(body: list, ctx: Ctx, st: dict, name: str,
             ctx = ctx.bind(v["name"], "seq")
             st[v["name"]] = vals
         elif "assign" in s and _contains_seq_eq(s["assign"][1], ctx):
-            # PREDICT T31: a bool built from a seq equality has no C value (`cexpr` refuses it); at ground values its
+            # a bool built from a seq equality has no C value (`cexpr` refuses it); at ground values its
             # truth is decided here and asserted as a kernel goal, the way an `if` decision is
             n, e = s["assign"]
             if typ(e, ctx.env, ctx.funs) != "bool":
@@ -9971,7 +10213,7 @@ def _cert_stmts(body: list, ctx: Ctx, st: dict, name: str,
             out.append(f"{ind}{n} = {1 if val else 0};")
             st[n] = val
         elif "aset" in s:
-            # SPEC.md "Heap (v1)" (PREDICT T50): the write replayed on the ground array, its index range asserted
+            # SPEC.md "Heap (v1)" : the write replayed on the ground array, its index range asserted
             n, ie, ve = s["aset"]
             out += at_asserts(ie, ctx, ind) + at_asserts(ve, ctx, ind)
             dm_asserts: list = []
@@ -10073,7 +10315,7 @@ def _cert_stmts(body: list, ctx: Ctx, st: dict, name: str,
 
 
 def _dt_local_types(body: list) -> dict:
-    """PREDICT T40: name -> datatype of every datatype-typed `var` in `body`."""
+    """name -> datatype of every datatype-typed `var` in `body`."""
     out: dict = {}
     for st in body:
         if "var" in st and _dt_of(st["var"]["type"]):
@@ -10103,22 +10345,23 @@ def _tty(v):
         return ("pair", v)
     import interp
     if isinstance(v, interp.Ctor):
-        return ("dt", interp._j(v))                  # PREDICT T40: a constructor value, by its t text
+        return ("dt", interp._j(v))                  # a constructor value, by its t text
     if isinstance(v, str):
         return ("dt", v)
     return ("int", v)
 
 
-def _float_local_names(body) -> set:
-    """SPEC.md "Floats (v1)": the float-typed locals a body declares, at any depth."""
-    out: set = set()
+def _float_local_names(body) -> dict:
+    """SPEC.md "Floats (v1)" and "(v1): binary32": the float-typed locals a body declares, at any depth, each with its
+    C type."""
+    out: dict = {}
     for s in body or []:
-        if "var" in s and isinstance(s["var"], dict) and s["var"]["type"] == "float":
-            out.add(s["var"]["name"])
+        if "var" in s and isinstance(s["var"], dict) and float_ctype(s["var"]["type"]):
+            out[s["var"]["name"]] = float_ctype(s["var"]["type"])
         for k in ("if", "while", "par"):
             if k in s and isinstance(s[k], dict):
                 for kk in ("then", "else", "body"):
-                    out |= _float_local_names(s[k].get(kk))
+                    out.update(_float_local_names(s[k].get(kk)))
     return out
 
 
@@ -10178,7 +10421,7 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
             return None                # a bool-seq or non-ground value
     elif _dt_of(rett) is not None:
         if not isinstance(twin_val, str):
-            return None                # PREDICT T40: a datatype twin value is its t text
+            return None                # a datatype twin value is its t text
     elif not isinstance(twin_val, (bool, int, float)):
         return None                    # no-value twins have no ground replay (a float: SPEC.md "Floats (v1)")
     if CERT_FN in used or CERT_GOAL in used:
@@ -10317,7 +10560,7 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
                              f"(struct {psname}){{{a0}, {b0}}};")
                 st[p["name"]] = v
             elif p["name"] in _DT_FLAT:
-                # PREDICT T43: a flattened datatype witness, declared field by field exactly as its C parameters
+                # a flattened datatype witness, declared field by field exactly as its C parameters
                 # are (a seq field as array + pointer + length, the seq branch's own shape), `st` the Ctor itself
                 import interp
                 import surface
@@ -10337,16 +10580,22 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
                         decls.append(f"  int {nm} = {_int_lit(int(fv))};")
                 st[p["name"]] = val
             elif _dt_of(p["type"]) is not None:
-                # PREDICT T37: a datatype witness, the t text parsed, declared as its ground compound literal
+                # a datatype witness, the t text parsed, declared as its ground compound literal
                 import interp
                 import surface
                 ast = surface.parse_expr(v)
                 decls.append(f"  struct dt_{_dt_of(p['type'])} {p['name']} = "
                              f"{cexpr(ast, env, funs, task['name'])};")
                 st[p["name"]] = interp.ev(ast, {}, {}, interp.St())
-            elif p["type"] == "float":
-                decls.append(f"  double {p['name']} = {float_lit(float(v))};")   # SPEC.md "Floats (v1)", exact
-                st[p["name"]] = float(v)
+            elif float_ctype(p["type"]):
+                # SPEC.md "Floats (v1)", exact; "(v1): binary32": the witness rounded once to its size, a float32 kept
+                # as one in the replay, and its literal carries the f suffix
+                ty = p["type"]
+                from interp import round_fraction   # a local name: this function imports interp further down
+                val = round_fraction(v, ty)
+                decls.append(f"  {float_ctype(ty)} {p['name']} = {float_lit(float(val), ty)}"
+                             f"{'f' if ty == 'float32' else ''};")
+                st[p["name"]] = val
             else:
                 decls.append(f"  int {p['name']} = {_int_lit(int(v))};")
                 st[p["name"]] = v
@@ -10377,12 +10626,12 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
             st[ret] = r_vals
         else:
             _, dec = assigned_names(twin_body)
-            seq_locals = _seq_local_names(twin_body)             # PREDICT T31: declared where the replay writes them
+            seq_locals = _seq_local_names(twin_body)             # declared where the replay writes them
             names = [ret] + [d for d in dec if d != ret and d not in seq_locals]
             if set(dec) & set(st):
                 return None            # flattening scopes would collide
             if len(set(dec)) != len(dec):
-                # PREDICT T69: PX4's Ringbuffer::push_back declares `available` in both arms of an `if`. The
+                # PX4's Ringbuffer::push_back declares `available` in both arms of an `if`. The
                 # replay runs one arm, so locals of one name and one type share a single flattened slot; two
                 # types under one name still collide.
                 decl_types: dict = {}
@@ -10402,10 +10651,10 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
                 dec = list(dict.fromkeys(dec))
                 names = [ret] + [d for d in dec if d != ret and d not in seq_locals]
             dt_names = {ret: _dt_of(rett)} if _dt_of(rett) else {}
-            dt_names.update(_dt_local_types(twin_body))                 # PREDICT T40
-            fl_names = {ret} if rett == "float" else set()
-            fl_names |= _float_local_names(twin_body)                   # SPEC.md "Floats (v1)"
-            decls += [f"  {'struct dt_' + dt_names[n] if n in dt_names else 'struct ' + struct_name if is_pair and n == ret else 'double' if n in fl_names else 'int'}"
+            dt_names.update(_dt_local_types(twin_body))                 # the landing
+            fl_names = {ret: float_ctype(rett)} if float_ctype(rett) else {}
+            fl_names.update(_float_local_names(twin_body))              # SPEC.md "Floats (v1)": name -> C type
+            decls += [f"  {'struct dt_' + dt_names[n] if n in dt_names else 'struct ' + struct_name if is_pair and n == ret else fl_names[n] if n in fl_names else 'int'}"
                      f" {n};" for n in names]
             _cert_stmts(twin_body, Ctx(env, funs, ret=None, label="Here"),
                         st, task["name"], body_out, [0])
@@ -10471,7 +10720,6 @@ def _value_certificate(task: dict, twin_body: list, w: dict,
     # the int ladder's own `f(args) == v` line already relies on.
     # Untouched (an empty, no-op loop) for any task with no seq-valued
     # spec_fun call in `ensures` (byte identity).
-    #
     # Per-entry try/except, 2026-09-27 (review finding, feat/framac-seq-fun):
     # this loop sat outside the `except (_CertSkip, NotImplementedError,
     # ValueError, KeyError, TypeError, RecursionError)` umbrella above it,
@@ -10543,7 +10791,6 @@ def _call_nodes(e) -> list:
 
 
 # ---------------------------------------- definedness, as a t formula -----
-#
 # `defs()` (above, ACSL section) renders SPEC.md's definedness rule to ACSL
 # text. `_undef_certificate` (below) needs the SAME rule as a t Expr
 # instead, so `interp.ev` can DECIDE it at a ground witness state before
@@ -10612,13 +10859,13 @@ def defs_t(e: dict):
                 {"op": "<=", "args": [{"int": 0}, lo]},
                 {"op": "<=", "args": [lo, hi]}]},
             {"op": "<=", "args": [hi, {"op": "len", "args": [s]}]}]}
-        return _t_and([defs_t(lo), defs_t(hi), bound])
+        return _t_and([defs_t(s), defs_t(lo), defs_t(hi), bound])
     if op == "update":
         s = args[0]
         bound = {"op": "and", "args": [
             {"op": "<=", "args": [{"int": 0}, args[1]]},
             {"op": "<", "args": [args[1], {"op": "len", "args": [s]}]}]}
-        return _t_and([defs_t(args[1]), defs_t(args[2]), bound])
+        return _t_and([defs_t(s), defs_t(args[1]), defs_t(args[2]), bound])
     if op == "fill":
         return _t_and([defs_t(args[0]), defs_t(args[1]),
                        {"op": ">=", "args": [args[0], {"int": 0}]}])
@@ -10628,7 +10875,8 @@ def defs_t(e: dict):
     if op in ("pow", "isqrt"):
         return _t_and([defs_t(a) for a in args] + [{"op": ">=", "args": [args[-1], {"int": 0}]}])
     if op in ("min", "max") and len(args) == 1:
-        return _t_and([{"op": ">", "args": [{"op": "len", "args": [args[0]]}, {"int": 0}]}])
+        return _t_and([defs_t(args[0]),
+                       {"op": ">", "args": [{"op": "len", "args": [args[0]]}, {"int": 0}]}])
     if op in ("and", "or", "implies"):
         acc, guards = [defs_t(args[0])], []
         for k, a in enumerate(args[1:], 1):
@@ -10753,7 +11001,7 @@ def _undef_certificate(task: dict, twin_body: list, w: dict,
                 # which way each iteration goes, so a mis-decided
                 # iteration cannot mint anything, only fail a false
                 # assert under WP. Traced from task 610 removeElement
-                # (t/COVERAGE-lifted-785.md r20): a compare-flip twin's
+                # (the coverage census r20): a compare-flip twin's
                 # undefined `v[i_v2]` access (`i_v2` reaching `v_n` one
                 # pass early) sits inside the loop's OWN body, past the
                 # point the old flat walk gave up (`raise ValueError`
@@ -10787,7 +11035,7 @@ def _undef_certificate(task: dict, twin_body: list, w: dict,
             elif "lemma" in s:
                 continue          # SPEC.md "Lemmas (v1)": erased at run time
             elif "aset" in s:
-                # SPEC.md "Heap (v1)" (PREDICT T50): the write's index and value first, then its range
+                # SPEC.md "Heap (v1)" : the write's index and value first, then its range
                 nm, ie, ve = s["aset"]
                 ob = _t_and([defs_t(ie), defs_t(ve)])
                 if ob is not None and not interp.ev(ob, env_py, ifuns, st):
@@ -11038,7 +11286,7 @@ def _int_lit(n: int) -> str:
     typing restriction, and WP's own arithmetic on it is exactly the
     mathematical rule THE SEMANTIC LINE already documents. Recursive so
     no single step's magnitude ever needs to exceed `INT32_MAX`."""
-    if _INT32_MIN <= n <= _INT32_MAX:
+    if _INT32_MIN < n <= _INT32_MAX:      # -2147483648 is minus 2147483648, which does not fit an int
         return str(n)
     if n > _INT32_MAX:
         q, r = divmod(n, _INT32_MAX)      # n = q * MAX + r, each factor itself in range or decomposed again
@@ -11185,6 +11433,10 @@ def _exit_certificate(task: dict, twin_body: list, w: dict,
     for n, v in names.items():
         if f"t_cert_{n}" in used:
             return None
+        # interp.py's _j writes a ground constructor with its datatype name, including for loop locals.
+        if isinstance(v, str) and v.partition(".")[0] in _DTS:
+            raise NotImplementedError(
+                f"framac: loop exit witness for {n!r} needs the datatype value {v} (SPEC.md 'The twins')")
         if is_nested_seq_type(env.get(n)):
             # NESTED SEQ WITNESS, added 2026-09-10 (SPEC.md "Nested
             # sequences"): `row_max_len`'s own invariant-drop twin (exit
@@ -11413,7 +11665,7 @@ def certificate(task: dict, twin_body: list, w: dict,
 
 
 def _certificate(task: dict, twin_body: list, w: dict, *args, **kwargs):
-    """SPEC.md "Heap (v1)" (PREDICT T50): an array parameter is a seq to every certificate builder (its witness is a
+    """SPEC.md "Heap (v1)" : an array parameter is a seq to every certificate builder (its witness is a
     ground array as a seq's is), and old(...) reads at the certificate's own entry label."""
     if any(p["type"] == "array" for p in task["params"]):
         task = {**task, "params": [{**p, "type": "seq"} if p["type"] == "array" else p for p in task["params"]]}
@@ -11447,7 +11699,7 @@ def _label_entry(src: str) -> str:
 
 def _certificate_inner(task: dict, twin_body: list, w: dict,
                  env: dict, funs: dict, used: set) -> str | None:
-    # PREDICT T65: a certificate's sequences are arrays it declares and fills itself, so a call reads them where they
+    # a certificate's sequences are arrays it declares and fills itself, so a call reads them where they
     # stand, never at its function's entry: the Pre rule is off here
     saved = set(_RO_SEQ)
     _RO_SEQ.clear()
@@ -11501,7 +11753,7 @@ def _always_returns(body: list) -> bool:
     if "if" in s:
         c = s["if"]
         return _always_returns(c["then"]) and _always_returns(c["else"])
-    # PREDICT T44: a `while true` with no `break` (tshape.desugar_exits leaves none) is left only by `return`
+    # a `while true` with no `break` (tshape.desugar_exits leaves none) is left only by `return`
     return "while" in s and s["while"].get("cond") == {"bool": True} and not _has_break(s["while"]["body"])
 
 
@@ -11517,7 +11769,7 @@ def _has_break(stmts) -> bool:
 # sites pass it; when it is certifiable, the emitted file carries the
 # refutation certificate (see the section above).
 
-# `in` left this list on 2026-10-06 (PREDICT T11): membership in a SEQ is the library's
+# `in` left this list on 2026-10-06 : membership in a SEQ is the library's
 _SET_OPS_T = {"set", "card", "union", "inter", "diff"}
 
 
@@ -11535,7 +11787,7 @@ def _uses_sets(obj) -> bool:
 
 
 def _comp_refusal(task: dict, body: list) -> None:
-    """PREDICT T19: Frama-C carries a comprehension that is a map (no filter) and is the whole right-hand side of an
+    """Frama-C carries a comprehension that is a map (no filter) and is the whole right-hand side of an
     assignment or a declaration of a seq-typed name, the one place a buffer exists to write it into. Anywhere else,
     including a requires, ensures, invariant, condition, spec_fun, method or lemma, it refuses by name."""
     def refuse(where: str):
@@ -11581,21 +11833,621 @@ def _comp_refusal(task: dict, body: list) -> None:
     stmts(body)
 
 
-def lower(task: dict, body: list, witness: dict | None = None,
-          _unit: dict | None = None) -> str:
-    # PREDICT T37: the task's datatype declarations, for the module-level helpers, for exactly this call
-    if _unit is not None:
-        return _lower(task, body, witness, _unit)
-    prev, prev_flat, prev_ro = dict(_DTS), dict(_DT_FLAT), set(_RO_SEQ)
+def _register_tables(task: dict) -> None:
+    """Load the module-level tables the Frama-C helpers read for one task:
+    `_DTS` (datatype declarations by name), `_RO_SEQ` (the inputs no code
+    writes) and `_DT_FLAT` (the datatype parameters that flatten). All three
+    are keyed by the task's own spelling, so they are loaded again after a
+    rename."""
     _DTS.clear()
     _DTS.update({d["name"]: d for d in task.get("datatypes", [])})
-    # PREDICT T65: the inputs no code writes (a seq parameter is a value; an array outside `modifies`)
+    # the inputs no code writes (a seq parameter is a value; an array outside `modifies`)
     _RO_SEQ.clear()
     _RO_SEQ.update(p["name"] for p in task["params"]
                    if p["type"] == "seq" or (p["type"] == "array" and p["name"] not in task.get("modifies", [])))
     _DT_FLAT.clear()
     _DT_FLAT.update({p["name"]: _dt_of(p["type"]) for p in task["params"]
-                     if _dt_of(p["type"]) is not None and _dt_flattens(_dt_of(p["type"]))})   # PREDICT T43
+                     if _dt_of(p["type"]) is not None and _dt_flattens(_dt_of(p["type"]))})   # the landing
+
+
+# --- SPEC.md "Memory (v1)": refs and tables -----------------------------------------------------------------------
+# A table is a C array with no length, written in place, and a ref is its index, null being 0. Every table and every
+# sequence is a different block (`\base_addr`), so a write to one is no write to another; the smoke tests WP runs show
+# the hypotheses are not contradictory. Nothing in C or ACSL raises a read through null, so each is owed by name: an
+# assert where code evaluates it, a loop invariant for what a loop head evaluates, and for the contract and the spec
+# functions a function `t_wf` with no body, whose postconditions are those obligations. A shape not written here is
+# refused.
+
+_TB_CONNECTIVES = {"and": "&&", "or": "||", "implies": "==>"}
+
+
+def _tb_no(what: str):
+    raise NotImplementedError(f"framac: {what} is not lowered yet in a task with refs or tables "
+                              f"(SPEC.md 'Memory (v1)')")
+
+
+def _tb_kind(t) -> str:
+    if t in ("int", "ref"):
+        return "int"
+    if t == "bool":
+        return "bool"
+    if t in ("table", {"table": "ref"}):
+        return "table"
+    if t in ("seq", {"seq": "ref"}):
+        return "seq"
+    _tb_no(f"the type {t!r}")
+
+
+def _tb_all(parts: list):
+    """The conjunction of the obligations that are not trivial, or None."""
+    parts = [p for p in parts if p]
+    return " && ".join(f"({p})" for p in parts) if parts else None
+
+
+def _tb_under(cond: str, ob):
+    return f"({cond}) ==> ({ob})" if ob else None
+
+
+class _Tables:
+    ternary = False          # `code` writes div and mod for an annotation, not for executable C
+
+    def __init__(self, funs: dict, env: dict, result: str | None = None):
+        self.funs, self.env, self.result = funs, env, result    # name -> "int" | "bool" | "table" | "seq"
+
+    def inner(self, name: str, kind: str) -> "_Tables":
+        return _Tables(self.funs, {**self.env, name: kind}, self.result)
+
+    def kind(self, e: dict) -> str:
+        if "var" in e:
+            return self.env[e["var"]]
+        if "bool" in e or "forall" in e or "exists" in e or "unchanged" in e:
+            return "bool"
+        if "int" in e or "null" in e:
+            return "int"
+        if "old" in e:
+            return self.kind(e["old"])
+        if "ite" in e:
+            return self.kind(e["ite"]["then"])
+        if "call" in e:
+            return "int"
+        return "bool" if e.get("op") in ("==", "!=", "<", "<=", ">", ">=", "not", "and", "or", "implies") else "int"
+
+    def table(self, e: dict) -> str:
+        """The table a read names, `old(f)` included."""
+        while "old" in e:
+            e = e["old"]
+        if self.env.get(e.get("var")) != "table":
+            _tb_no("a table that is not named")
+        return e["var"]
+
+    def seq(self, e: dict) -> str:
+        if "old" in e:
+            return self.seq(e["old"])
+        if self.env.get(e.get("var")) != "seq":
+            _tb_no("a sequence that is not a parameter")
+        return e["var"]
+
+    def is_table_read(self, e: dict) -> bool:
+        base = e["args"][0]
+        while "old" in base:
+            base = base["old"]
+        return self.env.get(base.get("var")) == "table"
+
+    # `entry` is None for a read of the state the clause stands in, or the label of the entry state: Old in a
+    # contract, Pre in a loop annotation. Only table reads differ between the two.
+    def term(self, e: dict, label: str, entry: str | None = None) -> str:
+        if "var" in e:
+            v = e["var"]
+            kind = self.env[v]
+            if kind in ("table", "seq"):
+                _tb_no(f"the {kind} {v!r} used as a value")
+            return "\\result" if v == self.result else v
+        if "int" in e:
+            return f"({e['int']})"
+        if "null" in e:
+            return "0"
+        if "old" in e:
+            return self.term(e["old"], label, label)
+        if self.kind(e) == "bool":
+            return f"(({self.pred(e, label, entry)}) ? 1 : 0)"
+        if "ite" in e:
+            c = e["ite"]
+            return (f"(({self.pred(c['cond'], label, entry)}) ? {self.term(c['then'], label, entry)} : "
+                    f"{self.term(c['else'], label, entry)})")
+        if "call" in e:
+            name, args = e["call"]["fun"], []
+            if name not in self.funs:
+                _tb_no(f"the call to {name!r}")
+            for p, a in zip(self.funs[name]["params"], e["call"]["args"]):
+                kind = _tb_kind(p["type"])
+                if kind == "table":
+                    args.append(self.table(a))
+                    if ("old" in a) != bool(entry):
+                        _tb_no("a call that reads some tables at entry and some now")
+                elif kind == "seq":
+                    args += [self.seq(a), f"{self.seq(a)}_n"]
+                else:
+                    args.append(self.term(a, label, entry))
+            return f"{name}{{{entry or 'Here'}}}({', '.join(args)})"
+        op, a = e.get("op"), e.get("args", [])
+        if op == "at":
+            index = self.term(a[1], label, entry)
+            if not self.is_table_read(e):
+                return f"{self.seq(a[0])}[{index}]"
+            f = self.table(a[0])
+            at = entry or (label if "old" in a[0] else None)
+            return f"t_get{{{at}}}({f}, {index})" if at else f"{f}[{index}]"
+        if op == "len":
+            return f"{self.seq(a[0])}_n"
+        if op == "neg":
+            return f"(-{self.term(a[0], label, entry)})"
+        if op in ("+", "-", "*"):
+            return "(" + f" {op} ".join(self.term(x, label, entry) for x in a) + ")"
+        if op in DIVMOD:
+            return f"t_{op}({self.term(a[0], label, entry)}, {self.term(a[1], label, entry)})"
+        _tb_no(f"the operator {op!r}")
+
+    def pred(self, e: dict, label: str, entry: str | None = None) -> str:
+        if "bool" in e:
+            return "\\true" if e["bool"] else "\\false"
+        if "old" in e:
+            return self.pred(e["old"], label, label)
+        if "forall" in e or "exists" in e:
+            q = e.get("forall") or e.get("exists")
+            if "lo" not in q:
+                _tb_no("a quantifier over a collection")
+            v, inner = q["var"], self.inner(q["var"], "int")
+            rng = f"{self.term(q['lo'], label, entry)} <= {v} < {self.term(q['hi'], label, entry)}"
+            body = inner.pred(q["body"], label, entry)
+            join, word = ("==>", "forall") if "forall" in e else ("&&", "exists")
+            return f"(\\{word} integer {v}; {rng} {join} {body})"
+        if "unchanged" in e:
+            return self.frame(e["unchanged"], label)
+        if "ite" in e:
+            c = e["ite"]
+            return (f"(({self.pred(c['cond'], label, entry)}) ? ({self.pred(c['then'], label, entry)}) : "
+                    f"({self.pred(c['else'], label, entry)}))")
+        op, a = e.get("op"), e.get("args", [])
+        if op == "not":
+            return f"(!{self.pred(a[0], label, entry)})"
+        if op in _TB_CONNECTIVES:
+            return "(" + f" {_TB_CONNECTIVES[op]} ".join(self.pred(x, label, entry) for x in a) + ")"
+        if op in ("==", "!=") and self.kind(a[0]) == "bool":
+            text = f"(({self.pred(a[0], label, entry)}) <==> ({self.pred(a[1], label, entry)}))"
+            return text if op == "==" else f"(!{text})"
+        if op in ("==", "!=", "<", "<=", ">", ">="):
+            return f"({self.term(a[0], label, entry)} {op} {self.term(a[1], label, entry)})"
+        return f"({self.term(e, label, entry)} != 0)"
+
+    def parts(self, u: dict, label: str, entry: str) -> tuple:
+        """(seq, lo, hi) of `unchanged .. except in`, the bounds read at entry."""
+        s = u["in"]
+        if s.get("op") == "slice":
+            base, lo, hi = s["args"]
+            return self.seq(base), self.term(lo, label, entry), self.term(hi, label, entry)
+        return self.seq(s), "0", f"{self.seq(s)}_n"
+
+    def frame(self, u: dict, label: str) -> str:
+        """Every address outside the exceptions holds what it held at entry; the exceptions are read at entry."""
+        f = u["table"]
+        if "in" in u:
+            s, lo, hi = self.parts(u, label, label)
+            guard = f"(\\forall integer t_j; {lo} <= t_j < {hi} ==> t_a != {s}[t_j])"
+        else:
+            guard = " && ".join(f"t_a != {self.term(x, label, label)}" for x in u["except"]) or "\\true"
+        return f"(\\forall integer t_a; ({guard}) ==> {f}[t_a] == t_get{{{label}}}({f}, t_a))"
+
+    def owed(self, e: dict, label: str, entry: str | None = None):
+        """What t owes for `e` to have a value, as a predicate, or None when it always has one."""
+        def go(x, when=entry):
+            return self.owed(x, label, when)
+        if "var" in e or "int" in e or "bool" in e or "null" in e:
+            return None
+        if "old" in e:
+            return go(e["old"], label)
+        if "forall" in e or "exists" in e:
+            q = e.get("forall") or e.get("exists")
+            if "lo" not in q:
+                _tb_no("a quantifier over a collection")
+            body = self.inner(q["var"], "int").owed(q["body"], label, entry)
+            if body:
+                rng = f"{self.term(q['lo'], label, entry)} <= {q['var']} < {self.term(q['hi'], label, entry)}"
+                body = f"\\forall integer {q['var']}; {rng} ==> ({body})"
+            return _tb_all([go(q["lo"]), go(q["hi"]), body])
+        if "unchanged" in e:
+            u = e["unchanged"]
+            if "in" not in u:
+                return _tb_all([self.owed(x, label, label) for x in u["except"]])
+            s = u["in"]
+            _, lo, hi = self.parts(u, label, label)
+            if s.get("op") != "slice":
+                return None
+            n = f"{self.seq(s['args'][0])}_n"
+            return _tb_all([self.owed(s["args"][1], label, label), self.owed(s["args"][2], label, label),
+                            f"0 <= {lo} <= {hi} <= {n}"])
+        if "ite" in e:
+            c = e["ite"]
+            then, els = go(c["then"]), go(c["else"])
+            out = [go(c["cond"])]
+            if then or els:
+                p = self.pred(c["cond"], label, entry)
+                out += [_tb_under(p, then), _tb_under(f"!{p}", els)]
+            return _tb_all(out)
+        if "call" in e:
+            return _tb_all([go(a) for p, a in zip(self.funs[e["call"]["fun"]]["params"], e["call"]["args"])
+                            if _tb_kind(p["type"]) not in ("table", "seq")])
+        op, a = e.get("op"), e.get("args", [])
+        if op in _TB_CONNECTIVES:
+            out, seen = [], []
+            for i, x in enumerate(a):
+                ob = go(x)
+                out.append(_tb_under(" && ".join(seen), ob) if seen else ob)
+                if i + 1 < len(a):
+                    p = self.pred(x, label, entry)
+                    seen.append(f"!{p}" if op == "or" else p)
+            return _tb_all(out)
+        if op == "at":
+            index = self.term(a[1], label, entry)
+            if self.is_table_read(e):
+                return _tb_all([go(a[1]), f"{index} != 0"])
+            return _tb_all([go(a[1]), f"0 <= {index} < {self.seq(a[0])}_n"])
+        if op == "len":
+            self.seq(a[0])
+            return None
+        if op in ("neg", "not", "+", "-", "*", "==", "!=", "<", "<=", ">", ">="):
+            return _tb_all([go(x) for x in a])
+        if op in DIVMOD:
+            return _tb_all([go(a[0]), go(a[1]), f"{self.term(a[1], label, entry)} != 0"])
+        _tb_no(f"the operator {op!r}")
+
+    def code(self, e: dict) -> str:
+        """The C expression; t's reads are C's reads, and `&&`, `||`, `?:` evaluate what t's and, or, ite do."""
+        if "var" in e:
+            if self.env[e["var"]] in ("table", "seq"):
+                _tb_no(f"{e['var']!r} used as a value")
+            return e["var"]
+        if "int" in e:
+            return f"({_int_lit(e['int'])})"
+        if "bool" in e:
+            return "1" if e["bool"] else "0"
+        if "null" in e:
+            return "0"
+        if "ite" in e:
+            c = e["ite"]
+            return f"({self.code(c['cond'])} ? {self.code(c['then'])} : {self.code(c['else'])})"
+        op, a = e.get("op"), e.get("args", [])
+        if op == "at":
+            name = self.table(a[0]) if self.is_table_read(e) else self.seq(a[0])
+            return f"{name}[{self.code(a[1])}]"
+        if op == "len":
+            return f"{self.seq(a[0])}_n"
+        if op in ("neg", "not"):
+            return f"({'-' if op == 'neg' else '!'}{self.code(a[0])})"
+        if op == "implies":
+            return f"(!{self.code(a[0])} || {self.code(a[1])})"
+        if op in ("and", "or", "+", "-", "*", "==", "!=", "<", "<=", ">", ">="):
+            sym = {"and": "&&", "or": "||"}.get(op, op)
+            return "(" + f" {sym} ".join(self.code(x) for x in a) + ")"
+        if op in DIVMOD:
+            return _divmod_c(op, self.code(a[0]), self.code(a[1]), self.ternary)
+        _tb_no(f"{sorted(e)[0]!r} in code")
+
+
+def _tb_recursive_calls(e, name: str, path: list, out: list):
+    """(path conditions, arguments) of every call of `name` in a spec function's body, the conditions as t."""
+    if isinstance(e, list):
+        for x in e:
+            _tb_recursive_calls(x, name, path, out)
+    if not isinstance(e, dict):
+        return
+    if "call" in e and e["call"]["fun"] == name:
+        out.append((list(path), e["call"]["args"]))
+    if "ite" in e:
+        c = e["ite"]
+        _tb_recursive_calls(c["cond"], name, path, out)
+        _tb_recursive_calls(c["then"], name, path + [c["cond"]], out)
+        _tb_recursive_calls(c["else"], name, path + [{"op": "not", "args": [c["cond"]]}], out)
+    elif "forall" in e or "exists" in e:
+        _tb_no("a quantifier in a spec function that calls itself" if _tb_has_call(e, name) else
+               "a quantifier in a spec function")
+    else:
+        for v in e.values():
+            _tb_recursive_calls(v, name, path, out)
+
+
+def _tb_has_call(e, name: str) -> bool:
+    if isinstance(e, dict):
+        return ("call" in e and e["call"]["fun"] == name) or any(_tb_has_call(v, name) for v in e.values())
+    return isinstance(e, list) and any(_tb_has_call(v, name) for v in e)
+
+
+def _tb_params(params: list) -> tuple:
+    """(C parameters, ACSL binders) with a sequence as its array and length."""
+    c, logic = [], []
+    for p in params:
+        kind, v = _tb_kind(p["type"]), p["name"]
+        if kind in ("table", "seq"):
+            c.append(f"int *{v}")
+            logic.append(f"int *{v}")
+        else:
+            c.append(f"int {v}")
+            logic.append(f"integer {v}")
+        if kind == "seq":
+            c.append(f"int {v}_n")
+            logic.append(f"integer {v}_n")
+    return c, logic
+
+
+def _tb_methods(task: dict) -> list:
+    """One contract and C function per method, in declaration order. A method sees the earlier ones and itself."""
+    import names as t_names
+    import tshape
+    from return_flow import require_assigned_return
+    out = []
+    for k, m in enumerate(task.get("methods", [])):
+        if f"{m['name']}_t" in t_names._collect_names(task):
+            _tb_no(f"the method {m['name']!r}, whose C name is already in use,")
+        unit = {**m, "requires": m.get("requires", []), "spec_funs": task.get("spec_funs", []),
+                "methods": task["methods"][:k + 1]}
+        unit, body = tshape.desugar_seq_quants(unit, unit["body"])
+        unit, body = tshape.desugar_par(unit, body)
+        require_assigned_return(unit, body, "framac")
+        unit, body = tshape.desugar_exits(unit, body)
+        out.append(_lower_tables(unit, body, method=True))
+    return out
+
+
+def _lower_tables(task: dict, body: list, method: bool = False) -> str:
+    """The C text of the task, or of one of its methods. A method writes no table, so its contract states nothing
+    about two of its tables being different blocks: a call may give it the same table twice."""
+    import itertools
+    import names as t_names
+    import tshape
+    for k in ("lemmas", "datatypes"):
+        if task.get(k):
+            _tb_no(k)
+    if len(task["returns"]) != 1 or _tb_kind(task["returns"][0]["type"]) not in ("int", "bool"):
+        _tb_no("a result that is not one int, bool or ref")
+    declared = t_names._collect_names(task) | t_names._collect_names(body)
+    used = t_names._declared_names(task, body) | t_names._declared_names(task, task.get("body", []))
+    used |= {task["name"]} | {sf["name"] for sf in task.get("spec_funs", [])}
+    for n in sorted(used):
+        if n.startswith("t_") or n in t_names.KEYWORDS["framac"] or (n.endswith("_n") and n[:-2] in declared):
+            _tb_no(f"the name {n!r}, which the C text reserves,")
+    if not method and _tb_has_call([body, task["ensures"]], task["name"]):
+        _tb_no("a task that calls itself")
+    funs = {sf["name"]: sf for sf in task.get("spec_funs", [])}
+    methods = {m["name"]: m for m in task.get("methods", [])}
+    fresh = itertools.count()
+    params = task["params"]
+    env = {p["name"]: _tb_kind(p["type"]) for p in params}
+    ret = task["returns"][0]["name"]
+    env_r = {**env, ret: _tb_kind(task["returns"][0]["type"])}
+    cparams, _ = _tb_params(params)
+    blocks = [p["name"] for p in params if _tb_kind(p["type"]) in ("table", "seq")]
+    base = [f"requires \\base_addr({a}) != \\base_addr({b});" for i, a in enumerate(blocks) for b in blocks[i + 1:]
+            if not method]
+    base += [f"requires {p['name']}_n >= 0;" for p in params if _tb_kind(p["type"]) == "seq"]
+    out = [] if method else ["/*@ logic integer t_get{L}(int *f, integer p) = \\at(f[p], L); */\n"]
+    if not method and (_has_divmod(task) or _has_divmod(body)):
+        out.append(T_DIVMOD_ACSL)
+    wf = []
+
+    seen: dict = {}
+    for sf in [] if method else task.get("spec_funs", []):
+        name = sf["name"]
+        if sf["result"] not in ("int", "ref"):
+            _tb_no("a spec function whose result is not an int")
+        sx = _Tables({**seen, name: sf}, {p["name"]: _tb_kind(p["type"]) for p in sf["params"]})
+        _, logic = _tb_params(sf["params"])
+        fa = f"\\forall {', '.join(logic)}; " if logic else ""
+        lens = [f"{p['name']}_n >= 0" for p in sf["params"] if _tb_kind(p["type"]) == "seq"]
+        calls: list = []
+        _tb_recursive_calls(sf["body"], name, [], calls)
+        body_text = sx.term(sf["body"], "L")
+        if calls and "decreases" not in sf:
+            _tb_no("a spec function that calls itself with no measure")
+        for i, (path, args) in enumerate(calls, 1):
+            # before the definition and without calling it, as in spec_fun_acsl: its equation must not help
+            sub = {p["name"]: a for p, a in zip(sf["params"], args)}
+            values: dict = {}
+            here = _any_value(sf["decreases"], name, values, "t_any")
+            there = _any_value(_tb_subst(sf["decreases"], sub), name, values, "t_any")
+            conds = [_any_value(c, name, values, "t_any") for c in path]
+            ax = _Tables(sx.funs, {**sx.env, **{v: "int" for v in values.values()}})
+            binders = logic + [f"integer {v}" for v in values.values()]
+            every = f"\\forall {', '.join(binders)}; " if binders else ""
+            here, there = ax.term(here, "L"), ax.term(there, "L")
+            guard = " && ".join(ax.pred(c, "L") for c in conds) or "\\true"
+            out.append(f"/*@ lemma {name}_terminates_{i}{{L}}: {every}({guard}) ==> 0 <= {here} && {there} < {here}; */\n"
+                       .replace("{Here}", "{L}"))
+        out.append(f"/*@ logic integer {name}{{L}}({', '.join(logic)}) =\n      {body_text};\n*/\n"
+                   .replace("{Here}", "{L}"))
+        for x in (sf["body"], sf.get("decreases")):
+            ob = sx.owed(x, "Here") if x is not None else None
+            if ob:
+                wf.append(f"{fa}{' && '.join(lens) + ' ==> ' if lens else ''}({ob})")
+        seen[name] = sf
+
+    pre = _Tables(funs, env)
+    reqs = []
+    for e in task.get("requires", []):
+        ob = pre.owed(e, "Here")
+        if ob:
+            wf.append(f"({' && '.join(reqs)}) ==> ({ob})" if reqs else ob)
+        reqs.append(pre.pred(e, "Here"))
+    if "decreases" in task:
+        ob = pre.owed(task["decreases"], "Here")
+        if ob:
+            wf.append(f"({' && '.join(reqs)}) ==> ({ob})" if reqs else ob)
+    if wf:
+        out.append("/*@\n" + "".join(f"  {r}\n" for r in base) + "  assigns \\nothing;\n"
+                   + "".join(f"  ensures {w};\n" for w in wf) + "*/\n"
+                   + f"void t_wf{'_' + task['name'] if method else ''}({', '.join(cparams) or 'void'}) {{ }}\n")
+    out += [] if method else _tb_methods(task)
+
+    contract = base + [f"requires {r};" for r in reqs]
+    if method and _tb_has_call(body, task["name"]):
+        contract.append(f"decreases {pre.term(task['decreases'], 'Here')};")
+    mods = [m for m in task.get("modifies", []) if env.get(m) == "table"]
+    cells = lambda names: ", ".join(f"{{ {m}[t_k] | integer t_k; \\true }}" for m in names)
+    contract.append(f"assigns {cells(mods) or chr(92) + 'nothing'};")
+    post = _Tables(funs, env_r, result=ret)
+    before: list = []
+    for e in task["ensures"]:
+        ob = post.owed(e, "Old")
+        if ob:
+            contract.append(f"ensures ({' && '.join(before)}) ==> ({ob});" if before else f"ensures {ob};")
+        before.append(post.pred(e, "Old"))
+        contract.append(f"ensures {before[-1]};")
+
+    lines: list = []
+
+    def check(tx, e, pad, extra=None):
+        ob = _tb_all([tx.owed(e, "Pre"), extra])
+        if ob:
+            lines.append(f"{pad}/*@ assert {ob}; */")
+        # WP's quantifiers need the logic term beside the C text of a `div` or `mod` (see `code_ats`, "dm")
+        written = _Tables(tx.funs, tx.env)
+        written.ternary = True
+        for tag, *rest in code_ats(e, {n: "seq" if k == "table" else k for n, k in tx.env.items()}):
+            if tag == "dm":
+                node, guard = rest
+                said = f"({written.code(node)}) == ({tx.term(node, 'Pre')})"
+                if guard:
+                    said = f"({' && '.join(tx.pred(g, 'Pre') for g in guard)}) ==> ({said})"
+                lines.append(f"{pad}/*@ assert {said}; */")
+
+    def value(tx, e, pad):
+        """The C for the right side of a statement, its obligations asserted first. A method call, which WP judges by
+        the method's contract alone, puts its result into a fresh variable; its tables are the ones as they are now."""
+        if "call" not in e or e["call"]["fun"] not in methods:
+            check(tx, e, pad)
+            return tx.code(e)
+        callee, args = methods[e["call"]["fun"]], []
+        for p, a in zip(callee["params"], e["call"]["args"], strict=True):
+            kind = _tb_kind(p["type"])
+            if kind == "table":
+                args.append(tx.table(a))
+            elif kind == "seq":
+                args += [tx.seq(a), f"{tx.seq(a)}_n"]
+            else:
+                check(tx, a, pad)
+                args.append(tx.code(a))
+        temp = f"t_call{next(fresh)}"
+        lines.append(f"{pad}int {temp} = {callee['name']}_t({', '.join(args)});")
+        return temp
+
+    def stmts(ss, env_now, pad):
+        env_now = dict(env_now)
+        for s in ss:
+            tx = _Tables(funs, env_now)
+            if "var" in s:
+                d = s["var"]
+                if _tb_kind(d["type"]) not in ("int", "bool"):
+                    _tb_no("a local that is not an int, bool or ref")
+                text = value(tx, d["init"], pad)
+                lines.append(f"{pad}int {d['name']} = {text};")
+                env_now[d["name"]] = _tb_kind(d["type"])
+            elif "assign" in s:
+                v, e = s["assign"]
+                text = value(tx, e, pad)
+                lines.append(f"{pad}{v} = {text};")
+            elif "aset" in s:
+                f, p, v = s["aset"]
+                if env_now.get(f) != "table":
+                    _tb_no("an array write")
+                check(tx, p, pad)
+                check(tx, v, pad, f"{tx.term(p, 'Pre')} != 0")
+                lines.append(f"{pad}{f}[{tx.code(p)}] = {tx.code(v)};")
+            elif "return" in s:
+                _, e = s["return"]
+                check(tx, e, pad)
+                lines.append(f"{pad}return {tx.code(e)};")
+            elif "if" in s:
+                c = s["if"]
+                check(tx, c["cond"], pad)
+                lines.append(f"{pad}if ({tx.code(c['cond'])}) {{")
+                stmts(c["then"], env_now, pad + "  ")
+                lines.append(f"{pad}}} else {{")
+                stmts(c.get("else", []), env_now, pad + "  ")
+                lines.append(f"{pad}}}")
+            elif "while" in s:
+                w = s["while"]
+                ann, invs = [], []
+                for i in w.get("invariants", []):
+                    ob = tx.owed(i, "Pre")
+                    if ob:
+                        ann.append(f"loop invariant ({' && '.join(invs)}) ==> ({ob});" if invs
+                                   else f"loop invariant {ob};")
+                    invs.append(tx.pred(i, "Pre"))
+                    ann.append(f"loop invariant {invs[-1]};")
+                for x in (w["cond"], w.get("decreases")):
+                    ob = tx.owed(x, "Pre") if x is not None else None
+                    if ob:
+                        ann.append(f"loop invariant ({' && '.join(invs) or chr(92) + 'true'}) ==> ({ob});")
+                written = loop_tables(w["body"])
+                locs = sorted(n for n in loop_locals(w["body"]) if n in env_now)
+                ann.append(f"loop assigns {', '.join(locs + ([cells(written)] if written else [])) or chr(92) + 'nothing'};")
+                if "decreases" in w:
+                    ann.append(f"loop variant {tx.term(w['decreases'], 'Pre')};")
+                else:
+                    _tb_no("a loop with no measure")
+                lines.append(f"{pad}/*@\n" + "".join(f"{pad}  {a}\n" for a in ann) + f"{pad}*/")
+                lines.append(f"{pad}while ({tx.code(w['cond'])}) {{")
+                stmts(w["body"], env_now, pad + "  ")
+                lines.append(f"{pad}}}")
+            else:
+                _tb_no(f"the statement {sorted(s)[0]!r}")
+
+    def loop_tables(ss) -> list:
+        found: list = []
+        for s in ss:
+            if "aset" in s:
+                found.append(s["aset"][0])
+            for k in ("if", "while"):
+                if k in s:
+                    found += loop_tables(s[k].get("then", s[k].get("body", []))) + loop_tables(s[k].get("else", []))
+        return list(dict.fromkeys(found))
+
+    def loop_locals(ss) -> set:
+        found: set = set()
+        for s in ss:
+            if "assign" in s:
+                found.add(s["assign"][0])
+            if "if" in s:
+                found |= loop_locals(s["if"]["then"]) | loop_locals(s["if"].get("else", []))
+            if "while" in s:
+                found |= loop_locals(s["while"]["body"])
+        return found
+
+    stmts(body, env_r, "  ")
+    out.append("/*@\n" + "".join(f"  {c}\n" for c in contract) + "*/\n"
+               + f"int {task['name']}{'_t' if method else ''}({', '.join(cparams) or 'void'}) {{\n  int {ret};\n"
+               + "\n".join(lines) + ("" if tshape._ends(body) else f"\n  return {ret};") + "\n}\n")
+    return "\n".join(out)
+
+
+def _tb_subst(e, sub: dict):
+    if isinstance(e, list):
+        return [_tb_subst(x, sub) for x in e]
+    if not isinstance(e, dict):
+        return e
+    if set(e) == {"var"} and e["var"] in sub:
+        return sub[e["var"]]
+    return {k: _tb_subst(v, sub) for k, v in e.items()}
+
+
+def lower(task: dict, body: list, witness: dict | None = None,
+          _unit: dict | None = None) -> str:
+    # the task's datatype declarations, for the module-level helpers, for exactly this call
+    if _unit is not None:
+        return _lower(task, body, witness, _unit)
+    # the `\let` counter starts again for every task, so a task lowers to the
+    # same text whatever was lowered before it in this process
+    _OLD_N[0] = 0
+    prev, prev_flat, prev_ro = dict(_DTS), dict(_DT_FLAT), set(_RO_SEQ)
+    _register_tables(task)
     try:
         return _lower(task, body, witness, _unit)
     finally:
@@ -11612,14 +12464,21 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     import tshape
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import framac_lib
-    task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
-    task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
-    # SPEC.md "Heap (v1)": carried natively since PREDICT T50 (C pointers)
-    tshape.abstain_unless_carried(task, body, "framac", carried={"comp", "exit", "array", "float"},
-                                  lib=framac_lib.FRAMAC_LIB)   # PREDICT T11: the library in Frama-C
-    _comp_refusal(task, body)                              # PREDICT T19: maps assigned to a buffer, the rest by name
-    _dt_check(task, body)                                  # PREDICT T37: datatype parameters; the rest by name
-    _old_check([task.get("ensures", []), body])            # PREDICT T50: old(a) read element by element
+    task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
+    from return_flow import require_assigned_return
+    require_assigned_return(task, body, "framac")
+    task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
+    if _unit is None and tshape.uses_memory(task, body):
+        if tshape.has_heap(task):
+            _tb_no("an array parameter beside refs or tables")
+        return _lower_tables(task, body)                 # SPEC.md "Memory (v1)": no certificate is written
+    # SPEC.md "Heap (v1)": carried natively since 2026-10-07 (C pointers)
+    tshape.refuse_float_elements(task, body, "framac")     # SPEC.md "Floats (v1): binary32": no float in a sequence
+    tshape.abstain_unless_carried(task, body, "framac", carried={"comp", "exit", "array", "float", "float32"},
+                                  lib=framac_lib.FRAMAC_LIB)   # the library in Frama-C
+    _comp_refusal(task, body)                              # maps assigned to a buffer, the rest by name
+    _dt_check(task, body)                                  # datatype parameters; the rest by name
+    _old_check([task.get("ensures", []), body])            # old(a) read element by element
     if _uses_sets(task) or _uses_sets(body):
         # FINITE SETS (2026-09-27, SPEC.md "Finite sets (v1)"): C has no
         # set value. ACSL's logic sets (`\union`, `\inter`, `\subset`)
@@ -11675,6 +12534,8 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
     witness = t_names.remap_witness(witness, renames)
+    if renames:
+        _register_tables(task)   # the tables were loaded under the spelling before the rename
     name, ret = task["name"], task["returns"][0]["name"]
     rett = task["returns"][0]["type"]
     # FRAMAC-CAPACITY, 2026-09-15: fold a plain seq-typed local whose only
@@ -11774,6 +12635,21 @@ def _lower(task: dict, body: list, witness: dict | None = None,
             "labeled": any(p["type"] == "seq" for p in f["params"]),
             "is_task": False,
             "executable": False}
+    reserved = t_names._collect_names(task)
+    used_funs = _called_funs([{k: v for k, v in task.items() if k not in ("body", "spec_funs")}, body])
+    for f in reversed(task.get("spec_funs", [])):
+        if f["name"] in used_funs:
+            used_funs.update(_called_funs(f))
+    for f in task.get("spec_funs", []):
+        if f["name"] not in used_funs or f["result"] not in ("int", "bool", "seq"):
+            continue
+        ctx = Ctx({p["name"]: p["type"] for p in f["params"]}, funs, label="L")
+        if _spec_domain(f, ctx) is not None:
+            domain = "t_defined_" + f["name"]
+            while domain in reserved:
+                domain += "_"
+            reserved.add(domain)
+            funs[f["name"]]["domain"] = domain
     # Widened 2026-09-26 (framac track; see `_spec_fun_c`'s RECURSIVE
     # MIRRORS note): self-recursion is allowed when the spec_fun states a
     # `decreases` (the mirror carries it), and calls to other spec_funs are
@@ -11863,7 +12739,6 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # `_pair_flat` for the encoding and why it needs no struct. What is
     # decided HERE is the scope, and each refusal below is a question
     # this pass did not answer rather than a shape it thinks impossible:
-    #
     #   * a RETURN: the seq half would need a caller-provided buffer
     #     sized from a `requires`-time bound, i.e. CAPACITY mode reaching
     #     inside a pair. CAPACITY threads ONE length through `Ctx.seq_len`
@@ -11873,7 +12748,6 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     #   * two seq components: two buffers, needing their own
     #     `\separated` pair and a second flattened length; no measured
     #     task has even one, so the second is unwritten, not assumed.
-    #
     # A PARAMETER with exactly one seq component is what `fz_p_pair_seq`
     # is and what is built. Each refusal raises the SAME
     # NotImplementedError class every other named scope limit in this
@@ -11947,7 +12821,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
         k = p["type"]["pair"].index("seq")
         seqs.append(f"{p['name']}_{'fst' if k == 0 else 'snd'}")
     for pname, d in _DT_FLAT.items():
-        # PREDICT T43: a flattened datatype's seq fields join `seqs` the same way, under their flattened names
+        # a flattened datatype's seq fields join `seqs` the same way, under their flattened names
         for fd in _dt_fields(d, _DTS[d]["ctors"][0]["name"]):
             nm = f"{pname}_{fd['name']}"
             for suffix in ("", "_n"):
@@ -11961,7 +12835,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # every clause below byte-identical, for a body with no such call.
     scratch = (_method_scratch(task, body, funs, used)
                if task.get("methods") else [])
-    local_ws = _local_scratch(task, body, env, funs, used, {w for w, _ in scratch})   # PREDICT T31
+    local_ws = _local_scratch(task, body, env, funs, used, {w for w, _ in scratch})   # the landing
     scratch += local_ws
 
     # PAIRS (SPEC.md "Pairs", 2026-09-10): a pair-typed RETURN's struct
@@ -11993,7 +12867,7 @@ def _lower(task: dict, body: list, witness: dict | None = None,
 
     header = []
     if task.get("datatypes"):
-        header += _dt_decls(task)                         # PREDICT T37
+        header += _dt_decls(task)                         # the landing
     if pair_ty is not None:
         header.append(f"struct {struct_name} {{ int a; int b; }};")
     for pt in extra_pair_types:
@@ -12006,10 +12880,10 @@ def _lower(task: dict, body: list, witness: dict | None = None,
         header.append(T_WORDCOUNT_ACSL.rstrip("\n"))
     if _has_countfind(task) or _has_countfind(body):
         header.append(T_STRFIND_ACSL.rstrip("\n"))
-    import framac_lib       # SPEC.md "The library (v1)" in Frama-C (PREDICT T11)
+    import framac_lib       # SPEC.md "The library (v1)" in Frama-C 
     _lib = framac_lib.used(task) | framac_lib.used(body)
     if _lib:
-        header.append(framac_lib.prelude(_lib).rstrip("\n"))
+        header.append(_lemmas_first(framac_lib.prelude(_lib)).rstrip("\n"))
     if _has_seq_slice_sf(task):
         header.append(T_SEQ_OF_RANGE_ACSL.rstrip("\n"))
     if _has_seq_result_sf(task):
@@ -12084,7 +12958,6 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # writes; the real and twin lowerings of the same task can therefore
     # legitimately compute different (but here, on both committed tasks,
     # equal) length expressions.
-    #
     # CAPACITY mode, added 2026-09-09 (SPEC.md "Sequences: literals,
     # concatenation, slices", the append idiom `r := r + [x]`,
     # `filter_pos`'s own shape): when the exact length has no closed form
@@ -12186,10 +13059,10 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     clauses = []
     for p in task["params"]:
         if _dt_of(p["type"]) is not None and p["name"] not in _DT_FLAT:
-            # PREDICT T37: a t value is always built by one of its constructors (a flattened one has one, T43)
+            # a t value is always built by one of its constructors (a flattened one has one, T43)
             clauses.append(f"  requires dt_{_dt_of(p['type'])}_ok({p['name']});")
     for p in task["params"]:
-        if p["type"] == "float":
+        if float_ctype(p["type"]):
             clauses.append(f"  requires \\is_finite({p['name']});")   # SPEC.md "Floats (v1)": a t float is finite
     all_seqs = list(seqs)
     mods = set(task.get("modifies", []))                   # SPEC.md "Heap (v1)": the arrays the function writes
@@ -12248,12 +13121,12 @@ def _lower(task: dict, body: list, witness: dict | None = None,
             f"==> {m}_off[__t] <= {m}_off[__t + 1];")
         clauses.append(f"  requires \\valid_read({m}_data + "
                        f"(0 .. {m}_off[{m}_n] - 1));")
+    type_clauses = clauses.copy()
     if rett == "seq":
         # The return's own buffer: caller-provided, WRITABLE (`\valid`,
         # not `\valid_read`), and pinned to the length the body's own
         # writes will actually produce (`ret_len_expr`, rendered here in
         # PARAMS-only terms, exactly what ACSL's `requires` scope allows).
-        #
         # FILL DEFINEDNESS, fixed 2026-09-10 (see this file's own dated
         # note below `assigned_names`): this clause set used to also
         # state `requires {ret}_n >= 0;` unconditionally, BEFORE the
@@ -12428,14 +13301,14 @@ def _lower(task: dict, body: list, witness: dict | None = None,
             sname = _pair_struct_name(*p["type"]["pair"])
             cparams.append(f"struct {sname} {p['name']}")
         elif p["name"] in _DT_FLAT:
-            # PREDICT T43: flattened, each field its own C parameter
+            # flattened, each field its own C parameter
             for fd in _dt_fields(_DT_FLAT[p["name"]], _DTS[_DT_FLAT[p["name"]]]["ctors"][0]["name"]):
                 nm = f"{p['name']}_{fd['name']}"
                 cparams += [f"int *{nm}", f"int {nm}_n"] if fd["type"] == "seq" else [f"int {nm}"]
         elif _dt_of(p["type"]) is not None:
-            cparams.append(f"struct dt_{_dt_of(p['type'])} {p['name']}")   # PREDICT T37: by value
+            cparams.append(f"struct dt_{_dt_of(p['type'])} {p['name']}")   # by value
         else:
-            cparams.append(f"{'double' if p['type'] == 'float' else 'int'} {p['name']}")   # Floats (v1)
+            cparams.append(f"{float_ctype(p['type']) or 'int'} {p['name']}")   # Floats (v1); binary32: float
     if rett == "seq":
         cparams += [f"int *{ret}", f"int {ret}_n"]
     elif nested_return_rows is not None:
@@ -12499,14 +13372,12 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # `_always_returns(body)` says the body needs it least: every other
     # body (no `return` at all, or a `return` that leaves a path falling
     # through) still gets it, unchanged.
-    #
     # A seq return (2026-09-09) is `void` in EXACT mode: the "return
     # value" already lives in the caller-provided buffer, so no trailing
     # statement is ever needed, `return;` or otherwise -- a body that
     # falls off the end having already written every element it owes is
     # exactly correct, and a body with its own early `return;` (see
     # `stmts()`) needs nothing after it either.
-    #
     # CAPACITY mode (2026-09-09) is `int` instead: the buffer's actual
     # final logical length has nowhere else externally visible to live
     # (see the note above this function's Ctx construction), so it is
@@ -12538,19 +13409,20 @@ def _lower(task: dict, body: list, witness: dict | None = None,
     # CAPACITY use, nothing here grows it; the point is only to make the
     # TASK's own length invariant a real preservation obligation instead
     # of a `requires`-derivable one.
-    ret_decl = (f"  struct dt_{_dt_of(rett)} {ret};\n" if _dt_of(rett) is not None else   # PREDICT T40
+    ret_decl = (f"  struct dt_{_dt_of(rett)} {ret};\n" if _dt_of(rett) is not None else   # the landing
                f"  struct {struct_name} {ret};\n" if pair_ty is not None else
                f"  int {LEN} = {cexpr(ret_len_expr, env, funs, name)};\n"
                if tracked_exact else
                f"  int {LEN};\n" if capacity_mode else
                "" if nested_return_rows is not None else
-               ("" if rett == "seq" else f"  {'double' if rett == 'float' else 'int'} {ret};\n"))
-    cfun_ret_ty = (f"struct dt_{_dt_of(rett)}" if _dt_of(rett) is not None else   # PREDICT T40
+               ("" if rett == "seq" else f"  {float_ctype(rett) or 'int'} {ret};\n"))
+    cfun_ret_ty = (f"struct dt_{_dt_of(rett)}" if _dt_of(rett) is not None else   # the landing
                   f"struct {struct_name}" if pair_ty is not None else
                   "void" if rett == "seq" and not capacity_mode
                   else "void" if nested_return_rows is not None
-                  else "double" if rett == "float" else "int")
-    fn_text = ("/*@\n" + "\n".join(clauses) + "\n*/\n"
+                  else (float_ctype(rett) or "int"))
+    fn_text = (_entry_definedness(task, spec_ctx, cparams, type_clauses)
+               + "/*@\n" + "\n".join(clauses) + "\n*/\n"
                + f"{cfun_ret_ty} {name}_t({', '.join(cparams)}) {{\n"
                + ret_decl
                + "\n".join(body_lines) + "\n"
@@ -12568,21 +13440,9 @@ def _lower(task: dict, body: list, witness: dict | None = None,
                                       and _ensures_states_len(task))}
         return fn_text
     rc = t_names.rename_comment(renames)
-    if method_texts or lemma_texts:
-        return _place_mirrors(
-            "\n".join(header) + ("\n" if header else "")
-            + "".join(lemma_texts)
-            + "".join(method_texts)
-            + fn_text
-            + (cert or "")
-            + (f"\n// {rc}\n" if rc else ""), mirrors)
     return _place_mirrors(
         "\n".join(header) + ("\n" if header else "")
-        + "/*@\n" + "\n".join(clauses) + "\n*/\n"
-        + f"{cfun_ret_ty} {name}_t({', '.join(cparams)}) {{\n"
-        + ret_decl
-        + "\n".join(body_lines) + "\n"
-        + tail + "}\n"
+        + "".join(lemma_texts) + "".join(method_texts) + fn_text
         + (cert or "")
         + (f"\n// {rc}\n" if rc else ""), mirrors)
 

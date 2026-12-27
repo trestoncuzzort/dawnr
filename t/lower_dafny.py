@@ -1102,7 +1102,32 @@ TYPES = {"int": "int", "bool": "bool", "seq": "seq<int>",
          # SPEC.md "Finite sets" (2026-09-27): Dafny's own finite set of
          # ints; display `{..}`, `in`, `|s|`, `+` (union), `*` (intersection),
          # `-` (difference) are all native and total, exactly t's six.
-         "set": "set<int>"}
+         "set": "set<int>",
+         # SPEC.md "Memory (v1)": a table is a total map from addresses
+         "table": "int -> int"}
+
+# SPEC.md "Memory (v1)": a read and a write owe a non-null address as preconditions, so Dafny checks `p != 0` in
+# every position it checks a divisor: code, contracts, invariants, functions and lemmas.
+TABLE_PRELUDE = """function t_rd(f: int -> int, p: int): int
+  requires p != 0
+{
+  f(p)
+}
+
+function t_wr(f: int -> int, p: int, v: int): int -> int
+  requires p != 0
+{
+  (x: int) => if x == p then v else f(x)
+}
+"""
+
+# SPEC.md "Memory (v1)": the bounds of a slice of length-n sequence, owed where `unchanged` takes the slice apart
+RANGE_PRELUDE = """predicate t_rng(lo: int, hi: int, n: int)
+  requires 0 <= lo <= hi <= n
+{
+  true
+}
+"""
 
 
 # SPEC.md "The string library (v1)" (2026-09-11): the 17 members, each the
@@ -1382,6 +1407,17 @@ def expr(e: dict, self_name: str | None = None) -> str:
         return _comp_call(e, lambda x: expr(x, self_name))   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     if e.get("op") in _HOF_OPS:
         return _hof_call(e, lambda x: expr(x, self_name))    # SPEC.md "Higher-order calls (v1)" (2026-10-06)
+    if "frame" in e:
+        # SPEC.md "Memory (v1)": `unchanged`, over every address; the tables are applied without the read's
+        # precondition, since the statement is about every address
+        f = e["frame"]
+        a = f["addr"]
+        text = (f"(forall {a}: int :: {expr(f['guard'], self_name)} ==> "
+                f"{expr(f['cur'], self_name)}({a}) == {expr(f['orig'], self_name)}({a}))")
+        if "rng" in f:
+            # always true; its precondition owes the slice's bounds and, through len, the sequence itself
+            text = f"(t_rng({', '.join(expr(x, self_name) for x in f['rng'])}) && {text})"
+        return text
     if ("forall" in e or "exists" in e) and "in" in (e.get("forall") or e.get("exists")):
         # SPEC.md "Quantifiers over a collection" (2026-10-07): Dafny's own membership range (reference manual,
         # quantifier expressions: `forall x :: x in S ==> P(x)`), whose `x in S` Dafny takes as the trigger
@@ -1480,6 +1516,8 @@ def expr(e: dict, self_name: str | None = None) -> str:
     if op == "len" and _is_empty_seq_lit(e.get("args", [None])[0]):
         return "0"
     args = [expr(a, self_name) for a in e.get("args", [])]
+    if op in ("t_rd", "t_wr"):
+        return f"{op}({', '.join(args)})"
     if op == "neg":
         return f"(-{args[0]})"
     if op == "not":
@@ -1565,6 +1603,7 @@ def _dafny_rat(n: int, d: int) -> str:
 # set by lower() so `_arg_type` can read an operand's static type where the Dafny definition is monomorphic (min on
 # ints or on reals); `_LIB_USED` collects which definitions the file needs, emitted once each by `_lib_defs`.
 _HINTS: dict = {}
+_BINDERS: dict = {}
 _FUNS: dict = {}
 _LIB_USED: set = set()
 _LIB_INT = frozenset({"min", "max", "abs", "sum", "gcd", "pow", "isqrt", "rev", "sort",
@@ -1576,9 +1615,68 @@ def _arg_type(e):
     try:
         import check_wf
         t, errs = check_wf.expression_type(e, dict(_HINTS), functions=_FUNS)
+        if errs:
+            free = {n: _BINDERS[n] for n in _fv(e, frozenset()) if n not in _HINTS and n in _BINDERS}
+            t, errs = check_wf.expression_type(e, {**_HINTS, **free}, functions=_FUNS)
         return None if errs else t
     except Exception:                                       # noqa: BLE001
         return None
+
+
+def _binder_hints(task: dict, body: list, scope: dict) -> dict:
+    """The static type of each quantifier and comprehension binder, so a library call on a bound variable
+    (`abs(x)` for `x` in a seq<real>) picks the real definition. A range `[lo, hi)` binds an int; a `in S` or
+    `comp` over a seq binds the seq's element type. A binder whose type cannot be read stays absent, and the
+    caller then uses the int definition exactly as before."""
+    import check_wf
+    out = dict(scope)
+    funs = {f["name"]: f for f in task.get("spec_funs", [])}
+
+    seen = {}
+
+    def put(n, t):
+        if seen.setdefault(n, t) != t:
+            seen[n] = None
+        out[n] = t
+
+    def elem_of(domain):
+        try:
+            t, errs = check_wf.expression_type(domain, dict(out), functions=funs)
+        except Exception:                                   # noqa: BLE001
+            return None
+        return t.get("seq") if not errs and isinstance(t, dict) and "seq" in t else None
+
+    def walk(x):
+        if isinstance(x, dict):
+            for kind in ("forall", "exists"):
+                q = x.get(kind)
+                if isinstance(q, dict) and "var" in q:
+                    if "in" in q:
+                        t = elem_of(q["in"])
+                        if t is not None:
+                            put(q["var"], t)
+                    else:
+                        put(q["var"], "int")
+            c = x.get("comp")
+            if isinstance(c, dict) and "var" in c:
+                if "seq" in c:
+                    t = elem_of(c["seq"])
+                    if t is not None:
+                        put(c["var"], t)
+                else:
+                    put(c["var"], "int")
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(task.get("requires", []))
+    walk(task.get("ensures", []))
+    walk(task.get("spec_funs", []))
+    walk(body)
+    walk(task.get("decreases", []))
+    return {n: t for n, t in seen.items() if t is not None}
 
 
 def _lib_lower(op: str, args: list, e: dict) -> str | None:
@@ -1879,6 +1977,9 @@ def _comp_defs(self_name) -> list:
             need_ix = True
         hints = dict(_HINTS)
         hints[v] = elem_t
+        # the placeholders below stand for the element itself (a map's body and a filter's test read it through
+        # them), so a library call on the element takes the element's own type, e.g. abs of a real
+        _HINTS["t_ph_i"] = _HINTS["t_ph_di"] = elem_t
         try:
             body_t, errs = check_wf.expression_type(c["body"], hints, functions=_FUNS)
         except Exception:                                   # noqa: BLE001
@@ -1936,8 +2037,14 @@ def _comp_defs(self_name) -> list:
         if per_el:
             req.append(f"  requires forall t_di :: 0 <= t_di < t_n ==> "
                        f"{spell(subst(_lv._conj(per_el), {v: ph_di}), 't_ph_di', el_di)}")
+        had = _HINTS.get(v)
+        _HINTS[v] = elem_t
         p_txt = expr(c["cond"], self_name)
         e_txt = expr(c["body"], self_name)
+        if had is None:
+            del _HINTS[v]
+        else:
+            _HINTS[v] = had
         body_txt = (f"  if t_n <= 0 then [] else\n"
                     f"    var t_p := t_comp{k}({rec_args});\n"
                     f"    var {v} := {el_last};\n"
@@ -2383,6 +2490,8 @@ def body_expr(e: dict, ctx: _Ctx, pre: list[str], lazy: bool = False) -> str:
         if sc is not None:
             return sc
         args = [body_expr(a, ctx, pre, lazy) for a in e.get("args", [])]
+        if op in ("t_rd", "t_wr"):
+            return f"{op}({', '.join(args)})"
         if op == "len" and _is_empty_seq_lit(e.get("args", [None])[0]):
             return "0"
         if op == "neg":
@@ -4258,6 +4367,9 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    from return_flow import require_assigned_return
+    require_assigned_return(task, body, "dafny")
+    task, body, witness = tshape.desugar_tables(task, body, witness)   # SPEC.md "Memory (v1)"
     tshape.abstain_on_floats(task, body, "dafny")        # SPEC.md "Floats (v1)" (PREDICT T48): Dafny has no IEEE type
     # NAMES (2026-09-11, ROADMAP 13.2): sanitize away any identifier that
     # collides with a Dafny reserved word, before anything below ever sees
@@ -4289,6 +4401,8 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     _HINTS.update(tshape._scope_of(task, body))
     _FUNS.clear()
     _FUNS.update({f["name"]: f for f in task.get("spec_funs", [])})
+    _BINDERS.clear()
+    _BINDERS.update(_binder_hints(task, body, dict(_HINTS)))
     _LIB_USED.clear()
     _comp_register(task, body)   # SPEC.md "Comprehensions (v1)" (2026-10-06)
     _hof_register(task, body)    # SPEC.md "Higher-order calls (v1)" (2026-10-06)
@@ -4307,6 +4421,10 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     if _uses_strlib(task) or _uses_strlib(body):
         lines = [STRLIB_PRELUDE.strip("\n"), ""]
 
+    if tshape.uses_ops(body, task, {"t_rd", "t_wr"}):
+        lines += [TABLE_PRELUDE]
+    if tshape.has_ranged_frame(task, body):
+        lines += [RANGE_PRELUDE]
     for d in task.get("datatypes", []):
         # SPEC.md "Datatypes (v1)" (2026-09-27): t's datatype IS Dafny's
         # own `datatype` declaration (reference manual 5.14), one
@@ -4385,7 +4503,10 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
     lines.append("{")
     lines.append(stmts(hz(body), "  ", ctx))
     lines.append("}")
-    lines[lib_slot:lib_slot] = _lib_defs() + _comp_defs(self_name) + _hof_defs(self_name)
+    # The comprehension and higher-order helpers are lowered first: lowering them can record a library
+    # definition (a comprehension's `abs(x)` records t_abs), and _lib_defs must read the set after that.
+    helper_defs = _comp_defs(self_name) + _hof_defs(self_name)
+    lines[lib_slot:lib_slot] = _lib_defs() + helper_defs
     src = "\n".join(lines) + "\n"
     if witness is not None:
         cert = _certificate(task, body, witness)

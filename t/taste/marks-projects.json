@@ -1,0 +1,146 @@
+[
+ {
+  "repo": "OpenSC/OpenSC",
+  "revision": "abe198e92f5cf1a19a019924a5628fa10c150fcb",
+  "branch": "master",
+  "size_kb": 25869
+ },
+ {
+  "repo": "acassen/keepalived",
+  "revision": "534832b3c6ae97b840c7039e0546de2aa6311b83",
+  "branch": "master",
+  "size_kb": 27025
+ },
+ {
+  "repo": "c-ares/c-ares",
+  "revision": "4c4c89afa6ac65a803ff96204863d8050c0e3bf9",
+  "branch": "main",
+  "size_kb": 11178
+ },
+ {
+  "repo": "containers/conmon",
+  "revision": "91719a2db321dd7cc59428381ccc78c140e14115",
+  "branch": "main",
+  "size_kb": 1413
+ },
+ {
+  "repo": "curl/curl",
+  "revision": "3b528bff05d4cfe1bcc247b9bd5ca8f9ee16c1e9",
+  "branch": "master",
+  "size_kb": 155157
+ },
+ {
+  "repo": "cyrusimap/cyrus-sasl",
+  "revision": "025bff99c6b154f662a926bf4d7831df5f1437f4",
+  "branch": "master",
+  "size_kb": 14852
+ },
+ {
+  "repo": "fwupd/fwupd",
+  "revision": "18d8361014447152093f2a18161c23850959acd2",
+  "branch": "main",
+  "size_kb": 91542
+ },
+ {
+  "repo": "kamailio/kamailio",
+  "revision": "4132d10442575de275686eecedb4999ccf1ab07b",
+  "branch": "master",
+  "size_kb": 133888
+ },
+ {
+  "repo": "kdave/btrfs-progs",
+  "revision": "e841145286cff31b72ecb494a7a4df671985d42b",
+  "branch": "devel",
+  "size_kb": 24004
+ },
+ {
+  "repo": "kmod-project/kmod",
+  "revision": "dfdaf669bf2c432527911341db17dac68c9c2dca",
+  "branch": "master",
+  "size_kb": 6874
+ },
+ {
+  "repo": "libfuse/libfuse",
+  "revision": "12de0f60f9ab7eb2a9f8d84e1d1effcb52da954b",
+  "branch": "master",
+  "size_kb": 5735
+ },
+ {
+  "repo": "linux-audit/audit-userspace",
+  "revision": "8c3e18de208b27b40b8712379bc2868ff091a4d9",
+  "branch": "master",
+  "size_kb": 7253
+ },
+ {
+  "repo": "linux-nvme/nvme-cli",
+  "revision": "29014d18e201f1aa86f011a81c3badb58f0a56a4",
+  "branch": "master",
+  "size_kb": 45130
+ },
+ {
+  "repo": "lldpd/lldpd",
+  "revision": "a79b28d93fbd5243d74ba3818301fb93feec4ec1",
+  "branch": "master",
+  "size_kb": 8426
+ },
+ {
+  "repo": "meta/zstd",
+  "revision": "5a241e6255d909e5bb914839a075976ed8ac224c",
+  "branch": "dev",
+  "size_kb": 42027
+ },
+ {
+  "repo": "mruby/mruby",
+  "revision": "ff10a47ed746050b7802200d54fef18060f6e381",
+  "branch": "master",
+  "size_kb": 41486
+ },
+ {
+  "repo": "nanopb/nanopb",
+  "revision": "39753f354ab309d784846fe10cdddd90c824c552",
+  "branch": "master",
+  "size_kb": 5289
+ },
+ {
+  "repo": "net-snmp/net-snmp",
+  "revision": "57b707819f8c42fe1902374407ca802c59e7ccf3",
+  "branch": "master",
+  "size_kb": 82799
+ },
+ {
+  "repo": "open62541/open62541",
+  "revision": "7a81b6ab8777597ca996a6988813c2599ae4111b",
+  "branch": "master",
+  "size_kb": 62343
+ },
+ {
+  "repo": "ostreedev/ostree",
+  "revision": "d3f0ffb54df811103ade5b67608c2a19394e1cde",
+  "branch": "main",
+  "size_kb": 25198
+ },
+ {
+  "repo": "p11-glue/p11-kit",
+  "revision": "32db117e9fa3688916c176ca9f02fcc7c9b886de",
+  "branch": "master",
+  "size_kb": 3447
+ },
+ {
+  "repo": "picolibc/picolibc",
+  "revision": "1fee99694a8879fd05db32f704a23c6f53fde2ea",
+  "branch": "main",
+  "size_kb": 170096
+ },
+ {
+  "repo": "storaged-project/libblockdev",
+  "revision": "b8672ea13aa5304313cc620e0644ac9f5afc527e",
+  "branch": "master",
+  "size_kb": 7730
+ },
+ {
+  "repo": "sysstat/sysstat",
+  "revision": "0d73599e4bb283fc8a1638a6a0a350db0ddc61bc",
+  "branch": "master",
+  "size_kb": 12422
+ }
+]

@@ -14,6 +14,11 @@ import subprocess
 import tempfile
 import unittest
 
+import sys
+from pathlib import Path as _P
+# `tup` is a package of the repository root; make it importable when this module is run from tup/ (the CI check
+# `python3 -m unittest discover -s tests`) as well as from the repository root.
+sys.path.insert(0, str(_P(__file__).resolve().parents[2]))
 from tup.boot.inputs import Refusal
 from tup.boot import ventoy
 

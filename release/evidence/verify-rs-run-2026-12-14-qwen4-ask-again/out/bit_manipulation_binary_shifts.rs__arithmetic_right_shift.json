@@ -1,0 +1,254 @@
+{
+ "fn": "arithmetic_right_shift",
+ "tests": [
+  "assert arithmetic_right_shift(2, 2) == '0b000'",
+  "assert arithmetic_right_shift(0, 0) == '0b00'",
+  "assert arithmetic_right_shift(1, 1) == '0b00'",
+  "assert arithmetic_right_shift(5, 5) == '0b0000'",
+  "assert arithmetic_right_shift(10, 10) == '0b00000'",
+  "assert arithmetic_right_shift(3, 3) == '0b000'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('<' does not start an expression [Expr])",
+  "answer 2: does not parse (expected ')', found 'val' [Expr])",
+  "answer 3: does not parse (expected ')', found 'else' [Expr])",
+  "answer 4: does not parse (expected '=', found ',' [SpecFun])",
+  "answer 5: fails a test (`assert arithmetic_right_shift(0, 0) == '0b00'`: it returns [48, 98, 48])",
+  "specification 1: it does not parse ('if' does not start an expression [Expr])",
+  "specification 2: `len(r) == len([48, 98]) + len(num_to_bin(number)) + shift_amount; r[0] == 48 and r[1] == 98; forall k in [2, len(r)) . r[k] == 48 or r[k] == 49; r[2..2 + shift_amount] == seq(shift_amount, sign_bit(number)); r[2 + shift_amount..len(r)] == num_to_bin(number)[0..len(num_to_bin(number)) - shift_amount]` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`",
+  "specification 3: `len(r) == len(binrep(number)) + 1; r[0..2] == [48, 98]; r[2..len(r)] == signext(number, shift_amount)` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`",
+  "answer 1, asked again: fails a test (`assert arithmetic_right_shift(2, 2) == '0b000'`: it returns [48, 98, 0, 1])",
+  "answer 2, asked again: does not parse (unexpected character '^' [Id])",
+  "answer 2, asked again 2 times: does not parse ('var' does not start an expression [Expr])",
+  "answer 3, asked again: does not parse (expected 'id', found 't' [Stmt])",
+  "answer 3, asked again 2 times: fails a test (`assert arithmetic_right_shift(2, 2) == '0b000'`: it returns [48, 98, 48, 48])",
+  "answer 4, asked again: fails a test (`assert arithmetic_right_shift(2, 2) == '0b000'`: it returns [48, 98, 48, 48, 48, 48])",
+  "specification 1, asked again: it does not parse ('if' does not start an expression [Expr])",
+  "specification 1, asked again 2 times: `r.startswith([48, 98]); len(r) == 2 + num_bits(number) + shift_amount; forall i in [2, len(r)) . r[i] == 48 or r[i] == 49; number >= 0 ==> (forall i in [2, 2 + shift_amount) . r[i] == 48); number < 0 ==> (forall i in [2, 2 + shift_amount) . r[i] == 49); number >= 0 ==> (forall i in [2 + shift_amount, len(r)) . r[i] == bit_at(number, num_bits(number) - 1 - (i - 2 - shift_amount), i - 2 - shift_amount < num_bits(number))); number < 0 ==> (forall i in [2 + shift_amount, len(r)) . r[i] == bit_at(ar_shift(number, i - 2 - shift_amount), 0, i - 2 - shift_amount < num_bits(number)))` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'val' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'else' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '=', found ',' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert arithmetic_right_shift(0, 0) == '0b00'`: it returns [48, 98, 48])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len([48, 98]) + len(num_to_bin(number)) + shift_amount; r[0] == 48 and r[1] == 98; forall k in [2, len(r)) . r[k] == 48 or r[k] == 49; r[2..2 + shift_amount] == seq(shift_amount, sign_bit(number)); r[2 + shift_amount..len(r)] == num_to_bin(number)[0..len(num_to_bin(number)) - shift_amount]` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`",
+   "at": "arithmetic_right_shift(2, 2) == '0b000'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9791666666666666,
+    "tests": 6,
+    "mutants": 48
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(binrep(number)) + 1; r[0..2] == [48, 98]; r[2..len(r)] == signext(number, shift_amount)` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`",
+   "at": "arithmetic_right_shift(2, 2) == '0b000'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 48
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert arithmetic_right_shift(2, 2) == '0b000'`: it returns [48, 98, 0, 1])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert arithmetic_right_shift(2, 2) == '0b000'`: it returns [48, 98, 48, 48])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert arithmetic_right_shift(2, 2) == '0b000'`: it returns [48, 98, 48, 48, 48, 48])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "examples",
+   "reason": "`r.startswith([48, 98]); len(r) == 2 + num_bits(number) + shift_amount; forall i in [2, len(r)) . r[i] == 48 or r[i] == 49; number >= 0 ==> (forall i in [2, 2 + shift_amount) . r[i] == 48); number < 0 ==> (forall i in [2, 2 + shift_amount) . r[i] == 49); number >= 0 ==> (forall i in [2 + shift_amount, len(r)) . r[i] == bit_at(number, num_bits(number) - 1 - (i - 2 - shift_amount), i - 2 - shift_amount < num_bits(number))); number < 0 ==> (forall i in [2 + shift_amount, len(r)) . r[i] == bit_at(ar_shift(number, i - 2 - shift_amount), 0, i - 2 - shift_amount < num_bits(number)))` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`",
+   "at": "arithmetic_right_shift(2, 2) == '0b000'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9791666666666666,
+    "tests": 6,
+    "mutants": 48
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9791666666666666,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires shift_amount >= 0\n  ensures len(r) == len([48, 98]) + len(num_to_bin(number)) + shift_amount\n  ensures r[0] == 48 and r[1] == 98\n  ensures forall k in [2, len(r)) . r[k] == 48 or r[k] == 49\n  ensures r[2..2 + shift_amount] == seq(shift_amount, sign_bit(number))\n  ensures r[2 + shift_amount..len(r)] == num_to_bin(number)[0..len(num_to_bin(number)) - shift_amount]\nspec fun sign_bit(n: int): int\n= if n >= 0 then 48 else 49\nspec fun num_to_bin(n: int): seq\n  decreases n\n= if n == 0 then [48] else if n > 0 then num_to_bin_pos(n) else num_to_bin_neg(n)\nspec fun num_to_bin_pos(n: int): seq\n  decreases n\n= if n < 10 then [n + 48] else num_to_bin_pos(n / 10) + [n % 10 + 48]\nspec fun num_to_bin_neg(n: int): seq\n  decreases n\n= if n > -10 then [-n + 48] else num_to_bin_neg(n / 10) + [-n % 10 + 48]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires shift_amount >= 0\n  requires number >= -2147483648 and number <= 2147483647\n  requires shift_amount <= 20\n  ensures len(r) == len(binrep(number)) + 1\n  ensures r[0..2] == [48, 98]\n  ensures r[2..len(r)] == signext(number, shift_amount)\nspec fun absval(n: int): int\n  decreases n\n= if n >= 0 then n else -n\nspec fun binlen(n: int): int\n  decreases n\n= if n <= 0 then 1 else if n < 2 then 1 else if n < 4 then 2 else if n < 8 then 3 else if n < 16 then 4 else if n < 32 then 5 else if n < 64 then 6 else if n < 128 then 7 else if n < 256 then 8 else if n < 512 then 9 else if n < 1024 then 10 else if n < 2048 then 11 else if n < 4096 then 12 else if n < 8192 then 13 else if n < 16384 then 14 else if n < 32768 then 15 else if n < 65536 then 16 else if n < 131072 then 17 else if n < 262144 then 18 else if n < 524288 then 19 else if n < 1048576 then 20 else if n < 2097152 then 21 else if n < 4194304 then 22 else if n < 8388608 then 23 else if n < 16777216 then 24 else if n < 33554432 then 25 else if n < 67108864 then 26 else if n < 134217728 then 27 else if n < 268435456 then 28 else if n < 536870912 then 29 else if n < 1073741824 then 30 else 31\nspec fun binrep(n: int): seq\n  decreases n\n= if n == 0 then [48] else if n > 0 then binpos(n) else [49] + binrep(n + seq(1, 256))\nspec fun binpos(n: int): seq\n  decreases n\n= if n <= 0 then [] else if n < binlen(n - 1) then [48] + binpos(n - binlen(n - 1)) else [49] + binpos(n - binlen(n - 1))\nspec fun signext(number: int, s: int): seq\n  decreases s\n= if s >= binlen(number) then seq(binlen(number), if number >= 0 then 48 else 49) else if number >= 0 then seq(s, 48) + binpos(number) else seq(s, 49) + binrep(number + seq(1, 256))[0..binlen(number) - s]\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.9791666666666666,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires shift_amount >= 0\n  ensures r.startswith([48, 98])\n  ensures len(r) == 2 + num_bits(number) + shift_amount\n  ensures forall i in [2, len(r)) . r[i] == 48 or r[i] == 49\n  ensures number >= 0 ==> (forall i in [2, 2 + shift_amount) . r[i] == 48)\n  ensures number < 0 ==> (forall i in [2, 2 + shift_amount) . r[i] == 49)\n  ensures number >= 0 ==> (forall i in [2 + shift_amount, len(r)) . r[i] == bit_at(number, num_bits(number) - 1 - (i - 2 - shift_amount), i - 2 - shift_amount < num_bits(number)))\n  ensures number < 0 ==> (forall i in [2 + shift_amount, len(r)) . r[i] == bit_at(ar_shift(number, i - 2 - shift_amount), 0, i - 2 - shift_amount < num_bits(number)))\nspec fun num_bits(n: int): int\n  decreases n\n= if n <= 0 then 1 else if n <= 1 then 1 else if n <= 3 then 2 else if n <= 7 then 3 else if n <= 15 then 4 else if n <= 31 then 5 else if n <= 63 then 6 else if n <= 127 then 7 else if n <= 255 then 8 else if n <= 511 then 9 else if n <= 1023 then 10 else if n <= 2047 then 11 else if n <= 4095 then 12 else if n <= 8191 then 13 else if n <= 16383 then 14 else if n <= 32767 then 15 else if n <= 65535 then 16 else if n <= 131071 then 17 else if n <= 262143 then 18 else if n <= 524287 then 19 else if n <= 1048575 then 20 else if n <= 2097151 then 21 else if n <= 4194303 then 22 else if n <= 8388607 then 23 else if n <= 16777215 then 24 else if n <= 33554431 then 25 else if n <= 67108863 then 26 else if n <= 134217727 then 27 else if n <= 268435455 then 28 else if n <= 536870911 then 29 else if n <= 1073741823 then 30 else if n <= 2147483647 then 31 else 32\nspec fun ar_shift(n: int, k: int): int\n  decreases n\n= if n >= 0 then n / (2 * pow2(k)) else -((-n + pow2(k) - 1) / pow2(k))\nspec fun pow2(k: int): int\n  decreases k\n= if k <= 0 then 1 else 2 * pow2(k - 1)\nspec fun bit_at(n: int, k: int, valid: bool): seq\n= if not valid then 48 else if n / pow2(k) % 2 == 0 then 48 else 49\n{\n}\n",
+   "again": 2
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`arithmetic_right_shift(2, 2) == '0b000'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 8,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

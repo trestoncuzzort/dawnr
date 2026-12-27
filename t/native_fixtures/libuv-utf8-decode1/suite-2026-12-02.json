@@ -1,0 +1,41 @@
+{
+  "case": "libuv-utf8-decode1",
+  "format": "dawnr-native-case-v1-suite",
+  "ok": true,
+  "rows": [
+    {
+      "confirmed_witnesses": 1,
+      "expected": "counterexample",
+      "ok": true,
+      "properties": 282,
+      "reason": "a checked property has a concrete failing trace",
+      "unit_sha256": "cf1323959f8442a1423ca7d1b31718f03b4c5a75e582173be6f456c180f8d4f3",
+      "unwind": 4,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "ok": true,
+      "properties": 282,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "unit_sha256": "24d64d091cb801c350173b29f337d8fed537fa27b485ac6d7b4c2bd0f96feaaa",
+      "unwind": 4,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "ok": true,
+      "properties": 282,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "unit_sha256": "52f7a3912ccbe5c24e2dba9bc81e09beb4e1e55f8120eb72598bb08d7903dfc4",
+      "unwind": 4,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    }
+  ],
+  "solver": "cadical"
+}

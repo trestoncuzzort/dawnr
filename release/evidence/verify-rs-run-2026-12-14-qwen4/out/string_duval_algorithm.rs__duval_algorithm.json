@@ -1,0 +1,81 @@
+{
+ "fn": "duval_algorithm",
+ "tests": [
+  "assert duval_algorithm('ab') == ['ab']",
+  "assert duval_algorithm('') == []",
+  "assert duval_algorithm('na\u00efve') == ['n', 'a\u00efve']",
+  "assert duval_algorithm('a') == ['a']",
+  "assert duval_algorithm('hello') == ['h', 'ello']",
+  "assert duval_algorithm('Hello World') == ['Hello', ' World']"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert duval_algorithm('ab') == ['ab']`: it returns [[97], [98]])",
+  "answer 2: fails a test (`assert duval_algorithm('ab') == ['ab']`: it returns [[97, 98], [98]])",
+  "answer 3: fails a test (`assert duval_algorithm('na\u00efve') == ['n', 'a\u00efve']`: it returns [[110, 97], [239, 118], [101]])",
+  "answer 4: fails a test (`assert duval_algorithm('ab') == ['ab']`: undefined)",
+  "answer 5: not well formed (< compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))",
+  "specification 1: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse ('forall' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('ab') == ['ab']`: it returns [[97], [98]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('ab') == ['ab']`: it returns [[97, 98], [98]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('na\u00efve') == ['n', 'a\u00efve']`: it returns [[110, 97], [239, 118], [101]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert duval_algorithm('ab') == ['ab']`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (< compares two ints, two reals or two floats (SPEC.md gate 1; Exact rationals; Floats))"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

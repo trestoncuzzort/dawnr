@@ -41,6 +41,7 @@ import fuzz_lower                                               # noqa: E402
 import harness                                                  # noqa: E402
 import loop_dataset                                             # noqa: E402
 import py_sandbox                                               # noqa: E402
+import read_reply                                               # noqa: E402
 import spec_experiment as se                                    # noqa: E402
 import spec_first_rows                                          # noqa: E402
 import spec_given                                               # noqa: E402
@@ -172,11 +173,11 @@ def written_specifications(decode, python: dict, P: dict, samples: int, batch: i
             for t, (text, _stopped, _ntok) in zip(chunk, answers):
                 if replies is not None:
                     replies.setdefault(t, []).append((f"written/{attempt}", text))
-                block = se.find_block(text)
+                block = read_reply.block(text)
                 if block is None:
                     continue
                 try:
-                    out[t].append((f"written/{attempt}", surface.parse(block)))
+                    out[t].append((f"written/{attempt}", read_reply.parse(block)))
                 except Exception:                               # noqa: BLE001
                     continue
     return out
@@ -217,11 +218,11 @@ def best_candidate(written: list[tuple[str, dict]], scored: list[dict], replies:
     label, text = replies[-1]
     if label in tasks:
         return label, text, spec_quality.witnesses(specification_of(tasks[label]), entry)
-    block = se.find_block(text)
+    block = read_reply.block(text)
     if block is None:
         return label, text, ["the reply has no fenced t task"]
     try:
-        surface.parse(block)
+        read_reply.parse(block)
     except Exception as e:                                      # noqa: BLE001
         return label, text, [f"the task does not parse: {e}"[:200]]
     return label, text, ["the task could not be scored"]
@@ -257,11 +258,11 @@ def repaired_specifications(decode, ids: list[str], python: dict, P: dict, writt
                 stats[t]["repair asks"] += 1
                 stats[t]["repair witnesses"] = shown[t]
                 replies.setdefault(t, []).append((label, text))
-                block = se.find_block(text)
+                block = read_reply.block(text)
                 if block is None:
                     continue
                 try:
-                    task = surface.parse(block)
+                    task = read_reply.parse(block)
                 except Exception:                               # noqa: BLE001
                     continue
                 written.setdefault(t, []).append((label, task))
@@ -340,12 +341,12 @@ def proof_witnesses(reply: str, spec: dict, entry: dict, why: str) -> list[str]:
     kind = why.split(":")[0]
     if kind == "no task block":
         return ["the reply has no fenced t task"]
-    block = se.find_block(reply) or ""
+    block = read_reply.block(reply) or ""
     if kind == "specification changed":
         detail = why.split(": ", 1)[1] if ": " in why else why
         return [f"the specification was changed: {detail}; keep the given requires and ensures exactly"]
     try:
-        task = surface.parse(block)
+        task = spec_given.without_idle_measure(read_reply.parse(block))
     except Exception as e:                                      # noqa: BLE001
         return [f"the task does not parse: {e}"[:240]]
     if kind == "not well formed":
@@ -359,7 +360,7 @@ def proof_witnesses(reply: str, spec: dict, entry: dict, why: str) -> list[str]:
     if kind == "fails a test":
         out = []
         for point in entry["points"]:
-            r = se.run_point(task, point)
+            r = se.run_point(task, point, memo=True)
             if r.get("verdict") == "pass":
                 continue
             call, _like = spec_quality.call_text(entry, point)
@@ -440,11 +441,11 @@ def question(spec: dict) -> list[dict]:
 
 def accept(reply: str, spec: dict, entry: dict) -> tuple[str | None, str]:
     """(the answer's printed task, "taken") or (None, the first gate that refused it)."""
-    block = se.find_block(reply)
+    block = read_reply.block(reply)
     if block is None:
         return None, "no task block"
     try:
-        task = surface.parse(block)
+        task = spec_given.without_idle_measure(read_reply.parse(block))
     except Exception:                                           # noqa: BLE001
         return None, "does not parse"
     why = spec_given.kept(spec, task)
@@ -458,7 +459,7 @@ def accept(reply: str, spec: dict, entry: dict) -> tuple[str | None, str]:
         errs = [f"{type(e).__name__}: {e}"]
     if errs:
         return None, "not well formed"
-    if not all(se.run_point(task, p)["verdict"] == "pass" for p in entry["points"]):
+    if not all(se.run_point(task, p, memo=True)["verdict"] == "pass" for p in entry["points"]):
         return None, "fails a test"
     return surface.print_task(task), "taken"
 

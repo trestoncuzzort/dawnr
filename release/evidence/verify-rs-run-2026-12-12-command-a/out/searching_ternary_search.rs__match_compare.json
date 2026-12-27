@@ -1,0 +1,82 @@
+{
+ "fn": "match_compare",
+ "tests": [
+  "assert match_compare(2, [1, 2, 3], 2, 2, True) == (False, 3, 2)",
+  "assert match_compare(3, [10, -3, 7, 7, 0], 3, 3, True) == (False, 4, 3)",
+  "assert match_compare(7, [1, 2, 3], 0, 3, True) == (False, 3, 3)",
+  "assert match_compare(0, [1, 2, 3], 1, 1, True) == (False, 2, 1)"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ',' [Task])",
+  "answer 2: does not parse (expected ')', found ',' [Task])",
+  "answer 3: does not parse (expected ')', found ',' [Task])",
+  "answer 4: does not parse (expected ')', found ',' [Task])",
+  "answer 5: does not parse (expected ')', found ',' [Task])",
+  "specification 1: it does not parse (expected ')', found ',' [Task])",
+  "specification 2: it does not parse (expected ')', found ',' [Task])",
+  "specification 3: it does not parse (expected ')', found ',' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`",
+  "the answer is the returned value with the changed arguments `left` and `right`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

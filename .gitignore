@@ -202,3 +202,6 @@ email_founders.py
 t/mac-workstation.conf
 # t/py_sandbox.py: which Linux sandbox this machine uses (bwrap or landlock); machine-local
 t/sandbox.conf
+
+# The grammar helper for Rust is built in place (t/rust_syntax.py --build).
+t/rust_syntax_helper/target/

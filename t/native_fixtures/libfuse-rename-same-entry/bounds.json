@@ -1,0 +1,12 @@
+{
+  "unwind": 2,
+  "loops": 3,
+  "unwindset": {
+    "case_on_the_way_up.0": 3,
+    "harness.0": 5,
+    "harness.1": 5,
+    "lookup_node.0": 4,
+    "try_get_path.0": 3,
+    "unlock_path.0": 3
+  }
+}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import glob
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -104,9 +105,11 @@ OPERATORS = ("|", "&&", "||", ";")
 # the redirections that only throw output away or join the two streams: part of a plain command, and kept
 QUIET = re.compile(r"(?:2>\s*/dev/null|2>&1|&>\s*/dev/null|>\s*/dev/null)(?=\s|$|[|&;])")
 NUMBER = re.compile(r"^[+-]?\d+$")
-READABLE = re.compile(r"^(/sys/|/proc/(?!\d|self\b|thread-self\b)|/usr/lib/os-release$|/etc/(os-release|lsb-release|hostname|"
-                      r"timezone|issue|machine-info|debian_version|fedora-release|redhat-release|arch-release|shells|hosts|"
-                      r"resolv\.conf|fstab|locale\.conf|vconsole\.conf)$)")
+READABLE = re.compile(r"^(/sys/.+|/proc/(cpuinfo|meminfo|version|version_signature|loadavg|uptime|stat|vmstat|mounts|filesystems|"
+                      r"partitions|diskstats|swaps|devices|modules|interrupts|softirqs|cmdline|crypto|buddyinfo|zoneinfo|locks|"
+                      r"misc|cgroups|mdstat|(sys|net|driver|asound|acpi|pressure)/.+)|/usr/lib/os-release|"
+                      r"/etc/(os-release|lsb-release|hostname|timezone|issue|machine-info|debian_version|fedora-release|"
+                      r"redhat-release|arch-release|shells|hosts|resolv\.conf|fstab|locale\.conf|vconsole\.conf))$")
 
 
 def _words(command: str) -> list | None:
@@ -158,37 +161,71 @@ def _words(command: str) -> list | None:
 
 
 def _readable(path: str) -> bool:
-    return bool(READABLE.match(path)) and ".." not in path
+    """A file of the machine's state, by its plain path: `/proc/./self/root/...` is every file there is."""
+    return bool(READABLE.match(path)) and posixpath.normpath(path) == path
 
 
-def _no(*bad, letters: str = ""):
-    """Any arguments but these; an option is matched up to its `=`, and a cluster of short ones by its letters."""
+# Every rule below names what is allowed. The first table named what was not, and a program has more ways to be told
+# something than a list of bad words holds: GNU getopt takes any unique beginning of a long option (`date --fil=F`
+# reads F), iproute2 any beginning of a verb (`ip a a`), an option this did not know to take a value hid the verb
+# behind it (`systemctl --reboot-argument status stop X`), and `make version` is a target in somebody's Makefile. So
+# an option is allowed by its whole name, with its value counted as the program counts it, and any other is refused.
+# The class is CWE-88, argument injection; GTFOBins lists the programs on it that open files or run others.
+
+
+def _opts(short: str = "", long: str = "", words=None):
+    """Arguments read as the program reads them. `short` is getopt's own notation (`ho:` is -h, and -o with a value;
+    `#` is a number, -5). `long` holds whole names: `user`, `output=` takes a value, `color?` may be given one after
+    `=`. What is left over, the operands, is judged by `words`; with none, there may be no operand."""
+    flags, valued = re.sub(r"[^:#]:|#", "", short), set(re.findall(r"([^:#]):", short))
+    names = {n.rstrip("=?"): n[-1] if n[-1] in "=?" else "" for n in long.split()}
+
     def rule(args):
-        return not any(a in bad or a.split("=", 1)[0] in bad or
-                       (letters and re.match(r"^-[A-Za-z0-9]", a) and any(ch in a for ch in letters)) for a in args)
+        rest, i = [], 0
+        while i < len(args):
+            a, i = args[i], i + 1
+            if a.startswith("--"):
+                name, has, _value = a[2:].partition("=")
+                if name not in names or (has and not names[name]):
+                    return False
+                if names[name] == "=" and not has:
+                    i += 1
+            elif a.startswith("-") and len(a) > 1:
+                if "#" in short and NUMBER.match(a):
+                    continue
+                for at, letter in enumerate(a[1:], 1):
+                    if letter in valued:
+                        i += at == len(a) - 1                   # its value is the rest of this word, or the next one
+                        break
+                    if letter not in flags:
+                        return False
+            else:
+                rest.append(a)
+        return i <= len(args) and (words(rest) if words else not rest)
     return rule
 
 
-def _sub(*ok, bare: bool = True, bad=(), takes=()):
-    """Its first word that is not an option (or an option's value, for the options in `takes`) is one of `ok`; with
-    none it is allowed where `bare`; no word is one of `bad`."""
-    def rule(args):
-        first, skip = None, False
-        for a in args:
-            if a in bad or a.split("=", 1)[0] in bad:
-                return False
-            if skip:
-                skip = False
-            elif a in takes:
-                skip = True
-            elif not a.startswith("-") and first is None:
-                first = a
-        return bare if first is None else first in ok
-    return rule
+def _any(rest) -> bool:
+    return True
+
+
+def _verb(*ok, bare: bool = True):
+    return lambda rest: rest[0] in ok if rest else bare
+
+
+def _exactly(*lines):
+    """One of these lines, word for word."""
+    allowed = [line.split() for line in lines]
+    return lambda args: list(args) in allowed
 
 
 def _only(*ok):
-    return lambda args: all(a in ok or a.split("=", 1)[0] in ok for a in args)
+    return lambda args: all(a in ok for a in args)
+
+
+def _plain(args) -> bool:
+    """Names and nothing a shell script would read as more: several of the xdg tools are scripts that use `eval`."""
+    return all(re.fullmatch(r"[A-Za-z0-9][\w.+/-]*", a) for a in args)
 
 
 def _reads(flags: str, values: str = ""):
@@ -229,90 +266,215 @@ def _grep(args) -> bool:
 
 def _top(args) -> bool:                                         # once, in batch mode: never the screen that waits
     short = "".join(a[1:] for a in args if re.match(r"^-[A-Za-z]", a))
-    return "b" in short and "n" in short and not any(a.startswith("--") for a in args)
+    return "b" in short and "n" in short and _opts("bcHiS1n:d:o:p:u:U:w:")(args)
 
 
-def _version(args) -> bool:
-    return len(args) == 1 and args[0] in ("--version", "-V", "-version", "version")
+_PS_LONG = _opts("", "sort= format= forest headers no-headers pid= ppid= user= User= tty= cols= columns= width= rows= lines= "
+                     "cumulative deselect quick-pid= group=")
 
 
-_SYSTEMD = dict(bad=("-H", "--host", "-M", "--machine", "--root", "--image"),
-                takes=("-t", "--type", "-p", "--property", "-n", "--lines", "-o", "--output", "--state"))
-_NMCLI_ACTS = ("up", "down", "add", "modify", "mod", "delete", "del", "edit", "connect", "disconnect", "on", "off", "set",
-               "reload", "load", "import", "export", "clone", "rescan", "hotspot", "reapply", "monitor", "permissions",
-               "logging", "hostname", "show-password", "migrate", "agent", "-s", "--show-secrets", "-a", "--ask")
+def _ps(args) -> bool:
+    """`ps` without its BSD option `e`, which prints every process's environment, where programs are handed their
+    keys. ps reads a line again as BSD options when it makes no sense as Unix ones (`ps -auxe`), so the Unix -e is
+    taken only in a line that holds nothing else but formats and long options."""
+    i, every, other = 0, False, False
+    while i < len(args):
+        a, i = args[i], i + 1
+        value = args[i] if i < len(args) else None
+        if a.startswith("--"):
+            if not _PS_LONG([a]):                               # a long option with its value in the next word
+                if value is None or not _PS_LONG([a, value]):
+                    return False
+                i += 1
+        elif a.startswith("-") and len(a) > 1:
+            at = next((at for at, letter in enumerate(a[1:], 1) if letter in "CoOpqstUuGg"), len(a))
+            if not set(a[1:at]) <= set("AacdeFfHjlLMmNPTwyZ"):
+                return False
+            every = every or "e" in a[1:at]
+            if at < len(a):
+                i, other = i + (at == len(a) - 1), other or a[at] not in "oO"
+                if at < len(a) - 1 and a[at] not in "oO" and "e" in a[at + 1:]:
+                    return False                                # -auxe: no such user, and then BSD's e
+        elif re.fullmatch(r"\d+(,\d+)*", a):
+            other = True
+        elif re.fullmatch(r"[aAcfHhjlLmNnrSsTtuvwXxZ]+[okOpU]?|[okOpU]", a):
+            other, i = True, i + (a[-1] in "okOpU")
+        else:
+            return False
+    return i <= len(args) and not (every and other) and not any("env" in a.lower() for a in args)
+
+
+def _ip(args) -> bool:
+    """An object, then nothing or `show`: the verb is wanted whole, because ip takes `a` for `add`."""
+    rest = list(args)
+    while rest and rest[0].startswith("-"):
+        if rest.pop(0) not in ("-4", "-6", "-br", "-brief", "-c", "-color", "-s", "-stats", "-statistics", "-d", "-details",
+                               "-j", "-json", "-p", "-pretty", "-o", "-oneline"):
+            return False
+    if not rest or rest[0] not in ("a", "addr", "address", "l", "link", "r", "route", "n", "neigh", "neighbor", "neighbour",
+                                   "rule", "maddr"):
+        return False
+    return len(rest) == 1 or rest[1] in ("show", "list", "ls") or (rest[0] in ("r", "route") and rest[1] == "get")
+
+
+def _nmcli(args) -> bool:
+    """What NetworkManager knows, each verb whole (nmcli takes `c u` for `connection up`), and no stored password."""
+    rest, i = [], 0
+    while i < len(args):
+        a, i = args[i], i + 1
+        if a in ("-f", "--fields", "-g", "--get-values", "-m", "--mode", "-c", "--colors", "-e", "--escape", "--order"):
+            i += 1
+        elif not a.startswith("-"):
+            rest.append(a)
+        elif (a not in ("-t", "--terse", "-p", "--pretty", "-o", "--overview", "--active")
+              and not re.match(r"^--(fields|get-values|mode|colors|escape|order)=", a)):
+            return False
+    if i > len(args):
+        return False
+    if not rest:
+        return True
+    head, rest = rest[0], rest[1:]
+    if head in ("general", "g"):
+        return rest in ([], ["status"])
+    if head in ("device", "dev", "d"):
+        return not rest or rest[0] in ("status", "show") or (rest[0] == "wifi" and (len(rest) == 1 or rest[1] == "list"))
+    if head in ("connection", "con", "c"):
+        return not rest or rest[0] == "show"
+    if head in ("radio", "r"):
+        return rest in ([], ["all"], ["wifi"], ["wwan"])
+    return head in ("networking", "n") and rest in ([], ["connectivity"])
+
+
+def _date(args) -> bool:
+    i, formats = 0, 0
+    while i < len(args):
+        a, i = args[i], i + 1
+        if a in ("-d", "--date"):
+            i += 1
+        elif a.startswith("+"):
+            formats += 1
+        elif not re.fullmatch(r"-[uR]|--(utc|universal|rfc-email)|(-I|--iso-8601=?)(date|hours|minutes|seconds|ns)?|--date=.*|"
+                              r"--rfc-3339=(date|seconds|ns)", a):
+            return False                                        # a bare word sets the clock, and so does -s in a cluster
+    return i <= len(args) and formats <= 1
+
+
+# How each program is asked its version, word for word. `make version` and `bash version` run a target and a file of
+# that name from the folder the session is in, and `curl version` asks the network for a host of that name.
+_LONG = ("--version",)
+VERSIONS = {
+    **{name: _LONG for name in ("dnf", "yum", "zypper", "apt", "apt-get", "dpkg", "rpm", "pacman", "apk", "flatpak", "brew", "gcc",
+                                "g++", "cc", "clang", "cmake", "bash", "zsh", "fish", "chromium", "chromium-browser",
+                                "google-chrome", "libreoffice", "soffice", "vim", "nvim", "emacs", "nano", "R", "dotnet",
+                                "gnome-shell", "plasmashell", "pip", "pip3")},
+    **{name: ("--version", "-V") for name in ("python3", "python", "rustc", "cargo", "curl", "wget")},
+    **{name: ("--version", "-v") for name in ("node", "npm", "make", "docker", "podman", "code", "firefox", "perl", "ruby",
+                                              "php", "julia")},
+    "git": ("--version", "version"), "java": ("-version", "--version"), "javac": ("-version", "--version"), "go": ("version",),
+    "ffmpeg": ("-version",), "tmux": ("-V",), "ssh": ("-V",), "openssl": ("version",), "snap": ("version", "--version"),
+}
+_UNITS = "type= state= property= all full quiet lines= output= no-pager no-legend plain user system value"
 LOOK = {
     # the machine
-    "df": _no(), "free": _no(), "uptime": _no(), "uname": _no(), "nproc": _no(), "arch": _no(), "lscpu": _no(),
-    "lsblk": _no(), "lsusb": _no(), "lspci": _no(), "lsmem": _no(), "lsmod": _no(), "lsb_release": _no(), "findmnt": _no(),
-    "getconf": _no(), "locale": _no(), "cal": _no(), "systemd-detect-virt": _no(),
-    "vmstat": lambda a: all(x.startswith("-") or NUMBER.match(x) for x in a),
-    "mount": lambda a: not a, "swapon": _only("--show", "-s", "--summary"),
-    "hostname": lambda a: all(x.startswith("-") for x in a) and _no("--file", "--boot", letters="Fb")(a),
-    "date": lambda a: all((x.startswith("+") or x.startswith("-")) and not x.startswith(("-s", "--set", "-f", "--file")) for x in a),
-    "sensors": _only("-A", "-u", "-j", "-f", "--fahrenheit", "--no-adapter"), "acpi": lambda a: all(x.startswith("-") for x in a),
-    "upower": _sub(bare=True, takes=("-i", "--show-info"), bad=("--monitor", "--monitor-detail", "-m")),
+    "df": _opts("aB:hHiklPTt:x:", "all block-size= human-readable si inodes local no-sync portability print-type type= "
+                                  "exclude-type= total output?", _any),
+    "free": _opts("bkmghlLtw", "bytes kilo mega giga tera kibi mebi gibi tebi human si lohi line total wide"),
+    "uptime": _opts("ps", "pretty since"),
+    "uname": _opts("asnrvmpio", "all kernel-name nodename kernel-release kernel-version machine processor hardware-platform "
+                                "operating-system"),
+    "nproc": _opts("", "all ignore="), "arch": _opts(), "lsmod": _opts(),
+    "lscpu": _opts("aBbcCeJpxy", "all online offline bytes json extended? parse? caches? hex physical"),
+    "lsblk": _opts("abdDe:fiI:JlmMnNo:OpPrsStTx:z", "all bytes nodeps discard exclude= fs ascii include= json list merge perms "
+                   "noheadings output= output-all paths pairs raw inverse scsi nvme topology tree? sort= zoned", _any),
+    "lsusb": _opts("tvs:d:", "tree verbose"), "lspci": _opts("vnkmtbDs:d:"),
+    "lsmem": _opts("abJno:Pr", "all bytes json noheadings output= output-all pairs raw summary?"),
+    "lsb_release": _opts("aicdrsv", "all id description release codename short version"),
+    "findmnt": _opts("AaDlJno:rRt:T:M:S:u", "all ascii df list json noheadings output= output-all raw types= target= mountpoint= "
+                     "source= notruncate bytes real pseudo submounts", _any),
+    "getconf": _opts("a", "", _any), "locale": _opts("akcm", "all-locales charmaps category-name keyword-name", _any),
+    "cal": _opts("13smjywn:", "", _any), "systemd-detect-virt": _opts("cvrq", "container vm chroot private-users quiet list"),
+    "vmstat": _opts("anfsmdDtwS:", "", lambda rest: all(NUMBER.match(x) for x in rest)),
+    "mount": _opts(), "swapon": _only("--show", "-s", "--summary"),
+    "hostname": _opts("aAdfiIs", "alias all-fqdns all-ip-addresses domain fqdn long ip-address short"), "date": _date,
+    "sensors": _only("-A", "-u", "-j", "-f", "--fahrenheit", "--no-adapter"), "acpi": _opts("Vabtcsfkiv"),
+    "upower": _opts("dei:v", "dump enumerate show-info= version"),
     "nvidia-smi": lambda a: all(x in ("-L", "-q", "-x") or x.startswith(("--query-", "--format=", "--id=")) for x in a),
     "glxinfo": _only("-B"), "vulkaninfo": _only("--summary"),
-    "systemd-analyze": _sub("time", "blame", "critical-chain"), "powerprofilesctl": _sub("get", "list"),
+    "systemd-analyze": _opts("", "no-pager user system", _verb("time", "blame", "critical-chain")),
+    "powerprofilesctl": _exactly("", "get", "list"),
     # who and what is running
-    "whoami": _no(), "id": _no(), "groups": _no(), "w": _no(), "who": _no(), "last": _no("-f", "--file"),
-    "ps": _no(), "pgrep": _no(), "pidof": _no(), "top": _top,
-    # the network, as it is (nothing here sends a packet)
-    "ip": _sub("a", "addr", "address", "l", "link", "r", "route", "n", "neigh", "neighbor", "neighbour", "rule", "maddr",
-               bad=("add", "del", "delete", "set", "flush", "change", "replace", "append", "prepend", "exec", "save",
-                    "restore", "monitor", "-b", "-batch", "-force", "-n", "-netns")),
-    "ss": _no("--kill", "--diag", letters="KD"), "iwgetid": _no(),
-    "nmcli": _sub("general", "g", "device", "d", "dev", "connection", "c", "con", "radio", "r", "networking", "n",
-                  bad=_NMCLI_ACTS, takes=("-f", "--fields", "-g", "--get-values", "-m", "--mode", "-c", "--colors",
-                                          "-e", "--escape", "-w", "--wait")),
-    "resolvectl": _sub("status", "statistics"), "rfkill": _sub("list"), "bluetoothctl": _sub("show", "devices", "paired-devices", "list", "info", bare=False),
+    "whoami": _opts(), "id": _opts("agGnruzZ", "group groups name real user zero context", _any), "groups": _opts("", "", _any),
+    "w": _opts("hsfoiu", "no-header short from old-style ip-addr no-current", _any),
+    "who": _opts("abdHlmpqrsTtu", "all boot dead heading login count users", lambda rest: rest in ([], ["am", "i"], ["am", "I"])),
+    "last": _opts("aFiRwxn:p:s:t:#", "limit= fulltimes fullnames hostlast ip nohostname system since= until= present=", _any),
+    "ps": _ps, "pgrep": _opts("aclfinoxvwd:u:U:g:P:t:", "list-full list-name count full ignore-case newest oldest exact "
+                              "delimiter= euid= uid= pgroup= parent= terminal=", _any),
+    "pidof": _opts("sxo:", "", _any), "top": _top,
+    # the network, as it is (nothing here sends a packet, and no name is looked up)
+    "ip": _ip, "iwgetid": _opts("acfmprs", "ap channel freq mode protocol raw", _any), "nmcli": _nmcli,
+    "ss": _opts("HOnaloempisTb460tudwxZSf:A:", "numeric all listening options extended memory processes info summary ipv4 ipv6 "
+                "packet tcp udp dccp raw unix sctp vsock no-header oneline family= query=", _any),
+    "resolvectl": _opts("", "no-pager", _verb("status", "statistics")),
+    "rfkill": _opts("Jno:r", "json noheadings output= output-all raw", _verb("list")),
+    "bluetoothctl": _opts("", "", _verb("show", "devices", "paired-devices", "list", "info", bare=False)),
     # services and the session
-    "systemctl": _sub("status", "is-active", "is-enabled", "is-failed", "is-system-running", "list-units", "list-unit-files",
-                      "list-timers", "list-sockets", "list-jobs", "list-dependencies", "show", "cat", "get-default", **_SYSTEMD),
-    "journalctl": _no("-f", "--follow", "--rotate", "--flush", "--sync", "--relinquish-var", "--smart-relinquish-var",
-                      "--setup-keys", "--update-catalog", "--cursor-file", "--root", "--image", "--vacuum-size",
-                      "--vacuum-time", "--vacuum-files", "-M", "--machine", letters="fM"),
-    "loginctl": _sub("list-sessions", "list-users", "list-seats", "session-status", "user-status", "seat-status",
-                     "show-session", "show-user", "show-seat", **_SYSTEMD),
-    "timedatectl": _sub("status", "show", "list-timezones", "timesync-status", "show-timesync", **_SYSTEMD),
-    "hostnamectl": _sub("status", **_SYSTEMD), "localectl": _sub("status", "list-locales", "list-keymaps", **_SYSTEMD),
+    "systemctl": _opts("alqrt:p:P:n:o:", _UNITS + " failed reverse recursive after before show-types legend= timestamp=",
+                       _verb("status", "is-active", "is-enabled", "is-failed", "is-system-running", "list-units", "list-unit-files",
+                             "list-timers", "list-sockets", "list-jobs", "list-dependencies", "show", "cat", "get-default")),
+    "journalctl": _opts("abeklmNqrxF:g:n:o:p:S:t:U:u:#", "unit= user-unit= lines= priority= since= until= boot? output= no-pager "
+                        "no-tail reverse dmesg user system grep= case-sensitive? identifier= all full no-full quiet catalog utc "
+                        "no-hostname list-boots disk-usage fields output-fields= facility= pager-end", _any),
+    "loginctl": _opts("aln:o:p:P:", _UNITS, _verb("list-sessions", "list-users", "list-seats", "session-status", "user-status",
+                                                  "seat-status", "show-session", "show-user", "show-seat")),
+    "timedatectl": _opts("ap:P:", "all property= value no-pager",
+                         _verb("status", "show", "list-timezones", "timesync-status", "show-timesync")),
+    "hostnamectl": _opts("", "static transient pretty json=", lambda rest: rest in ([], ["status"])),
+    "localectl": _opts("l", "full no-pager", _verb("status", "list-locales", "list-keymaps")),
     # the desktop: settings, sound, the screen
-    "gsettings": _sub("get", "list-schemas", "list-keys", "list-children", "list-recursively", "range", "describe",
-                      "writable", bare=False),
-    "dconf": _sub("read", "list", "dump", bare=False), "xdg-mime": _sub("query", bare=False),
-    "xdg-settings": lambda a: a[:1] in (["get"], ["check"], ["--list"]), "xdg-user-dir": _no(),
+    "gsettings": _opts("", "", _verb("get", "list-schemas", "list-keys", "list-children", "list-recursively", "range", "describe",
+                                     "writable", bare=False)),
+    "dconf": _opts("", "", _verb("read", "list", "dump", bare=False)), "xdg-mime": lambda a: a[:1] == ["query"] and _plain(a),
+    "xdg-settings": lambda a: a == ["--list"] or (a[:1] in (["get"], ["check"]) and _plain(a)),
+    "xdg-user-dir": _exactly("", "DESKTOP", "DOWNLOAD", "TEMPLATES", "PUBLICSHARE", "DOCUMENTS", "MUSIC", "PICTURES", "VIDEOS"),
     "xrandr": _only("-q", "--query", "--listmonitors", "--listactivemonitors", "--current", "--verbose", "--props", "--version"),
-    "pactl": _sub("info", "list", "stat", "get-default-sink", "get-default-source", "get-sink-volume", "get-sink-mute",
-                  "get-source-volume", "get-source-mute", bare=False, bad=("-s", "--server"), takes=("-f", "--format")),
-    "wpctl": _sub("status", "get-volume", "inspect", bare=False),
-    "amixer": _sub("get", "sget", "cget", "scontrols", "scontents", "controls", "contents", "info", takes=("-c", "-D")),
-    "playerctl": _sub("status", "metadata", takes=("-p", "--player", "-f", "--format"), bare=False),
-    "brightnessctl": _sub("get", "max", "info"),
+    "pactl": _opts("f:", "format=", _verb("info", "list", "stat", "get-default-sink", "get-default-source", "get-sink-volume",
+                                          "get-sink-mute", "get-source-volume", "get-source-mute", bare=False)),
+    "wpctl": _opts("knra", "nick name referenced associated", _verb("status", "get-volume", "inspect", bare=False)),
+    "amixer": _opts("c:D:MR", "card= device= mapped-volume raw-volume",
+                    _verb("get", "sget", "cget", "scontrols", "scontents", "controls", "contents", "info")),
+    "playerctl": _opts("alp:i:f:", "all-players list-all player= ignore-player= format=", _verb("status", "metadata", bare=False)),
+    "brightnessctl": _opts("lmd:c:", "list machine-readable device= class=", _verb("get", "max", "info")),
     # what is installed (each manager's local database: nothing here refreshes from a mirror)
     "dpkg": lambda a: a[:1] != [] and a[0] in ("-l", "-s", "-L", "-S", "-p", "--list", "--status", "--listfiles", "--search",
-                                                "--get-selections", "--print-architecture", "--version")
+                                                "--get-selections", "--print-architecture")
     and not any(x.startswith("-") for x in a[1:]),
-    "dpkg-query": _no("--admindir", "--root", "--load-avail"),
-    "apt": _sub("list", "show", "search", "policy", "depends", "rdepends", bare=False, bad=("-o", "--option", "-c", "--config-file")),
-    "apt-cache": _no("-o", "--option", "-c", "--config-file"), "apt-mark": _sub("showmanual", "showauto", "showhold", bare=False),
-    "rpm": lambda a: a[:1] != [] and bool(re.match(r"^(-q[ailfcdRp]*|--query)$", a[0]))
+    "dpkg-query": _opts("WlLsSf:", "show list listfiles status search showformat=", _any),
+    "apt": _opts("a", "installed upgradable upgradeable all-versions manual-installed names-only full",
+                 _verb("list", "show", "search", "policy", "depends", "rdepends", bare=False)),
+    "apt-cache": _opts("n", "names-only installed recurse important",
+                       _verb("policy", "show", "search", "depends", "rdepends", "pkgnames", "stats", "madison", "showpkg", bare=False)),
+    "apt-mark": _opts("", "", _verb("showmanual", "showauto", "showhold", bare=False)),
+    "rpm": lambda a: a[:1] != [] and bool(re.match(r"^(-q[ailfcdR]*|--query)$", a[0]))
     and all(not x.startswith("-") or x in ("-a", "-i", "-l", "-f", "-c", "-d", "-R", "--all", "--info", "--list", "--file",
                                            "--requires", "--provides", "--whatprovides", "--whatrequires", "--last",
                                            "--changelog") for x in a[1:]),
-    "pacman": lambda a: a[:1] != [] and bool(re.match(r"^-Q[a-z]*$", a[0])) and not any(x.startswith("-") for x in a[1:]),
-    "apk": _sub("info", "list", "version", "stats", bare=False), "flatpak": _sub("list", "info", "remotes", "history", "ps", bare=False),
-    "snap": _sub("list", "version", "services", "connections", "changes", bare=False),
-    "pip": _sub("list", "show", "freeze", "check", bare=False, bad=("-o", "--outdated", "-u", "--uptodate", "--index-url", "-i")),
-    "brew": _sub("list", "leaves", bare=False),
+    "pacman": lambda a: a[:1] != [] and bool(re.match(r"^-Q[cdegiklmnostuq]*$", a[0])) and not any(x.startswith("-") for x in a[1:]),
+    "apk": _opts("LRWadersPtvI", "installed", _verb("info", "list", "version", "stats", bare=False)),
+    "flatpak": _opts("da", "app runtime columns= user system all show-details",
+                     _verb("list", "info", "remotes", "history", "ps", bare=False)),
+    "snap": _opts("", "all", _verb("list", "services", "connections", "changes", bare=False)),
+    "pip": _opts("fl", "files local user format= not-required exclude=", _verb("list", "show", "freeze", "check", bare=False)),
+    "brew": _opts("", "cask formula versions", _verb("list", "leaves", bare=False)),
     # the manual: what a program is for and how it is called, read and not recalled
-    "man": lambda a: 1 <= len(a) <= 2 and all(re.fullmatch(r"[\w.+-]+", x) and not x.startswith("-") for x in a),
-    "apropos": lambda a: bool(a) and all(not x.startswith("-") for x in a), "whatis": lambda a: bool(a) and all(not x.startswith("-") for x in a),
+    "man": lambda a: 1 <= len(a) <= 2 and all(re.fullmatch(r"[A-Za-z0-9][\w.+-]*", x) for x in a),
+    "apropos": lambda a: bool(a) and all(not x.startswith("-") for x in a),
+    "whatis": lambda a: bool(a) and all(not x.startswith("-") for x in a),
     # where a program is, and saying something between two commands
-    "which": _no(), "whereis": _no(), "type": _no(), "command": lambda a: len(a) == 2 and a[0] in ("-v", "-V"),
-    "printenv": _no(), "echo": _no(), "true": _no(), "false": _no(),
+    "which": _opts("as", "", _any), "whereis": _opts("bmsu", "", _any), "type": _opts("afptP", "", _any),
+    "command": lambda a: len(a) == 2 and a[0] in ("-v", "-V") and not a[1].startswith("-"),
+    "printenv": _opts("", "", _any), "echo": lambda a: True, "true": _opts(), "false": _opts(),
     # a file, only where nothing secret is kept; and the filters of a pipe
-    "cat": _reads(r"^-[nAbsETv]+$"), "grep": _grep, "tr": _no(),
+    "cat": _reads(r"^-[nAbsETv]+$"), "grep": _grep, "tr": _opts("cCdst", "complement delete squeeze-repeats truncate-set1", _any),
     "head": _reads(r"^-(\d+|[nc]-?\d*|q|v)$|^--(lines|bytes)=-?\d+$"), "tail": _reads(r"^-(\d+|[nc][+-]?\d*|q|v)$|^--(lines|bytes)=[+-]?\d+$"),
     "wc": _reads(r"^-[lwcmL]+$|^--(lines|words|chars|bytes|max-line-length)$"),
     "sort": _reads(r"^-[bdfgiMhnRrVkuzc0-9,.]+$|^--(numeric-sort|reverse|human-numeric-sort|unique|general-numeric-sort|"
@@ -322,13 +484,11 @@ LOOK = {
     "column": _reads(r"^-[tx]+$", values="-s"),
 }
 LOOK["pip3"] = LOOK["pip"]
-for _name in ("apt", "dpkg", "rpm", "pacman", "apk", "flatpak", "snap", "brew"):       # ... and any of them asked its version
-    LOOK[_name] = (lambda rule: lambda a: _version(a) or rule(a))(LOOK[_name])
-for _name in ("dnf", "yum", "zypper", "apt-get", "python3", "python", "git", "node", "npm", "gcc", "g++", "cc", "clang", "make", "cmake", "java", "javac", "go",
-              "rustc", "cargo", "docker", "podman", "bash", "zsh", "fish", "ffmpeg", "curl", "wget", "code", "firefox",
-              "chromium", "chromium-browser", "google-chrome", "libreoffice", "soffice", "vim", "nvim", "emacs", "nano",
-              "tmux", "ssh", "openssl", "perl", "ruby", "php", "R", "julia", "dotnet", "gnome-shell", "plasmashell"):
-    LOOK[_name] = _version
+for _name, _asked in VERSIONS.items():
+    LOOK[_name] = (lambda rule, asked: lambda a: (len(a) == 1 and a[0] in asked) or (rule is not None and rule(a)))(
+        LOOK.get(_name), _asked)
+# the only programs that may stand after a `|`: what is piped into any other could be read as its orders (`amixer -s`)
+FILTERS = ("grep", "head", "tail", "wc", "sort", "uniq", "cut", "tr", "column", "cat", "findstr.exe", "find.exe")
 # A Windows desktop under WSL: Windows's own programs, called by their .exe names (Microsoft's interop), where they only
 # look. PowerShell takes the Codex CLI's shape for it (codex-rs/core/src/command_safety/windows_safe_commands.rs at
 # rust-v0.50.0; receipt f69fc63e80f2): a few plain switches, one -Command script, the script split into pipeline
@@ -342,7 +502,14 @@ _PS_READS = {"get-ciminstance", "get-wmiobject", "get-process", "get-service", "
              "get-culture", "get-uiculture", "get-hotfix", "get-printer", "get-pnpdevice", "get-appxpackage", "get-startapps",
              "get-localuser", "get-localgroup", "get-scheduledtask", "get-host", "get-executionpolicy", "get-command",
              "get-module", "get-help", "get-member", "select-object", "sort-object", "measure-object", "group-object",
-             "format-list", "format-table", "format-wide", "out-string", "select-string", "where-object"}
+             "format-list", "format-table", "format-wide", "out-string", "where-object"}
+# ... and what they may be told, by whole name: PowerShell takes any beginning of a parameter's name, and among the rest
+# are -Path, which opens a file, and -ComputerName, which asks another machine
+_PS_TOLD = {"-" + n for n in ("first last skip unique property expandproperty excludeproperty descending name displayname id autosize "
+                              "wrap classname class filter query namespace sum average maximum minimum line word character format "
+                              "uformat driveletter status state physical interfacealias interfaceindex addressfamily "
+                              "connectionstate noelement eq ne gt lt ge le like notlike match notmatch contains and or not "
+                              "width").split()}
 
 
 def _powershell(args) -> bool:
@@ -369,7 +536,9 @@ def _powershell(args) -> bool:
                 return False
             segments.append(current)
             current = []
-        elif any(ch in t for ch in "|;<>&$`{}()[]@") or t.startswith("."):
+        elif any(ch in t for ch in "|;<>&$`{}()[]@\u2013\u2014\u2015\u2018\u2019\u201c\u201d") or t.startswith("."):
+            return False                                        # its own quotes and dashes too: PowerShell reads them as ' " and -
+        elif t.startswith("-") and not NUMBER.match(t) and t.lower() not in _PS_TOLD:
             return False
         else:
             current.append(t)
@@ -392,14 +561,18 @@ def _tasklist(args) -> bool:
     return True
 
 
-_REG_KEYS = ("hklm\\software\\microsoft\\windows nt\\currentversion", "hkcu\\software\\microsoft\\windows\\currentversion\\themes",
+_REG_KEYS = ("hkcu\\software\\microsoft\\windows\\currentversion\\themes",
              "hkcu\\control panel\\desktop", "hkcu\\control panel\\international", "hklm\\system\\currentcontrolset\\control\\timezoneinformation",
              "hklm\\hardware\\description\\system")
 
 
 def _reg(args) -> bool:
     a = [x.lower().strip('"') for x in args]
-    if len(a) < 2 or a[0] != "query" or not any(a[1].startswith(k) for k in _REG_KEYS):
+    if len(a) < 2 or a[0] != "query":
+        return False
+    # the key with Windows's version, and not what is under it: Winlogon there can hold a password in plain text
+    if (a[1] != "hklm\\software\\microsoft\\windows nt\\currentversion"
+            and not any(a[1] == k or a[1].startswith(k + "\\") for k in _REG_KEYS)):
         return False
     return all(x in ("/v", "/ve") or (i and a[i - 1] == "/v") for i, x in enumerate(a[2:], 2))
 
@@ -409,7 +582,15 @@ def _netsh(args) -> bool:
     if any(x.startswith("key") for x in a) or any(x in ("set", "add", "delete", "reset", "connect", "disconnect") for x in a):
         return False
     return ((a[:2] == ["wlan", "show"] and len(a) >= 3 and a[2] in ("interfaces", "networks", "profiles", "drivers", "settings"))
-            or (a[:1] == ["interface"] and "show" in a[1:4]))
+            or a[:2] == ["interface", "show"]
+            or (a[:1] == ["interface"] and a[1:2] in (["ip"], ["ipv4"], ["ipv6"], ["tcp"], ["udp"]) and a[2:3] == ["show"]))
+
+
+def _filters(flags: str):
+    """One thing to look for, and the plain switches: a second word is a file, and /f: and /g: open files, which
+    findstr also takes as -f: and -g:."""
+    return lambda a: (sum(not x.startswith("/") for x in a) + sum(x.lower().startswith("/c:") for x in a) == 1
+                      and all(re.fullmatch(flags, x, re.I) for x in a if x.startswith(("/", "-"))))
 
 
 WINDOWS_LOOK = {
@@ -417,14 +598,12 @@ WINDOWS_LOOK = {
     "tasklist.exe": _tasklist,
     "systeminfo.exe": lambda a: all(x.lower() in ("/fo", "table", "list", "csv", "/nh") for x in a),
     "ipconfig.exe": lambda a: all(x.lower() in ("/all", "/displaydns") for x in a),
-    "hostname.exe": _no(), "whoami.exe": lambda a: all(x.lower() in ("/user", "/groups", "/priv", "/all", "/upn", "/fqdn", "/logonid") for x in a),
+    "hostname.exe": _opts(), "whoami.exe": lambda a: all(x.lower() in ("/user", "/groups", "/priv", "/all", "/upn", "/fqdn", "/logonid") for x in a),
     "tzutil.exe": lambda a: [x.lower() for x in a] == ["/g"],
-    "wslpath": _no(), "where.exe": _no(),
+    "wslpath": _opts("wuma", "", _any), "where.exe": lambda a: len(a) == 1 and bool(re.fullmatch(r"[A-Za-z0-9][\w.+-]*", a[0])),
     "reg.exe": _reg, "netsh.exe": _netsh,
     "cmd.exe": lambda a: [x.lower() for x in a] == ["/c", "ver"],
-    # the filter of a pipe (a file named instead would be read from anywhere: not here)
-    "findstr.exe": lambda a: bool(a) and all(re.match(r"^/[a-zA-Z]+(:.*)?$", x) or not any(ch in x for ch in "\\/:") for x in a),
-    "find.exe": lambda a: bool(a) and all(re.match(r"^/[a-zA-Z]+$", x) or not any(ch in x for ch in "\\/:") for x in a),
+    "findstr.exe": _filters(r"/[ivnrlbex]|/c:.+"), "find.exe": _filters(r"/[ivcn]"),
 }
 LOOK.update(WINDOWS_LOOK)
 # PowerShell's own file readers: like `cat` and `ls`, they belong to the file tools, where secrets stay hidden
@@ -436,11 +615,13 @@ FILE_READERS = ("ls", "cat", "head", "tail", "less", "more", "find", "du", "stat
 
 def look(command: str) -> str | None:
     """The line to run, when `command` only looks at the computer; None when it may do more or cannot be told.
-    What comes back is the words of the line quoted again, a pattern for a readable file replaced by its matches."""
+    What comes back is the words of the line quoted again, a pattern for a readable file replaced by its matches, and
+    a program asked its version asked from `/`: cargo and rustc, for two, choose the toolchain, which is a program,
+    that a file in the current folder names."""
     words = _words(command) if isinstance(command, str) else None
     if not words:
         return None
-    out, argv, quiet = [], [], []
+    out, argv, quiet, after = [], [], [], ""
     for word, kind in words + [(";", True)]:
         if kind == "quiet":
             quiet.append(word)
@@ -452,13 +633,17 @@ def look(command: str) -> str | None:
             continue
         if not argv or "/" in argv[0] or argv[0] not in LOOK or not LOOK[argv[0]](argv[1:]):
             return None                                         # also: nothing between two operators
+        if after == "|" and argv[0] not in FILTERS:
+            return None
+        version = argv[1:2] and argv[1] in VERSIONS.get(argv[0], ())
+        out += ["(cd / &&"] if version else []
         for i, a in enumerate(argv):
             found = sorted(glob.glob(a)) if i and any(ch in a for ch in "*?[") and _readable(a) else []
             if any(not _readable(f) for f in found):
                 return None
             out += [shlex.quote(f) for f in found] or [shlex.quote(a)]
-        out += quiet + [word]
-        argv, quiet = [], []
+        out += quiet + ([")"] if version else []) + [word]
+        argv, quiet, after = [], [], word
     return " ".join(out[:-1])
 
 

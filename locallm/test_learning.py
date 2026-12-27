@@ -106,6 +106,32 @@ def store(tmp) -> F.PersonStore:
 # ------------------------------------------------------------------ store --
 
 class Store(unittest.TestCase):
+    def test_a_message_with_a_unicode_line_separator_keeps_the_store_readable(self):
+        # the store writes one JSON object to a line without escaping non-ASCII text, so U+2028, U+2029 and U+0085
+        # are written as they are; str.splitlines() splits at them, and one such message made the store unreadable
+        # for good, erase included
+        with tempfile.TemporaryDirectory() as tmp:
+            s = store(tmp)
+            text = "first second third\x85fourth\x1cfifth"
+            rid = s.add_answer([{"role": "user", "content": text}], PROGRAM, session="one")
+            other = s.add_answer([{"role": "user", "content": USER}], PROGRAM, session="one")
+            self.assertEqual([r["id"] for r in s.records()], [rid, other])
+            self.assertEqual(s.records()[0]["messages"][0]["content"], text)
+            self.assertEqual(len(s.export()["records"]), 2)
+            s.erase(rid)
+            self.assertEqual([r["id"] for r in s.records()], [other])
+            self.assertEqual([e["id"] for e in s.export()["erased"]], [rid])
+
+    def test_conversations_with_a_unicode_line_separator_are_read_whole(self):
+        from dawnr_learning import sleep as S
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "conversations.jsonl"
+            rows = [{"split": "train", "messages": [{"role": "user", "content": f"task {i} more"},
+                                                    {"role": "assistant", "content": PROGRAM}]} for i in range(3)]
+            path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+            replay, probe = S.replay_and_probe(path, 1, 0)
+            self.assertEqual(len(replay) + len(probe), 3)
+
     def test_person_names_are_safe_folder_names(self):
         self.assertEqual(F.person_id("Ada"), "ada")
         for bad in ("", "../x", "a/b", "x" * 65, "sp ace", ".hidden"):

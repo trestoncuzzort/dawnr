@@ -1,0 +1,83 @@
+{
+ "fn": "calculate_grundy_number",
+ "tests": [
+  "assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])",
+  "assert calculate_grundy_number(3, [10, -3, 7, 7, 0], [10, -3, 7, 7, 0]) == (7, [10, -3, 7, 7, 0])",
+  "assert calculate_grundy_number(3, [10, -3, 7, 7, 0], [3, 1, 2]) == (7, [10, -3, 7, 7, 0])",
+  "assert calculate_grundy_number(0, [2, 2], [10, -3, 7, 7, 0]) == (2, [2, 2])",
+  "assert calculate_grundy_number(0, [-1, 5, 0, 4], [1, 2, 3]) == (0, [0, 5, 0, 4])",
+  "assert calculate_grundy_number(0, [1], [3, 1, 2]) == (1, [1])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ',' [Task])",
+  "answer 2: fails a test (`assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])`: it returns [3, [1]])",
+  "answer 3: does not parse (expected ')', found ',' [Task])",
+  "answer 4: no task block",
+  "answer 5: does not parse (expected ')', found ',' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: it does not parse (expected ')', found ',' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'gate' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])`: it returns [3, [1]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "reply",
+   "reason": "no task block"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'gate' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the answer is the returned value with the changed argument `grundy_numbers`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

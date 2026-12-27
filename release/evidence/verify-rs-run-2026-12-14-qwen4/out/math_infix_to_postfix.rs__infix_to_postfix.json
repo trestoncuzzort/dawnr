@@ -1,0 +1,369 @@
+{
+ "fn": "infix_to_postfix",
+ "tests": [
+  "assert infix_to_postfix('ab') == 'ab'",
+  "assert infix_to_postfix('') == ''",
+  "assert infix_to_postfix('na\u00efve') == 'na\u00efve'",
+  "assert infix_to_postfix('a') == 'a'",
+  "assert infix_to_postfix('hello') == 'hello'",
+  "assert infix_to_postfix('a1b2') == 'a1b2'"
+ ],
+ "refused": [
+  "answer 1: no prover proved it",
+  "answer 3: no prover proved it",
+  "answer 5: no prover proved it",
+  "specification 1: it does not parse (expected 'id', found 't' [SpecFun])",
+  "specification 3: it does not parse (']' does not start an expression [Expr])",
+  "specification 2: `len(r) == len(infix); forall i in [0, len(r)) . r[i] == 40 or r[i] == 41 or r[i] == 43 or r[i] == 45 or r[i] == 42 or r[i] == 47 or r[i] == 94 or r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 122 or r[i] >= 65 and r[i] <= 90; forall i in [0, len(r)) . if infix[i] >= 48 and infix[i] <= 57 or infix[i] >= 97 and infix[i] <= 122 or infix[i] >= 65 and infix[i] <= 90 then r[i] == infix[i] else true; forall i in [0, len(r)) . if infix[i] == 40 or infix[i] == 41 then r[i] == infix[i] else true`: the requires excludes a supplied example"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "no-twin / no-twin",
+    "verus": "no-twin / no-twin",
+    "spark": "no-twin / no-twin",
+    "framac": "no-twin / no-twin",
+    "lean": "no-twin / no-twin",
+    "rocq": "no-twin / no-twin",
+    "fstar": "no-twin / no-twin"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (']' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(r) == len(infix); forall i in [0, len(r)) . r[i] == 40 or r[i] == 41 or r[i] == 43 or r[i] == 45 or r[i] == 42 or r[i] == 47 or r[i] == 94 or r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 122 or r[i] >= 65 and r[i] <= 90; forall i in [0, len(r)) . if infix[i] >= 48 and infix[i] <= 57 or infix[i] >= 97 and infix[i] <= 122 or infix[i] >= 65 and infix[i] <= 90 then r[i] == infix[i] else true; forall i in [0, len(r)) . if infix[i] == 40 or infix[i] == 41 then r[i] == infix[i] else true`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 48,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "mutants_rejected": 221,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 121,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 50,
+    "domain_admitted": 0,
+    "reference_ran": 50,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 29
+   },
+   "spec": "t 1\ngate loops\ntask f(infix: seq) returns (r: seq)\n  requires forall i in [0, len(infix)) . infix[i] == 40 or infix[i] == 41 or infix[i] == 43 or infix[i] == 45 or infix[i] == 42 or infix[i] == 47 or infix[i] == 94 or infix[i] >= 48 and infix[i] <= 57 or infix[i] >= 97 and infix[i] <= 122 or infix[i] >= 65 and infix[i] <= 90\n  ensures len(r) == len(infix)\n  ensures forall i in [0, len(r)) . r[i] == 40 or r[i] == 41 or r[i] == 43 or r[i] == 45 or r[i] == 42 or r[i] == 47 or r[i] == 94 or r[i] >= 48 and r[i] <= 57 or r[i] >= 97 and r[i] <= 122 or r[i] >= 65 and r[i] <= 90\n  ensures forall i in [0, len(r)) . if infix[i] >= 48 and infix[i] <= 57 or infix[i] >= 97 and infix[i] <= 122 or infix[i] >= 65 and infix[i] <= 90 then r[i] == infix[i] else true\n  ensures forall i in [0, len(r)) . if infix[i] == 40 or infix[i] == 41 then r[i] == infix[i] else true\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 48,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 221,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 121,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 0,
+     "reference_ran": 50,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 50,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 231,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 128,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 50,
+     "domain_admitted": 50,
+     "reference_ran": 50,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 15,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 120,
+      "mutants_accepted": 0,
+      "cross_rejected": 39,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 15,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 120,
+     "mutants_accepted": 0,
+     "cross_rejected": 39,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

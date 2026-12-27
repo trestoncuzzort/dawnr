@@ -171,15 +171,16 @@ def check_quotes(a: dict) -> dict:
     rows, lines = [], []
     for k, c in enumerate(a["claims"], 1):
         quote = " ".join(c["quote"].split())
-        found = next(((name, n, s) for name, n, s in sentences if quote and quote in s), None)
+        # a run of the sentence's words: "ever been convicted" is not one of "has never been convicted"
+        found = next(((name, n, s) for name, n, s in sentences if extract_docs.stated_in(quote, s)), None)
         row = {"quote": c["quote"], "found": found is not None}
         if found is None:
             row["why"] = "the quote is not in the documents word for word"
         else:
             row.update(file=found[0], sentence=found[1])
             value = c.get("value")
-            if value is not None and " ".join(value.split()) not in found[2]:
-                row.update(found=False, why="the value is not in the quoted sentence")
+            if value is not None and not extract_docs.stated_in(" ".join(value.split()), quote):
+                row.update(found=False, why="the value is not in the quote")
             elif c.get("kind") in ("number", "date"):
                 read, why = extract_docs.typed(c["kind"], value if value is not None else quote)
                 if why:
@@ -194,8 +195,15 @@ def check_quotes(a: dict) -> dict:
             "data": {"outcome": "all found" if ok == len(rows) else "some not supported", "claims": rows}}
 
 
+def _version() -> str:
+    try:
+        return (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unknown"
+
+
 class Gate(Server):
-    info = {"name": "dawnr", "version": "0.6.0"}
+    info = {"name": "dawnr", "version": _version()}
     instructions = ("dawnr's checks, with no model of its own: prove a t program you wrote (read t_reference first), replay a "
                     "certificate, compute a working exactly, check quotes against a person's text. Nothing you send is "
                     "trusted; a refusal is an ordinary result that says which check stopped it.")

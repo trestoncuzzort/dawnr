@@ -60,6 +60,9 @@ MIN_PDF_TEXT = 20              # characters that are not spaces, below which a P
 PART_BYTES = 48 * 1024 * 1024  # one part of an archive, unpacked
 SHEET_ROWS = 50_000            # rows of one sheet that are read; the rest are counted and said
 CELL_REPEAT = 64               # how often a cell or a row that says "repeat me N times" is repeated when it is not empty
+SPACE_REPEAT = 1024            # how many spaces an OpenDocument <text:s text:c="N"/> stands for, at most
+MAX_COLUMNS = 16_384           # Excel's last column, XFD: sheets are "1,048,576 rows by 16,384 columns" (Microsoft,
+                               # "Excel specifications and limits"); a cell past it is not read, and the sheet says so
 
 
 class Unreadable(Exception):
@@ -175,16 +178,38 @@ def _serial(value: float, epoch_1904: bool, code: str) -> str:
 
 
 def _column(ref: str) -> int:
+    """The 0-based column of an A1 reference such as "B7"; -1 for one with no column letters or past MAX_COLUMNS
+    (by its letters "ZZZZZZZZ1" is column 217,180,147,158, and a row that wide never fit in memory)."""
     n = 0
     for ch in ref:
-        if not ch.isalpha():
+        if not (ch.isascii() and ch.isalpha()):
             break
         n = n * 26 + ord(ch.upper()) - 64
+        if n > MAX_COLUMNS:
+            return -1
     return n - 1
+
+
+def _repeat(value, cap: int) -> int:
+    """How often an OpenDocument element says it repeats, from 1 to `cap`; 1 for a value that is not a count."""
+    return max(1, min(int(value), cap)) if value and value.isascii() and value.isdigit() else 1
 
 
 def _rows_text(rows: list) -> str:
     return "\n".join("\t".join(cell.replace("\t", " ").replace("\n", " ") for cell in row).rstrip("\t") for row in rows)
+
+
+def _runs(runs: list, tag: str) -> str:
+    """The text of runs, each (its element, whether it is raised or lowered): a footnote mark after a number is kept
+    apart from its digits (ingest.after_seam)."""
+    out: list = []
+    raised = False
+    for node, up in runs:
+        text = "".join(t.text or "" for t in node.iter(tag))
+        if text:
+            out.append(text if up == raised else ingest.after_seam(out, text))
+            raised = up
+    return "".join(out)
 
 
 def _xlsx(path: Path) -> tuple[list, str]:
@@ -198,7 +223,7 @@ def _xlsx(path: Path) -> tuple[list, str]:
         shared = _part(zf, "xl/sharedStrings.xml")
         strings = []
         for si in (shared.iter(_S + "si") if shared is not None else []):      # a string, or runs of one; not its phonetic guide
-            strings.append("".join(t.text or "" for node in si if node.tag != _S + "rPh" for t in ([node] if node.tag == _S + "t" else node.iter(_S + "t"))))
+            strings.append(_runs([(node, (node.find(f"{_S}rPr/{_S}vertAlign") is not None)) for node in si if node.tag != _S + "rPh"], _S + "t"))
         styles = _part(zf, "xl/styles.xml")
         codes = {int(f.get("numFmtId")): f.get("formatCode") or "" for f in (styles.iter(_S + "numFmt") if styles is not None else [])
                  if (f.get("numFmtId") or "").isdigit()}
@@ -209,7 +234,7 @@ def _xlsx(path: Path) -> tuple[list, str]:
         pages, valued = [], 0
         for number, sheet in enumerate(book.iter(_S + "sheet"), 1):
             root = _part(zf, targets.get(sheet.get(_REL + "id"), ("", ""))[1]) if sheet.get(_REL + "id") in targets else None
-            rows, more = [], 0
+            rows, more, lost = [], 0, 0
             for row in (root.iter(_S + "row") if root is not None else []):
                 cells: dict = {}
                 for c in row.findall(_S + "c"):
@@ -232,14 +257,19 @@ def _xlsx(path: Path) -> tuple[list, str]:
                     if not text and f is not None and f.text:
                         text = "=" + f.text
                     if text:
-                        cells[_column(c.get("r") or "") if c.get("r") else len(cells)] = text
+                        column = _column(c.get("r")) if c.get("r") else len(cells)
+                        if column < 0:
+                            lost += 1
+                        else:
+                            cells[column] = text
                 if cells:
                     if len(rows) >= SHEET_ROWS:
                         more += 1
                     else:
                         rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
             head = f"Sheet: {sheet.get('name') or number}" + (" (hidden)" if sheet.get("state") in ("hidden", "veryHidden") else "")
-            pages.append((number, head + "\n" + _rows_text(rows) + (f"\n[{more} more rows not read]" if more else "")))
+            pages.append((number, head + "\n" + _rows_text(rows) + (f"\n[{more} more rows not read]" if more else "")
+                          + (f"\n[{lost} cell{'s' if lost != 1 else ''} past column XFD not read]" if lost else "")))
             valued += len(rows)
     if not valued:
         raise Unreadable(f"“{path.name}” opened, but none of its sheets has a value in it")
@@ -250,7 +280,18 @@ def _drawing_text(root) -> list:
     """The paragraphs of a slide or a notes page, a line each; a line break inside one is a space."""
     lines = []
     for para in (root.iter(_A + "p") if root is not None else []):
-        text = "".join((node.text or "") if node.tag == _A + "t" else " " if node.tag in (_A + "br", _A + "tab") else "" for node in para.iter())
+        out: list = []
+        up = raised = False
+        for node in para.iter():
+            if node.tag == _A + "r":
+                mark = node.find(_A + "rPr")
+                up = mark is not None and mark.get("baseline", "0") != "0"
+            elif node.tag == _A + "t" and node.text:
+                out.append(node.text if up == raised else ingest.after_seam(out, node.text))
+                raised = up
+            elif node.tag in (_A + "br", _A + "tab"):
+                out.append(" ")
+        text = "".join(out)
         if text.strip():
             lines.append(text.strip())
     return lines
@@ -282,7 +323,7 @@ def _odf_text(node) -> str:
         return node.tail or ""
     text = node.text or ""
     if node.tag == _OT + "s":
-        text = " " * int(node.get(_OT + "c") or 1)
+        text = " " * _repeat(node.get(_OT + "c"), SPACE_REPEAT)
     elif node.tag in (_OT + "tab", _OT + "line-break"):
         text = " "
     return text + "".join(_odf_text(child) for child in node) + (node.tail or "")
@@ -297,11 +338,11 @@ def _odf_table(table) -> list:
                 continue
             text = " ".join(_odf_text(par).strip() for par in cell.iter(_OT + "p")).strip()
             # an empty cell keeps its place however often it is repeated (the trailing ones are dropped below)
-            cells += [text] * min(int(cell.get(_OTB + "number-columns-repeated") or 1), CELL_REPEAT if text else 1024)
+            cells += [text] * _repeat(cell.get(_OTB + "number-columns-repeated"), CELL_REPEAT if text else 1024)
         while cells and not cells[-1]:
             cells.pop()
         if cells:
-            rows += [cells] * min(int(row.get(_OTB + "number-rows-repeated") or 1), CELL_REPEAT)
+            rows += [cells] * _repeat(row.get(_OTB + "number-rows-repeated"), CELL_REPEAT)
     return rows
 
 

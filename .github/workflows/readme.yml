@@ -1,0 +1,110 @@
+name: README commands
+
+# The README's GitHub Actions recipes, run as a reader would run them in their own repository: this repository is
+# the reader's code, with the examples where the recipes look for proofs, and dawnr is checked out beside it at the
+# commit under test. The README pins `ref: main` instead; only the `run:` blocks have to match, and
+# .github/readme_runs.py checks that they do.
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+      - examples/**
+      - install.sh
+      - bin/**
+      - t/**
+      - locallm/install_runtime.py
+      - .github/readme_runs.py
+      - .github/workflows/readme.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - README.md
+      - examples/**
+      - install.sh
+      - bin/**
+      - t/**
+      - locallm/install_runtime.py
+      - .github/readme_runs.py
+      - .github/workflows/readme.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agree:
+    name: the README's recipes are the ones run here
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 .github/readme_runs.py
+
+  proofs:
+    name: replay your certificates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: .dawnr
+      - name: the examples are this repository's proofs
+        run: |
+          mkdir -p proofs
+          cp examples/*.cert.json proofs/
+      - name: install dawnr
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y bubblewrap unzip
+          sudo bash .dawnr/t/apparmor-bwrap.sh
+          .dawnr/install.sh
+      - name: replay every certificate
+        run: |
+          for cert in proofs/*.cert.json; do
+            ~/.local/bin/dawnr check "$cert"
+          done
+      - name: an edited certificate fails, as the README shows
+        run: |
+          sed 's/r := a;/r := b;/' examples/larger.cert.json > edited.cert.json
+          if cmp -s examples/larger.cert.json edited.cert.json; then echo "the edit changed nothing"; exit 1; fi
+          rc=0; ~/.local/bin/dawnr check edited.cert.json > edited.txt || rc=$?
+          cat edited.txt
+          [ "$rc" = 1 ] && grep -q '^FAILED: each part is the text its digest was taken of' edited.txt
+
+  native:
+    name: rerun your C cases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: .dawnr
+      - name: a shipped case is this repository's case
+        run: |
+          mkdir -p proofs/native
+          cp -r t/native_fixtures/libuv-utf8-decode1 proofs/native/
+      - name: install the sandbox a C case runs in
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y bubblewrap
+          sudo bash .dawnr/t/apparmor-bwrap.sh
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
+      - name: install the pinned CBMC
+        run: |
+          curl -fsSL -o cbmc.deb https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb
+          echo 'b3721aa541038384d7801ea3aeabbcddc3e8845ac8f1cbff637cf8dec7481ac8  cbmc.deb' | sha256sum -c -
+          dpkg-deb -x cbmc.deb "$RUNNER_TEMP/cbmc"
+      - name: run every case and its controls
+        run: |
+          for case in proofs/native/*/; do
+            python3 .dawnr/t/native_case.py "$case" --suite --cbmc "$RUNNER_TEMP/cbmc/usr/bin/cbmc" \
+              --out "$RUNNER_TEMP/cases/$(basename "$case")"
+          done

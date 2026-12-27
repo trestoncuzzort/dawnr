@@ -230,6 +230,10 @@ form to try for a prompted writer, whose answers mostly fail to parse.
 | 3 | [Neuro-Formal Verification (NFV)](https://arxiv.org/abs/2608.21516) | paper CC-BY-4.0; no code release found | idea, weeks | Pattern for a 'bring your own Python' mode: stage the formalization (translate, state spec, prove) and keep each stage's artifact in the certificate. | Dafny: 57% correct resolution at 92% precision; CBMC: 63% bug detection at 90% precision; LLM-as-judge 72% precision; unstaged agent 50% |  |
 | 3 | [VeriEquivBench](https://arxiv.org/abs/2510.06296) | CC BY-NC-SA 4.0 (arXiv page) | idea, weeks | Idea only: score t spec/code pairs for mutual consistency without reference specs, so new self-play rows can be graded. | 2,389 algorithmic problems; revised April 2026 |  |
 
+Note, 2026-12-14: the row for Neuro-Formal Verification says no code release was found. Its code is public now
+(github.com/microsoft/neuro-formal-verification, MIT, read at commit `a71c2774`). `t/ask_again.py` takes one rule
+from its translate stage: the loop that mends a program's text is told only what the checker of form says.
+
 ### Raising the answer rate of a small model (10)
 
 | take first | what | licence as read | take | what dawnr would take | the source's own number | re-checked |

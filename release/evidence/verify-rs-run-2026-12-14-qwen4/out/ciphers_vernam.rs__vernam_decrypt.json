@@ -1,0 +1,100 @@
+{
+ "fn": "vernam_decrypt",
+ "tests": [
+  "assert vernam_decrypt('RIJVS', 'KEY') == 'HELLO'",
+  "assert vernam_decrypt('rijvs', 'key') == 'HELLO'",
+  "assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'",
+  "assert vernam_decrypt('B', 'B') == 'A'",
+  "assert vernam_decrypt('A', 'B') == 'Z'",
+  "assert vernam_decrypt('na\u00efve', 'na\u00efve') == 'AAAA'"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun vernam_char)",
+  "answer 2: does not parse (expected '{', found 'decreases' [Stmt])",
+  "answer 3: does not parse (expected ']', found 'then' [Expr])",
+  "answer 4: not well formed (spec_fun vernam_dec calls itself without a decreases)",
+  "answer 5: not well formed (local key shadows a name in scope)",
+  "specification 1: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 2: it does not parse (expected '{', found 'filtered_ct' [Stmt])",
+  "specification 3: `len(r) == len(ciphertext.filter(is_alpha)); forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90` is false at your function's own answer `vernam_decrypt('RIJVS', 'KEY') == 'HELLO'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun vernam_char)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'decreases' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'then' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (spec_fun vernam_dec calls itself without a decreases)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (local key shadows a name in scope)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'filtered_ct' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(ciphertext.filter(is_alpha)); forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90` is false at your function's own answer `vernam_decrypt('RIJVS', 'KEY') == 'HELLO'`",
+   "at": "vernam_decrypt('RIJVS', 'KEY') == 'HELLO'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 39
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 39
+   },
+   "spec": "t 1\ntask f(ciphertext: seq, key: seq) returns (r: seq)\n  requires len(key) > 0\n  ensures len(r) == len(ciphertext.filter(is_alpha))\n  ensures forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`vernam_decrypt('RIJVS', 'KEY') == 'HELLO'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

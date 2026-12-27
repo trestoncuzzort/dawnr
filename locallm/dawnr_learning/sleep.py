@@ -525,7 +525,7 @@ def train_adapter(model, tokenizer, train_rows: Rows, val_rows: Rows | None, rep
 def replay_and_probe(path: Path, n_probe: int, seed: int) -> tuple[list[dict], list[str]]:
     """The base's training-side conversations (chat_data.py JSONL), less `n_probe` chosen by a seeded hash,
     whose prompts become the behaviour guard's: a guard prompt is never also a replay row."""
-    convs = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    convs = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").split("\n") if line.strip()]
     train = [c for c in convs if c.get("split", "train") == "train" and len(c["messages"]) == 2]
     ranked = sorted(train, key=lambda c: hash_unit(json.dumps(c["messages"][0], sort_keys=True), seed))
     probe = ranked[:n_probe]

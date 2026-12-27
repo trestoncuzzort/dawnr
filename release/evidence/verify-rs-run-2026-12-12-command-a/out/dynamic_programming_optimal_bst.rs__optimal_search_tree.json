@@ -1,0 +1,157 @@
+{
+ "fn": "optimal_search_tree",
+ "tests": [
+  "assert optimal_search_tree([1, 2, 3]) == 10",
+  "assert optimal_search_tree([]) == 0",
+  "assert optimal_search_tree([1]) == 1",
+  "assert optimal_search_tree([3, 1, 2]) == 10",
+  "assert optimal_search_tree([2, 2]) == 6",
+  "assert optimal_search_tree([-1, 5, 0, 4]) == 11"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun cost)",
+  "answer 2: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 3: does not parse (expected ']', found ')' [Expr])",
+  "answer 4: does not parse (expected ']', found ')' [Expr])",
+  "answer 5: does not parse ('forall' does not start a statement [Stmt])",
+  "specification 1: it does not parse (expected '{', found 'fsum' [Stmt])",
+  "specification 2: it does not parse (expected ']', found 'for' [Expr])",
+  "specification 3, body 1: does not parse",
+  "specification 3, body 2: does not parse",
+  "specification 3, body 3: does not parse"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun cost)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start a statement [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'fsum' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found 'for' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 72
+   },
+   "spec": "t 1\ngate loops\ntask f(freq: seq) returns (r: int)\n  requires forall i in [0, len(freq)) . freq[i] >= -1\n  ensures r == min_cost(freq)\nspec fun min_cost(freq: seq): int\n  decreases len(freq)\n= if len(freq) == 0 then 0 else if len(freq) == 1 then freq[0] else min([min_cost(freq[0..i]) + min_cost(freq[i + 1..len(freq)]) + sum(freq[0..len(freq)]) for i in [0, len(freq))])\nspec fun sum(freq: seq): int\n  decreases len(freq)\n= if len(freq) == 0 then 0 else freq[0] + sum(freq[1..len(freq)])\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 14,
+     "unjudged_draws": 0,
+     "mutants_rejected": 921,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 216,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 14,
+      "outside_requires": 18,
+      "unjudged_draws": 28,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 189,
+      "mutants_accepted": 0,
+      "cross_rejected": 35,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 14,
+     "outside_requires": 18,
+     "unjudged_draws": 28,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 189,
+     "mutants_accepted": 0,
+     "cross_rejected": 35,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

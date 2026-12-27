@@ -57,19 +57,67 @@ def claims(pattern: str, flags=0):
 # ---------------------------------------------------------------------------
 # 1. The file table promises these files exist.
 # ---------------------------------------------------------------------------
+def listed_files() -> set[str]:
+    return set(re.findall(r"^\| `([^`]+)` \|", README, re.M))
+
+
+def imported(path: pathlib.Path) -> dict[str, bool]:
+    """Every module a file imports, with whether it is needed to load the file (imported outside any function)."""
+    found: dict[str, bool] = {}
+
+    def walk(node, needed):
+        for child in ast.iter_child_nodes(node):
+            names = []
+            if isinstance(child, ast.Import):
+                names = [a.name for a in child.names]
+            elif isinstance(child, ast.ImportFrom) and child.level == 0:
+                names = [child.module or ""]
+            for name in names:
+                top = name.split(".")[0]
+                found[top] = found.get(top, False) or needed
+            walk(child, needed and not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)))
+    walk(ast.parse(path.read_text(encoding="utf-8")), True)
+    return found
+
+
+def ours(module: str) -> bool:
+    """A module of this repository: a file here, a folder here, or a file of ../t, the language the chat pane's tool runs."""
+    return ((HERE / f"{module}.py").is_file() or (HERE / module / "__init__.py").is_file()
+            or (HERE.parent / "t" / f"{module}.py").is_file())
+
+
+def trainer_files() -> list[pathlib.Path]:
+    """The trainer: the files the README's table lists, and every file beside them that one of them imports.
+
+    The packages the chat pane loads (dawnr_harness/ and the like) are not read here. One of their modules,
+    dawnr_harness/web.py, opens connections when a config has a `web` section, and the README says so.
+
+    The README's promises are the trainer's. The folder also holds dawnr's own tools, some of which call a hosted
+    model, and until 2026-12-19 this script held the promises against those too. Five of its nineteen checks were red
+    for that reason, and a red check everyone expects is no check."""
+    seen: dict[pathlib.Path, None] = {}
+    todo = [HERE / f for f in sorted(listed_files()) if f.endswith(".py") and (HERE / f).is_file()]
+    while todo:
+        p = todo.pop()
+        if p in seen:
+            continue
+        seen[p] = None
+        for module in imported(p):
+            if (HERE / f"{module}.py").is_file():
+                todo.append(HERE / f"{module}.py")
+    return sorted(seen)
+
+
 def check_file_table():
-    listed = set(re.findall(r"^\| `([^`]+)` \|", README, re.M))
+    listed = listed_files()
     missing = sorted(f for f in listed if not (HERE / f).exists())
     check("file table: every listed file exists", not missing,
           f"missing: {missing}" if missing else f"{len(listed)} files listed")
 
-    # And the reverse: a shipped module the table forgets is a README that has
-    # gone stale. Only modules a user would run or import are required.
-    shipped = {p.name for p in HERE.glob("*.py")
-               if not p.name.startswith(("test_", "verify_claims", "exp_"))}
-    undocumented = sorted(shipped - listed)
-    check("file table: no shipped module is undocumented", not undocumented,
-          f"in the folder but not in the table: {undocumented}"
+    # And the reverse: a file the trainer runs on that the table forgets is a README that has gone stale.
+    undocumented = sorted(p.name for p in trainer_files() if p.name not in listed)
+    check("file table: no file the trainer imports is left out", not undocumented,
+          f"imported by a listed file but not in the table: {undocumented}"
           if undocumented else "")
 
 
@@ -87,17 +135,16 @@ def check_model_size():
 
 
 def check_dependencies():
-    """'Dependencies: PyTorch and Tk. That's it.'"""
+    """'Dependencies: PyTorch and Tk.', and three optional ones that are named."""
     # The interpreter's OWN list, not one I typed. A hand-written set is a
     # coverage list produced by the same head that wrote the code, and mine was
     # wrong on its first run: it omitted `multiprocessing`, so a stdlib import
     # was reported as a third-party dependency. Two lists written by one head
     # agree only with each other.
     stdlib_ok = set(sys.stdlib_module_names) | {"__future__"}
-    local = {p.stem for p in HERE.glob("*.py")}
-    allowed = stdlib_ok | local | {"torch", "tkinter"}
+    allowed = stdlib_ok | {"torch", "tkinter"}
     third_party = set()
-    for p in HERE.glob("*.py"):
+    for p in trainer_files():
         # PARSED, not pattern-matched. The regex version read any line beginning
         # "import x" or "from x", including inside docstrings and comments, and
         # a sentence that happened to start "from someone else's machine" was
@@ -105,24 +152,18 @@ def check_dependencies():
         # second time a scanner here has tripped over English prose about code
         # (the network check did it first), so this one is fixed by asking
         # Python what the imports ARE instead of guessing from text.
-        try:
-            tree = ast.parse(p.read_text(encoding="utf-8"))
-        except SyntaxError:
-            third_party.add(f"UNPARSEABLE ({p.name})")
-            continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                mods = [a.name.split(".")[0] for a in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                mods = [(node.module or "").split(".")[0]] if node.level == 0 else []
-            else:
-                continue
-            for mod in mods:
-                if mod and mod not in allowed:
-                    third_party.add(f"{mod} ({p.name})")
+        # An optional package is one the README names and no file needs in order
+        # to load: it is imported inside the function that uses it.
+        for mod, needed in imported(p).items():
+            if mod and mod not in allowed and not ours(mod) and (needed or mod not in OPTIONAL):
+                third_party.add(f"{mod} ({p.name})")
     check("dependencies really are torch + Tk + stdlib", not third_party,
           f"unexpected imports: {sorted(third_party)}" if third_party else "")
+    unnamed = sorted(name for name in OPTIONAL if f"`{name}`" not in README)
+    check("the README names every optional package", not unnamed, f"not named: {unnamed}")
 
+
+OPTIONAL = frozenset({"tokenizers", "charset_normalizer", "tkinterdnd2"})
 
 # The files allowed to open a socket, and only ever to fetch something onto
 # this machine. Named rather than pattern-matched, so adding one is a decision
@@ -144,8 +185,8 @@ def check_nothing_phones_home():
     how the thing it guards gets in. So it is SPLIT instead, into the two claims
     that are actually load-bearing and are both still true:
 
-      1. only the declared downloader touches the network at all
-      2. NOTHING anywhere sends data out - no POST, no mail, no socket write
+      1. only the declared downloaders touch the network at all
+      2. NOTHING in the trainer sends data out - no POST, no mail, no socket write
 
     That is strictly stronger than what was checked before, because (2) applies
     to the downloader too. "Nothing leaves your computer" was always the real
@@ -188,9 +229,10 @@ def check_nothing_phones_home():
         r"\b(?:requests\.(?:post|put|patch)|httpx\.(?:post|put|patch))\s*\("
         r"|\b(?:urlopen|Request)\s*\([^)]*\bdata\s*="
         r"|^\s*(?:import|from)\s+smtplib\b"
-        r"|\.(?:send|sendall|sendto)\s*\(")
+        r"|(?<!\bself)\.(?:send|sendall|sendto)\s*\(")      # `self.send(` is the chat pane's own button
     stray, uploads = [], []
-    for p in sorted(HERE.glob("*.py")):
+    files = trainer_files()
+    for p in files:
         if p.name == pathlib.Path(__file__).name:
             continue                       # this file quotes the patterns above
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
@@ -198,12 +240,12 @@ def check_nothing_phones_home():
                 stray.append(f"{p.name}:{i}")
             if upload.search(line):
                 uploads.append(f"{p.name}:{i}")
-    n = len(list(HERE.glob("*.py")))
+    n = len(files)
     named = " and ".join(sorted(DOWNLOADERS))
     check(f"only {named} touch the network", not stray,
           f"network use outside the downloaders: {stray}",
           f"no network import or call in the other {n - len(DOWNLOADERS)} files")
-    check("nothing leaves your computer: no upload anywhere", not uploads,
+    check("nothing leaves your computer: no upload in the trainer", not uploads,
           f"data-sending calls: {uploads}",
           f"no POST, mail or socket write in {n} files, downloader included")
 

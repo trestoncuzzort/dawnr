@@ -197,14 +197,19 @@ def test_the_weight_copy_is_on_the_cpu_frozen_and_tied_once():
 # a real run, on the CPU
 # ---------------------------------------------------------------------------
 def _letters_corpus(path: pathlib.Path) -> None:
-    """Thirty documents of random letters. The model learns the letter
-    frequencies within a hundred steps and then there is nothing left to learn
-    about text it has not seen: validation goes flat and wobbles, which is the
-    shape the stop exists for. Random, so the leakage scan finds no overlap and
-    the 30 documents split cleanly."""
+    """Ten documents, each its own 80 random letters written five times. The
+    model learns the letter frequencies, which the held-out document shares,
+    and then the nine passages by heart, which it does not: validation falls
+    and then rises by more than a nat. 80 is past the context window, so a
+    passage cannot be copied from its earlier copy. Random, so the leakage
+    scan finds no overlap.
+
+    Until 2026-12-20 this was thirty documents of random letters, on which
+    validation goes flat and wobbles. Which check came out lowest then hung on
+    the processor's arithmetic, and on some of GitHub's it was the last one,
+    where this test says itself that it proves nothing."""
     rng = random.Random(0)
-    docs = ["".join(rng.choice("abcdefghijklmnop ") for _ in range(rng.randint(200, 400)))
-            for _ in range(30)]
+    docs = ["".join(rng.choices("abcdefghijklmnop", range(16, 0, -1), k=80)) * 5 for _ in range(10)]
     path.write_text("\n\n".join(docs), encoding="utf-8")
 
 
@@ -269,7 +274,7 @@ def test_a_real_studio_run_stops_and_saves_the_best_weights():
         assert rec["saved_step"] == best_step
         assert abs(got["val"] - vals[best_step]) < 1e-6, \
             f"saved weights score {got['val']}, the best check scored {vals[best_step]}"
-        assert abs(got["val"] - vals[last_step]) > 1e-4, \
+        assert vals[last_step] - got["val"] > 0.1, \
             "best and last checks are the same, so this run proves nothing"
         assert ck["training"]["why"] == rec["why"]
         assert ck["training"]["weights"] == "best validation"

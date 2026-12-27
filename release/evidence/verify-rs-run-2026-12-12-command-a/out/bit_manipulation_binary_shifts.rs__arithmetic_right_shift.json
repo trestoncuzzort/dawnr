@@ -1,0 +1,102 @@
+{
+ "fn": "arithmetic_right_shift",
+ "tests": [
+  "assert arithmetic_right_shift(2, 2) == '0b000'",
+  "assert arithmetic_right_shift(0, 0) == '0b00'",
+  "assert arithmetic_right_shift(1, 1) == '0b00'",
+  "assert arithmetic_right_shift(5, 5) == '0b0000'",
+  "assert arithmetic_right_shift(10, 10) == '0b00000'",
+  "assert arithmetic_right_shift(3, 3) == '0b000'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('>' does not start an expression [Expr])",
+  "answer 2: does not parse ('>' does not start an expression [Expr])",
+  "answer 3: does not parse ('>' does not start an expression [Expr])",
+  "answer 4: does not parse ('>' does not start an expression [Expr])",
+  "answer 5: does not parse ('>' does not start an expression [Expr])",
+  "specification 1: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 3: it does not parse (unexpected character '!' [Id])",
+  "specification 2: `r.startswith([48, 98]); len(r) == 2 + (if number == 0 then 2 else 1 + len(tostr(abs(number)))) - (if shift_amount == 0 then 0 else 1); forall i in [2, len(r)) . number >= 0 and r[i] == 48 or number < 0 and r[i] == 49` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r.startswith([48, 98]); len(r) == 2 + (if number == 0 then 2 else 1 + len(tostr(abs(number)))) - (if shift_amount == 0 then 0 else 1); forall i in [2, len(r)) . number >= 0 and r[i] == 48 or number < 0 and r[i] == 49` is false at your function's own answer `arithmetic_right_shift(2, 2) == '0b000'`",
+   "at": "arithmetic_right_shift(2, 2) == '0b000'",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.9791666666666666,
+    "tests": 6,
+    "mutants": 48
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.9791666666666666,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires shift_amount >= 0\n  ensures r.startswith([48, 98])\n  ensures len(r) == 2 + (if number == 0 then 2 else 1 + len(tostr(abs(number)))) - (if shift_amount == 0 then 0 else 1)\n  ensures forall i in [2, len(r)) . number >= 0 and r[i] == 48 or number < 0 and r[i] == 49\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`arithmetic_right_shift(2, 2) == '0b000'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

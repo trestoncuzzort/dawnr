@@ -76,5 +76,36 @@ class Kept(unittest.TestCase):
                          "a lemma takes the name of given spec fun abs_v")
 
 
+# SPEC.md "Heap (v1)": `modifies` lists the arrays the task may write, and a run's observable result includes the
+# final contents of each of them. So the clause is part of the given contract, not of the proof.
+READS = surface.parse(
+    "t 1\ntask first(a: array) returns (r: int)\n  requires len(a) > 0\n  ensures r == a[0]\n"
+    "{\n  r := a[0];\n}\n")
+WRITES = surface.parse(
+    "t 1\ntask first(a: array) returns (r: int)\n  requires len(a) > 0\n  modifies a\n  ensures r == a[0]\n"
+    "{\n  a[0] := 0;\n  r := 0;\n}\n")
+
+
+class Modifies(unittest.TestCase):
+    def test_a_modifies_clause_added_is_refused(self):
+        # the given contract may not write `a`; this answer overwrites it and returns the overwritten element
+        self.assertEqual(spec_given.kept(dict(READS, body=[]), WRITES),
+                         "the modifies clause was changed, added or removed")
+
+    def test_a_modifies_clause_removed_is_refused(self):
+        self.assertEqual(spec_given.kept(dict(WRITES, body=[]), READS),
+                         "the modifies clause was changed, added or removed")
+
+    def test_the_same_arrays_named_in_another_order_are_the_same_clause(self):
+        # `modifies a, b` and `modifies b, a` allow the same writes
+        given = surface.parse(
+            "t 1\ntask zero(a: array, b: array) returns (r: int)\n  requires len(a) > 0\n  requires len(b) > 0\n"
+            "  modifies a, b\n  ensures r == 0\n{\n  a[0] := 0;\n  b[0] := 0;\n  r := 0;\n}\n")
+        self.assertEqual(given["modifies"], ["a", "b"])
+        self.assertIsNone(spec_given.kept(dict(given, body=[]), dict(given, modifies=["b", "a"])))
+        self.assertEqual(spec_given.kept(dict(given, body=[]), dict(given, modifies=["a"])),
+                         "the modifies clause was changed, added or removed")
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

@@ -1,0 +1,231 @@
+{
+ "fn": "knuth_morris_pratt",
+ "tests": [
+  "assert knuth_morris_pratt('ab', 'ab') == [0]",
+  "assert knuth_morris_pratt('', '') == []",
+  "assert knuth_morris_pratt('na\u00efve', 'na\u00efve') == [0]",
+  "assert knuth_morris_pratt('a', 'a') == [0]",
+  "assert knuth_morris_pratt('hello', 'hello') == [0]",
+  "assert knuth_morris_pratt('Hello World', 'Hello World') == [0]"
+ ],
+ "refused": [
+  "answer 1: not well formed (unbound var j)",
+  "answer 3: does not parse (expected ']', found ':=' [Stmt])",
+  "answer 4: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 5: does not parse (expected 'decreases', found '{' [Stmt])",
+  "answer 2: `len(pattern) == 0 ==> r == []; len(string) == 0 ==> r == []; forall k in [0, len(r)) . r[k] >= 0 and r[k] + len(pattern) <= len(string) and string[r[k]..r[k] + len(pattern)] == pattern; (forall k in [0, len(r) - 1) . r[k] < r[k + 1]) or len(r) == 0; forall i in [0, len(string) - len(pattern) + 1) . string[i..i + len(pattern)] == pattern ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `knuth_morris_pratt([], []) == []`",
+  "specification 1: it does not parse ('=>' does not start an expression [Expr])",
+  "specification 2: it does not parse ('=>' does not start an expression [Expr])",
+  "specification 3, body 1: does not parse",
+  "specification 3, body 2: does not parse",
+  "specification 3, body 3: does not parse"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var j)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ':=' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found '{' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`len(pattern) == 0 ==> r == []; len(string) == 0 ==> r == []; forall k in [0, len(r)) . r[k] >= 0 and r[k] + len(pattern) <= len(string) and string[r[k]..r[k] + len(pattern)] == pattern; (forall k in [0, len(r) - 1) . r[k] < r[k + 1]) or len(r) == 0; forall i in [0, len(string) - len(pattern) + 1) . string[i..i + len(pattern)] == pattern ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `knuth_morris_pratt([], []) == []`",
+   "at": "knuth_morris_pratt([], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 4,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(string: seq, pattern: seq) returns (r: seq)\n  ensures len(string) == 0 or len(pattern) == 0 ==> r == []\n  ensures len(pattern) > 0 ==> (forall i in [0, len(r)) . 0 <= i and i + len(pattern) <= len(string) and string[i..i + len(pattern)] == pattern)\n  ensures len(pattern) > 0 ==> (forall i in [0, len(string) - len(pattern) + 1) . string[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i))\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 82,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 85,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 18,
+     "domain_admitted": 18,
+     "reference_ran": 82,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 53,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 56,
+      "mutants_accepted": 0,
+      "cross_rejected": 6,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 53,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 56,
+     "mutants_accepted": 0,
+     "cross_rejected": 6,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 4,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

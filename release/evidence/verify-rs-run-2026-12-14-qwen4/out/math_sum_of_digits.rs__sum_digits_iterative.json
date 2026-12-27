@@ -1,0 +1,677 @@
+{
+ "fn": "sum_digits_iterative",
+ "tests": [
+  "assert sum_digits_iterative(2) == 2",
+  "assert sum_digits_iterative(0) == 0",
+  "assert sum_digits_iterative(1) == 1",
+  "assert sum_digits_iterative(5) == 5",
+  "assert sum_digits_iterative(-1) == 1",
+  "assert sum_digits_iterative(10) == 1"
+ ],
+ "refused": [
+  "answer 2: not well formed (call of unknown fun sum_digits_iterative)",
+  "answer 1: `r >= 0; num == 0 ==> r == 0; num != 0 ==> r > 0; num == 0 ==> r <= 0; num == 1 ==> r == 1; num == -1 ==> r == 1; num == 2 ==> r == 2; num == 5 ==> r == 5; num == 10 ==> r == 1; num == 1234 ==> r == 10; num == -246 ==> r == 12`: the specification says too little about inputs larger than the examples",
+  "answer 3: `r >= 0; num == 0 ==> r == 0; num > 0 ==> r >= 1 and r <= 9 * len(tostr(num)); num < 0 ==> r >= 1 and r <= 9 * (len(tostr(num)) - 1)`: weak specification",
+  "answer 4: no prover proved it",
+  "answer 5: `r >= 0; num == 0 ==> r == 0; num != 0 ==> r >= 1`: weak specification",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 1, body 1: not well formed",
+  "specification 1, body 2: refuted by framac",
+  "specification 1, body 3: refuted by framac",
+  "specification 3, body 1: refuted by framac"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun sum_digits_iterative)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r >= 0; num == 0 ==> r == 0; num != 0 ==> r > 0; num == 0 ==> r <= 0; num == 1 ==> r == 1; num == -1 ==> r == 1; num == 2 ==> r == 2; num == 5 ==> r == 5; num == 10 ==> r == 1; num == 1234 ==> r == 10; num == -246 ==> r == 12`: the specification says too little about inputs larger than the examples",
+   "passes": false,
+   "why": "the specification says too little about inputs larger than the examples",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 646,
+    "mutants_accepted": 289,
+    "completeness": 0.691,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 3,
+     "also_accepts": 1
+    },
+    "cross_rejected": 166,
+    "cross_accepted": 74,
+    "cross_completeness": 0.692,
+    "cross_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 3,
+     "also_accepts": 2,
+     "which_is_the_answer_for": [
+      2
+     ]
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.293,
+     "cross_completeness": 0.075,
+     "mutants_rejected": 206,
+     "mutants_accepted": 497,
+     "cross_rejected": 12,
+     "cross_accepted": 148,
+     "weak_witness": {
+      "args": [
+       12
+      ],
+      "reference_said": 3,
+      "also_accepts": 1
+     },
+     "cross_witness": {
+      "args": [
+       -4
+      ],
+      "reference_said": 4,
+      "also_accepts": 3,
+      "which_is_the_answer_for": [
+       12
+      ]
+     },
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "agrees",
+    "draws": 60,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "completeness": 0.293,
+    "cross_completeness": 0.075,
+    "mutants_rejected": 206,
+    "mutants_accepted": 497,
+    "cross_rejected": 12,
+    "cross_accepted": 148,
+    "weak_witness": {
+     "args": [
+      12
+     ],
+     "reference_said": 3,
+     "also_accepts": 1
+    },
+    "cross_witness": {
+     "args": [
+      -4
+     ],
+     "reference_said": 4,
+     "also_accepts": 3,
+     "which_is_the_answer_for": [
+      12
+     ]
+    },
+    "requires_caps_size": false
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r >= 0; num == 0 ==> r == 0; num > 0 ==> r >= 1 and r <= 9 * len(tostr(num)); num < 0 ==> r >= 1 and r <= 9 * (len(tostr(num)) - 1)`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 513,
+    "mutants_accepted": 422,
+    "completeness": 0.549,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "also_accepts": 1
+    },
+    "cross_rejected": 110,
+    "cross_accepted": 130,
+    "cross_completeness": 0.458,
+    "cross_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 3,
+     "also_accepts": 2,
+     "which_is_the_answer_for": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "timeout / refuted",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / refuted",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r >= 0; num == 0 ==> r == 0; num != 0 ==> r >= 1`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 463,
+    "mutants_accepted": 472,
+    "completeness": 0.495,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "also_accepts": 1
+    },
+    "cross_rejected": 110,
+    "cross_accepted": 130,
+    "cross_completeness": 0.458,
+    "cross_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 3,
+     "also_accepts": 2,
+     "which_is_the_answer_for": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "prover",
+   "reason": "refuted by framac",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "unproved / refuted",
+    "framac": "refuted / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "prover",
+   "reason": "refuted by framac",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "unproved / refuted",
+    "framac": "refuted / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "refuted by framac",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "unproved / refuted",
+    "framac": "refuted / vacuous",
+    "lean": "unproved / unproved",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 53
+   },
+   "spec": "t 1\ngate recursion\ntask f(num: int) returns (r: int)\n  ensures r == sum_digits(num)\n  decreases num\nspec fun sum_digits(n: int): int\n  decreases n\n= if n < 0 then sum_digits(-n) else if n < 10 then n else n % 10 + sum_digits(n / 10)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 935,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 240,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 703,
+      "mutants_accepted": 0,
+      "cross_rejected": 160,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 703,
+     "mutants_accepted": 0,
+     "cross_rejected": 160,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 53
+   },
+   "spec": "t 1\ngate loops\ntask f(num: int) returns (r: int)\n  ensures r == sum_digits(num)\nspec fun sum_digits(n: int): int\n  decreases n\n= if n == 0 then 0 else if n < 0 then sum_digits(-n) else n % 10 + sum_digits(n / 10)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 935,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 240,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 703,
+      "mutants_accepted": 0,
+      "cross_rejected": 160,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 703,
+     "mutants_accepted": 0,
+     "cross_rejected": 160,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification says too little about inputs larger than the examples",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 646,
+     "mutants_accepted": 289,
+     "completeness": 0.691,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 3,
+      "also_accepts": 1
+     },
+     "cross_rejected": 166,
+     "cross_accepted": 74,
+     "cross_completeness": 0.692,
+     "cross_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 3,
+      "also_accepts": 2,
+      "which_is_the_answer_for": [
+       2
+      ]
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.293,
+      "cross_completeness": 0.075,
+      "mutants_rejected": 206,
+      "mutants_accepted": 497,
+      "cross_rejected": 12,
+      "cross_accepted": 148,
+      "weak_witness": {
+       "args": [
+        12
+       ],
+       "reference_said": 3,
+       "also_accepts": 1
+      },
+      "cross_witness": {
+       "args": [
+        -4
+       ],
+       "reference_said": 4,
+       "also_accepts": 3,
+       "which_is_the_answer_for": [
+        12
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.293,
+     "cross_completeness": 0.075,
+     "mutants_rejected": 206,
+     "mutants_accepted": 497,
+     "cross_rejected": 12,
+     "cross_accepted": 148,
+     "weak_witness": {
+      "args": [
+       12
+      ],
+      "reference_said": 3,
+      "also_accepts": 1
+     },
+     "cross_witness": {
+      "args": [
+       -4
+      ],
+      "reference_said": 4,
+      "also_accepts": 3,
+      "which_is_the_answer_for": [
+       12
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 513,
+     "mutants_accepted": 422,
+     "completeness": 0.549,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 2,
+      "also_accepts": 1
+     },
+     "cross_rejected": 110,
+     "cross_accepted": 130,
+     "cross_completeness": 0.458,
+     "cross_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 3,
+      "also_accepts": 2,
+      "which_is_the_answer_for": [
+       2
+      ]
+     }
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 935,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 240,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 703,
+      "mutants_accepted": 0,
+      "cross_rejected": 160,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 703,
+     "mutants_accepted": 0,
+     "cross_rejected": 160,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 463,
+     "mutants_accepted": 472,
+     "completeness": 0.495,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2
+      ],
+      "reference_said": 2,
+      "also_accepts": 1
+     },
+     "cross_rejected": 110,
+     "cross_accepted": 130,
+     "cross_completeness": 0.458,
+     "cross_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 3,
+      "also_accepts": 2,
+      "which_is_the_answer_for": [
+       2
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

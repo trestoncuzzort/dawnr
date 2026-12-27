@@ -1,0 +1,405 @@
+{
+ "fn": "calculate_max_values",
+ "tests": [
+  "assert calculate_max_values([1, 2, 3], True) == [3, 3, 3]",
+  "assert calculate_max_values([], False) == []",
+  "assert calculate_max_values([1], True) == [1]",
+  "assert calculate_max_values([3, 1, 2], False) == [3, 3, 3]",
+  "assert calculate_max_values([2, 2], True) == [2, 2]",
+  "assert calculate_max_values([1, 2, 3], False) == [1, 2, 3]"
+ ],
+ "refused": [
+  "answer 1: does not parse ('if' does not start an expression [Expr])",
+  "answer 2: not well formed (call of unknown fun max)",
+  "answer 3: does not parse (expected 'id', found '(' [Stmt])",
+  "answer 5: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: `len(r) == len(elevation_map); forall i in [0, len(elevation_map)) . forall j in [0, i) . elevation_map[j] <= r[i]` is false at your function's own answer `calculate_max_values([3, 0, 1], True) == [3, 1, 1]`",
+  "specification 1, body 1: not well formed",
+  "specification 1, body 2: not well formed",
+  "specification 1, body 3: not well formed",
+  "specification 2, body 1: not well formed",
+  "specification 2, body 2: not well formed",
+  "specification 2, body 3: not well formed",
+  "specification 3, body 1: not well formed",
+  "specification 3, body 2: does not parse",
+  "specification 3, body 3: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun max)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found '(' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`len(r) == len(elevation_map); forall i in [0, len(elevation_map)) . forall j in [0, i) . elevation_map[j] <= r[i]` is false at your function's own answer `calculate_max_values([3, 0, 1], True) == [3, 1, 1]`",
+   "at": "calculate_max_values([3, 0, 1], True) == [3, 1, 1]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      3,
+      0,
+      1
+     ],
+     true
+    ],
+    "reference_said": [
+     3,
+     1,
+     1
+    ],
+    "agreed_before": 4
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 27
+   },
+   "spec": "t 1\ntask f(elevation_map: seq, reverse: bool) returns (max_values: seq)\n  requires forall i in [0, len(elevation_map)) . elevation_map[i] >= 0\n  ensures len(max_values) == len(elevation_map)\n  ensures forall i in [0, len(elevation_map)) . max_values[i] == (if reverse then max_right(elevation_map, i) else max_left(elevation_map, i))\nspec fun max_left(elevation_map: seq, i: int): int\n  decreases i\n= if i <= 0 then elevation_map[0] else max(max_left(elevation_map, i - 1), elevation_map[i])\nspec fun max_right(elevation_map: seq, i: int): int\n  decreases len(elevation_map) - i\n= if i >= len(elevation_map) - 1 then elevation_map[len(elevation_map) - 1] else max(max_right(elevation_map, i + 1), elevation_map[i])\nspec fun max(a: int, b: int): int\n= if a >= b then a else b\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 321,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 0,
+     "reference_ran": 80,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 27,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 142,
+      "mutants_accepted": 0,
+      "cross_rejected": 75,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 27,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 142,
+     "mutants_accepted": 0,
+     "cross_rejected": 75,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 27
+   },
+   "spec": "t 1\ntask f(elevation_map: seq, reverse: bool) returns (max_values: seq)\n  ensures len(max_values) == len(elevation_map)\n  ensures forall i in [0, len(elevation_map)) . max_values[i] == (if reverse then max_right(elevation_map, i) else max_left(elevation_map, i))\nspec fun max_left(s: seq, i: int): int\n  decreases i\n= if i == 0 then s[0] else max(max_left(s, i - 1), s[i])\nspec fun max_right(s: seq, i: int): int\n  decreases len(s) - i\n= if i == len(s) - 1 then s[len(s) - 1] else max(s[i], max_right(s, i + 1))\nspec fun max(a: int, b: int): int\n= if a >= b then a else b\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 321,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ],
+       true
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 27,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 142,
+      "mutants_accepted": 0,
+      "cross_rejected": 75,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 27,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 142,
+     "mutants_accepted": 0,
+     "cross_rejected": 75,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 27
+   },
+   "spec": "t 1\ntask f(elevation_map: seq, reverse: bool) returns (max_values: seq)\n  requires len(elevation_map) >= 0\n  ensures len(max_values) == len(elevation_map)\n  ensures forall i in [0, len(elevation_map)) . max_values[i] == (if reverse then max_right(elevation_map, i) else max_left(elevation_map, i))\nspec fun max_left(s: seq, i: int): int\n  decreases i\n= if i <= 0 then s[0] else max(max_left(s, i - 1), s[i])\nspec fun max_right(s: seq, i: int): int\n  decreases len(s) - i\n= if i >= len(s) - 1 then s[len(s) - 1] else max(max_right(s, i + 1), s[i])\nspec fun max(a: int, b: int): int\n= if a >= b then a else b\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 80,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 321,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 215,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 20,
+     "domain_admitted": 20,
+     "reference_ran": 80,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        2,
+        5
+       ],
+       true
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 27,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 142,
+      "mutants_accepted": 0,
+      "cross_rejected": 75,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 27,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 142,
+     "mutants_accepted": 0,
+     "cross_rejected": 75,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 9,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       3,
+       0,
+       1
+      ],
+      true
+     ],
+     "reference_said": [
+      3,
+      1,
+      1
+     ],
+     "agreed_before": 4
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

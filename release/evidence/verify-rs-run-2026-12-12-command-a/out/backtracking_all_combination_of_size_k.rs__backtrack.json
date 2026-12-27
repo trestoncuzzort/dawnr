@@ -1,0 +1,106 @@
+{
+ "fn": "backtrack",
+ "tests": [
+  "assert backtrack(2, 2, 2, 2, [1, 2, 3], [[1, 2], [3, 4]]) == ([1, 2, 3], [[1, 2], [3, 4], [1, 2, 3]])",
+  "assert backtrack(0, 0, 0, 0, [], []) == ([], [[]])",
+  "assert backtrack(1, 1, 1, 1, [1], [[1]]) == ([1], [[1], [1]])",
+  "assert backtrack(5, 5, 5, 5, [3, 1, 2], [[3], [], [1, 2]]) == ([3, 1, 2], [[3], [], [1, 2], [3, 1, 2]])",
+  "assert backtrack(7, 7, 7, 7, [], [[1, 2], [3, 4]]) == ([], [[1, 2], [3, 4], []])",
+  "assert backtrack(12, 12, 12, 12, [1], []) == ([1], [[1]])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2: does not parse (expected 't', found 'end of input' [Task])",
+  "answer 3: does not parse (unexpected character '?' [Id])",
+  "answer 4: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: `len(r) == len(combinations) + (if index == k then 1 else 0); forall i in [0, len(combinations)) . r[i] == combinations[i]; index == k ==> len(r) > 0 and r[len(r) - 1] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+  "specification 3: `len(r) == len(combinations) + (if index == k then 1 else 0); forall i in [0, len(combinations)) . r[i] == combinations[i]; index == k ==> len(r) > 0 and r[len(r) - 1] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 't', found 'end of input' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '?' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(combinations) + (if index == k then 1 else 0); forall i in [0, len(combinations)) . r[i] == combinations[i]; index == k ==> len(r) > 0 and r[len(r) - 1] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(combinations) + (if index == k then 1 else 0); forall i in [0, len(combinations)) . r[i] == combinations[i]; index == k ==> len(r) > 0 and r[len(r) - 1] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "spec": "datatype Item = Int(i: int) | Seq(xs: seq)\nt 1\ngate recursion\ntask f(start: int, n: int, k: int, index: int, current: seq, combinations: seq<seq>) returns (r: seq<seq>)\n  requires start >= 0\n  requires n >= 0\n  requires k >= 0\n  requires index >= 0\n  requires len(current) == k\n  requires forall i in [0, len(combinations)) . len(combinations[i]) == k\n  ensures len(r) == len(combinations) + (if index == k then 1 else 0)\n  ensures forall i in [0, len(combinations)) . r[i] == combinations[i]\n  ensures index == k ==> len(r) > 0 and r[len(r) - 1] == current\n  decreases n - start + k - index\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (list where an int is declared)"
+   },
+   "spec": "datatype Item = Int(i: int) | Seq(xs: seq)\nt 1\ngate recursion\ntask f(start: int, n: int, k: int, index: int, current: seq, combinations: seq<seq>) returns (r: seq<seq>)\n  requires start >= 0\n  requires n >= 0\n  requires k >= 0\n  requires index >= 0\n  requires len(current) == k\n  requires forall i in [0, len(combinations)) . len(combinations[i]) == k\n  ensures len(r) == len(combinations) + (if index == k then 1 else 0)\n  ensures forall i in [0, len(combinations)) . r[i] == combinations[i]\n  ensures index == k ==> len(r) > 0 and r[len(r) - 1] == current\n  decreases n - start + k - index\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed arguments `current` and `combinations` are returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,189 @@
+{
+ "fn": "swap_odd_even_bits",
+ "tests": [
+  "assert swap_odd_even_bits(0) == 0",
+  "assert swap_odd_even_bits(1) == 2",
+  "assert swap_odd_even_bits(2) == 1",
+  "assert swap_odd_even_bits(3) == 3",
+  "assert swap_odd_even_bits(4) == 8",
+  "assert swap_odd_even_bits(5) == 10",
+  "assert swap_odd_even_bits(6) == 9",
+  "assert swap_odd_even_bits(23) == 43",
+  "assert swap_odd_even_bits(24) == 36",
+  "assert swap_odd_even_bits(4294967295) == 4294967295",
+  "assert swap_odd_even_bits(2863311530) == 1431655765",
+  "assert swap_odd_even_bits(1431655765) == 2863311530"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '&' [Id])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: does not parse (unexpected character '&' [Id])",
+  "answer 4: does not parse (unexpected character '&' [Id])",
+  "answer 5: does not parse (unexpected character '&' [Id])",
+  "specification 1: it does not parse (unexpected character '&' [Id])",
+  "specification 2: it does not parse (unexpected character '&' [Id])",
+  "specification 3: `r >= 0; r <= 4294967295; num == 0 ==> r == 0; num == 1 ==> r == 2; num == 2 ==> r == 1; num == 3 ==> r == 3; num == 4 ==> r == 8; num == 5 ==> r == 10; num == 6 ==> r == 9; num == 23 ==> r == 43; num == 24 ==> r == 36; num == 4294967295 ==> r == 4294967295; num == 2863311530 ==> r == 1431655765; num == 1431655765 ==> r == 2863311530`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= 4294967295; num == 0 ==> r == 0; num == 1 ==> r == 2; num == 2 ==> r == 1; num == 3 ==> r == 3; num == 4 ==> r == 8; num == 5 ==> r == 10; num == 6 ==> r == 9; num == 23 ==> r == 43; num == 24 ==> r == 36; num == 4294967295 ==> r == 4294967295; num == 2863311530 ==> r == 1431655765; num == 1431655765 ==> r == 2863311530`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 12,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 12,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 95,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 537,
+    "mutants_accepted": 574,
+    "completeness": 0.483,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      30
+     ],
+     "reference_said": 45,
+     "also_accepts": 41
+    },
+    "cross_rejected": 120,
+    "cross_accepted": 147,
+    "cross_completeness": 0.449,
+    "cross_witness": {
+     "args": [
+      30
+     ],
+     "reference_said": 45,
+     "also_accepts": 8,
+     "which_is_the_answer_for": [
+      4
+     ]
+    },
+    "domain_probes": 5,
+    "domain_admitted": 0,
+    "reference_ran": 95,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 12,
+    "mutants": 145
+   },
+   "spec": "t 0\ntask f(num: int) returns (r: int)\n  requires num >= 0\n  requires num <= 4294967295\n  ensures r >= 0\n  ensures r <= 4294967295\n  ensures num == 0 ==> r == 0\n  ensures num == 1 ==> r == 2\n  ensures num == 2 ==> r == 1\n  ensures num == 3 ==> r == 3\n  ensures num == 4 ==> r == 8\n  ensures num == 5 ==> r == 10\n  ensures num == 6 ==> r == 9\n  ensures num == 23 ==> r == 43\n  ensures num == 24 ==> r == 36\n  ensures num == 4294967295 ==> r == 4294967295\n  ensures num == 2863311530 ==> r == 1431655765\n  ensures num == 1431655765 ==> r == 2863311530\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 12,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 12,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 95,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 537,
+     "mutants_accepted": 574,
+     "completeness": 0.483,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       30
+      ],
+      "reference_said": 45,
+      "also_accepts": 41
+     },
+     "cross_rejected": 120,
+     "cross_accepted": 147,
+     "cross_completeness": 0.449,
+     "cross_witness": {
+      "args": [
+       30
+      ],
+      "reference_said": 45,
+      "also_accepts": 8,
+      "which_is_the_answer_for": [
+       4
+      ]
+     },
+     "domain_probes": 5,
+     "domain_admitted": 0,
+     "reference_ran": 95,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -4,6 +4,7 @@ Each kill test runs a real check in a child process, SIGKILLs it, then runs a se
 at the temporary folder. The test process never imports the code under test for those, so a leftover can only come
 from the killed child. The safety tests plant what a sweep must not remove: a live owner's folder, a folder held by
 a live lock, a link to a folder with files, a name off the pattern, a folder outside the scratch parent."""
+import importlib.util
 import os
 import signal
 import subprocess
@@ -19,6 +20,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
 PARENT_NAME = f"dawnr-checks-{os.geteuid()}"
+# lifter.py belongs to the pipeline that lifts benchmark programs into t, beside the engine but not shipped with it
+needs_lifter = pytest.mark.skipif(importlib.util.find_spec("lifter") is None, reason="lifter.py is not here")
 
 
 @pytest.fixture
@@ -91,6 +94,7 @@ def _kill(p):
     p.wait()
 
 
+@needs_lifter
 def test_killed_lifter_check_leaves_nothing_after_the_next_check(tmp):
     p = _spawn(tmp, LIFTER_HOLD)
     assert any(n.endswith(".dfy") for n in _everything(tmp))                 # the copy exists while the check runs
@@ -111,6 +115,7 @@ def test_killed_dafny_check_leaves_nothing_after_the_next_check(tmp, tmp_path):
     assert _everything(tmp) in ([], [PARENT_NAME])
 
 
+@needs_lifter
 def test_a_check_whose_owner_is_alive_is_kept_until_it_is_killed(tmp):
     p = _spawn(tmp, LIFTER_HOLD)
     try:
@@ -119,6 +124,19 @@ def test_a_check_whose_owner_is_alive_is_kept_until_it_is_killed(tmp):
     finally:
         _kill(p)
     _run(tmp, LIFTER_QUICK)
+    assert _everything(tmp) in ([], [PARENT_NAME])
+
+
+def test_a_dafny_check_whose_owner_is_alive_is_kept_until_it_is_killed(tmp, tmp_path):
+    src = tmp_path / "task.dfy"
+    src.write_text("method M() ensures true {}\n", encoding="utf-8")
+    p = _spawn(tmp, DAFNY_HOLD.replace("SRC", str(src)))
+    try:
+        _run(tmp, DAFNY_QUICK.replace("SRC", str(src)))                      # a sweep runs while the owner lives
+        assert any(n.endswith(".dfy") for n in _everything(tmp))
+    finally:
+        _kill(p)
+    _run(tmp, DAFNY_QUICK.replace("SRC", str(src)))
     assert _everything(tmp) in ([], [PARENT_NAME])
 
 

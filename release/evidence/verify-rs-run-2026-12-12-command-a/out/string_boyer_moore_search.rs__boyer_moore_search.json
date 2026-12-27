@@ -1,0 +1,286 @@
+{
+ "fn": "boyer_moore_search",
+ "tests": [
+  "assert boyer_moore_search('ab', 'ab') == [0]",
+  "assert boyer_moore_search('', '') == []",
+  "assert boyer_moore_search('a', 'a') == [0]",
+  "assert boyer_moore_search('hello', 'hello') == [0]",
+  "assert boyer_moore_search('Hello World', 'Hello World') == [0]",
+  "assert boyer_moore_search('a1b2', 'a1b2') == [0]"
+ ],
+ "refused": [
+  "answer 1: does not parse (';' does not start an expression [Expr])",
+  "answer 2: does not parse (';' does not start an expression [Expr])",
+  "answer 3: does not parse (';' does not start an expression [Expr])",
+  "answer 4: does not parse ('forall' does not start a statement [Stmt])",
+  "answer 5: does not parse ('exists' does not start an expression [Expr])",
+  "specification 1: `forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat) and text[r[i]..r[i] + len(pat)] == pat; forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall i in [0, len(text) - len(pat) + 1) . text[i..i + len(pat)] == pat ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `boyer_moore_search([95, 95], []) == []`",
+  "specification 2: `len(r) == text.count(pat); forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat); forall i in [0, len(r)) . forall j in [0, len(pat)) . text[r[i] + j] == pat[j]` is false at your function's own answer `boyer_moore_search([95, 95], []) == []`",
+  "specification 3: `forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat) and text[r[i]..r[i] + len(pat)] == pat; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] != r[j]; forall i in [0, len(text) - len(pat)) . text[i..i + len(pat)] == pat ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `boyer_moore_search([95, 95], []) == []`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat) and text[r[i]..r[i] + len(pat)] == pat; forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]; forall i in [0, len(text) - len(pat) + 1) . text[i..i + len(pat)] == pat ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `boyer_moore_search([95, 95], []) == []`",
+   "at": "boyer_moore_search([95, 95], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      95,
+      95
+     ],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(r) == text.count(pat); forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat); forall i in [0, len(r)) . forall j in [0, len(pat)) . text[r[i] + j] == pat[j]` is false at your function's own answer `boyer_moore_search([95, 95], []) == []`",
+   "at": "boyer_moore_search([95, 95], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      95,
+      95
+     ],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat) and text[r[i]..r[i] + len(pat)] == pat; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] != r[j]; forall i in [0, len(text) - len(pat)) . text[i..i + len(pat)] == pat ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `boyer_moore_search([95, 95], []) == []`",
+   "at": "boyer_moore_search([95, 95], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "empty sequence",
+    "lazy_programs_tried": 5,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      95,
+      95
+     ],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 1
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.9523809523809523,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(text: seq, pat: seq) returns (r: seq)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat) and text[r[i]..r[i] + len(pat)] == pat\n  ensures forall i in [0, len(r)) . forall j in [0, len(r)) . i != j ==> r[i] != r[j]\n  ensures forall i in [0, len(text) - len(pat) + 1) . text[i..i + len(pat)] == pat ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       95,
+       95
+      ],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.9523809523809523,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate loops\ntask f(text: seq, pat: seq) returns (r: seq)\n  ensures len(r) == text.count(pat)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat)\n  ensures forall i in [0, len(r)) . forall j in [0, len(pat)) . text[r[i] + j] == pat[j]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       95,
+       95
+      ],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate loops\ntask f(text: seq, pat: seq) returns (r: seq)\n  requires forall i in [0, len(text)) . exists c in [0, 256) . text[i] == c\n  requires forall i in [0, len(pat)) . exists c in [0, 256) . pat[i] == c\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(text) - len(pat) and text[r[i]..r[i] + len(pat)] == pat\n  ensures forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] != r[j]\n  ensures forall i in [0, len(text) - len(pat)) . text[i..i + len(pat)] == pat ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "empty sequence",
+     "lazy_programs_tried": 5,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       95,
+       95
+      ],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 1
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`boyer_moore_search([95, 95], []) == []`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -132,14 +132,62 @@ class LamV:
 OLD_KEY = "\x00old"     # SPEC.md "Heap (v1)": the entry contents of the arrays, for old(e)
 
 
+def is_table_type(t) -> bool:
+    """`table` or `table<ref>` (SPEC.md "Memory (v1)")."""
+    return t == "table" or t == {"table": "ref"}
+
+
 def heap_arrays(task: dict) -> list:
-    """The array parameters (SPEC.md "Heap (v1)"), in declaration order."""
-    return [p["name"] for p in task["params"] if p["type"] == "array"]
+    """The parameters passed by reference, arrays (SPEC.md "Heap (v1)") and tables (SPEC.md "Memory (v1)"), in
+    declaration order."""
+    return [p["name"] for p in task["params"] if p["type"] == "array" or is_table_type(p["type"])]
 
 
 def heap_mods(task: dict) -> list:
-    """The arrays a run's observable result includes: those named in `modifies`."""
+    """The arrays and tables a run's observable result includes: those named in `modifies`."""
     return list(task.get("modifies", []))
+
+
+@dataclass(frozen=True)
+class Ref:
+    """A reference (SPEC.md "Memory (v1)"). Its number is never visible to a task: refs only compare for equality
+    and address tables. It is not an int, so nothing can mix the two up."""
+    n: int
+
+
+NULL = Ref(0)
+
+
+@dataclass(frozen=True)
+class Table:
+    """A total map from refs, as a default and the finitely many refs that hold something else. `items` is sorted
+    by ref and never holds the default, so equal maps are equal values."""
+    default: object
+    items: tuple = ()
+
+    @staticmethod
+    def of(default, entries: dict) -> "Table":
+        return Table(default, tuple(sorted(((k, v) for k, v in entries.items() if v != default),
+                                           key=lambda kv: kv[0].n)))
+
+    def get(self, k):
+        for key, v in self.items:
+            if key == k:
+                return v
+        return self.default
+
+    def put(self, k, v) -> "Table":
+        entries = dict(self.items)
+        entries[k] = v
+        return Table.of(self.default, entries)
+
+    def same_outside(self, other: "Table", excluded) -> bool:
+        """Whether the two hold the same at every ref outside `excluded`. There are unboundedly many refs, so two
+        defaults that differ make them differ."""
+        if self.default != other.default:
+            return False
+        keys = {k for k, _ in self.items} | {k for k, _ in other.items}
+        return all(self.get(k) == other.get(k) for k in keys if k not in excluded)
 
 
 class LoopExit(Exception):
@@ -661,9 +709,9 @@ def _bounded(v):
 
 
 class St:
-    __slots__ = ("n", "d", "check_measures", "_measure_stack")
+    __slots__ = ("n", "d", "check_measures", "_measure_stack", "_memo")
 
-    def __init__(self, check_measures: bool = False):
+    def __init__(self, check_measures: bool = False, memo: bool = False):
         self.n = 0
         self.d = 0
         # ROADMAP 13.4, framac-measure, 2026-09-11: opt-in only (default
@@ -675,11 +723,114 @@ class St:
         # that sets it.
         self.check_measures = check_measures
         self._measure_stack: list[tuple[str, object]] = []
+        # 2026-12-19, opt-in like check_measures: remember what a spec_fun gave for its arguments ("Memo" functions,
+        # Michie, Nature 218, 1968, https://doi.org/10.1038/218019a0). A spec_fun reads its parameters and nothing
+        # else, and a task's own body sees only its parameters and its variables, so a remembered value is the value.
+        # `fib(n - 1) + fib(n - 2)` as written takes more than MAX_STEPS at
+        # n = 20, and a right specification had no verdict there. Not with check_measures, which wants to see every
+        # call. One St serves one table of functions, so the function's name is enough of a key.
+        self._memo: dict | None = {} if memo and not check_measures else None
 
     def tick(self):
         self.n += 1
         if self.n > MAX_STEPS:
             raise Budget("step cap")
+
+
+# SPEC.md "Floats (v1)" and "Floats (v1): binary32": the two IEEE sizes as (precision in bits, least normal exponent,
+# largest exponent). Each size's values are the binary64 numbers that the size holds exactly.
+FLOAT_FORMATS = {"float": (53, -1022, 1023), "float32": (24, -126, 127)}
+
+
+class F32(float):
+    """A float32 value: a binary64 holding a binary32 value. It is a float to every check that asks for one, and
+    its class is what tells the interpreter to round to binary32, so a value keeps its size without a type tag."""
+
+
+def _wrap(v: float, fmt: str) -> float:
+    return F32(v) if fmt == "float32" else float(v)
+
+
+def _fmt_of(v) -> str:
+    return "float32" if isinstance(v, F32) else "float"
+
+
+def _floor_log2(a: Fraction) -> int:
+    """floor(log2 a) for a positive rational a: the exponent e with 2^e <= a < 2^(e+1)."""
+    e = a.numerator.bit_length() - a.denominator.bit_length()
+    while Fraction(2) ** e > a:
+        e -= 1
+    while Fraction(2) ** (e + 1) <= a:
+        e += 1
+    return e
+
+
+def _largest(fmt: str) -> Fraction:
+    p, _, emax = FLOAT_FORMATS[fmt]
+    return Fraction(2 ** p - 1) * Fraction(2) ** (emax - p + 1)
+
+
+def round_fraction(q, fmt: str) -> float:
+    """The exact rational q rounded ONCE to the nearest value of the format, ties to even, subnormals included.
+    Raises OverflowError when the rounded value is past the largest finite one. A float32 result is an F32."""
+    p, emin, _ = FLOAT_FORMATS[fmt]
+    q = Fraction(q)
+    if q == 0:
+        return _wrap(0.0, fmt)
+    a = abs(q)
+    # the quantum of the result's last place: 2^(e - (p - 1)) for a normal result, 2^(emin - (p - 1)) below that
+    quantum = Fraction(2) ** (max(_floor_log2(a), emin) - (p - 1))
+    v = round(a / quantum) * quantum            # Fraction's round is ties to even
+    if v > _largest(fmt):
+        raise OverflowError(fmt)
+    r = float(v)                                 # exact: at most p significant bits, an exponent in range
+    return _wrap(-r if q < 0 else r, fmt)
+
+
+def round_sqrt(a, fmt: str) -> float:
+    """The square root of a non-negative rational, correctly rounded ONCE to the format (ties to even)."""
+    p, emin, _ = FLOAT_FORMATS[fmt]
+    a = Fraction(a)
+    if a == 0:
+        return _wrap(0.0, fmt)
+    # floor(log2 sqrt a) is floor(floor(log2 a) / 2); the result's last place is 2^(that - (p - 1)), or the subnormal one
+    quantum_exp = max(_floor_log2(a) // 2, emin) - (p - 1)
+    x = a * Fraction(4) ** (-quantum_exp)        # sqrt(a) in units of the last place is sqrt(x)
+    f = math.isqrt(x.numerator // x.denominator)  # floor(sqrt x) = isqrt(floor x)
+    half = Fraction((2 * f + 1) ** 2, 4)         # the midpoint between f and f + 1, squared
+    if x < half:
+        n = f
+    elif x > half:
+        n = f + 1
+    else:
+        n = f if f % 2 == 0 else f + 1           # an exact tie: even
+    return _wrap(float(n * Fraction(2) ** quantum_exp), fmt)
+
+
+class FloatSize(ValueError):
+    """A float32 operation met a binary64 value, or the reverse. Not an undefined t operation: a value reached the
+    interpreter at the wrong size, which is a fault of the caller, so it is never caught as Undef."""
+
+
+def _check_sizes(op: str, x, y) -> None:
+    """Raise FloatSize, naming both sizes, when two floats of different sizes meet in one operation."""
+    if isinstance(x, float) and isinstance(y, float) and _fmt_of(x) != _fmt_of(y):
+        raise FloatSize(f"{op}: a {_fmt_of(x)} met a {_fmt_of(y)} value (binary64 and binary32 never mix; the value "
+                        f"reached the interpreter at the wrong size)")
+
+
+def _float_arith(op: str, x: float, y: float, e) -> float:
+    """x op y for two floats of one size: the exact result rounded once to that size, and Undef unless finite."""
+    _check_sizes(op, x, y)
+    fmt = _fmt_of(x)
+    if op == "div" and y == 0.0:
+        raise Undef("float division by zero", expr=e)
+    q = {"+": Fraction(x) + Fraction(y), "-": Fraction(x) - Fraction(y),
+         "*": Fraction(x) * Fraction(y), "div": Fraction(x) / Fraction(y) if y != 0 else None}[op]
+    try:
+        return round_fraction(q, fmt)
+    except OverflowError:
+        raise Undef(f"{fmt} {op} overflows", expr=e) from None
 
 
 # ---------------------------------------------------------------------------
@@ -708,6 +859,21 @@ def ev(e: dict, env: dict, funs: dict, st: St):
         if o is None:
             raise Budget("old(...) outside a task run that recorded its entry state")
         return ev(e["old"], {**env, **o}, funs, st)
+    if "null" in e:
+        return NULL
+    if "unchanged" in e:
+        # SPEC.md "Memory (v1)": the table equals its entry contents outside the exceptions, which read every table
+        # at entry and every other name as it is now
+        u = e["unchanged"]
+        o = env.get(OLD_KEY)
+        if o is None:
+            raise Budget("unchanged outside a task run that recorded its entry state")
+        entry = {**env, **o}
+        if "in" in u:
+            excluded = set(ev(u["in"], entry, funs, st))
+        else:
+            excluded = {ev(x, entry, funs, st) for x in u["except"]}
+        return env[u["table"]].same_outside(o[u["table"]], excluded)
     if "ite" in e:
         c = e["ite"]
         return ev(c["then" if ev(c["cond"], env, funs, st) else "else"],
@@ -808,6 +974,14 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                              f"{len(f['params'])} params")
         sub = {p["name"]: a for p, a in zip(f["params"], args)}
         if "_exec" in f:
+            key = None
+            if st._memo is not None:
+                key = (c["fun"], tuple(map(type, args)), tuple(args))   # the types, because True == 1
+                try:
+                    if key in st._memo:
+                        return st._memo[key]
+                except TypeError:                               # an argument Python cannot hash: worked out again
+                    key = None
             body, ret = f["_exec"]
             if ret in sub:
                 # `sub[ret] = None` below would destroy a parameter of the
@@ -827,6 +1001,8 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                 exec_body(body, sub, funs, st)
                 if sub[ret] is None:
                     raise Undef("self-call returned no value", expr=e)
+                if key is not None:
+                    st._memo[key] = sub[ret]
                 return sub[ret]
             finally:
                 st.d -= 1
@@ -838,6 +1014,15 @@ def ev(e: dict, env: dict, funs: dict, st: St):
         # here reaches it through a `decreases`-bearing self-call, and
         # closing it is a separate, unmeasured gap, named rather than
         # silently assumed away.
+        if st._memo is not None:
+            key = (c["fun"], tuple(map(type, args)), tuple(args))       # the types, because True == 1
+            try:
+                if key in st._memo:
+                    return st._memo[key]
+            except TypeError:                                   # an argument Python cannot hash: worked out again
+                return ev(f["body"], sub, funs, st)
+            st._memo[key] = value = ev(f["body"], sub, funs, st)
+            return value
         dec = f.get("decreases")
         if st.check_measures and dec is not None:
             callee_m = _measure_value(ev(dec, sub, funs, st))
@@ -869,13 +1054,18 @@ def ev(e: dict, env: dict, funs: dict, st: St):
                 or bool(ev(e["args"][1], env, funs, st)))
     a = [ev(x, env, funs, st) for x in e["args"]]
     if op == "neg":
-        return -a[0]
+        return F32(-a[0]) if isinstance(a[0], F32) else -a[0]    # a float32 stays one: negation is exact
     if op == "not":
         return not a[0]
     if op == "len":
         return len(a[0])
     if op == "at":
         s, i = a
+        if isinstance(s, Table):
+            # SPEC.md "Memory (v1)": f[p], DEFINED IFF p != null
+            if i == NULL:
+                raise Undef("read through null", expr=e)
+            return s.get(i)
         if isinstance(s, MapV):
             # SPEC.md "Maps (v1)" (2026-10-06): m[k], DEFINED IFF k in m
             if not s.has(i):
@@ -1028,28 +1218,26 @@ def ev(e: dict, env: dict, funs: dict, st: St):
     if op == "endswith":
         return _str_endswith(a[0], a[1])
     if op in ("+", "-", "*", "div") and isinstance(a[0], float):
-        # SPEC.md "Floats (v1)" (PREDICT T48): binary64, rounded to nearest even (Python's float is exactly that);
-        # DEFINED IFF the result is finite: a zero divisor, an overflow or a NaN has no value, as SPARK makes each a
-        # check
-        x, y = a[0], a[1]
-        if op == "div" and y == 0.0:
-            raise Undef("float division by zero", expr=e)
-        r = x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x / y
-        if not math.isfinite(r):
-            raise Undef(f"float {op} overflows", expr=e)
-        return r
+        # SPEC.md "Floats (v1)" and "Floats (v1): binary32": each float operation rounds its exact result once, to
+        # the size of its operands (binary64 or binary32), and is DEFINED IFF that result is finite; a zero divisor,
+        # an overflow or a NaN has no value, as SPARK makes each a check
+        return _float_arith(op, a[0], a[1], e)
     if op == "float":
+        # binary64: an int, a real or a float32 (exact), rounded once
         try:
-            r = float(a[0])            # correctly rounded from an int or a Fraction (RNE)
+            return round_fraction(a[0], "float")
         except OverflowError:
             raise Undef("float() overflows", expr=e) from None
-        if not math.isfinite(r):
-            raise Undef("float() overflows", expr=e)
-        return r
+    if op == "float32":
+        # SPEC.md "Floats (v1): binary32": an int, a real or a binary64 rounded once to binary32, undefined past it
+        try:
+            return round_fraction(a[0], "float32")
+        except OverflowError:
+            raise Undef("float32() overflows", expr=e) from None
     if op == "sqrt":
         if a[0] < 0.0:
             raise Undef("sqrt of a negative", expr=e)
-        return math.sqrt(a[0])         # IEEE's correctly rounded square root
+        return round_sqrt(a[0], _fmt_of(a[0]))   # correctly rounded, to the operand's size
     if op == "+":
         if isinstance(a[0], tuple):
             # s + t on two seqs is concatenation (SPEC.md "Sequences:
@@ -1075,6 +1263,7 @@ def ev(e: dict, env: dict, funs: dict, st: St):
             if not a[0]:
                 raise Undef(f"{op} of an empty seq", expr=e)
             return (min if op == "min" else max)(a[0])
+        _check_sizes(op, a[0], a[1])
         return (min if op == "min" else max)(a[0], a[1])
     if op == "fold":
         # SPEC.md "Higher-order calls (v1)" (2026-10-06): functools.reduce(f, s, init), left to right
@@ -1094,7 +1283,7 @@ def ev(e: dict, env: dict, funs: dict, st: St):
     if op == "toset":
         return frozenset(a[0])
     if op == "abs":
-        return abs(a[0])
+        return F32(abs(a[0])) if isinstance(a[0], F32) else abs(a[0])
     if op == "sum":
         xs = a[0]
         return sum(xs, Fraction(0)) if any(isinstance(x, Fraction) for x in xs) else sum(xs)
@@ -1134,6 +1323,8 @@ def ev(e: dict, env: dict, funs: dict, st: St):
             raise Undef(f"{op} by zero", expr=e)
         r = x % abs(y)
         return r if op == "mod" else _bounded((x - r) // y)
+    if op in ("==", "!=", "<", "<=", ">", ">="):
+        _check_sizes(op, a[0], a[1])
     if op == "==":
         return a[0] == a[1]
     if op == "!=":
@@ -1201,6 +1392,13 @@ def exec_body(body: list, env: dict, funs: dict, st: St, hook=None,
             cur = env[name]
             i = ev(ie, env, funs, st)
             v = ev(ve, env, funs, st)
+            if isinstance(cur, Table):
+                # SPEC.md "Memory (v1)": f[p] := v, DEFINED IFF p != null
+                if i == NULL:
+                    raise Undef("write through null", expr=s)
+                env[name] = cur.put(i, v)
+                emit("exit", location, returned=False)
+                continue
             if not 0 <= i < len(cur):
                 raise Undef(f"{name}[{i}] := outside [0,{len(cur)})", expr=s)
             env[name] = tuple(cur[:i]) + (v,) + tuple(cur[i + 1:])
@@ -1529,11 +1727,22 @@ def ladders(task: dict) -> dict:
           # SPEC.md "Floats (v1)" (2026-10-07): small values and halves first, then a value that needs rounding,
           # the largest finite doubles (an overflow twin's witness) and a subnormal-scale one
           "float": (0.0, 1.0, -1.0, 0.5, 2.0, -0.5, -2.0, 3.0, 0.1, 1.5, 10.0, 1e308, -1e308, 1e-300),
+          # SPEC.md "Floats (v1): binary32": binary32 values only (each a float32 by its class): small values and
+          # halves, 0.1 as binary32, 2^24 with the next binary32 step above it, the largest finite value and its
+          # negation (an overflow's witness), the smallest normal and the smallest subnormal
+          "float32": tuple(F32(v) for v in (0.0, 1.0, -1.0, 0.5, 2.0, -0.5, -2.0, 3.0, 0.100000001490116119384765625,
+                                             1.5, 10.0, 16777216.0, 16777218.0, (2 ** 24 - 1) * 2.0 ** 104,
+                                             -(2 ** 24 - 1) * 2.0 ** 104, 2.0 ** -126, 2.0 ** -149)),
           "nested_seq": _nested_seq_ladder(seqs),
           # SPEC.md "Finite sets" (2026-09-27): the seq ladder's tuples
           # read as sets, duplicates collapsed, so the near corner (the
           # empty set, then the singletons) comes first as it does for seqs.
-          "set": tuple(_dedup([frozenset(t) for t in seqs]))}
+          "set": tuple(_dedup([frozenset(t) for t in seqs])),
+          # SPEC.md "Memory (v1)": null and a few refs; a few tables of each row type, for a name that no built
+          # world covers
+          "ref": (NULL, Ref(1), Ref(2), Ref(3)),
+          "table": (Table(0), Table(1), Table.of(0, {Ref(1): 1, Ref(2): 2})),
+          "table<ref>": (Table(NULL), Table.of(NULL, {Ref(1): Ref(2)}), Table.of(NULL, {Ref(1): Ref(1)}))}
     # SPEC.md "Datatypes (v1)" (2026-09-27): a datatype's domain is finite
     # and small by construction (it is exactly its declared constructors,
     # v1's enum shape carrying no fields), so, unlike int/seq/set, the
@@ -1762,6 +1971,8 @@ def _ladder(lad: dict, ty) -> tuple:
     nested-seq type in v1, so one ladder serves every param, return and
     local of it in a task."""
     if isinstance(ty, dict):
+        if "table" in ty:
+            return lad["table<ref>"]
         if "pair" in ty:
             t1, t2 = ty["pair"]
             return tuple(_dedup([Pair(a, b) for a, b in
@@ -1823,10 +2034,75 @@ def _shell(lists: list, limit: int):
                 return
 
 
+# The paths the worlds of a task with tables are built from: distinct refs, shortest first.
+WORLD_PATHS = ((Ref(1), Ref(2)), (Ref(1), Ref(2), Ref(3)), (Ref(1),), (), (Ref(3), Ref(1), Ref(2)),
+               (Ref(1), Ref(2), Ref(3), Ref(4)))
+FRESH_REF = Ref(9)           # on none of the paths
+
+
+def _links(path: tuple, end) -> Table:
+    """The table<ref> that chains `path` and ends in `end`."""
+    return Table.of(NULL, {p: q for p, q in zip(path, path[1:] + (end,))})
+
+
+def _world_column(lad: dict, ty, path: tuple) -> tuple:
+    """The values a name of type ty takes in the world built on `path`. The first is the one a contract about a
+    linked path expects; the rest hold aliasing, null and cycles."""
+    head = path[0] if path else NULL
+    if ty == {"table": "ref"}:
+        tables = [_links(path, NULL), Table(NULL)]
+        if path:
+            tables += [_links(path, head), _links(path, path[-1]), _links(path, FRESH_REF),
+                       _links(tuple(reversed(path)), NULL), Table(head)]
+        return tuple(_dedup(tables))
+    if ty == "table":
+        lits = [v for v in lad["int"][:6]]
+        return tuple(_dedup([Table.of(0, {p: k + 1 for k, p in enumerate(path)}), Table(0),
+                             Table.of(-9, {p: -40 - k for k, p in enumerate(path)}),
+                             Table.of(0, {p: -(k + 1) for k, p in enumerate(path)}), Table(1),
+                             Table.of(7, {p: 3 * k - 4 for k, p in enumerate(path)})]
+                            + [Table.of(0, {p: v for p in path}) for v in lits]))
+    if ty == "ref":
+        return tuple(_dedup([head, NULL] + list(path[1:]) + [FRESH_REF, Ref(1)]))
+    if ty == {"seq": "ref"}:
+        return tuple(_dedup([path, (), path[:1] + (NULL,) + path[1:], path[1:], path[:-1], tuple(reversed(path)),
+                             path + path[:1]]))
+    return tuple(_ladder(lad, ty)[:8])
+
+
+def _worlds(task: dict, names: list, limit: int):
+    """Points for names among which there are tables: a path first, the tables, refs and ref sequences built from
+    it, one point of each world in turn. `requires` is checked by the caller, as written."""
+    lad = ladders(task)
+
+    def one(path):
+        yield from _shell([_world_column(lad, ty, path) for _, ty in names], limit)
+    worlds = [one(path) for path in WORLD_PATHS]
+    seen: set = set()
+    given = 0
+    while worlds and given < limit:
+        for w in list(worlds):
+            combo = next(w, None)
+            if combo is None:
+                worlds.remove(w)
+                continue
+            key = tuple(_tv(v) for v in combo)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield {n: v for (n, _), v in zip(names, combo)}
+            given += 1
+            if given >= limit:
+                return
+
+
 def domain(task: dict, names: list[tuple[str, str]],
            limit: int = MAX_POINTS):
     """All assignments to `names` (a list of (name, type)) from `task`'s
     ladders, capped at `limit` points in shell order."""
+    if any(is_table_type(ty) for _, ty in names):
+        yield from _worlds(task, names, limit)
+        return
     lad = ladders(task)
     lists = [_ladder(lad, ty) for _, ty in names]
     for combo in _shell(lists, limit):
@@ -1847,6 +2123,11 @@ def _t_text(x) -> str:
 
 
 def _j(v):
+    if isinstance(v, Ref):
+        return "null" if v == NULL else f"ref{v.n}"
+    if isinstance(v, Table):
+        # the default, then each ref that holds something else
+        return [["default", _j(v.default)]] + [[_j(k), _j(x)] for k, x in v.items]
     if isinstance(v, Fraction):
         # SPEC.md "Exact rationals (v1)": shown as n/d in lowest terms.
         return f"{v.numerator}/{v.denominator}"
@@ -1920,6 +2201,8 @@ def as_declared(v, ty):
     try:
         if ty == "real":
             return Fraction(v) if type(v) is int else v
+        if ty == "float32" and isinstance(v, float) and not isinstance(v, F32):
+            return F32(v)                      # a binary32 read at its declared size keeps that size
         if isinstance(ty, dict):
             if "seq" in ty and isinstance(v, tuple):
                 return tuple(as_declared(x, ty["seq"]) for x in v)

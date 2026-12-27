@@ -1,0 +1,331 @@
+{
+ "fn": "find_previous_power_of_two",
+ "tests": [
+  "assert find_previous_power_of_two(2) == 2",
+  "assert find_previous_power_of_two(0) == 0",
+  "assert find_previous_power_of_two(1) == 1",
+  "assert find_previous_power_of_two(5) == 4",
+  "assert find_previous_power_of_two(10) == 8",
+  "assert find_previous_power_of_two(3) == 2"
+ ],
+ "refused": [
+  "answer 2: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: fails a test (`assert find_previous_power_of_two(2) == 2`: it returns 1)",
+  "answer 1: `number == 0 ==> r == 0; number > 0 ==> r > 0; number > 0 ==> r * 2 > number; number > 0 ==> (forall k in [1, r) . k * 2 <= number)` is false at your function's own answer `find_previous_power_of_two(4) == 4`",
+  "answer 3: `number == 0 ==> r == 0; number > 0 ==> r >= 1; number > 0 ==> r <= number; number > 0 ==> (exists k in [0, number) . r == 2 * k); number > 0 ==> (forall m in [0, number) . exists j in [0, m) . m == 2 * j ==> m <= r)` is false at your function's own answer `find_previous_power_of_two(2) == 2`",
+  "answer 5: `number == 0 ==> r == 0; number > 0 ==> r > 0 and r <= number and 2 * r > number`: weak specification",
+  "specification 2: it does not parse (unexpected character '^' [Id])",
+  "specification 3: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 1: `number == 0 ==> r == 0; number > 0 ==> r > 0; number > 0 ==> r <= number; number > 0 ==> 2 * r > number`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_previous_power_of_two(2) == 2`: it returns 1)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`number == 0 ==> r == 0; number > 0 ==> r > 0; number > 0 ==> r * 2 > number; number > 0 ==> (forall k in [1, r) . k * 2 <= number)` is false at your function's own answer `find_previous_power_of_two(4) == 4`",
+   "at": "find_previous_power_of_two(4) == 4",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      5
+     ],
+     "expected": 4
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     4
+    ],
+    "reference_said": 4,
+    "agreed_before": 14
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`number == 0 ==> r == 0; number > 0 ==> r >= 1; number > 0 ==> r <= number; number > 0 ==> (exists k in [0, number) . r == 2 * k); number > 0 ==> (forall m in [0, number) . exists j in [0, m) . m == 2 * j ==> m <= r)` is false at your function's own answer `find_previous_power_of_two(2) == 2`",
+   "at": "find_previous_power_of_two(2) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 5,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      2
+     ],
+     "expected": 2
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 4,
+    "args": [
+     2
+    ],
+    "reference_said": 2,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`number == 0 ==> r == 0; number > 0 ==> r > 0 and r <= number and 2 * r > number`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "returns its first argument",
+    "lazy_programs_tried": 6,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 815,
+    "mutants_accepted": 128,
+    "completeness": 0.864,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 2,
+     "also_accepts": 3
+    },
+    "cross_rejected": 239,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`number == 0 ==> r == 0; number > 0 ==> r > 0; number > 0 ==> r <= number; number > 0 ==> 2 * r > number`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "returns its first argument",
+    "lazy_programs_tried": 6,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 815,
+    "mutants_accepted": 128,
+    "completeness": 0.864,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      3
+     ],
+     "reference_said": 2,
+     "also_accepts": 3
+    },
+    "cross_rejected": 239,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.875,
+    "tests": 6,
+    "mutants": 56
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int) returns (r: int)\n  requires number >= 0\n  ensures number == 0 ==> r == 0\n  ensures number > 0 ==> r > 0\n  ensures number > 0 ==> r <= number\n  ensures number > 0 ==> 2 * r > number\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "returns its first argument",
+     "lazy_programs_tried": 6,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 815,
+     "mutants_accepted": 128,
+     "completeness": 0.864,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 2,
+      "also_accepts": 3
+     },
+     "cross_rejected": 239,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       5
+      ],
+      "expected": 4
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      4
+     ],
+     "reference_said": 4,
+     "agreed_before": 14
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 5,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       2
+      ],
+      "expected": 2
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 4,
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "returns its first argument",
+     "lazy_programs_tried": 6,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 815,
+     "mutants_accepted": 128,
+     "completeness": 0.864,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       3
+      ],
+      "reference_said": 2,
+      "also_accepts": 3
+     },
+     "cross_rejected": 239,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

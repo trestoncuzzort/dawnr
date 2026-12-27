@@ -1,0 +1,80 @@
+{
+ "fn": "maximal_square",
+ "tests": [
+  "assert maximal_square([[1, 2], [3, 4]]) == (1, [[1, 2], [3, 4]])",
+  "assert maximal_square([]) == (0, [])",
+  "assert maximal_square([[1]]) == (1, [[1]])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ',' [Task])",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: does not parse (expected ')', found ',' [Task])",
+  "answer 4: does not parse (expected ')', found ',' [Task])",
+  "answer 5: not well formed (curr[...] := writes curr, not an array parameter named in modifies)",
+  "specification 1: it does not parse (expected ')', found ',' [Task])",
+  "specification 2: it does not parse (expected ')', found ',' [Task])",
+  "specification 3: it does not parse (expected ')', found ',' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (curr[...] := writes curr, not an array parameter named in modifies)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the answer is the returned value with the changed argument `matrix`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

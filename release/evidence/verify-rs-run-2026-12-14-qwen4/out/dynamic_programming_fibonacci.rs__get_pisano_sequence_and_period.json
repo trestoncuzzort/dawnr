@@ -1,0 +1,81 @@
+{
+ "fn": "get_pisano_sequence_and_period",
+ "tests": [
+  "assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])",
+  "assert get_pisano_sequence_and_period(1) == (0, [0, 1, 0, 0])",
+  "assert get_pisano_sequence_and_period(5) == (20, [0, 1, 1, 2, 3, 0, 3, 3, 1, 4, 0, 4, 4, 3, 2, 0, 2, 2, 4, 1])",
+  "assert get_pisano_sequence_and_period(-1) == (0, [0, 1, 0, 0])",
+  "assert get_pisano_sequence_and_period(10) == (60, [0, 1, 1, 2, 3, 5, 8, 3, 1, 4, 5, 9, 4, 3, 7, 0, 7, 7, 4, 1, 5, 6, 1, 7, 8, 5, 3, 8, 1, 9, 0, 9, 9, 8, 7, 5, 2, 7, 9, 6, 5, 1, 6, 7, 3, 0, 3, 3, 6, 9, 5, 4, 9, 3, 2, 5, 7, 2, 9, 1])",
+  "assert get_pisano_sequence_and_period(3) == (8, [0, 1, 1, 2, 0, 2, 2, 1])"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [0, []])",
+  "answer 2: fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [3, [0, 1, 1, 0, 1]])",
+  "answer 3: does not parse (unexpected character '!' [Id])",
+  "answer 4: does not parse (unexpected character '!' [Id])",
+  "answer 5: fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [0, [0, 0]])",
+  "specification 1: it does not parse (expected ')', found ',' [Task])",
+  "specification 2: it does not parse (expected ']', found '|' [Expr])",
+  "specification 3: it does not parse (expected ')', found ',' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [0, []])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [3, [0, 1, 1, 0, 1]])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert get_pisano_sequence_and_period(2) == (3, [0, 1, 1])`: it returns [0, [0, 0]])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found '|' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

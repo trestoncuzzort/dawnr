@@ -1,0 +1,66 @@
+{
+  "case": "libcoap-opt-parse-delta",
+  "format": "dawnr-native-case-v1-suite",
+  "memory_limit_mb": 4096,
+  "ok": true,
+  "resources": {
+    "gate_wall_seconds": 9.23,
+    "payload_wall_seconds": 6.53,
+    "peak_service_cgroup_memory_mb": 583.9,
+    "service_cgroup_cpu_seconds": 6.49
+  },
+  "rows": [
+    {
+      "confirmed_witnesses": 1,
+      "expected": "counterexample",
+      "ok": true,
+      "properties": 214,
+      "reason": "a checked property has a concrete failing trace",
+      "resources": {
+        "gate_wall_seconds": 4.28,
+        "payload_wall_seconds": 3.33,
+        "peak_service_cgroup_memory_mb": 583.9,
+        "service_cgroup_cpu_seconds": 3.35
+      },
+      "unit_sha256": "b2a47ed8fa85f062dab29871a8f6140669b4e0126231c40881e52ff573d3f50d",
+      "unwind": 4,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "ok": true,
+      "properties": 207,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "resources": {
+        "gate_wall_seconds": 3.5,
+        "payload_wall_seconds": 2.63,
+        "peak_service_cgroup_memory_mb": 405.97,
+        "service_cgroup_cpu_seconds": 2.63
+      },
+      "unit_sha256": "3054a0c84d1d5c563241dfd91f169e31e582ab32580a2581e7bffb664e59ebe3",
+      "unwind": 4,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "ok": true,
+      "properties": 207,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "resources": {
+        "gate_wall_seconds": 1.45,
+        "payload_wall_seconds": 0.57,
+        "peak_service_cgroup_memory_mb": 40.39,
+        "service_cgroup_cpu_seconds": 0.51
+      },
+      "unit_sha256": "3c109959ea7848e9332ef72fc171d73cce472fce5ac8c8d4bbc6177df026551f",
+      "unwind": 4,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    }
+  ],
+  "solver": "minisat2"
+}

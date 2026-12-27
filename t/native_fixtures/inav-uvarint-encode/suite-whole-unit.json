@@ -1,0 +1,87 @@
+{
+  "case": "inav-uvarint-encode",
+  "format": "dawnr-native-case-v1-suite",
+  "memory_limit_mb": 4096,
+  "ok": true,
+  "resources": {
+    "gate_wall_seconds": 7.85,
+    "payload_wall_seconds": 3.72,
+    "peak_service_cgroup_memory_mb": 39.85,
+    "service_cgroup_cpu_seconds": 3.47
+  },
+  "rows": [
+    {
+      "confirmed_witnesses": 2,
+      "expected": "counterexample",
+      "native_preprocessed_sha256": "4139037376b803cf2f0395dd856740a3404acebd01d3cfdd3f914d568a44d785",
+      "ok": true,
+      "properties": 86,
+      "reason": "a checked property has a concrete failing trace",
+      "resources": {
+        "gate_wall_seconds": 2.2,
+        "payload_wall_seconds": 1.04,
+        "peak_service_cgroup_memory_mb": 39.84,
+        "service_cgroup_cpu_seconds": 0.96
+      },
+      "unit_sha256": "cd766443ba8b0ae4dfee8f6c9e2e0c350544af3fe3ececb806df0337a0316537",
+      "unwind": 6,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "native_preprocessed_sha256": "441bb9de0ef100223758413990f8dff70cc13f4f22eab97cf2b6c35bbcea86c4",
+      "ok": true,
+      "properties": 86,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "resources": {
+        "gate_wall_seconds": 1.95,
+        "payload_wall_seconds": 0.93,
+        "peak_service_cgroup_memory_mb": 39.85,
+        "service_cgroup_cpu_seconds": 0.87
+      },
+      "unit_sha256": "f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a",
+      "unwind": 6,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "native_preprocessed_sha256": "6ab6e8e1aaaf22d02e6c45856dd8f9a16bd890efffd93b75f96dc2fda240ea94",
+      "ok": true,
+      "properties": 84,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "resources": {
+        "gate_wall_seconds": 1.85,
+        "payload_wall_seconds": 0.88,
+        "peak_service_cgroup_memory_mb": 38.28,
+        "service_cgroup_cpu_seconds": 0.81
+      },
+      "unit_sha256": "e051e05a7cec225a9c669f5b2f1f33a0735261fa35c30db856344d5aaffe43c9",
+      "unwind": 6,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "incomplete or vacuous",
+      "native_preprocessed_sha256": "441bb9de0ef100223758413990f8dff70cc13f4f22eab97cf2b6c35bbcea86c4",
+      "ok": true,
+      "properties": 86,
+      "reason": "unwinding or another property is unresolved",
+      "resources": {
+        "gate_wall_seconds": 1.85,
+        "payload_wall_seconds": 0.87,
+        "peak_service_cgroup_memory_mb": 38.26,
+        "service_cgroup_cpu_seconds": 0.83
+      },
+      "unit_sha256": "f84ab44392c0c4f4bdb3579ec8ec12b6a705830bc9c95ce80f90827d453ed89a",
+      "unwind": 1,
+      "variant": "fixed",
+      "verdict": "incomplete"
+    }
+  ],
+  "solver": "minisat2"
+}

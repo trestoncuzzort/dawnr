@@ -1,0 +1,265 @@
+{
+ "fn": "match_pattern",
+ "tests": [
+  "assert match_pattern([1, 2, 3], [1, 2, 3]) == [0]",
+  "assert match_pattern([], []) == []",
+  "assert match_pattern([1], [1]) == [0]",
+  "assert match_pattern([3, 1, 2], [3, 1, 2]) == [0]",
+  "assert match_pattern([2, 2], [2, 2]) == [0]",
+  "assert match_pattern([-1, 5, 0, 4], [-1, 5, 0, 4]) == [0]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert match_pattern([], []) == []`: it returns [0])",
+  "answer 2: fails a test (`assert match_pattern([], []) == []`: it returns [0])",
+  "answer 3: fails a test (`assert match_pattern([], []) == []`: it returns [0])",
+  "answer 4: fails a test (`assert match_pattern([], []) == []`: it returns [0])",
+  "answer 5: fails a test (`assert match_pattern([], []) == []`: it returns [0])",
+  "specification 1: `forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(input) and input[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(input) - len(pattern)) . input[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` says too little: it accepts 52% of the wrong results tried on your examples",
+  "specification 3: `len(r) == input.count(pattern); forall i in [0, len(r)) . input[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(r)) . i < len(r) - 1 ==> r[i] < r[i + 1]` is false at your function's own answer `match_pattern([-2, -6, 0], []) == [0, 1, 2]`",
+  "specification 2: `forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(input) and input[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(input) - len(pattern) + 1) . input[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `match_pattern([-2, -6, 0], []) == [0, 1, 2]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_pattern([], []) == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_pattern([], []) == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_pattern([], []) == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_pattern([], []) == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_pattern([], []) == []`: it returns [0])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(input) and input[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(input) - len(pattern)) . input[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` says too little: it accepts 52% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.47619047619047616,
+    "tests": 6,
+    "mutants": 21
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`len(r) == input.count(pattern); forall i in [0, len(r)) . input[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(r)) . i < len(r) - 1 ==> r[i] < r[i + 1]` is false at your function's own answer `match_pattern([-2, -6, 0], []) == [0, 1, 2]`",
+   "at": "match_pattern([-2, -6, 0], []) == [0, 1, 2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      -2,
+      -6,
+      0
+     ],
+     []
+    ],
+    "reference_said": [
+     0,
+     1,
+     2
+    ],
+    "agreed_before": 6
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(input) and input[r[i]..r[i] + len(pattern)] == pattern; forall i in [0, len(input) - len(pattern) + 1) . input[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `match_pattern([-2, -6, 0], []) == [0, 1, 2]`",
+   "at": "match_pattern([-2, -6, 0], []) == [0, 1, 2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      -2,
+      -6,
+      0
+     ],
+     []
+    ],
+    "reference_said": [
+     0,
+     1,
+     2
+    ],
+    "agreed_before": 6
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.47619047619047616,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(input: seq, pattern: seq) returns (r: seq)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(input) and input[r[i]..r[i] + len(pattern)] == pattern\n  ensures forall i in [0, len(input) - len(pattern)) . input[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(input: seq, pattern: seq) returns (r: seq)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] + len(pattern) <= len(input) and input[r[i]..r[i] + len(pattern)] == pattern\n  ensures forall i in [0, len(input) - len(pattern) + 1) . input[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       -2,
+       -6,
+       0
+      ],
+      []
+     ],
+     "reference_said": [
+      0,
+      1,
+      2
+     ],
+     "agreed_before": 6
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.9523809523809523,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ntask f(input: seq, pattern: seq) returns (r: seq)\n  ensures len(r) == input.count(pattern)\n  ensures forall i in [0, len(r)) . input[r[i]..r[i] + len(pattern)] == pattern\n  ensures forall i in [0, len(r)) . i < len(r) - 1 ==> r[i] < r[i + 1]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       -2,
+       -6,
+       0
+      ],
+      []
+     ],
+     "reference_said": [
+      0,
+      1,
+      2
+     ],
+     "agreed_before": 6
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

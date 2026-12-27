@@ -1,0 +1,100 @@
+{
+ "fn": "is_palindrome",
+ "tests": [
+  "assert is_palindrome('ab') == False",
+  "assert is_palindrome('') == True",
+  "assert is_palindrome('na\u00efve') == False",
+  "assert is_palindrome('a') == True",
+  "assert is_palindrome('hello') == False",
+  "assert is_palindrome('Hello World') == False"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '~' [Id])",
+  "answer 2: not well formed (unbound var clean)",
+  "answer 3: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 4: not well formed (unbound var filtered)",
+  "answer 5: not well formed (unbound var f)",
+  "specification 1: it does not parse (expected '{', found 'filtered' [Stmt])",
+  "specification 2: it does not parse (expected 'task', found 'gate' [Task])",
+  "specification 3: `r == (forall i in [0, len(alnum)) . alnum[i] == alnum[len(alnum) - 1 - i]); r == true or r == false` is false at your function's own answer `is_palindrome('ab') == False`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '~' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var clean)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var filtered)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var f)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'filtered' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == (forall i in [0, len(alnum)) . alnum[i] == alnum[len(alnum) - 1 - i]); r == true or r == false` is false at your function's own answer `is_palindrome('ab') == False`",
+   "at": "is_palindrome('ab') == False",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: bool)\n  ensures r == (forall i in [0, len(alnum)) . alnum[i] == alnum[len(alnum) - 1 - i])\n  ensures r == true or r == false\nspec fun is_alnum(c: int): bool\n= c >= 48 and c <= 57 or c >= 97 and c <= 122 or c >= 65 and c <= 90\nspec fun to_lower(c: int): int\n= if c >= 65 and c <= 90 then c + 32 else c\nspec fun filtered(s: seq, i: int): seq\n  decreases len(s) - i\n= if i >= len(s) then [] else (if is_alnum(s[i]) then [to_lower(s[i])] else []) + filtered(s, i + 1)\nspec fun alnum(s: seq): seq\n= filtered(s, 0)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`is_palindrome('ab') == False`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

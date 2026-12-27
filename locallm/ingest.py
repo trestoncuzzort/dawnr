@@ -52,7 +52,7 @@ nothing here can produce text with characters missing from it.
 WHAT IS REUSED RATHER THAN REWRITTEN. make_corpus.py was hardened on 2026-09-20
 and already owns the text rule: `text_is_readable` (no NUL, 90% printable),
 `trim_to_char_boundary` (a fixed-size probe ends mid-character), `BINARY_EXTS`
-and `SKIP_DIRS`. Those are imported, not copied. What is added here is
+and `in_ignored_directory`. Those are imported, not copied. What is added here is
 everything that happens BEFORE that rule can be applied — deciding which bytes
 are characters at all.
 
@@ -77,7 +77,7 @@ from typing import NamedTuple
 from urllib.parse import unquote
 
 import look
-from make_corpus import (BINARY_EXTS, SKIP_DIRS, text_is_readable,
+from make_corpus import (BINARY_EXTS, in_ignored_directory, text_is_readable,
                          trim_to_char_boundary)
 
 
@@ -673,14 +673,18 @@ class _TextOnly(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.out: list[str] = []
         self._drop = 0
+        self._up = 0              # how many sup and sub elements are open
+        self._raised = False      # whether the last text was inside one
 
     def handle_starttag(self, tag: str, attrs) -> None:
+        self._up += tag in ("sup", "sub")
         if tag in _DROP_CONTENT:
             self._drop += 1
         elif tag in _BLOCK_TAGS:
             self.out.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
+        self._up = max(0, self._up - (tag in ("sup", "sub")))
         if tag in _DROP_CONTENT:
             # Never below zero: html.parser is documented not to "check that end
             # tags match start tags", so a stray </script> in a badly written
@@ -691,11 +695,19 @@ class _TextOnly(HTMLParser):
             self.out.append("\n")
 
     def handle_data(self, data: str) -> None:
-        if not self._drop:
-            self.out.append(data)
+        if not self._drop and data:
+            self.out.append(data if self._raised == (self._up > 0) else after_seam(self.out, data))
+            self._raised = self._up > 0
 
     def text(self) -> str:
         return _tidy("".join(self.out))
+
+
+def after_seam(out: list[str], data: str) -> str:
+    """Text that follows a change to or from raised or lowered text, with a space before it only where two digits
+    would meet: 250 with the footnote mark 1 is not 2501, and ten to the sixth is not 106. `1st` and `H2O` stay whole."""
+    before = next((s for s in reversed(out) if s), "")
+    return " " + data if before[-1:].isdigit() and data[:1].isdigit() else data
 
 
 def _tidy(text: str, keep_tabs: bool = False) -> str:
@@ -798,6 +810,7 @@ def _local(tag: str) -> str:
 # is the reference implementation, and it is READ rather than depended on: it
 # pulls lxml, and the dependency claim here is PyTorch and Tk.
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _PKG_RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _RT_OFFICE_DOCUMENT = ("http://schemas.openxmlformats.org/officeDocument/2006/"
                        "relationships/officeDocument")
@@ -842,15 +855,27 @@ def _docx_text(root: ET.Element) -> str:
     from the file rather than from us: a table inside a table inside a text box
     is ordinary, and a file built to nest ten thousand deep would otherwise hit
     Python's recursion limit as a crash instead of a sentence.
+
+    ONCE EACH. Word writes a text box twice, as mc:Choice and as mc:Fallback for
+    an older reader, of which a reader takes one (ECMA-376 part 3, section
+    9.3); and tracked text that was moved is in w:moveFrom, where it was, and
+    in w:moveTo, where it is now.
     """
     out: list[str] = []
-    stack = [(root, iter(root))]
+    up = raised = False           # this run, and the last text, raised or lowered
+    stack = [(root, iter(root), 0)]
     while stack:
-        _, kids = stack[-1]
+        _, kids, start = stack[-1]
         for child in kids:
             tag = child.tag
+            if tag == _W + "moveFrom" or (tag == _MC + "Fallback" and "".join(out[start:]).strip()):
+                continue
             if tag == _W + "t":
-                out.append(child.text or "")
+                if child.text:
+                    out.append(child.text if up == raised else after_seam(out, child.text))
+                    raised = up
+            elif tag == _W + "vertAlign":
+                up = child.get(_W + "val") in ("superscript", "subscript")
             elif tag in (_W + "tab", _W + "ptab"):
                 out.append("\t")
             elif tag in (_W + "br", _W + "cr"):
@@ -860,10 +885,14 @@ def _docx_text(root: ET.Element) -> str:
                                        # escape because it is invisibly
                                        # different from "-" in source
             else:
-                stack.append((child, iter(child)))
+                if tag == _W + "txbxContent":      # a box inside a paragraph
+                    out.append("\n")
+                elif tag == _W + "r":
+                    up = False
+                stack.append((child, iter(child), len(out)))
                 break
         else:
-            done, _ = stack.pop()
+            done, _, _ = stack.pop()
             if done.tag == _W + "p":
                 out.append("\n")
     return _tidy("".join(out), keep_tabs=True)
@@ -1089,6 +1118,10 @@ def read_any(path, max_bytes: int = MAX_BYTES) -> Read:
             f"it is mostly characters that cannot be printed, which is what a "
             f"program, a database or a compressed file looks like when it is "
             f"read as text.")
+    # One kind of line ending, as Python's own text mode reads it (docs.python.org/3/library/functions.html#open,
+    # `newline`). data.documents splits at a blank line written "\n\n", so a file saved on Windows was ONE document: its
+    # validation split was empty, training stopped with "Use a bigger corpus", and "\r" was a letter of the vocabulary.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     return _accepted(text, "text", encoding,
                      _read_say(name, text, "text", encoding))
 
@@ -1215,8 +1248,14 @@ def _read_container(name: str, data: bytes, kind: str, max_bytes: int) -> Read:
     return _accepted(text, kind, "utf-8", _read_say(name, text, kind, "utf-8"))
 
 
-def can_train_on(path) -> bool:
+def can_train_on(path, root=None) -> bool:
     """Cheap yes/no for a picker or a drop target. It decides nothing.
+
+    `root` is the folder the file was found under. An ignored directory is one
+    BELOW it: a folder a person points at is read, wherever it sits, and one
+    under ~/.vscode/notes used to be answered with "None of the files could be
+    read as text". Without a root the file itself was chosen, and no directory
+    rule applies to it.
 
     read_any decides, and read_any is the only thing allowed to say WHY — this
     exists so that choosing a 4 GB video does not read a 4 GB video, and it
@@ -1236,7 +1275,7 @@ def can_train_on(path) -> bool:
             return False
     except OSError:
         return False
-    if any(seg in SKIP_DIRS for seg in p.parts):
+    if root is not None and in_ignored_directory(p, Path(root)):
         return False
     suffix = p.suffix.lower()
     if suffix in _PDF_EXTS or suffix in _RTF_EXTS:
@@ -1300,13 +1339,16 @@ def read_corpus(paths, max_bytes: int = MAX_BYTES) -> Read:
     if isinstance(paths, (str, Path)):
         paths = [paths]
     files: list[Path] = []
+    under: dict[Path, Path] = {}          # the folder a file was found under
     roots = [Path(one) for one in paths]
     if not roots:
         return _refused("Nothing chosen",
                         "No file or folder was given to read.")
     for root in roots:
         if root.is_dir():
-            files.extend(sorted(q for q in root.rglob("*") if q.is_file()))
+            found = sorted(q for q in root.rglob("*") if q.is_file())
+            files.extend(found)
+            under.update(dict.fromkeys(found, root))
         else:
             files.append(root)
     where = roots[0].name if len(roots) == 1 else f"{len(roots)} places"
@@ -1330,7 +1372,7 @@ def read_corpus(paths, max_bytes: int = MAX_BYTES) -> Read:
     legacy = 0
     reasons: Counter = Counter()
     for f in files:
-        if not can_train_on(f):
+        if not can_train_on(f, under.get(f)):
             skipped += 1
             continue
         got = read_any(f, max_bytes)

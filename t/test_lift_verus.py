@@ -333,5 +333,76 @@ class Harness(unittest.TestCase):
         self.assertNotIn("<= None", v.fams["usize"])
 
 
+class PlainHooks(unittest.TestCase):
+    """The three additions the plain Rust reader (t/lift_rust.py) uses. The Verus reader never sets them, so what it
+    reads is unchanged: each test of the default sits beside the test of the addition."""
+
+    @staticmethod
+    def one(body, params, ret, ensures=()):
+        f = lv.ExecFn("f", params, None, ret, [], list(ensures), [], body, [])
+        return lv.VerusFile({}, {"f": f}, set(), set(), {}, [])
+
+    def test_a_for_loop_can_leave_out_the_head_invariant_and_type_its_variable(self):
+        nat = lv.VType("nat", "usize")
+        spec = {"invariant": [], "decreases": [], "no_head_invariant": True, "var_type": nat}
+        body = [("let", "s", None, ("int", 0), True, False),
+                ("for", "i", ("int", 0), ("var", "n"), spec,
+                 [("assign", ("var", "s"), ("bin", "/", ("var", "i"), ("var", "n")))], 1),
+                ("expr", ("var", "s"))]
+        r = lv._render_file(self.one(body, [lv.Param("n", nat)], nat), "f", contract_free=True)
+        self.assertNotIn("invariant", r.dafny)
+        self.assertIn("    s := (i / n);", r.dafny)            # both are unsigned: the division is not rewritten
+        self.assertIn("  while i < n\n    decreases n - i\n", r.dafny)
+        self.assertEqual(r.rewrites, ["for-range-as-while"])
+
+    def test_the_verus_for_loop_still_states_its_head_invariant_and_an_int_variable(self):
+        nat = lv.VType("nat", "usize")
+        spec = {"invariant": [], "decreases": []}
+        body = [("let", "s", None, ("int", 0), True, False),
+                ("for", "i", ("int", 0), ("var", "n"), spec,
+                 [("assign", ("var", "s"), ("bin", "/", ("var", "i"), ("int", 2)))], 1),
+                ("expr", ("var", "s"))]
+        r = lv._render_file(self.one(body, [lv.Param("n", nat)], nat, [("bool", True)]), "f")
+        self.assertIn("    invariant (0 <= i <= n)\n", r.dafny)
+        self.assertIn("exec-truncating-div-written-out", r.rewrites)   # the variable is an int, as before
+
+    def test_euclid_is_printed_as_dafnys_own_division(self):
+        i64 = lv.VType("int", "i64")
+        body = [("expr", ("bin", "+", ("euclid", "/", ("var", "a"), ("var", "b")),
+                          ("euclid", "%", ("var", "a"), ("var", "b"))))]
+        r = lv._render_file(self.one(body, [lv.Param("a", i64), lv.Param("b", i64)], i64), "f", contract_free=True)
+        self.assertIn("  result := ((a / b) + (a % b));\n", r.dafny)
+        self.assertEqual(r.rewrites, [])
+
+    def test_a_signed_division_is_still_refused_without_the_new_tag(self):
+        i64 = lv.VType("int", "i64")
+        body = [("expr", ("bin", "/", ("var", "a"), ("var", "b")))]
+        with self.assertRaises(lv.VerusRefusal) as c:
+            lv._render_file(self.one(body, [lv.Param("a", i64), lv.Param("b", i64)], i64), "f", contract_free=True)
+        self.assertEqual(c.exception.reason, "exec-signed-div")
+
+    def test_contract_free_writes_ensures_true_and_names_where_the_text_came_from(self):
+        i32 = lv.VType("int", "i32")
+        vf = self.one([("expr", ("var", "a"))], [lv.Param("a", i32)], i32)
+        with self.assertRaises(lv.VerusRefusal) as c:
+            lv._render_file(vf, "f")
+        self.assertEqual(c.exception.reason, "zero-ensures")
+        r = lv._render_file(vf, "f", origin="Rust by t/lift_rust.py", contract_free=True)
+        self.assertEqual(r.dafny.splitlines()[0], "// rendered from Rust by t/lift_rust.py: fn f")
+        self.assertIn("returns (result: int)\n  ensures true\n{\n", r.dafny)
+
+    def test_the_verus_reader_names_itself_as_before(self):
+        i32 = lv.VType("int", "i32")
+        vf = self.one([("expr", ("var", "a"))], [lv.Param("a", i32)], i32, [("bool", True)])
+        self.assertEqual(lv._render_file(vf, "f").dafny.splitlines()[0],
+                         "// rendered from Verus by t/lift_verus.py: fn f")
+
+    def test_contract_free_adds_no_ensures_true_beside_a_bound_on_unsigned_elements(self):
+        seq = lv.VType("seq", "Vec<u32>", elem=lv.VType("nat", "u32"))
+        r = lv._render_file(self.one([("expr", ("var", "v"))], [lv.Param("v", seq)], seq), "f", contract_free=True)
+        self.assertNotIn("ensures true", r.dafny)
+        self.assertIn("  ensures forall i: int :: 0 <= i < |result| ==> result[i] >= 0\n", r.dafny)
+
+
 if __name__ == "__main__":
     unittest.main()

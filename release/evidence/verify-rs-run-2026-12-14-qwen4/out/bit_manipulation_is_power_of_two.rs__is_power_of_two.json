@@ -1,0 +1,83 @@
+{
+ "fn": "is_power_of_two",
+ "tests": [
+  "assert is_power_of_two(2) == True",
+  "assert is_power_of_two(0) == True",
+  "assert is_power_of_two(1) == True",
+  "assert is_power_of_two(5) == False",
+  "assert is_power_of_two(10) == False",
+  "assert is_power_of_two(3) == False"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert is_power_of_two(10) == False`: it returns true)",
+  "answer 2: does not parse ('exists' does not start an expression [Expr])",
+  "answer 3: does not parse ('exists' does not start an expression [Expr])",
+  "answer 4: fails a test (`assert is_power_of_two(10) == False`: it returns true)",
+  "answer 5: does not parse ('exists' does not start an expression [Expr])",
+  "specification 1: it does not parse (unexpected character '^' [Id])",
+  "specification 2: it does not parse ('=>' does not start an expression [Expr])",
+  "specification 3: it does not parse ('=>' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert is_power_of_two(10) == False`: it returns true)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert is_power_of_two(10) == False`: it returns true)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('=>' does not start an expression [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

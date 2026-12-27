@@ -1,0 +1,114 @@
+{
+ "fn": "rgb_to_cmyk",
+ "tests": [
+  "assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)",
+  "assert rgb_to_cmyk((0, 1, 5)) == (100, 80, 0, 98)"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'k_raw' [Stmt])",
+  "answer 2: does not parse ('if' does not start an expression [Expr])",
+  "answer 3: fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: it returns [99, 100, 99, 100])",
+  "answer 4: not well formed (spec_fun cmyk body type != result)",
+  "answer 5: does not parse (expected 'task', found 'spec' [Task])",
+  "specification 2: it does not parse (expected '{', found 'k_f' [Stmt])",
+  "specification 1: `len(r) == 4; r[0] == cmyk_c(rgb[0], rgb[1], rgb[2]); r[1] == cmyk_m(rgb[0], rgb[1], rgb[2]); r[2] == cmyk_y(rgb[0], rgb[1], rgb[2]); r[3] == cmyk_k(rgb[0], rgb[1], rgb[2])` is false at your function's own answer `rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`",
+  "specification 3: `len(r) == 4; r[0] == cmyk_c(rgb[0], rgb[1], rgb[2]); r[1] == cmyk_m(rgb[0], rgb[1], rgb[2]); r[2] == cmyk_y(rgb[0], rgb[1], rgb[2]); r[3] == cmyk_k(rgb[0], rgb[1], rgb[2])` is false at your function's own answer `rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'k_raw' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`: it returns [99, 100, 99, 100])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (spec_fun cmyk body type != result)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'k_f' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == 4; r[0] == cmyk_c(rgb[0], rgb[1], rgb[2]); r[1] == cmyk_m(rgb[0], rgb[1], rgb[2]); r[2] == cmyk_y(rgb[0], rgb[1], rgb[2]); r[3] == cmyk_k(rgb[0], rgb[1], rgb[2])` is false at your function's own answer `rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`",
+   "at": "rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 15
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == 4; r[0] == cmyk_c(rgb[0], rgb[1], rgb[2]); r[1] == cmyk_m(rgb[0], rgb[1], rgb[2]); r[2] == cmyk_y(rgb[0], rgb[1], rgb[2]); r[3] == cmyk_k(rgb[0], rgb[1], rgb[2])` is false at your function's own answer `rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`",
+   "at": "rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 15
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 15
+   },
+   "spec": "t 1\ntask f(rgb: seq) returns (r: seq)\n  requires len(rgb) == 3\n  requires forall i in [0, 3) . rgb[i] >= 0 and rgb[i] <= 255\n  ensures len(r) == 4\n  ensures r[0] == cmyk_c(rgb[0], rgb[1], rgb[2])\n  ensures r[1] == cmyk_m(rgb[0], rgb[1], rgb[2])\n  ensures r[2] == cmyk_y(rgb[0], rgb[1], rgb[2])\n  ensures r[3] == cmyk_k(rgb[0], rgb[1], rgb[2])\nspec fun max3(a: int, b: int, c: int): int\n= if a >= b then if a >= c then a else c else if b >= c then b else c\nspec fun cmyk_k(r: int, g: int, b: int): int\n= 100 - 100 * max3(r, g, b) / 255\nspec fun cmyk_c(r: int, g: int, b: int): int\n= if max3(r, g, b) == 255 then 0 else (255 - r - cmyk_k(r, g, b)) * 100 / (255 - cmyk_k(r, g, b))\nspec fun cmyk_m(r: int, g: int, b: int): int\n= if max3(r, g, b) == 255 then 0 else (255 - g - cmyk_k(r, g, b)) * 100 / (255 - cmyk_k(r, g, b))\nspec fun cmyk_y(r: int, g: int, b: int): int\n= if max3(r, g, b) == 255 then 0 else (255 - b - cmyk_k(r, g, b)) * 100 / (255 - cmyk_k(r, g, b))\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 2,
+    "mutants": 15
+   },
+   "spec": "t 1\ntask f(rgb: seq) returns (r: seq)\n  requires len(rgb) == 3\n  requires forall i in [0, 3) . rgb[i] >= 0 and rgb[i] <= 255\n  ensures len(r) == 4\n  ensures r[0] == cmyk_c(rgb[0], rgb[1], rgb[2])\n  ensures r[1] == cmyk_m(rgb[0], rgb[1], rgb[2])\n  ensures r[2] == cmyk_y(rgb[0], rgb[1], rgb[2])\n  ensures r[3] == cmyk_k(rgb[0], rgb[1], rgb[2])\nspec fun cmyk_max(a: int, b: int): int\n= if a >= b then a else b\nspec fun cmyk_max3(r: int, g: int, b: int): int\n= cmyk_max(cmyk_max(r, g), b)\nspec fun cmyk_k(r: int, g: int, b: int): int\n= (25500 - 100 * cmyk_max3(r, g, b)) / 255\nspec fun cmyk_c(r: int, g: int, b: int): int\n= if cmyk_max3(r, g, b) == 255 then 0 else (25500 - 100 * r - cmyk_k(r, g, b) * 255) / (255 - cmyk_k(r, g, b))\nspec fun cmyk_m(r: int, g: int, b: int): int\n= if cmyk_max3(r, g, b) == 255 then 0 else (25500 - 100 * g - cmyk_k(r, g, b) * 255) / (255 - cmyk_k(r, g, b))\nspec fun cmyk_y(r: int, g: int, b: int): int\n= if cmyk_max3(r, g, b) == 255 then 0 else (25500 - 100 * b - cmyk_k(r, g, b) * 255) / (255 - cmyk_k(r, g, b))\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`rgb_to_cmyk((2, 0, 1)) == (0, 100, 50, 99)`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

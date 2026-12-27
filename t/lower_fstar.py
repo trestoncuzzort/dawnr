@@ -18,7 +18,7 @@ F* kernel, not inferred:
      length squared", because the loop's invariants give `i_v <= len(a)`
      (non-strict) and `i_v < h` but nothing ties `h` to `len(a)`. Fix:
      for every `int`-typed frame variable, assert `v == env_pre[v]` (the
-     defining expression already computed for `fbind`/`init`) as an
+     defining expression already computed for the loop's call) as an
      extra loop invariant -- not a new requirement on the task (the frame
      rule already guarantees the loop preserves it trivially), so no
      contract is weakened and nothing is assumed; the kernel still proves
@@ -276,7 +276,7 @@ read byte-for-byte the same as t/AGREEMENT.md's dafny AND fstar columns
 split_join's unproved -- unchanged); the conformance suite's fstar column
 (conformance.py's own build_manifest/run_items/grade, restricted to the
 fstar column) reads 66/66 PASS both before and after, byte-identical but
-for the timestamp; every dafny_synthesis row in t/COVERAGE-lifted-785.md
+for the timestamp; every dafny_synthesis row in the coverage census
 whose fstar cell already reads `verified / refuted` (75 of 75) relowers
 BYTE-IDENTICAL real and twin F* source before and after this change (the
 short-circuit only ever fires on `pre_rc == "true"`, which none of these
@@ -1015,7 +1015,7 @@ fuzz-nested-residual-fstar.txt. Four causes, three fixed here:
   m=[[], [0]], i=2, r=0).
 
 ZERO-OBLIGATION MALFORMED, THE CONTRACT-LEMMA FIX (2026-09-10). The tenth
-sweep's lifted census (COVERAGE-lifted-785.md, "Sole blockers") named 19
+sweep's lifted census (the coverage census, "Sole blockers") named 19
 lifted tasks fstar alone kept out of the seven-column bar: the real is
 accepted by F* at exit 0, "All verification conditions discharged
 successfully", with ZERO entries in `queries-*.smt2`, because every one of
@@ -1453,7 +1453,7 @@ multiple loops instead of abstaining"). t/tasks/has_duplicate.t -- a
 `decreases` written in the source -- read `ABSTAIN: fstar lowering: nested
 loops are not lowered yet` while dafny, verus, spark and framac already
 took it. Two shapes close, one placement refusal stays, and the section
-comment above `_fbind`/`_NestedLoops`/`_plain_loop` carries the reasoning;
+comment above `_NestedLoops`/`_plain_loop` carries the reasoning;
 the measured results:
 
   1. NESTED LOOPS, ANY DEPTH. `find_whiles` no longer refuses a while
@@ -1504,9 +1504,8 @@ the measured results:
     * REGRESSION BAR, checked before anything was measured: all 34
       previously-committed t/tasks/*.t relower BYTE-IDENTICAL, real body
       and twin body alike, through `tlib.lower(task, "fstar",
-      twin_body=...)`. `_fbind`'s identity-skip and `_plain_loop`'s
-      extraction from `gen_loop_chain` were written to make that true
-      rather than to be tidy. Full-suite fstar column re-measured at
+      twin_body=...)`. `_plain_loop`'s extraction from `gen_loop_chain`
+      was written to make that true rather than to be tidy. Full-suite fstar column re-measured at
       `--jobs 4` against t/AGREEMENT.md: see the run recorded in this
       session's report.
 
@@ -1533,6 +1532,8 @@ TY = {"int": "int", "bool": "bool", "seq": "Seq.seq int",
       # SPEC.md "Exact rationals (v1)" (2026-10-06): FStar.Real's `real` (opened when a task uses it; erasable,
       # so such a task is lowered in the Ghost effect like a set task is); see `_uses_reals` and `Ctx.rx`
       "real": "real",
+      # SPEC.md "Memory (v1)": a table is a total map from addresses
+      "table": "int -> int",
       # SPEC.md "Finite sets" (2026-09-27): ulib's own FStar.FiniteSet.Base
       # (`FSet` below), with FStar.FiniteSet.Ambient's squashed facts in
       # scope; see the FINITE SETS note by `_uses_sets`.
@@ -1577,7 +1578,7 @@ _LIB_TEXT = {
              "let t_gcd (a:int) (b:int) : Tot int = t_gcdn (FStar.Math.Lib.abs a) (FStar.Math.Lib.abs b)\n",
     "t_isqrt": "let rec t_isqrt (n:nat) : Tot (r:nat{r * r <= n /\\ n < (r + 1) * (r + 1)}) (decreases n)\n"
                "= if n = 0 then 0 else (let r = t_isqrt (n - 1) in if (r + 1) * (r + 1) <= n then r + 1 else r)\n",
-    # SPEC.md "Reductions (v1)" (PREDICT T21, 2026-10-07): the extremum of the first n elements, in prefix form, with
+    # SPEC.md "Reductions (v1)" (2026-10-07): the extremum of the first n elements, in prefix form, with
     # one SMT-patterned lemma per function stating the two facts the SPEC states: a member (as an index existential,
     # which FStar.Seq.Properties' seq_mem_k, itself SMTPat'd, carries to `Seq.mem`) and a bound on every element
     "t_maxs": "".join(
@@ -1604,7 +1605,7 @@ def _lib_defs() -> list:
     return [_LIB_TEXT[n] for n in _LIB_ORDER if n in _LIB_USED]
 
 
-# SPEC.md "Comprehensions (v1)" in F* (PREDICT T16, 2026-10-06): one function per comprehension SHAPE in the file
+# SPEC.md "Comprehensions (v1)" in F* (2026-10-06): one function per comprehension SHAPE in the file
 # (lower_dafny._comp_key: the bound variable, the condition, the body, and whether the source is a seq or a range),
 # in Dafny's prefix form, over the source (or the range's start and count) and every free variable of the body. A map
 # needs no recursion here: `Seq.init` builds it, and one call of FStar.Seq.Base's `init_index` (which carries no SMT
@@ -1613,7 +1614,7 @@ def _lib_defs() -> list:
 # over a range the index is written `t_a + t_ix t_i` through the identity `t_ix`, the term that precondition's
 # quantifier is triggered on (F* runs Z3 without MBQI; Dafny's t_ix, the same measured reason). A comprehension
 # inside a spec_fun, method or lemma refuses by name (`_comp_refusal`).
-# PREDICT T45: a FILTER is Dafny's own shape (lower_dafny's filter `t_comp`), a prefix-form recursion that keeps the
+# a FILTER is Dafny's own shape (lower_dafny's filter `t_comp`), a prefix-form recursion that keeps the
 # last element when the condition holds of it: `t_comp k s n = let p = t_comp k s (n - 1) in if cond(s[n - 1]) then
 # p ++ [body(s[n - 1])] else p`. Its postcondition is the length bound and, for a pure filter (the body is the bound
 # variable), the condition at every element; a call site needing more (a count over a growing prefix) gets it by
@@ -1630,7 +1631,7 @@ def _comp_defs_f() -> list:
 
 
 def _comp_refusal(task: dict, body: list) -> None:
-    """PREDICT T16: F* carries a comprehension that is a map (no filter) over a seq or an int range, in the task's
+    """F* carries a comprehension that is a map (no filter) over a seq or an int range, in the task's
     requires, ensures and body; a filter, or a comprehension inside a spec_fun, method or lemma, refuses by name."""
     def walk(x, inside_task: bool) -> None:
         if isinstance(x, dict):
@@ -1704,7 +1705,7 @@ def _has_rat(x) -> bool:
     return isinstance(x, list) and any(_has_rat(v) for v in x)
 
 
-# DATATYPES in F* (PREDICT T35, 2026-10-07; SPEC.md "Datatypes (v1)", "(v2): fields", "(v3): recursion"). A t datatype
+# DATATYPES in F* (2026-10-07, SPEC.md "Datatypes (v1)", "(v2): fields", "(v3): recursion"). A t datatype
 # is F*'s own inductive type (the F* book, "Inductive types and pattern matching"): `dt_<D>` the type (an F* type name
 # begins in lower case), `Dt_<D>_<C>` a constructor (upper case), a field `f_<f>` its argument. A type whose fields are
 # int, bool or such datatypes is an eqtype, so `==` is `=` in a bool and `==` in a Prop. `case` is F*'s `match`, which
@@ -1743,14 +1744,14 @@ def _dt_check(task: dict) -> None:
     for d in task.get("datatypes", []):
         for k in d["ctors"]:
             for fd in k.get("fields", []):
-                if fd["type"] not in ("int", "bool", "seq") and _dt_of(fd["type"]) is None:   # seq: PREDICT T42
+                if fd["type"] not in ("int", "bool", "seq") and _dt_of(fd["type"]) is None:   # seq
                     raise NotImplementedError(
                         f"fstar lowering: a datatype field of type {fd['type']!r} (SPEC.md 'Datatypes (v2): fields'): "
                         "only int, bool, seq and datatype fields are lowered yet")
 
 
 def _dt_has_seq(d: str, seen: frozenset = frozenset()) -> bool:
-    """PREDICT T42: whether `d` (or a datatype it holds) has a seq field, so is not an F* eqtype (`Seq.seq int` has
+    """whether `d` (or a datatype it holds) has a seq field, so is not an F* eqtype (`Seq.seq int` has
     no decidable `=`): its `==` is propositional only."""
     for k in _DTS[d]["ctors"]:
         for fd in k.get("fields", []):
@@ -1840,13 +1841,27 @@ def _tystr(t) -> str:
     of the pair branch's own reasoning right above, where application
     binding tighter than infix `&` was what let it skip the parens."""
     if _dt_of(t) is not None:
-        return _fdt(_dt_of(t))                            # PREDICT T35
+        return _fdt(_dt_of(t))                            # the landing
     if isinstance(t, dict):
         if "seq" in t:
             return f"Seq.seq ({_tystr(t['seq'])})"
         t1, t2 = t["pair"]
-        return f"{_tystr(t1)} & {_tystr(t2)}"
+        return f"{_pairside(t1)} & {_pairside(t2)}"
     return TY[t]
+
+
+def _pairside(t) -> str:
+    """One side of a pair: an arrow (a table) or a pair inside a pair keeps its own parentheses, since `&` binds
+    tighter than `->` and groups as a tuple."""
+    s = _tystr(t)
+    return f"({s})" if "->" in s or (isinstance(t, dict) and "pair" in t) else s
+
+
+# SPEC.md "Memory (v1)": the read and the write. The refinement owes `p <> 0` in every term F* typechecks: code,
+# contracts, invariants, functions and lemmas.
+TABLE_PRELUDE = ("let t_rd (f: int -> int) (p: int{p <> 0}) : int = f p\n"
+                 "let t_rd_applies (f: int -> int) (p: int{p <> 0}) : Lemma (t_rd f p == f p) [SMTPat (t_rd f p)] = ()\n"
+                 "let t_wr (f: int -> int) (p: int{p <> 0}) (v: int) (x: int) : int = if x = p then v else f x\n")
 
 
 def _pty(t) -> str:
@@ -1900,7 +1915,7 @@ def _statecomp(t) -> str:
     posture as the pair note above, not a change either committed task's
     own generated bytes can see."""
     s = _tystr(t)
-    return f"({s})" if isinstance(t, dict) and "pair" in t else s
+    return f"({s})" if (isinstance(t, dict) and "pair" in t) or "->" in s else s
 
 
 RESERVED = {
@@ -1923,6 +1938,8 @@ RESERVED = {
     # type -- "Expected expression of type Type, got expression int of
     # type Prims.int", a real malformed, not a rename-mechanism bug.
     "int", "bool",
+    # the rest of F*'s keyword and effect-declaration words that its parser rejects as a parameter name
+    "as", "inline_for_extraction", "new_effect", "unopteq", "reifiable", "reflectable", "sub_effect", "synth",
 }
 
 
@@ -1937,7 +1954,6 @@ def _ck(name: str) -> str:
     # spelling reason and every claim resting on that row was quietly weaker
     # than it read. A lowering may refuse what it cannot express; it may not
     # refuse a name it can rename.
-    #
     # KEYWORD RENAME (2026-09-10). This same principle applies to a task
     # identifier that IS a legal t name but happens to spell an F* keyword
     # ("val", "type", "and", ...) or carry an uppercase initial: `lower()`
@@ -2026,7 +2042,6 @@ def has_self_call(node, name: str) -> bool:
 # exactly the failure mode the `_loop`-suffix note above already named and
 # fixed for a DIFFERENT identifier class. The fix is the same one: rename,
 # don't refuse.
-#
 # `_rename_reserved(task, body)` renames every identifier `_ck` would
 # refuse -- a reserved F* word (RESERVED) or an uppercase initial -- to a
 # fresh `t_`-prefixed spelling, BEFORE `Ctx` or any `gen_*`/`exec_*`
@@ -2039,7 +2054,6 @@ def has_self_call(node, name: str) -> bool:
 # `t_`-spelling collides (with the task or with an EARLIER rename in the
 # same pass) gets a numeric suffix, exactly `fresh_named`'s own collision
 # rule.
-#
 # RENAMED, CONSISTENTLY: every place this file calls `_ck` today --
 # task/spec_fun names, param/return names, spec_fun param names, a local
 # `var` declaration's name, a quantifier's bound `var` -- is a DECLARATION
@@ -2062,7 +2076,6 @@ def has_self_call(node, name: str) -> bool:
 # and an op tag, a type tag, or a `_shape`/`_family`/`_twin_op` fuzz-
 # harness label is never touched because none of them is ever read out of
 # one of those six shapes.
-#
 # NOT renamed: the twin's own measured witness `w` and the refutation
 # certificate built from it. `_certificate`'s `lower_verus.certificate_
 # formula(task, twin_body, w)` call and its own `cx.prop(formula, {}, {})`
@@ -2078,7 +2091,6 @@ def has_self_call(node, name: str) -> bool:
 # renames to itself), so the split costs nothing on every task that does
 # not itself need a rename, and only a second cheap `Ctx(task)` construction
 # on the few that do.
-#
 # MEASURED (out/agent-fstar-pairs2/, F* 2026.08.30): all 7 `val`-abstaining
 # v1pairs tasks now LOWER (no more `_ck` ABSTAIN); see this file's
 # 2026-09-10 dated note below (module docstring) for the fstar column's
@@ -2116,6 +2128,28 @@ def _rename_reserved_map(task: dict, body: list) -> tuple[dict, dict[str, str]]:
     ROADMAP 13.2, `names.rename_comment`)."""
     work = task if body is task.get("body") else {**task, "body": body}
     return names.sanitize(work, RESERVED, uppercase_ok=False)
+
+
+def _noting(render):
+    """Remember in `Ctx.nodes` what the text `render` returns is sure to evaluate. F* checks every part of an
+    application, a conditional's condition and then the arm taken, the first operand of `&&`/`||`, and a match's
+    scrutinee. Nothing is remembered for a quantifier or a comprehension, so those answer "no"."""
+    def noted(self, e, env, local):
+        self._parts.append([])
+        try:
+            text = render(self, e, env, local)
+        finally:
+            parts = self._parts.pop()
+        if self._parts:
+            self._parts[-1].append(text)
+        if "ite" in e:
+            if len(parts) == 3:
+                self.nodes[text] = ("if", *parts)
+        elif not any(k in e for k in ("forall", "exists", "comp", "frame")):
+            first = "match" in e or e.get("op") in ("and", "or", "implies")
+            self.all_of(text, parts[:1] if first else parts)
+        return text
+    return noted
 
 
 class Ctx:
@@ -2168,7 +2202,7 @@ class Ctx:
         self.methods: set[str] = set()
         for m in task.get("methods", []):
             self.funs[ck(m["name"])] = {"params": m["params"],
-                                         "result": m["returns"][0]["type"]}
+                                         "result": m["returns"][0]["type"], "requires": m.get("requires", [])}
             self.methods.add(ck(m["name"]))
         self.method_calls: list[str] = []
         self.funs[ck(task["name"])] = {"params": task["params"],
@@ -2187,6 +2221,44 @@ class Ctx:
         # use. Empty for every task with no such quantifier, so this list
         # costs nothing on any previously-committed task's own render.
         self.extra_defs: list[str] = []
+        # text -> ("if", condition, then, else) or ("all", parts); `_parts` collects them while rendering
+        self.nodes: dict[str, tuple] = {}
+        self._parts: list[list[str]] = []
+        self.loop_out: set[str] = set()     # the names loop results are bound to
+
+    def all_of(self, text: str, parts) -> str:
+        """`text`, remembered as evaluating every one of `parts`."""
+        parts = tuple(p for p in parts if p != text)
+        if parts:
+            self.nodes[text] = ("all", parts)
+        return text
+
+    def cond(self, c: str, then: str, els: str) -> str:
+        """The F* conditional, remembered in `nodes`."""
+        text = f"(if {c} then {then} else {els})"
+        self.nodes[text] = ("if", c, then, els)
+        return text
+
+    def evaluates(self, text: str, path: tuple, value: str) -> bool:
+        """Whether evaluating `text` where `path` holds is certain to evaluate `value`. Only what was remembered
+        while the text was built is used, so an unknown text answers no and the check stays."""
+        seen: dict[str, bool] = {}
+
+        def at(t):
+            if t == value:
+                return True
+            if t not in seen:
+                seen[t] = False
+                node = self.nodes.get(t)
+                if node and node[0] == "all":
+                    seen[t] = any(map(at, node[1]))
+                elif node:
+                    _, c, a, b = node
+                    seen[t] = at(c) or (at(a) if (c, True) in path else at(b) if (c, False) in path
+                                        else at(a) and at(b))
+            return seen[t]
+
+        return at(text)
 
     def fresh(self) -> str:
         while True:
@@ -2209,7 +2281,7 @@ class Ctx:
     # ---------------------------------------------------------- typing ----
     def ty(self, e: dict, local: dict) -> str:
         if "ctor" in e:
-            return {"datatype": e["ctor"]["dtype"]}          # PREDICT T35
+            return {"datatype": e["ctor"]["dtype"]}          # the landing
         if "field" in e:
             return _dt_field_type(_dt_of(self.ty(e["field"]["of"], local)), e["field"]["name"])
         if "match" in e:
@@ -2234,11 +2306,13 @@ class Ctx:
         if "_set" in e:
             return "set"   # SPEC.md "Finite sets" (2026-09-27): a ground set witness
         if "comp" in e:
-            return "seq"   # SPEC.md "Comprehensions (v1)", PREDICT T16: a map whose elements are ints (comp_call)
+            return "seq"   # SPEC.md "Comprehensions (v1)", a map whose elements are ints (comp_call)
         if "var" in e:
             return local.get(e["var"]) or self.tys[e["var"]]
-        if "forall" in e or "exists" in e:
+        if "forall" in e or "exists" in e or "frame" in e:
             return "bool"
+        if e.get("op") in ("t_rd", "t_wr"):
+            return "int" if e["op"] == "t_rd" else "table"
         if "ite" in e:
             return self.ty(e["ite"]["then"], local)
         if "call" in e:
@@ -2321,6 +2395,9 @@ class Ctx:
             return "real"   # SPEC.md "Exact rationals (v1)": real(x)
         if op in ("floor", "ceil"):
             return "int"
+        if op in ("min", "max") and len(e["args"]) == 1:
+            t = self.ty(e["args"][0], local)
+            return t["seq"] if isinstance(t, dict) else "int"
         if op in ("min", "max", "abs", "rev"):
             return self.ty(e["args"][0], local)   # SPEC.md "The library (v1)" (2026-10-06)
         if op == "sum":
@@ -2335,6 +2412,7 @@ class Ctx:
             return "int"
         return "bool"
 
+    @_noting
     def rx(self, e: dict, env: dict, local: dict) -> str:
         """Real-valued term (SPEC.md "Exact rationals (v1)", 2026-10-06): FStar.Real's operators, `of_int` for
         `real(x)`, a literal through `_real_lit`. `floor`/`ceil` do not exist in FStar.Real, so a task using
@@ -2374,7 +2452,7 @@ class Ctx:
         raise ValueError(f"t -> fstar: not a real expression: {op!r}")
 
     def comp_call(self, e: dict, env: dict, local: dict) -> str:
-        """SPEC.md "Comprehensions (v1)" in F* (PREDICT T16): the call of this shape's function (registered, with its
+        """SPEC.md "Comprehensions (v1)" in F* : the call of this shape's function (registered, with its
         text, on first sight) in prefix form: a source `s` is `(s, Seq.length s)`, a source `s[0..e]` is `(s, e)`, a
         range `[a, b)` is `(a, b - a)`, then the free variables of the body by name."""
         c = e["comp"]
@@ -2415,13 +2493,20 @@ class Ctx:
                  for n in fvs]
         return f"(t_comp{k} {' '.join(args)})"
 
+    def _comp_renames(self, fvs: list) -> dict:
+        """A free variable spelled like one of the helper's own names would replace it, so it gets another name
+        inside the helper. The call passes the value by position."""
+        own = {"t_s", "t_n", "t_a", "t_m", "t_r", "t_i", "t_p", "t_di", "t_f", "t_ix"}
+        return {n: self.fresh_named(f"{n}_c") for n in fvs if n in own}
+
     def _comp_text(self, k: int, c: dict, fvs: list, ftys: dict, local2: dict) -> str:
         if c["cond"] != {"bool": True}:
             return self._filter_text(k, c, fvs, ftys, local2)
         v = c["var"]
         is_seq = "seq" in c
         el = (lambda i: f"(Seq.index t_s {i})") if is_seq else (lambda i: f"(t_a + t_ix {i})")
-        body_i = self.zx(c["body"], {v: el("t_i")}, local2)
+        ren = self._comp_renames(fvs)
+        body_i = self.zx(c["body"], {**ren, v: el("t_i")}, local2)
         # the element in the ensures is spelled as in the body (`t_a + t_ix t_i` over a range): a partial body's
         # index there must be typed from the precondition, whose quantifier is triggered on `t_ix`
         plain_i = body_i
@@ -2441,7 +2526,7 @@ class Ctx:
         parts = [x for x in flat(d) if x != lower_verus.TRUE and not lower_dafny._ground_true(x)]
         fixed = [x for x in parts if not lower_dafny._mentions_var(x, v)]
         per_el = [x for x in parts if lower_dafny._mentions_var(x, v)]
-        fv_bind = " ".join(f"({n}:{_tystr(ftys[n])})" for n in fvs)
+        fv_bind = " ".join(f"({ren.get(n, n)}:{_tystr(ftys[n])})" for n in fvs)
         fv_bind = (" " + fv_bind) if fv_bind else ""
         pat = "(Seq.index t_s t_di)" if is_seq else "(t_ix t_di)"
         if is_seq:
@@ -2453,10 +2538,10 @@ class Ctx:
             pre = []
             size, size_def = "t_m", "  let t_m : nat = (if t_n < 0 then 0 else t_n) in\n"
         if fixed:
-            pre.append(f"(t_n > 0 ==> {self.prop(lower_verus._conj(fixed), {}, local2)})")
+            pre.append(f"(t_n > 0 ==> {self.prop(lower_verus._conj(fixed), ren, local2)})")
         if per_el:
             pre.append(f"(forall (t_di:nat).{{:pattern {pat}}} t_di < t_n ==> "
-                       f"{self.prop(lower_verus._conj(per_el), {v: el('t_di')}, local2)})")
+                       f"{self.prop(lower_verus._conj(per_el), {**ren, v: el('t_di')}, local2)})")
         req = " /\\ ".join(pre) if pre else "True"
         size_ens = "t_n" if is_seq else "(if t_n < 0 then 0 else t_n)"
         return (f"{head}\n"
@@ -2471,13 +2556,14 @@ class Ctx:
                 f"  Seq.init {size} t_f\n")
 
     def _filter_text(self, k: int, c: dict, fvs: list, ftys: dict, local2: dict) -> str:
-        """PREDICT T45: a filtered comprehension's function (the comment above `_COMP_F`)."""
+        """a filtered comprehension's function (the comment above `_COMP_F`)."""
         v = c["var"]
         is_seq = "seq" in c
         el = (lambda i: f"(Seq.index t_s {i})") if is_seq else (lambda i: f"(t_a + t_ix {i})")
         last = el("(t_n - 1)")
-        cond_last = self.bx(c["cond"], {v: last}, local2)
-        body_last = self.zx(c["body"], {v: last}, local2)
+        ren = self._comp_renames(fvs)
+        cond_last = self.bx(c["cond"], {**ren, v: last}, local2)
+        body_last = self.zx(c["body"], {**ren, v: last}, local2)
         lower_verus._SCOPE.clear()
         lower_verus._SCOPE.update(local2)
         lower_verus._SCOPE_FUNS.clear()
@@ -2494,9 +2580,9 @@ class Ctx:
         parts = [x for x in flat(d) if x != lower_verus.TRUE and not lower_dafny._ground_true(x)]
         fixed = [x for x in parts if not lower_dafny._mentions_var(x, v)]
         per_el = [x for x in parts if lower_dafny._mentions_var(x, v)]
-        fv_bind = " ".join(f"({n}:{_tystr(ftys[n])})" for n in fvs)
+        fv_bind = " ".join(f"({ren.get(n, n)}:{_tystr(ftys[n])})" for n in fvs)
         fv_bind = (" " + fv_bind) if fv_bind else ""
-        fv_args = "".join(f" {n}" for n in fvs)
+        fv_args = "".join(f" {ren.get(n, n)}" for n in fvs)
         pat = "(Seq.index t_s t_di)" if is_seq else "(t_ix t_di)"
         if is_seq:
             head = f"let rec t_comp{k} (t_s:Seq.seq int) (t_n:nat){fv_bind}"
@@ -2507,15 +2593,15 @@ class Ctx:
             pre = []
             size, dec, stop = "(if t_n < 0 then 0 else t_n)", "(if t_n < 0 then 0 else t_n)", "t_n <= 0"
         if fixed:
-            pre.append(f"(t_n > 0 ==> {self.prop(lower_verus._conj(fixed), {}, local2)})")
+            pre.append(f"(t_n > 0 ==> {self.prop(lower_verus._conj(fixed), ren, local2)})")
         if per_el:
             pre.append(f"(forall (t_di:nat).{{:pattern {pat}}} t_di < t_n ==> "
-                       f"{self.prop(lower_verus._conj(per_el), {v: el('t_di')}, local2)})")
+                       f"{self.prop(lower_verus._conj(per_el), {**ren, v: el('t_di')}, local2)})")
         req = " /\\ ".join(pre) if pre else "True"
         ens = [f"Seq.length t_r <= {size}"]
         if c["body"] == {"var": v}:
             ens.append(f"(forall (t_i:nat).{{:pattern (Seq.index t_r t_i)}} t_i < Seq.length t_r ==> "
-                       f"{self.prop(c['cond'], {v: '(Seq.index t_r t_i)'}, local2)})")
+                       f"{self.prop(c['cond'], {**ren, v: '(Seq.index t_r t_i)'}, local2)})")
         ens_txt = " /\\ ".join(ens)                     # no backslash inside an f-string's braces (Python < 3.12)
         return (f"{head}\n"
                 f"  : Pure (Seq.seq int)\n"
@@ -2526,6 +2612,7 @@ class Ctx:
                 f"  else let t_p = t_comp{k} {'t_s' if is_seq else 't_a'} (t_n - 1){fv_args} in\n"
                 f"       if {cond_last} then Seq.append t_p (Seq.create 1 {body_last}) else t_p\n")
 
+    @_noting
     def sx(self, e: dict, env: dict, local: dict) -> str:
         """Seq-valued term. Through 2026-09-08 a seq position could only be
         a variable or a ground `_seq` literal (the certificate's own
@@ -2547,7 +2634,7 @@ class Ctx:
         if "var" in e and (local.get(e["var"]) or self.tys.get(e["var"])) == "seq":
             return env.get(e["var"], e["var"])
         if "field" in e:
-            return self._field_txt(e, env, local)          # PREDICT T42: a seq field
+            return self._field_txt(e, env, local)          # a seq field
         if "match" in e:
             return self._match_txt(e, env, local, self.sx)
         if "comp" in e:
@@ -2557,7 +2644,7 @@ class Ctx:
             # below produces (a witness substituting a concrete sequence
             # into a seq-typed parameter or return) or a `fill`/`update`
             # tree that bottoms out at one.
-            # PREDICT T71: a long constant one (a real input's buffer, 64 or 70 bytes of 0) is `Seq.create`. The
+            # a long constant one (a real input's buffer, 64 or 70 bytes of 0) is `Seq.create`. The
             # normalizer cannot unfold `Seq.length (seq_of_list l)`, and the SMT residual needs fuel past 8 for a long
             # list; `create`'s length and index lemmas fire at once. Witnesses the bounded search finds (at most 5
             # long) keep the literal, byte-identical to before.
@@ -2686,11 +2773,11 @@ class Ctx:
         raise NotImplementedError(f"seq position holds non-variable {e!r}")
 
     def _arm_types(self, d: str, arm: dict) -> dict:
-        """PREDICT T35: a match arm's binders, each at its field's type."""
+        """a match arm's binders, each at its field's type."""
         return {b: fd["type"] for b, fd in zip(arm["binders"], _dt_fields(d, arm["ctor"]), strict=True)}
 
     def _match_txt(self, e: dict, env: dict, local: dict, render) -> str:
-        """PREDICT T35: `case` as F*'s match, a binder shadowing any outer name of its spelling."""
+        """`case` as F*'s match, a binder shadowing any outer name of its spelling."""
         m = e["match"]
         d = _dt_of(self.ty(m["scrutinee"], local))
         scr = self.dx(m["scrutinee"], env, local)
@@ -2707,8 +2794,9 @@ class Ctx:
         f = e["field"]
         return f"({_fdt(_dt_of(self.ty(f['of'], local)))}_f_{f['name']} {self.dx(f['of'], env, local)})"
 
+    @_noting
     def dx(self, e: dict, env: dict, local: dict) -> str:
-        """PREDICT T35: a datatype-valued term."""
+        """a datatype-valued term."""
         if "var" in e:
             return env.get(e["var"], e["var"])
         if "ite" in e:
@@ -2729,6 +2817,7 @@ class Ctx:
             return self._field_txt(e, env, local)
         raise NotImplementedError(f"fstar lowering: not a datatype expression: {sorted(e)}")
 
+    @_noting
     def px(self, e: dict, env: dict, local: dict) -> str:
         """Pair-valued term (SPEC.md "Pairs", 2026-09-10). A pair position
         is a variable, looked up through `env` exactly as sx/zx/bx already
@@ -2761,6 +2850,24 @@ class Ctx:
                    f"{_render(self, b, tb, env, local)})"
         raise NotImplementedError(f"pair position holds non-variable {e!r}")
 
+    @_noting
+    def tx(self, e: dict, env: dict, local: dict) -> str:
+        """Table-valued term (SPEC.md "Memory (v1)"): a variable, a write, or a table taken out of the returned
+        pair, which may sit inside a second pair."""
+        if "var" in e:
+            return env.get(e["var"], e["var"])
+        op = e.get("op")
+        if op == "t_wr":
+            f, p, v = e["args"]
+            return (f"(t_wr {self.tx(f, env, local)} {self.zx(p, env, local)} "
+                    f"{self.zx(v, env, local)})")
+        if op in ("fst", "snd"):
+            inner = e["args"][0]
+            text = self.px(inner, env, local) if "var" in inner else self.tx(inner, env, local)
+            return f"({op} {text})"
+        raise NotImplementedError(f"fstar lowering: table position holds {e!r}")
+
+    @_noting
     def nx(self, e: dict, env: dict, local: dict) -> str:
         """Nested-seq-valued term, `Seq.seq (Seq.seq int)` (SPEC.md "Nested
         sequences", 2026-09-10): `sx`'s exact structural counterpart one
@@ -2823,6 +2930,7 @@ class Ctx:
         raise NotImplementedError(
             f"nested seq position holds non-variable {e!r}")
 
+    @_noting
     def stx(self, e: dict, env: dict, local: dict) -> str:
         """Set-valued term, `FSet.set int` (SPEC.md "Finite sets",
         2026-09-27): `sx`'s structural counterpart at the set type. A
@@ -2925,6 +3033,7 @@ class Ctx:
         return f"(Seq.append (Seq.create 1 {h}) " \
                f"{self._literal(rest, env, local, elem, empty)})"
 
+    @_noting
     def call(self, e: dict, env: dict, local: dict) -> str:
         c = e["call"]
         info = self.funs[c["fun"]]
@@ -2939,6 +3048,8 @@ class Ctx:
                 parts.append(self.bx(a, env, local))
             elif ft == "real":
                 parts.append(self.rx(a, env, local))
+            elif ft == "table":
+                parts.append(self.tx(a, env, local))       # SPEC.md "Memory (v1)"
             elif isinstance(ft, dict) and "seq" in ft:
                 # SPEC.md "Nested sequences" (2026-09-10): a seq<seq>
                 # formal, threaded through exactly like a plain seq one,
@@ -2946,12 +3057,13 @@ class Ctx:
                 # spec_fun or itself with a nested-seq argument yet.
                 parts.append(self.nx(a, env, local))
             elif _dt_of(ft) is not None:
-                parts.append(self.dx(a, env, local))       # PREDICT T35
+                parts.append(self.dx(a, env, local))       # the landing
             else:
                 parts.append(self.zx(a, env, local))
         return "(" + " ".join(parts) + ")"
 
     # ------------------------------------------------------- rendering ----
+    @_noting
     def zx(self, e: dict, env: dict, local: dict) -> str:
         """Int-valued term; the same syntax serves spec and code in F*."""
         if "int" in e:
@@ -2967,10 +3079,12 @@ class Ctx:
         if "call" in e:
             return self.call(e, env, local)
         if "field" in e:
-            return self._field_txt(e, env, local)          # PREDICT T35
+            return self._field_txt(e, env, local)          # the landing
         if "match" in e:
             return self._match_txt(e, env, local, self.zx)
         op = e.get("op")
+        if op == "t_rd":
+            return f"(t_rd {self.tx(e['args'][0], env, local)} {self.zx(e['args'][1], env, local)})"
         if op == "len":
             # SPEC.md "Nested sequences" (2026-09-10): `len` on the OUTER
             # nested seq (`len(m)`, swap_rows' own `requires`) needs `nx`
@@ -3035,7 +3149,7 @@ class Ctx:
             raise NotImplementedError(
                 f"fstar lowering: {op}: FStar.Real has no floor or ceiling (SPEC.md 'Exact rationals (v1)')")
         if op in ("min", "max") and len(e["args"]) == 1:
-            # SPEC.md "Reductions (v1)" in F* (PREDICT T21): max(s)/min(s) of one argument, the prefix-form t_maxs/
+            # SPEC.md "Reductions (v1)" in F* : max(s)/min(s) of one argument, the prefix-form t_maxs/
             # t_mins over the whole seq; its refinement `0 < n` is the definedness obligation at this call
             _LIB_USED.add("t_maxs")
             sq = self.sx(e["args"][0], env, local)
@@ -3059,8 +3173,12 @@ class Ctx:
         if op in ARITH:
             a, b = (self.zx(x, env, local) for x in e["args"])
             return f"({a} {ARITH[op]} {b})"
-        raise ValueError(f"t -> fstar: not an int expression: {op!r}")
+        construct = "rational literal" if "rat" in e else op or next(iter(e), "empty expression")
+        section = "Exact rationals (v1)" if "rat" in e or op == "toreal" else "Compositional types (v1)"
+        raise NotImplementedError(
+            f"fstar: cannot render {construct!r} as an integer expression (SPEC.md '{section}')")
 
+    @_noting
     def bx(self, e: dict, env: dict, local: dict) -> str:
         """Computational bool. && and || short-circuit in F* exactly as t's
         left-to-right definedness rules require."""
@@ -3076,7 +3194,7 @@ class Ctx:
         if "call" in e:
             return self.call(e, env, local)
         if "field" in e:
-            return self._field_txt(e, env, local)          # PREDICT T35
+            return self._field_txt(e, env, local)          # the landing
         if "match" in e:
             return self._match_txt(e, env, local, self.bx)
         if "forall" in e or "exists" in e:
@@ -3187,9 +3305,9 @@ class Ctx:
             return f"(FSet.mem {self.zx(x, env, local)} {self.stx(st, env, local)})"
         if op in ("==", "!=") and _dt_of(self.ty(e["args"][0], local)) is not None:
             if _dt_has_seq(_dt_of(self.ty(e["args"][0], local))):
-                raise NotImplementedError("fstar lowering: `==` computed on a datatype with a seq field (PREDICT T42): "
+                raise NotImplementedError("fstar lowering: `==` computed on a datatype with a seq field: "
                                           "Seq.seq int is not an eqtype")
-            a, b = (self.dx(x, env, local) for x in e["args"])   # PREDICT T35: an eqtype's decidable equality
+            a, b = (self.dx(x, env, local) for x in e["args"])   # an eqtype's decidable equality
             return f"({a} = {b})" if op == "==" else f"({a} <> {b})"
         if op in ("==", "!=") and self.ty(e["args"][0], local) == "set":
             # SPEC.md "Finite sets": extensional equality in a computational
@@ -3332,7 +3450,7 @@ class Ctx:
         def walk(n, inner=frozenset()):
             # a nested quantifier's own bound variable is not in scope at this helper's level: an `at` that mentions
             # it is the nested quantifier's own helper's obligation, never this one's (AlgoVeri's binary_search,
-            # `forall i . forall j . q[i] <= q[j]`, emitted `0 <= j` here with `j` unbound: Error 72, PREDICT T13)
+            # `forall i . forall j . q[i] <= q[j]`, emitted `0 <= j` here with `j` unbound: Error 72)
             if isinstance(n, dict) and ("forall" in n or "exists" in n):
                 q = n.get("forall") or n.get("exists")
                 walk(q["lo"], inner)
@@ -3441,14 +3559,16 @@ class Ctx:
         logical_body = self.prop(q["body"], {var: jn}, local2)
         obligations = self._quant_at_obligations(q["body"], var, local2, hivar, kvar)
         req = _conj([f"(0 <= {kvar})"] + obligations)
+        # the helper's result binder; the formula under it must still be able to name a variable `r`
+        rb = "r" if "r" not in fv else self.fresh_named("qr")
         if kind == "exists":
-            ens_formula = (f"(r <==> (exists ({jn}:int). "
+            ens_formula = (f"({rb} <==> (exists ({jn}:int). "
                            f"(({kvar} <= {jn}) /\\ ({jn} < {hivar})) /\\ "
                            f"{logical_body}))")
             base = "false"
             step = f"(if {pred_bx} then true else {hname}{fargs} {hivar} ({kvar} + 1))"
         else:
-            ens_formula = (f"(r <==> (forall ({jn}:int). "
+            ens_formula = (f"({rb} <==> (forall ({jn}:int). "
                            f"(({kvar} <= {jn}) /\\ ({jn} < {hivar})) ==> "
                            f"{logical_body}))")
             base = "true"
@@ -3457,7 +3577,7 @@ class Ctx:
             f"let rec {hname}{binder} ({hivar}:int) ({kvar}:int)\n"
             f"  : {_EFFECT} bool\n"
             f"    (requires {req})\n"
-            f"    (ensures (fun r -> {ens_formula}))\n"
+            f"    (ensures (fun {rb} -> {ens_formula}))\n"
             f"    (decreases ({hivar} - {kvar}))\n"
             f"= if {kvar} >= {hivar} then {base}\n"
             f"  else {step}\n")
@@ -3471,6 +3591,21 @@ class Ctx:
             return "True" if e["bool"] else "False"
         if "var" in e:
             return env.get(e["var"], e["var"])
+        if "frame" in e:
+            # SPEC.md "Memory (v1)": `unchanged`, over every address; the tables are applied without the read's
+            # refinement, since the statement is about every address
+            f = e["frame"]
+            a = f["addr"]
+            env2 = {k: t for k, t in env.items() if k != a}
+            local2 = dict(local, **{a: "int"})
+            text = (f"(forall ({a}:int). {self.prop(f['guard'], env2, local2)} ==> "
+                    f"(({self.tx(f['cur'], env, local)} {a}) == ({self.tx(f['orig'], env, local)} {a})))")
+            if "rng" in f:
+                # Always true, so the implication means the frame itself, also under `not`. Its refinements owe the
+                # slice's bounds and, through the length, the sequence itself. As an implication and not a
+                # conjunction: with the conjunct F* no longer proves a loop that keeps such a frame.
+                text = f"((t_rng {' '.join(self.zx(x, env, local) for x in f['rng'])}) ==> {text})"
+            return text
         if "forall" in e or "exists" in e:
             kind = "forall" if "forall" in e else "exists"
             q = e[kind]
@@ -3493,7 +3628,7 @@ class Ctx:
         if "call" in e:
             return self.call(e, env, local)
         if "field" in e:
-            return self._field_txt(e, env, local)          # PREDICT T35
+            return self._field_txt(e, env, local)          # the landing
         if "match" in e:
             return self._match_txt(e, env, local, self.prop)
         op = e["op"]
@@ -3539,7 +3674,7 @@ class Ctx:
             x, st = e["args"]
             return f"(FSet.mem {self.zx(x, env, local)} {self.stx(st, env, local)})"
         if op in ("==", "!=") and _dt_of(self.ty(e["args"][0], local)) is not None:
-            a, b = (self.dx(x, env, local) for x in e["args"])   # PREDICT T35
+            a, b = (self.dx(x, env, local) for x in e["args"])   # the landing
             return f"({a} == {b})" if op == "==" else f"(~ ({a} == {b}))"
         if op in ("==", "!=") and self.ty(e["args"][0], local) == "set":
             a, b = (self.stx(x, env, local) for x in e["args"])
@@ -3670,7 +3805,7 @@ class Ctx:
 
 
 # --------------------------------------------------------------------------
-# statement-level symbolic execution (per-var if-merge, as in lower_rocq)
+# statement-level symbolic execution (per-var if-merge
 # --------------------------------------------------------------------------
 
 def _decls(stmts: list) -> set[str]:
@@ -3756,10 +3891,12 @@ def _total_expr(e) -> bool:
         if "ite" in e:
             return all(_total_expr(e["ite"][k]) for k in ("cond", "then", "else"))
         if "op" in e:
+            if e["op"] in ("min", "max") and len(e["args"]) == 1:
+                return False
             return e["op"] in _TOTAL_OPS and all(_total_expr(a) for a in e.get("args", []))
         if any(k in e for k in ("forall", "exists")):
             q = e.get("forall") or e.get("exists")
-            return all(_total_expr(q[k]) for k in ("lo", "hi", "body") if k in q)
+            return all(_total_expr(q[k]) for k in ("lo", "hi", "in", "body") if k in q)
         return set(e) <= {"int", "bool", "var", "rat", "str"}
     return not isinstance(e, list) or all(_total_expr(a) for a in e)
 
@@ -3784,6 +3921,8 @@ def _render(cx: "Ctx", e: dict, t, env: dict, local: dict) -> str:
     loop iteration) share this one call site too."""
     if t == "bool":
         return cx.bx(e, env, local)
+    if t == "table":
+        return cx.tx(e, env, local)    # SPEC.md "Memory (v1)"
     if t == "seq":
         return cx.sx(e, env, local)
     if t == "set":
@@ -3791,7 +3930,7 @@ def _render(cx: "Ctx", e: dict, t, env: dict, local: dict) -> str:
     if t == "real":
         return cx.rx(e, env, local)    # SPEC.md "Exact rationals (v1)" (2026-10-06)
     if _dt_of(t) is not None:
-        return cx.dx(e, env, local)    # PREDICT T35
+        return cx.dx(e, env, local)    # the landing
     if isinstance(t, dict):
         if "seq" in t:
             return cx.nx(e, env, local)
@@ -3802,7 +3941,9 @@ def _render(cx: "Ctx", e: dict, t, env: dict, local: dict) -> str:
 def _dummy(t) -> str:
     """A throwaway, well-typed literal for a slot that types but is never
     read (SPEC.md "Early exit"'s unreached branch, and a loop's initial
-    `env` before anything is threaded through it). `Seq.createL #int []`
+    `env` before anything is threaded through it). For the result slot,
+    return_flow.py's require_assigned_return checks reads and exits before emission.
+    `Seq.createL #int []`
     matches the empty-seq literal the certificate below already emits for
     `_seq: []`, rather than a second spelling of the same empty sequence.
     A pair type (SPEC.md "Pairs", 2026-09-10) recurses one level into its
@@ -3821,8 +3962,10 @@ def _dummy(t) -> str:
         return "(FSet.emptyset #int)"   # SPEC.md "Finite sets" (2026-09-27)
     if t == "real":
         return "0.0R"                   # SPEC.md "Exact rationals (v1)" (2026-10-06)
+    if t == "table":
+        return "(fun (_: int) -> 0)"    # SPEC.md "Memory (v1)"
     if _dt_of(t) is not None:
-        return _dt_default(_dt_of(t))   # PREDICT T35
+        return _dt_default(_dt_of(t))   # the landing
     if isinstance(t, dict):
         if "seq" in t:
             return "(Seq.createL #(Seq.seq int) [])"
@@ -4021,87 +4164,60 @@ def _method_calls_kept(cx: Ctx, src: str) -> None:
                 "call), not lowered")
 
 
-class _Ob:
-    """One evaluated partial expression (a division, an index, a call with a requires) and whether the
-    generated text has read its value where F* will check it unconditionally. Symbolic execution inlines
-    values, so a value that is never read, is overwritten, or is read only under a condition would leave
-    the generated function with no trace of the division, index or call the source evaluated, and F*
-    would prove a task whose body is undefined at some input. A group stands for an arm's obligations
-    under the arm's own guard; it is discharged when every member is."""
-    __slots__ = ("text", "_done", "members")
-
-    def __init__(self, text: str, members: tuple = ()):
-        self.text, self._done, self.members = text, False, members
-
-    @property
-    def done(self) -> bool:
-        return all(m.done for m in self.members) if self.members else self._done
-
-    def mark(self) -> None:
-        self._done = True
-
-
 class _Env(dict):
-    """The symbolic state: name -> rendered F* term. `obs` is every obligation recorded on this path, in
-    order; `pend` maps a name to the obligations of its current value; `depth` is the number of enclosing
-    conditions, and a read at depth 0 discharges the value's obligations (F* checks what it reads)."""
+    """The symbolic state: name -> rendered F* term. `owed` is each (path, term) of a partial expression a
+    statement on this path ran, where `path` is the (condition, taken) pairs around it. Symbolic execution
+    inlines values, so a value never read, overwritten, or read only under a condition would otherwise leave no
+    division, index or call for F* to check."""
 
     def __init__(self, other=None):
         super().__init__(other or {})
-        if isinstance(other, _Env):
-            self.obs = list(other.obs)
-            self.pend = {k: list(v) for k, v in other.pend.items()}
-            self.depth = other.depth
-        else:
-            self.obs, self.pend, self.depth = [], {}, 0
-
-    def _consume(self, key) -> None:
-        if self.depth == 0:
-            for ob in self.pend.get(key, ()):
-                ob.mark()
-
-    def __getitem__(self, key):
-        v = super().__getitem__(key)
-        self._consume(key)
-        return v
-
-    def get(self, key, default=None):
-        if key in self:
-            return self[key]
-        return default
-
-    def record(self, name: str, rendered: str) -> None:
-        ob = _Ob(rendered)
-        self.obs.append(ob)
-        self.pend[name] = [ob]
-
-
-def _force(env: "_Env", name: str, rendered: str) -> None:
-    env.record(name, rendered)
+        self.owed = list(other.owed) if isinstance(other, _Env) else []
 
 
 def _unit_seq(items) -> str:
-    """A unit-typed expression that type-checks every item (an arm's obligations, under the arm's guard)."""
-    return "(" + "".join(f"let _ = {o.text} in " for o in items) + "())" if items else "()"
+    """A unit-typed expression that type-checks every item."""
+    return "(" + "".join(f"let _ = {text} in " for text in items) + "())" if items else "()"
 
 
-def _forced_lets(env: dict) -> list[str]:
-    """The `let _ = ... in` lines that check every recorded obligation the generated text does not already
-    read unconditionally, consuming them from env."""
-    if not isinstance(env, _Env):
-        return []
-    out = [f"let _ = {o.text} in" for o in env.obs if not o.done]
-    env.obs = []
+def _checks(owed: list, depth: int = 0) -> list[str]:
+    """One term per owed check, those under the same condition gathered into one conditional."""
+    out, i = [], 0
+    while i < len(owed):
+        path, text = owed[i]
+        if len(path) == depth:
+            out.append(text)
+            i += 1
+            continue
+        cond, j = path[depth][0], i
+        while j < len(owed) and len(owed[j][0]) > depth and owed[j][0][depth][0] == cond:
+            j += 1
+        then, els = (_unit_seq(_checks([o for o in owed[i:j] if o[0][depth][1] == taken], depth + 1))
+                     for taken in (True, False))
+        out.append(f"(if {cond} then {then} else {els})")
+        i = j
     return out
 
 
-def _forced_prefix(env: dict, sep: str = "\n  ") -> str:
-    return "".join(f"{line}{sep}" for line in _forced_lets(env))
+def _forced_lets(cx: Ctx, env: dict, roots=()) -> list[str]:
+    """The `let _ = .. in` lines for what `env` owes and none of the terms in `roots` is sure to evaluate on its
+    path. A term means the same wherever it is written, because the lowering never gives a name a second value,
+    so a check can wait for the end of its block."""
+    if not isinstance(env, _Env):
+        return []
+    due = [(path, text) for path, text in env.owed
+           if not any(cx.evaluates(root, path, text) for root in roots)]
+    env.owed = []
+    return [f"let _ = {check} in" for check in _checks(due)]
+
+
+def _forced_prefix(cx: Ctx, env: dict, roots, sep: str = "\n  ") -> str:
+    return "".join(f"{line}{sep}" for line in _forced_lets(cx, env, roots))
 
 
 def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
               wctx: dict | None = None, known: tuple = (),
-              lb: "None | _NestedLoops" = None):
+              lb: "None | _NestedLoops" = None, path=()):
     """`lb` (NESTED LOOPS, 2026-09-18, ROADMAP WS-20 move 1) is the nested-
     loop builder the caller wants a `while` in THIS straight-line list
     lowered through: `_plain_loop`/`gen_loop` pass one when they render a
@@ -4114,7 +4230,6 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
     `find_whiles` has already split every top-level while out, so the
     refusal below is unreachable on those paths and costs nothing."""
     env = _Env(env)
-    env.depth = len(known)
     for idx, s in enumerate(stmts):
         if "return" in s:
             name, e = s["return"]
@@ -4127,17 +4242,16 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
                 hint = _early_exit_witness_hint(
                     cx, wctx["task"], wctx["defs"], fact, env, local)
                 if hint:
-                    val = f"({hint}; {val})"
+                    val = cx.all_of(f"({hint}; {val})", [val])
             return env, "true", val
         elif "assign" in s:
             v, e = s["assign"]
             t = local.get(v) or cx.tys[v]
             rendered = _method_call(cx, e, env, local) or \
                 _render(cx, e, t, env, local)
-            dict.__setitem__(env, v, rendered)
-            env.pend.pop(v, None)
+            env[v] = rendered
             if not _total_expr(e):
-                _force(env, v, rendered)
+                env.owed.append((path, rendered))
         elif "var" in s:
             d = s["var"]
             v = _ck(d["name"])
@@ -4145,30 +4259,26 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             local[v] = d["type"]
             rendered = _method_call(cx, d["init"], env, local) or \
                 _render(cx, d["init"], d["type"], env, local)
-            dict.__setitem__(env, v, rendered)
-            env.pend.pop(v, None)
+            env[v] = rendered
             if not _total_expr(d["init"]):
-                _force(env, v, rendered)
+                env.owed.append((path, rendered))
         elif "if" in s:
             c = s["if"]
             cb = cx.bx(c["cond"], env, local)
+            if not _total_expr(c["cond"]):
+                env.owed.append((path, cb))
             env_t, rc_t, rv_t = exec_flow(cx, c["then"], env, dict(local),
-                                          dummy, wctx, known + (c["cond"],))
+                                          dummy, wctx, known + (c["cond"],), path=path + ((cb, True),))
             env_e, rc_e, rv_e = exec_flow(
                 cx, c["else"], env, dict(local), dummy, wctx,
-                known + ({"args": [c["cond"]], "op": "not"},))
+                known + ({"args": [c["cond"]], "op": "not"},), path=path + ((cb, False),))
             drop = _decls(c["then"]) | _decls(c["else"])
             merged = _Env(env)
             merged.clear()
-            new_t = env_t.obs[len(env.obs):]
-            new_e = env_e.obs[len(env.obs):]
             for v in sorted((set(env_t) | set(env_e) | set(env)) - drop):
-                tv, ev = dict.get(env_t, v, v), dict.get(env_e, v, v)
-                dict.__setitem__(merged, v, tv if tv == ev else f"(if {cb} then {tv} else {ev})")
-                merged.pend[v] = env_t.pend.get(v, []) + env_e.pend.get(v, [])
-            if new_t or new_e:      # an arm's obligations hold under that arm's condition only
-                merged.obs = list(env.obs) + [_Ob(f"(if {cb} then {_unit_seq(new_t)} else {_unit_seq(new_e)})",
-                                                  tuple(new_t) + tuple(new_e))]
+                tv, ev = env_t.get(v, v), env_e.get(v, v)
+                merged[v] = tv if tv == ev else cx.cond(cb, tv, ev)
+            merged.owed = env.owed + env_t.owed[len(env.owed):] + env_e.owed[len(env.owed):]
             if rc_t == "false" and rc_e == "false":
                 env = merged
                 continue
@@ -4177,17 +4287,18 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             # likewise the other way; this is the shape both committed
             # early-exit tasks hit (`if cond { return } else {}`), so it
             # keeps the emitted term legible instead of double-wrapping.
-            # PREDICT T69: the one-sided collapse holds only when that arm ALWAYS returns. An arm that returns
+            # the one-sided collapse holds only when that arm ALWAYS returns. An arm that returns
             # under its own nested condition (`if x > 0 { if y > 0 { return 1; } }`) returns where both hold;
             # collapsing to `cb` alone lowered that task to `if x > 0 then 1 else 2`.
             if rc_t == "true" and rc_e == "true":
                 rc_if = "true"
             elif rc_e == "false":
-                rc_if = cb if rc_t == "true" else f"({cb} && {rc_t})"
+                rc_if = cb if rc_t == "true" else cx.all_of(f"({cb} && {rc_t})", [cb])
             elif rc_t == "false":
-                rc_if = f"(not {cb})" if rc_e == "true" else f"((not {cb}) && {rc_e})"
+                no = cx.all_of(f"(not {cb})", [cb])
+                rc_if = no if rc_e == "true" else cx.all_of(f"({no} && {rc_e})", [no])
             else:
-                rc_if = f"(if {cb} then {rc_t} else {rc_e})"
+                rc_if = cx.cond(cb, rc_t, rc_e)
             if rc_e == "false":
                 rv_if = rv_t
             elif rc_t == "false":
@@ -4195,20 +4306,17 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             elif rv_t == rv_e:
                 rv_if = rv_t
             else:
-                rv_if = f"(if {cb} then {rv_t} else {rv_e})"
+                rv_if = cx.cond(cb, rv_t, rv_e)
             rest_env, rc_rest, rv_rest = exec_flow(
-                cx, stmts[idx + 1:], merged, local, dummy, wctx, known)
+                cx, stmts[idx + 1:], merged, local, dummy, wctx, known, path=path + ((rc_if, False),))
             if rc_if == "false":
                 return rest_env, rc_rest, rv_rest
-            after = rest_env.obs[len(merged.obs):]
-            if after:               # what follows runs only when no arm returned
-                rest_env.obs = list(merged.obs) + [_Ob(f"(if {rc_if} then () else {_unit_seq(after)})", tuple(after))]
             if rc_rest == "false":
                 return rest_env, rc_if, rv_if
             overall_rc = "true" if rc_if == "true" \
-                else f"(if {rc_if} then true else {rc_rest})"
+                else cx.cond(rc_if, "true", rc_rest)
             overall_rv = rv_if if rv_if == rv_rest \
-                else f"(if {rc_if} then {rv_if} else {rv_rest})"
+                else cx.cond(rc_if, rv_if, rv_rest)
             return rest_env, overall_rc, overall_rv
         elif "while" in s:
             # NESTED LOOPS (2026-09-18, ROADMAP WS-20 move 1). Before this
@@ -4234,6 +4342,9 @@ def exec_flow(cx: Ctx, stmts: list, env: dict, local: dict, dummy: str,
             # SMT pattern (`_lemma_src`), so its conclusion reaches every
             # query in which its pattern terms occur; the call itself
             # computes nothing and leaves `env` unchanged.
+            for arg in s["lemma"]["args"]:
+                if not _total_expr(arg):
+                    env.owed.append((path, _render(cx, arg, cx.ty(arg, local), env, local)))
             continue
         else:
             raise ValueError(f"t -> fstar: no statement {list(s)!r}")
@@ -4439,14 +4550,14 @@ def emit_spec_fun(cx: Ctx, sf: dict) -> str:
     # any type; `FStar.Seq` is the same sequence the params already use).
     body = (cx.bx(sf["body"], {}, local) if sf["result"] == "bool"
             else cx.sx(sf["body"], {}, local) if sf["result"] == "seq"
-            else cx.dx(sf["body"], {}, local) if _dt_of(sf["result"]) is not None   # PREDICT T35
+            else cx.dx(sf["body"], {}, local) if _dt_of(sf["result"]) is not None   # the landing
             else cx.zx(sf["body"], {}, local))
     # `Tot Seq.seq int (decreases n)` parses as `Tot` applied to three
     # arguments ("Effect Prims.Tot does not take a requires or ensures
     # clause", measured 2026-09-27 on double_all, F* 2026.08.30); the
     # two-token seq type is parenthesized, the one-token int/bool types
     # are spelled exactly as before.
-    rty = _tystr(sf["result"])                       # PREDICT T35: a datatype result too (TY's own values otherwise)
+    rty = _tystr(sf["result"])                       # a datatype result too (TY's own values otherwise)
     if " " in rty:
         rty = f"({rty})"
     if has_self_call(sf["body"], sf["name"]):
@@ -4454,7 +4565,17 @@ def emit_spec_fun(cx: Ctx, sf: dict) -> str:
         return (f"let rec {sf['name']} {binders}\n"
                 f"  : Tot {rty} (decreases {dec})\n"
                 f"= {body}\n")
-    return f"let {sf['name']} {binders} : Tot {rty} = {body}\n"
+    plain = f"let {sf['name']} {binders} : Tot {rty} = {body}\n"
+    if "decreases" not in sf:
+        return plain
+    # A measure on a function that never calls itself orders nothing, but it is still part of the program and must
+    # be defined: emitted as a definition nothing uses, so F* checks its divisors and indices.
+    measure = sf["decreases"]
+    mt = cx.ty(measure, local)
+    mname = f"t_measure_of_{sf['name']}"
+    while mname in cx._used:
+        mname += "_"
+    return plain + f"let {mname} {binders} : Tot {_pty(mt)} = {_render(cx, measure, mt, {}, local)}\n"
 
 
 def _call_terms(e, out: list) -> list:
@@ -4548,7 +4669,7 @@ def _lemma_src(cx: "Ctx", l: dict, ptys: dict) -> str:
             if not _free_vars(c, set()) <= set(local):
                 # a call under the ensures' own quantifier mentions its bound variable, which is not in scope in an
                 # SMTPat (Error 72 on AlgoVeri's bubble_sort and insertion_sort, `occn(s[i := e], w[k], n)` under
-                # `forall k`, PREDICT T13's read): only calls over the lemma's own parameters can be patterns
+                # `forall k`): only calls over the lemma's own parameters can be patterns
                 continue
             txt = _render(cx, c, _fun_result(cx, c), {}, local)
             if txt not in seen:
@@ -4820,15 +4941,14 @@ def gen_fun(cx: Ctx, task: dict, body: list) -> str:
     elif retcond == "true":
         expr = retval
     else:
-        expr = f"(if {retcond} then {retval} else {env[ret]})"
-    expr = _forced_prefix(env) + expr
+        expr = cx.cond(retcond, retval, env[ret])
+    expr = _forced_prefix(cx, env, [expr]) + expr
     # _reflexive_ensures is kept as a record of the measurement below but no
     # longer gates emission (2026-09-10, the tenth sweep): as an abstain it
     # fired on eleven lifted tasks F* verified with obligations (isOdd,
     # isEven, hasOppositeSign, kthElement, quotient and six more), so the
     # column's honest reading of the zero-obligation shape stays the
     # verifier's own MALFORMED, a documented residual, not an abstain here.
-    #
     # `_vacuous_ensures` (this file's own note, 2026-09-10 reproduction) is
     # a DIFFERENT shape: `ensures true` costs the BARE contract lemma
     # nothing (MEASURED, `_contract_lemma`'s own docstring, `= ()`), but
@@ -4874,7 +4994,6 @@ def gen_fun(cx: Ctx, task: dict, body: list) -> str:
 # escape hatch needed, this is exactly the kind of query Z3's own theory
 # of integers already closes once handed the ONE nonlinear fact isPrime's
 # invariant never states.
-#
 # `_divisor_bound_target` recognizes the shape from the task's own AST,
 # so a task with no such ensures/invariant/cond triple is untouched
 # (every one of the 34 committed tasks and the other 17 of this session's
@@ -4986,6 +5105,8 @@ def _divisor_bound_fstar_defs(cx: "Ctx", task: dict, plan: dict) -> str:
     n = cx.zx(plan["dividend"], {}, {})
     lo = cx.zx(plan["lo"], {}, {})
     i = plan["i_name"]
+    if i in ("n", "k", "k_v", "f", "result", "goal", "handler", "aux", "widen"):
+        i = cx.fresh_named(f"{i}_at")   # the lemma's own names must not be taken by the loop counter's
     half = f"t_divisor_le_half_{task['name']}"
     bound = f"t_divisor_bound_{task['name']}"
     half_def = (
@@ -5147,7 +5268,6 @@ def _converse_invariant(task: dict, w: dict):
 # SPARK and Frama-C already take t/tasks/has_duplicate.t, a `while` inside a
 # `while`, each with its own invariants and its own `decreases` written in
 # the source; this section is what lets F* take it too.
-#
 # THE ENCODING, in one line: every loop, at every depth, becomes exactly the
 # same object it already became when there was only one of them -- a `let
 # rec` over the loop's own state variables, `requires` the task's `requires`
@@ -5157,7 +5277,6 @@ def _converse_invariant(task: dict, w: dict):
 # forward declarations for `let`), and its call is `let`-bound at the point
 # in the OUTER loop's body where the inner `while` stands, so the outer
 # loop's recursive step reads the state the inner loop returned.
-#
 # WHAT IS PROVED, and what is therefore NOT weakened. The inner helper's
 # `requires` is the inner loop's own invariants, so the call site inside the
 # outer body owes F* an ESTABLISHMENT proof of them from the outer
@@ -5175,23 +5294,45 @@ def _converse_invariant(task: dict, w: dict):
 # obligations property `verifiers/fstar.py` mints MALFORMED on is untouched:
 # a nested-loop file carries strictly MORE obligations than a single-loop
 # one, never fewer.
-#
 # WHAT STILL ABSTAINS is named in `_check_nestable` (a loop under a
 # conditional, at any depth) and in `_plain_loop` (a `return` inside a loop
 # that is itself nested or chained -- see its own note).
 
 
-def _fbind(fvars: list, env: dict) -> str:
-    """The `let <frame var> = <its current term> in` run that precedes a
-    loop helper's call. Identity bindings are skipped: at a chain's entry
-    level every frame variable carries a real defining term (its `var`
-    declaration's initialiser), so this is byte-identical to the inline
-    join it replaces for every previously-committed task, but inside a LOOP
-    BODY a frame variable is usually already an ambient binder with nothing
-    to rebind, and `let i = i in` there is noise at best and a shadowing
-    diagnostic at worst."""
-    return "".join(f"let {v} = {env[v]} in\n  " for v in fvars
-                   if env.get(v, v) != v)
+def _loop_outputs(cx: "Ctx", svars: list) -> dict:
+    """A new name for each variable a loop call returns. Terms rendered before the call still mean what they
+    meant, since nothing is bound twice."""
+    outs = {v: cx.fresh_named(f"{v}_out") for v in svars}
+    cx.loop_out.update(outs.values())
+    return outs
+
+
+def _out_pattern(outs: dict, svars: list) -> str:
+    names = [outs[v] for v in svars]
+    return names[0] if len(names) == 1 else "(" + ", ".join(names) + ")"
+
+
+def _frame_fact(cx: "Ctx", v: str, term: str, env: dict, fvars: list, mvars: list) -> str | None:
+    """`term`, what frame variable `v` holds at the call, as it reads inside the loop's own definition, or None
+    when it cannot be said there. Inside, a mutable's name is the helper's parameter, so each mutable or earlier
+    loop result in `term` must be the value some other frame variable passes in, and is written as that
+    variable."""
+    passed = {env.get(w, w): w for w in fvars if w != v}
+    passed.update({w: w for w in fvars if w != v and env.get(w, w) == w})
+    outer = set(mvars) | cx.loop_out
+    lost = False
+
+    def inside(m):
+        nonlocal lost
+        name = m.group(0)
+        if name not in outer:
+            return name
+        lost = lost or name not in passed
+        return passed.get(name, name)
+
+    # whole identifiers only: not a part of `Seq.index`, nor the letters of a literal
+    said = re.sub(r"(?<![\w.'])[A-Za-z_][\w']*(?![\w.'])", inside, term)
+    return None if lost else said
 
 
 class _NestedLoops:
@@ -5230,7 +5371,7 @@ class _NestedLoops:
         # counter, a frame variable here) and assigns `j` and `r`.
         mvars = [ret] + list(local.keys())
         lname = cx.fresh_named(f"{task['name']}_inner")
-        defs, bind, svars = _plain_loop(
+        defs, bind, outs, _roots = _plain_loop(
             cx, task, w, env, local, self.reqs, self.pb, self.pargs,
             lname, mvars, self.dummy0,
             "fstar lowering: a `return` inside a nested loop is not "
@@ -5238,10 +5379,8 @@ class _NestedLoops:
         self.defs.extend(defs)
         self.binds.append(bind)
         # After the call, every variable the inner loop assigned reads as
-        # the name the `let` pattern just bound -- the same shape
-        # `gen_loop_chain` already uses to thread one loop's final state
-        # into the next one's prefix.
-        return {v: v for v in svars}
+        # the name the `let` pattern just bound.
+        return outs
 
     def wrap(self, term: str, indent: str = "    ") -> str:
         """`term` with this body's inner-loop calls bound in front of it.
@@ -5258,10 +5397,11 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
                 dummy0: str, ret_msg: str):
     """One loop with NO `return` in its body, emitted as a recursive helper
     over `mvars`, the mutables in scope where it stands. Returns `(defs,
-    bind, svars)`: `defs` is the list of top-level definitions to emit, any
+    bind, outs, roots)`: `defs` is the list of top-level definitions to emit, any
     loop nested in this one's body FIRST and this loop's own `let rec` last;
     `bind` is the `let ... = <call> in` line the caller splices in front of
-    whatever follows; `svars` is what the call binds.
+    whatever follows; `outs` maps each variable the loop assigns to the new name
+    `bind` gives its result; `roots` are the terms `bind` evaluates.
 
     This is `gen_loop_chain`'s own per-segment code, lifted out unchanged so
     that a chained loop and a nested loop are emitted by ONE function rather
@@ -5299,7 +5439,9 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
             continue
         init_expr = env.get(v)
         if init_expr is not None and init_expr != v:
-            invs.append(f"({v} == {init_expr})")
+            said = _frame_fact(cx, v, init_expr, env, fvars, mvars)
+            if said is not None and said != v:
+                invs.append(f"({v} == {said})")
     dec_shift = 2 if _has_ite(w["decreases"]) else 1
     m_src = cx.zx(w['decreases'], {}, local)
     dec = f"(({m_src}) + {dec_shift})"
@@ -5309,7 +5451,8 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
                                             dummy0, lb=nest)
     if body_rc != "false":
         raise NotImplementedError(ret_msg)
-    step = " ".join(step_env.get(v, v) for v in svars)
+    steps = [step_env.get(v, v) for v in svars]
+    step = " ".join(steps)
     fb = "".join(f" ({v}:{_tystr(stys[v])})" for v in fvars)
     fargs = "".join(f" {v}" for v in fvars)
     sb = " ".join(f"({v}:{_tystr(stys[v])})" for v in svars)
@@ -5318,18 +5461,16 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
         state_ty = _pty(stys[svars[0]])
         state_out = svars[0]
         loop_ens = f"(fun {svars[0]} -> {post})"
-        bind_pat = f"let {svars[0]}"
     else:
         state_ty = "(" + " & ".join(_statecomp(stys[v]) for v in svars) + ")"
         state_out = "(" + ", ".join(svars) + ")"
         ob = cx.fresh()
         loop_ens = (f"(fun {ob} -> let ({', '.join(svars)}) = {ob} in "
                     f"{post})")
-        bind_pat = f"let ({', '.join(svars)})"
+    frame = "".join(f" {env.get(v, v)}" for v in fvars)
     init = " ".join(env.get(v, v) for v in svars)
-    fbind = _fbind(fvars, env)
     # parenthesised: `if g then assert p; e else ...` would end the conditional at the `;`
-    then = "(" + nest.wrap(m_assert + _forced_prefix(step_env, " ") + f"{lname} {pargs}{fargs} {step}", "       ") + ")"
+    then = "(" + nest.wrap(m_assert + _forced_prefix(cx, step_env, steps, " ") + f"{lname} {pargs}{fargs} {step}", "       ") + ")"
     defs = list(nest.defs)
     defs.append(f"let rec {lname} {pb}{fb} {sb}\n"
                 f"  : {_EFFECT} {state_ty}\n"
@@ -5339,8 +5480,9 @@ def _plain_loop(cx: "Ctx", task: dict, w: dict, env: dict, local: dict,
                 f"= if {guard_b}\n"
                 f"  then {then}\n"
                 f"  else {state_out}\n")
-    bind = f"{fbind}{bind_pat} = {lname} {pargs}{fargs} {init} in"
-    return defs, bind, svars
+    outs = _loop_outputs(cx, svars)
+    bind = f"let {_out_pattern(outs, svars)} = {lname} {pargs}{frame} {init} in"
+    return defs, bind, outs, [env.get(v, v) for v in (*fvars, *svars)]
 
 
 def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
@@ -5416,6 +5558,8 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
     # exception) and are dispatched to the kernel; see the module
     # docstring entry dated 2026-09-14 for the verified/refuted verdicts.
     if pre_rc == "true":
+        # Only the evaluated prefix can contribute obligations on this exit.
+        pre_rv = _forced_prefix(cx, env_pre, [pre_rv]) + pre_rv
         return (f"let {name} {pb}\n"
                 f"  : {_EFFECT} {_pty(ret_t)}\n"
                 f"    (requires {req})\n"
@@ -5501,7 +5645,7 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
     # own invariants give `i_v <= len(a)` (non-strict) and `i_v < h`, but
     # nothing ties `h` to `len(a)`, so Z3 cannot chain them into the
     # strict bound the index needs. `env_pre[v]` (already computed above
-    # for `fbind`/`init`) is exactly that defining expression, rendered as
+    # for the call's arguments) is exactly that defining expression, rendered as
     # an F* term; asserting `v == env_pre[v]` is not a new requirement on
     # the task (the frame rule above already guarantees the loop preserves
     # it, trivially: recursive calls pass `v` through unchanged, so the
@@ -5617,11 +5761,18 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
     step_env, body_rc, body_rv = exec_flow(cx, w["body"], {}, dict(local),
                                            dummy, loop_wctx, lb=nest)
     nest_defs = "".join(f"{d}\n" for d in nest.defs)
-    step = " ".join(step_env.get(v, v) for v in svars)
-    step_forced = _forced_prefix(step_env, " ")     # the body's obligations, ahead of the recursive call
-    env_post = exec_straight(cx, suffix, {}, dict(local))
+    steps = [step_env.get(v, v) for v in svars]
+    step = " ".join(steps)
+    next_step = cx.all_of(f"{lname} {pargs}{fargs} {step}", steps)
+    if body_rc != "false":
+        next_step = cx.cond(body_rc, cx.all_of(f"Inl {body_rv}", [body_rv]), next_step)
+    step_forced = _forced_prefix(cx, step_env, [next_step], " ")
+    # after the loop, a frame variable still holds what went in and an assigned one holds what the call returned
+    outs = _loop_outputs(cx, svars)
+    at_exit = {**{v: env_pre.get(v, v) for v in fvars}, **outs}
+    env_post = exec_straight(cx, suffix, at_exit, dict(local))
     result = env_post.get(ret, ret)
-    result = _forced_prefix(env_post) + result
+    result = _forced_prefix(cx, env_post, [result]) + result
 
     post = _conj(invs + [f"(~ {guard_p})"])
     if len(svars) == 1:
@@ -5638,25 +5789,26 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
         state_ty = "(" + " & ".join(_statecomp(stys[v]) for v in svars) + ")"
         state_out = "(" + ", ".join(svars) + ")"
 
+    frame = "".join(f" {env_pre.get(v, v)}" for v in fvars)
     init = " ".join(env_pre.get(v, v) for v in svars)
-    fbind = "".join(f"let {v} = {env_pre.get(v, v)} in\n  " for v in fvars)
+    # the loop's call evaluates the initial frame and state values, unless the prefix returned first
+    entry = cx.all_of(f"{lname} {pargs}{frame} {init}", [env_pre.get(v, v) for v in (*fvars, *svars)])
+    if pre_rc != "false":
+        entry = cx.cond(pre_rc, pre_rv, entry)
+    entry_checks = _forced_prefix(cx, env_pre, [entry])
 
     if body_rc == "false":
-        # No `return` in the loop body: unchanged since before early exit
-        # existed. `state_out` doubles as both the plain recursive result
-        # and, in exec_straight's merged environment, the destructuring
-        # pattern bound by `bind` below.
+        # No `return` in the loop body.
         if len(svars) == 1:
             loop_ens = f"(fun {svars[0]} -> {post})"
-            bind = f"let {svars[0]}"
         else:
             ob = cx.fresh()
             loop_ens = (f"(fun {ob} -> let ({', '.join(svars)}) = {ob} in "
                         f"{post})")
-            bind = f"let ({', '.join(svars)})"
-        entry_body = f"{_forced_prefix(env_pre)}{fbind}{bind} = {lname} {pargs}{fargs} {init} in\n  {result}"
+        entry_body = f"let {_out_pattern(outs, svars)} = {lname} {pargs}{frame} {init} in\n  {result}"
         if pre_rc != "false":
             entry_body = f"if {pre_rc} then {pre_rv} else (\n  {entry_body})"
+        entry_body = entry_checks + entry_body
         return (f"{nest_defs}"
                 f"let rec {lname} {pb}{fb} {sb}\n"
                 f"  : {_EFFECT} {state_ty}\n"
@@ -5699,7 +5851,9 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
         post = _conj(invs + [f"(~ {guard_p})"])
     outcome_ty = f"(either {_pty(ret_t)} {state_ty})"
     rvar = cx.fresh()
-    loop_ens = (f"(fun res -> match res with "
+    # `ens` is read under this binder, so it must not be a name the task uses
+    res = "res" if "res" not in _collect_names(cx.task) else cx.fresh_named("res")
+    loop_ens = (f"(fun {res} -> match {res} with "
                 f"| Inl {rvar} -> ({ens} {rvar}) "
                 f"| Inr {state_out} -> {post})")
     # NESTED LOOPS (2026-09-18): the inner-loop `let`s wrap the WHOLE
@@ -5717,15 +5871,16 @@ def gen_loop(cx: Ctx, task: dict, prefix: list, w: dict,
     exit_expr = result
     if plan is not None and plan["result"] in svars and plan["i_name"] in svars:
         divisor_defs = _divisor_bound_fstar_defs(cx, task, plan)
-        n_render = cx.zx(plan["dividend"], {}, local)
+        n_render = cx.zx(plan["dividend"], at_exit, local)
         bound = f"t_divisor_bound_{task['name']}"
-        exit_expr = (f"({bound} {n_render} {plan['i_name']} {plan['result']}; "
+        exit_expr = (f"({bound} {n_render} {outs[plan['i_name']]} {outs[plan['result']]}; "
                      f"{result})")
-    entry_body = (f"{_forced_prefix(env_pre)}{fbind}match {lname} {pargs}{fargs} {init} with\n"
+    entry_body = (f"match {lname} {pargs}{frame} {init} with\n"
                   f"  | Inl {wvar} -> {wvar}\n"
-                  f"  | Inr {state_out} -> {exit_expr}")
+                  f"  | Inr {_out_pattern(outs, svars)} -> {exit_expr}")
     if pre_rc != "false":
         entry_body = f"if {pre_rc} then {pre_rv} else (\n  {entry_body})"
+    entry_body = entry_checks + entry_body
     return (f"{nest_defs}"
             f"{divisor_defs}"
             f"let rec {lname} {pb}{fb} {sb}\n"
@@ -5827,30 +5982,16 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
         # text for a chain of flat loops is byte-identical (checked against
         # the committed tasks' relowered sources and the removeElement-shaped
         # unit test).
-        seg_defs, call, svars = _plain_loop(
+        seg_defs, call, outs, roots = _plain_loop(
             cx, task, w, env, local, reqs, pb, pargs, lname, mvars, dummy0,
             "fstar lowering: a `return` inside a loop of a multi-loop "
             "body is not lowered yet")
         defs.extend(seg_defs)
-        import re as _re
-        for key, text in list(env.items()):
-            # `saved := s` leaves env[saved] == "s", a NAME the loop's own let pattern below rebinds:
-            # bind the value ahead of the call so the alias keeps the value it had
-            if key in svars or key.startswith("_") or not isinstance(text, str):
-                continue
-            if text != key and any(_re.search(rf"\b{_re.escape(v)}\b", text) for v in svars):
-                frozen = cx.fresh_named(f"{key}_pre{seg_idx}")
-                calls.append(f"let {frozen} = {text} in")
-                env[key] = frozen
-        calls.extend(_forced_lets(env))
+        calls.extend(_forced_lets(cx, env, roots))
         calls.append(call)
-        # Threading the loop's own final state into what follows (the next
-        # segment's prefix, or the suffix below): every state variable now
-        # reads as itself, bound by the `let` just emitted -- exactly the
-        # single-loop `gen_loop`'s own `state_out`/`bind` reused one level
-        # up the chain, never re-derived.
-        for v in svars:
-            env[v] = v
+        # what follows (the next segment's prefix, or the suffix below) reads
+        # the loop's results by the names the call just bound
+        env.update(outs)
 
     env, post_rc, _post_rv = exec_flow(cx, suffix, env, local, dummy0)
     if post_rc != "false":
@@ -5858,6 +5999,7 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
             "fstar lowering: a `return` in a loop's prefix or suffix is "
             "not lowered yet")
     result = env.get(ret, ret)
+    calls.extend(_forced_lets(cx, env, [result]))
     entry_body = "\n  ".join(calls) + f"\n  {result}"
     return ("\n".join(defs) + "\n"
             f"let {name} {pb}\n"
@@ -5877,14 +6019,12 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
 # programs read REFUTED that dafny verifies, every one a nat-typed loop. The
 # door the 2026-09-02 purge closed in the other six columns was still open
 # here because the fuzz corpus never failed an F* proof.
-#
 # So Error 19 now mints UNPROVED, and a twin earns REFUTED back the way every
 # other column does: when the measured witness is expressible as a GROUND
 # formula, this lowering appends one lemma named exactly
 # t_refutation_certificate stating it, and verifiers/fstar.py mints REFUTED
 # only when a targeted kernel run discharges that one lemma. A file carrying
 # the name can never mint VERIFIED.
-#
 # The formula is not rebuilt here. It is `lower_verus`'s, imported, so the
 # seven columns certify one formula and not seven readings of it: requires at
 # the witness, and the ensures conjunction false at (input, r := the twin's
@@ -5897,7 +6037,6 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
 # `lower_verus._undef_obligation` finds by re-walking the twin's statements
 # with `interp.ev`. Preservation is still not certificated and honestly
 # reads unproved.
-#
 # Measured 2026-09-09 on swap's canonical twin (OFF-BY-ONE on the `at(s, i)`
 # in `tmp := s[i]`, mutated to `s[i+1]`; witness s=[0], i=0, j=0, undefined
 # because `s[1]` is out of range): before lower_verus.py's undefined-kind
@@ -5914,7 +6053,6 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
 # own `len(s)` here, not by anything the undefined case itself needed: no
 # new rendering code in this file, the same `cx.prop(formula, {}, {})` call
 # below carries it, because the formula is still an ordinary t Expr tree.
-#
 # F*'s ground evaluator is `assert_norm`, the analogue of verus's
 # compute_only: it normalises the proposition with no SMT fallback. Measured
 # 2026-09-06 on F* 2026.08.30, Darwin arm64:
@@ -5927,7 +6065,6 @@ def gen_loop_chain(cx: Ctx, task: dict, segs: list, suffix: list) -> str:
 #     certificate alone.
 # So the certificate discriminates in both directions, which a give-up signal
 # never did.
-#
 # Seq-valued spec_funs (SPEC.md "Seq-valued spec_funs (v1)", 2026-09-27, the
 # review's seeded faults): `assert_norm` cannot evaluate a seq-valued call,
 # `Seq.seq` being abstract (`new val` in FStar.Seq.Base.fsti), so the
@@ -6135,7 +6272,7 @@ def _certificate(cx: Ctx, task: dict, twin_body: list, w: dict, mapping: dict | 
     if formula is None:
         return None
     if mapping:
-        # PREDICT T35: the formula is built from the original task, whose witness keys it reads; its spec fun calls
+        # the formula is built from the original task, whose witness keys it reads; its spec fun calls
         # are then renamed with the file's own names (tree_sum's `total` is F*'s keyword, `t_total` in the file),
         # and `cx` is the renamed context
         formula = names._rename_walk(formula, mapping)
@@ -6145,7 +6282,7 @@ def _certificate(cx: Ctx, task: dict, twin_body: list, w: dict, mapping: dict | 
         uneq = _seq_uneq_ground_pairs(cx, formula)
         rungs = _seq_rungs(cx, task, formula)
         helpers = []
-        # PREDICT T71: a long ground literal that is not constant (a real input's buffer after 63 stores) is bound by
+        # a long ground literal that is not constant (a real input's buffer after 63 stores) is bound by
         # `Seq.createL` first. Its postcondition carries the normalized length and `seq_of_list l == s`, which the SMT
         # residual of `assert_norm` needs: the normalizer cannot unfold `Seq.length (seq_of_list l)`, and the solver's
         # fuel does not reach a 64-element list. Literals of at most 8 (every bounded-search witness) add nothing.
@@ -6208,9 +6345,9 @@ _STR_OPS = frozenset({
 
 
 # `in` is not here: membership in a seq is the library's (FSTAR_LIB), and a set's membership is reached through the
-# set type or a set operation, as in Lean, Rocq and Frama-C since PREDICT T9-T11. Counting it put a task with seq
+# set type or a set operation, as in Lean, Rocq and Frama-C since 2026-10-07-T11. Counting it put a task with seq
 # membership into the Ghost effect, where its Tot spec functions could not call their helpers (Error 34 on AlgoVeri's
-# bubble_sort, insertion_sort and kmp, PREDICT T13's read).
+# bubble_sort, insertion_sort and kmp).
 _SET_OPS_F = {"set", "card", "union", "inter", "diff"}
 
 
@@ -6632,7 +6769,7 @@ def _method_src(task: dict, m: dict, used: set) -> tuple[Ctx, str]:
 
 
 def lower(task: dict, body: list, witness: dict | None = None) -> str:
-    # PREDICT T35: the task's datatype declarations, for the module-level helpers, for exactly this call
+    # the task's datatype declarations, for the module-level helpers, for exactly this call
     prev = dict(_DTS)
     _DTS.clear()
     _DTS.update({d["name"]: d for d in task.get("datatypes", [])})
@@ -6645,20 +6782,24 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    from return_flow import require_assigned_return
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
-    task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
-    task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
-    task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
-    tshape.abstain_on_floats(task, body, "fstar")           # SPEC.md "Floats (v1)" (PREDICT T48)
-    tshape.abstain_unless_carried(task, body, "fstar", carried=frozenset({"real", "comp", "exit"}), lib=FSTAR_LIB)
-    _comp_refusal(task, body)                              # PREDICT T16: maps carried, the rest refused by name
+    task, body = tshape.desugar_par(task, body)          # a parallel loop as its sequential `for`
+    require_assigned_return(task, body, "fstar")
+    task, body = tshape.desugar_exits(task, body)        # break/continue rewritten; `while true` stays
+    task, body, witness = tshape.desugar_heap(task, body, witness)   # copy-in/copy-out
+    task, body, witness = tshape.desugar_tables(task, body, witness, tuples=False)   # SPEC.md "Memory (v1)"
+    tshape.abstain_on_floats(task, body, "fstar")           # SPEC.md "Floats (v1)"
+    tshape.abstain_unless_carried(task, body, "fstar", carried=frozenset({"real", "comp", "exit", "tables"}),
+                                  lib=FSTAR_LIB)
+    _comp_refusal(task, body)                              # maps carried, the rest refused by name
     _LIB_USED.clear()
     _COMP_F.clear()
     if tshape.uses_ops(body, task, {"floor", "ceil"}):
         # SPEC.md "Exact rationals (v1)" (2026-10-06): FStar.Real has neither
         raise NotImplementedError(
             "fstar lowering: floor/ceil: FStar.Real has no floor or ceiling (SPEC.md 'Exact rationals (v1)')")
-    _dt_check(task)                                        # PREDICT T35: datatypes lowered; the rest by name
+    _dt_check(task)                                        # datatypes lowered; the rest by name
     # KEYWORD RENAME (2026-09-10, through the shared names.py pass since
     # 2026-09-11 -- see the note above `_needs_rename`): fix up every
     # `_ck`-refused identifier ONCE, before Ctx or any gen_*/exec_*
@@ -6669,7 +6810,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     r_body = r_task["body"]
     if r_task.get("datatypes"):
         _DTS.clear()
-        _DTS.update({d["name"]: d for d in r_task["datatypes"]})   # PREDICT T35: the renamed declarations
+        _DTS.update({d["name"]: d for d in r_task["datatypes"]})   # the renamed declarations
     cx = Ctx(r_task)
     name = r_task["name"]
     mod = name[0].upper() + name[1:]
@@ -6711,11 +6852,15 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         # Measured (RealProbe.fst, F* 2026.08.30): the four committed shapes verify; the unguarded `a /. b`
         # fails `/.`'s refinement `d =!= 0.0R`, which is the definedness obligation.
         parts.append("open FStar.Real\n")
+    if tshape.uses_memory(task, body):                     # after the rewrite: a table (SPEC.md "Memory (v1)")
+        parts.append(TABLE_PRELUDE)
+    if tshape.has_ranged_frame(task, body):
+        parts.append("let t_rng (lo: int{0 <= lo}) (hi: int{lo <= hi}) (n: int{hi <= n}) : bool = true\n")
     strlib_prelude = _strlib_prelude_for(r_task, r_body)
     if strlib_prelude:
         parts.append(strlib_prelude)
     if r_task.get("datatypes"):
-        parts.append(_dt_decls(r_task))                    # PREDICT T35
+        parts.append(_dt_decls(r_task))                    # the landing
     lib_slot = len(parts)   # SPEC.md "The library (v1)": the definitions the task turns out to use go here
     # QUANTIFIER-HELPER EMISSION ORDER (2026-09-15, ROADMAP r27 fstar-
     # closure item, "the malformed seq-of-array rows": dafny-synthesis 2
@@ -6749,6 +6894,11 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts.extend(cx.extra_defs[extra_cursor:])
         extra_cursor = len(cx.extra_defs)
         parts.append(sf_src)
+    # The comprehension helpers go right after the spec functions, never above them: a helper's body calls the
+    # task's spec functions (`if isletter(...)` in a filter), and F* reads a `let` used before its definition as
+    # "Identifier not found". A comprehension is refused inside a spec_fun, method or lemma (_comp_refusal), so
+    # nothing above this point calls a helper. With no spec_fun the position is the one it always had.
+    comp_slot = len(parts)
 
     # MULTIPLE SEQUENTIAL LOOPS (2026-09-12, ROADMAP 16.2 fstar item, the
     # abstained shapes): `find_whiles` generalises `find_while` to any
@@ -6816,7 +6966,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         cert_cx = cx if r_task is task else Ctx(task, check=False)
         cert = _certificate(cert_cx, task, body, witness)
         if cert is not None and r_task is not task and r_task.get("datatypes"):
-            # PREDICT T35: for a datatype task the formula's calls are renamed to the file's own names and rendered
+            # for a datatype task the formula's calls are renamed to the file's own names and rendered
             # in the renamed context (the un-renamed one names functions the file does not define)
             cert = _certificate(cx, task, body, witness, mapping=renames, r_task=r_task)
         if cert is not None:
@@ -6824,7 +6974,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     rc = names.rename_comment(renames)
     if rc:
         parts.append(f"// {rc}")
-    parts[lib_slot:lib_slot] = _lib_defs() + _comp_defs_f()
+    parts[comp_slot:comp_slot] = _comp_defs_f()
+    parts[lib_slot:lib_slot] = _lib_defs()
     return "\n".join(parts)
 
 

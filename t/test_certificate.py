@@ -582,3 +582,46 @@ def test_explicit_examples_keep_the_callee_written_in_the_assertion(line):
     assert report["agrees"], report
     changed = source.replace("pick(self, n): return True", "pick(self, n): return 1")
     assert not verify_probes.replay(task, changed, "pick", [line], report["probes"])["agrees"]
+
+
+def test_the_specification_shown_is_the_whole_clause_however_the_program_is_laid_out():
+    program = ("t 1\ntask f(a: int) returns (r: int)\n  requires a >= 0\n    and a < 5\n  ensures r > 100\n    or r == 3\n"
+               "  ensures true\n{\n  r := 3;\n}\n")
+    lines = ["requires a >= 0 and a < 5", "ensures r > 100 or r == 3", "ensures true"]
+    assert certificate.spec_lines(program) == lines
+    printed = certificate.surface.print_task(certificate.surface.parse(program))
+    assert certificate.spec_lines(printed) == lines == [x.strip() for x in printed.splitlines() if x.strip().startswith(("requires ", "ensures "))]
+    assert certificate.spec_lines("not a program") == []
+
+
+def test_a_part_that_is_listed_and_was_taken_out_fails_the_certificate():
+    """With its Python set to null a certificate still listed function.py, and every step that was left said ok."""
+    c = copy.deepcopy(proved())
+    c["predicate"]["python"] = None
+    report = certificate.check(c, prover=prover(lambda t: ALL))
+    assert report["verdict"] == certificate.FAILED
+    assert report["steps"][-1]["detail"] == "function.py is listed and is not in the certificate"
+
+
+@pytest.mark.parametrize("change, why", [({"tests": [1, 2]}, "its tests are not a list of text lines"),
+                                         ({"tests": "assert f(1) == 1"}, "its tests are not a list of text lines"),
+                                         ({"python": {"source": 3}}, "its python is not text"), ({"python": []}, "its Python part is not an object"),
+                                         ({"reference python": 3}, "its reference python is not text")])
+def test_a_part_of_another_type_is_named_and_does_not_end_the_check_in_a_traceback(change, why):
+    c = copy.deepcopy(proved())
+    c["predicate"].update(change)
+    report = certificate.check(c, prover=prover(lambda t: ALL))
+    assert report["verdict"] == certificate.FAILED and report["steps"][-1]["detail"] == why
+
+
+def test_what_could_not_be_checked_is_exit_2_and_never_the_exit_of_a_failed_proof(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(certificate.gate, "prove", prover(lambda t: ALL))
+    good, into = tmp_path / "c.json", tmp_path / "new" / "folder" / "report.json"
+    good.write_text("\ufeff" + json.dumps(proved()), encoding="utf-8")           # as a Windows editor saves it
+    assert certificate.main(["check", str(good), "--json", str(into)]) == 0 and json.loads(into.read_text())["verdict"] == certificate.REPRODUCED
+    for arguments in ([str(tmp_path / "none.json")], [str(good), "--spec", str(tmp_path / "none.t")], [str(good), "--kernels", "nobody"],
+                      [str(good), "--json", str(good / "report.json")]):
+        capsys.readouterr()
+        assert certificate.main(["check", *arguments]) == 2, arguments
+        shown = capsys.readouterr()
+        assert shown.err.startswith("check: ") and "FAILED" not in shown.out

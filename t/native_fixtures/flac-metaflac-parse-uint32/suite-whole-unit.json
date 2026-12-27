@@ -1,0 +1,69 @@
+{
+  "case": "flac-metaflac-parse-uint32",
+  "format": "dawnr-native-case-v1-suite",
+  "memory_limit_mb": 4096,
+  "ok": true,
+  "resources": {
+    "gate_wall_seconds": 383.27,
+    "payload_wall_seconds": 380.16,
+    "peak_service_cgroup_memory_mb": 157.33,
+    "service_cgroup_cpu_seconds": 386.89
+  },
+  "rows": [
+    {
+      "confirmed_witnesses": 2,
+      "expected": "counterexample",
+      "native_preprocessed_sha256": "9f7792fa14be362c918cd215de42ca6cb2875f6f7d1f234fd66ca3094d396993",
+      "ok": true,
+      "properties": 240,
+      "reason": "a checked property has a concrete failing trace",
+      "resources": {
+        "gate_wall_seconds": 2.5,
+        "payload_wall_seconds": 1.5,
+        "peak_service_cgroup_memory_mb": 56.13,
+        "service_cgroup_cpu_seconds": 1.48
+      },
+      "unit_sha256": "d92d8662008f2d34dd1697738bfe03beb033658b626e5a444ef99c88f4efcf90",
+      "unwind": 12,
+      "variant": "original",
+      "verdict": "counterexample"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "complete",
+      "native_preprocessed_sha256": "3cf843d2b6c9425f35875d3cf1221b2ade554d38ea29f40f318ed36ea5b77f91",
+      "ok": true,
+      "properties": 241,
+      "reason": "all inventoried properties and required unwinding checks succeeded; assumption goals reachable",
+      "resources": {
+        "gate_wall_seconds": 378.62,
+        "payload_wall_seconds": 377.63,
+        "peak_service_cgroup_memory_mb": 157.33,
+        "service_cgroup_cpu_seconds": 384.45
+      },
+      "unit_sha256": "ab4f315e27399f1011550abb3587355625e8fb67c7dc4b99488deb0c72b8c131",
+      "unwind": 12,
+      "variant": "fixed",
+      "verdict": "complete"
+    },
+    {
+      "confirmed_witnesses": 0,
+      "expected": "vacuous",
+      "native_preprocessed_sha256": "928e6852a457c2bb1073a522c86fd85dda85b436882d23856aaaddfc33b433e7",
+      "ok": true,
+      "properties": 241,
+      "reason": "assumption coverage has an unreachable before/after goal",
+      "resources": {
+        "gate_wall_seconds": 2.15,
+        "payload_wall_seconds": 1.03,
+        "peak_service_cgroup_memory_mb": 41.15,
+        "service_cgroup_cpu_seconds": 0.96
+      },
+      "unit_sha256": "13ef1883b6374fb8ede2b159f70be0ad310c4d795ceda5baa701fa1b139dae51",
+      "unwind": 12,
+      "variant": "vacuous",
+      "verdict": "vacuous"
+    }
+  ],
+  "solver": "minisat2"
+}

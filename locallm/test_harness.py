@@ -854,6 +854,75 @@ class WebTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
+    def test_an_address_that_is_not_public_is_refused_whatever_its_range(self):
+        # is_private is False for the shared address space 100.64.0.0/10 (carrier-grade NAT, RFC 6598), where Alibaba
+        # Cloud serves its instance metadata (http://100.100.100.200/latest/meta-data/); the check let it through, and
+        # with it a deprecated site-local address and IPv6 forms that carry a private IPv4 address
+        refused = ["100.64.0.1", "100.100.100.200", "fec0::1", "64:ff9b::a00:1", "64:ff9b::a9fe:a9fe",
+                   "::ffff:10.0.0.1", "2002:a00:1::1"]
+        allowed = ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946", "64:ff9b::5db8:d822"]
+        real = socket.getaddrinfo
+        for address in refused + allowed:
+            family = socket.AF_INET6 if ":" in address else socket.AF_INET
+            with mock.patch.object(socket, "getaddrinfo",
+                                   lambda *a, address=address, family=family, **k: [
+                                       (family, socket.SOCK_STREAM, 6, "", (address, 80))]):
+                if address in refused:
+                    with self.assertRaises(web.FetchRefused, msg=address):
+                        web.check_url("http://host.example.test/", allow_private=False)
+                else:
+                    self.assertEqual(web.check_url("http://host.example.test/", allow_private=False),
+                                     ("http://host.example.test/", address))
+        self.assertIs(socket.getaddrinfo, real)
+
+    def test_a_fetch_through_a_proxy_goes_to_the_proxy(self):
+        # with http_proxy set, urllib's ProxyHandler sends the request to the proxy, but the pinned connection
+        # dialled the target's address on the proxy's port and never reached the proxy (the locallm review of
+        # 2026-12-16, finding H-10)
+        seen = []
+
+        class Proxy(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                seen.append(self.path)
+                body = b"through the proxy"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        proxy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.server_close)
+        self.addCleanup(proxy.shutdown)
+        port = proxy.server_address[1]
+        real_getaddrinfo, real_connect = socket.getaddrinfo, socket.create_connection
+        dialled = []
+
+        def getaddrinfo(host, *a, **k):
+            if host == "site.example.test":                       # a public address, never contacted
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))]
+            return real_getaddrinfo(host, *a, **k)
+
+        def create_connection(address, *a, **k):
+            dialled.append(tuple(address))
+            if address[0] != "127.0.0.1":
+                raise ConnectionRefusedError(f"this test dials nothing but the proxy, not {address}")
+            return real_connect(address, *a, **k)
+
+        env = {"http_proxy": f"http://127.0.0.1:{port}", "no_proxy": ""}
+        with mock.patch.dict(os.environ, env), mock.patch.object(socket, "getaddrinfo", getaddrinfo), \
+                mock.patch.object(socket, "create_connection", create_connection):
+            page = web.fetch("http://site.example.test/page", web.WebConfig(timeout=5))
+            with self.assertRaises(web.FetchRefused):              # the target is still checked first
+                web.fetch("http://10.0.0.1/", web.WebConfig(timeout=5))
+        self.assertEqual(page["text"], "through the proxy")
+        self.assertEqual(seen, ["http://site.example.test/page"])
+        self.assertEqual(dialled, [("127.0.0.1", port)])
+
     def test_url_checks(self):
         for bad in ("file:///etc/hosts", "ftp://x.org/a", "http://user:pw@example.org/", "/relative", self.base):
             with self.assertRaises(web.FetchRefused, msg=bad):

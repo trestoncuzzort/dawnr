@@ -82,12 +82,61 @@ import loop_filter
 # each document by default, determinism and batching recorded.
 SCHEMA = 2
 CUBLAS_WORKSPACE = ":4096:8"
-RESUME_KEYS = ("init_ckpt_sha256", "corpus_sha256", "evaluation_split_sha256", "seed", "split_seed")
-RESUME_PATHS = (("split", "by"), ("batches", "kind"), ("reproducibility", "requested"),
+RESUME_KEYS = ("init_ckpt_sha256", "corpus_sha256", "evaluation_split_sha256", "seed", "split_seed",
+               "batch_size", "block_size", "lr", "warmup", "dropout", "grad_clip", "eval_iters")
+RESUME_PATHS = (("split", "by"), ("split", "val_frac"), ("split", "train_sha256"), ("split", "val_sha256"),
+                ("batches", "kind"), ("reproducibility", "requested"),
                 ("replay", "sha256"), ("replay", "frac"), ("source_validation", "sha256"),
                 ("pairs", "sha256"), ("pairs", "loss"), ("pairs", "beta"), ("pairs", "lambda"),
                 ("pairs", "batch_size"), ("fim", "rate"), ("fim", "spm_rate"), ("fim", "span"))
+# recorded from 2026-12-16 on: a state.pt written before has no value to compare, and is not resumed
+RESUME_KEYS_SINCE_2026_12_16 = ("grad_clip", "eval_iters")
 PREF_LOSSES = ("none", "dpop")
+
+
+def check_resume(saved: dict, current: dict) -> None:
+    """Refuse a resume whose run would not be the run that was started.
+
+    A resume used to compare the inputs and seeds only, so --val-frac could change between two halves of one run:
+    shrinking it moved held-out documents into training (6 of 11 in the locallm review of 2026-12-16, finding T-1),
+    and the validation loss before and after was taken on different sets. The split itself (its fraction and both
+    sides' hashes), and every setting that shapes the steps (batch and block size, learning rate, warmup, dropout,
+    gradient clipping, and the evaluation draws, whose window count decides which windows are scored) are bound
+    now, as the separate locallm repository bound train_factorial's in 2f6e8f5. --steps is not: a run is continued
+    past its end by raising it (test_resume_continues_the_same_run), and --keep-every only names which steps are kept.
+    """
+    for key in RESUME_KEYS_SINCE_2026_12_16:
+        if key not in saved:
+            raise ValueError(f"cannot resume: state.pt does not record {key} (it was written before 2026-12-16), so "
+                             f"whether it changed cannot be told; start the run again")
+    for key in RESUME_KEYS:
+        if saved.get(key) != current[key]:
+            raise ValueError(f"cannot resume: {key} changed since this run started")
+    for path in RESUME_PATHS:
+        if nested(saved, path) != nested(current, path):
+            raise ValueError(f"cannot resume: {'.'.join(path)} changed since this run started")
+    if not decay_matches(saved, current):
+        raise ValueError("cannot resume: weight decay changed since this run started")
+
+
+def train_side_pairs(rows: list[dict], val_docs: list[str]) -> tuple[list[dict], list[int]]:
+    """(the pairs whose document is on the training side of this run's split, the task ids of those left out).
+
+    load_pairs makes each pair's head + chosen program a document of --data, and the corpus is then split; nothing
+    looked at which side a pair's document landed on, so a pair from a validation document was trained on by the
+    pair pass while the language-model pass held it out (3 of 3 such pairs in the locallm review of 2026-12-16,
+    finding T-2; about one pair in ten on real data, the holdout's share). The split is this run's own (--val-frac,
+    --split-seed), so a pairs file cannot know it: the trainer leaves those pairs out, as it leaves the validation
+    documents out of the language-model pass, and records them. A pair whose document also appears inside a
+    validation document is left out too: held out is the side to err on."""
+    held = "\x00".join(val_docs)
+    kept, left_out = [], []
+    for row in rows:
+        if (row["prompt"] + row["chosen"].strip("\r\n")) in held:
+            left_out.append(row["task_id"])
+        else:
+            kept.append(row)
+    return kept, left_out
 
 
 def file_sha256(path):
@@ -582,7 +631,10 @@ def main():
     except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read evaluation split {args.split}") from error
     data_text = args.data.read_text(encoding="utf-8")
-    refuse_unless_trainable(data_text, str(args.data), eval_ids, args.split)
+    # with the dev split, as the replay data and the pairs are: the dev problems choose the stopping step by tests
+    # passed, and --data alone went without them (the locallm review of 2026-12-16, finding T-3)
+    refuse_unless_trainable(data_text, str(args.data), eval_ids, args.split,
+                            loop_filter.r12_dev_ids(split_path=args.split))
     # Replay rows are training data, so the source text passes the gates --data
     # passes, plus the dev split, before torch loads. The validation text is
     # only ever scored.
@@ -714,6 +766,10 @@ def main():
     pairs_rows = pairs_reference = pairs_record = None
     init_sha256 = file_sha256(init_paths(args.init)[0])
     if pair_rows is not None:
+        pair_rows, left_out = train_side_pairs(pair_rows, corpus.val_docs)
+        if not pair_rows:
+            raise ValueError(f"cannot train: every pair in {args.pairs} is a document this run's split holds out "
+                             f"for validation ({len(left_out)} of them); there is nothing to prefer")
         pairs_rows = PairBatches(pair_rows, tokenizer, args.block_size, args.seed, device)
         pairs_record = {"file": str(args.pairs), "sha256": file_sha256(args.pairs), "loss": args.pref_loss,
                         "beta": args.pref_beta, "lambda": args.pref_lambda, "batch_size": args.pair_batch_size,
@@ -722,6 +778,8 @@ def main():
                         "dropout": 0.0,
                         # load_pairs refused any pair whose head + chosen program is not a document of --data
                         "chosen_in_corpus": True,
+                        # and these were left out: their document is on the validation side (train_side_pairs)
+                        "left_out_validation": {"pairs": len(left_out), "task_ids": sorted(left_out)},
                         "reference": {"init": str(args.init), "init_ckpt_sha256": init_sha256,
                                       "scored": args.pref_loss == "dpop"},
                         **pairs_rows.record()}
@@ -749,7 +807,8 @@ def main():
                   "config": asdict(config), "parameters": sum(p.numel() for p in model.parameters()),
                   "steps": args.steps, "batch_size": args.batch_size,
                   "block_size": args.block_size, "lr": args.lr, "warmup": args.warmup,
-                  "dropout": args.dropout, "keep_every": args.keep_every,
+                  "dropout": args.dropout, "grad_clip": args.grad_clip, "eval_iters": args.eval_iters,
+                  "keep_every": args.keep_every,
                   "replay": replay_record, "source_validation": source_record,
                   "seed": args.seed, "pairs": pairs_record, "fim": fim_record}
     state_path, start, kept = args.out / "state.pt", 0, []
@@ -758,14 +817,7 @@ def main():
         if state.get("schema") != SCHEMA:
             raise ValueError(f"cannot resume: state.pt has schema {state.get('schema')}, whose holdout "
                              f"followed --seed; this script writes schema {SCHEMA}")
-        for key in RESUME_KEYS:
-            if state["identities"].get(key) != identities[key]:
-                raise ValueError(f"cannot resume: {key} changed since this run started")
-        for path in RESUME_PATHS:
-            if nested(state["identities"], path) != nested(identities, path):
-                raise ValueError(f"cannot resume: {'.'.join(path)} changed since this run started")
-        if not decay_matches(state["identities"], identities):
-            raise ValueError("cannot resume: weight decay changed since this run started")
+        check_resume(state["identities"], identities)
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
         restore_rng(state, device, torch)

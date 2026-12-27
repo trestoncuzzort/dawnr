@@ -1,0 +1,264 @@
+{
+ "fn": "is_sum_subset",
+ "tests": [
+  "assert is_sum_subset([1, 2, 3], 2) == True",
+  "assert is_sum_subset([], 0) == True",
+  "assert is_sum_subset([1], 1) == True",
+  "assert is_sum_subset([3, 1, 2], 5) == True",
+  "assert is_sum_subset([], 7) == False",
+  "assert is_sum_subset([1], 12) == False"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (unexpected character '&' [Id])",
+  "answer 3: does not parse (unexpected character '!' [Id])",
+  "answer 4: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 5: does not parse ('<' does not start an expression [Expr])",
+  "specification 3: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 1, body 1: not well formed",
+  "specification 1, body 2: does not parse",
+  "specification 1, body 3: no prover proved it",
+  "specification 2, body 1: not well formed",
+  "specification 2, body 2: fails a test",
+  "specification 2, body 3: fails a test"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq, required_sum: int) returns (r: bool)\n  requires required_sum >= 0\n  ensures r == exists_subset(arr, required_sum)\nspec fun exists_subset(arr: seq, target: int): bool\n  decreases 0\n= if target == 0 then true else if len(arr) == 0 then false else exists_subset(arr[0..len(arr) - 1], target) or target >= arr[len(arr) - 1] and exists_subset(arr[0..len(arr) - 1], target - arr[len(arr) - 1])\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 76,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 76,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 113,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 24,
+     "domain_admitted": 24,
+     "reference_ran": 76,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        0,
+        2,
+        3,
+        4
+       ],
+       3
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 19,
+      "outside_requires": 0,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 19,
+      "mutants_accepted": 0,
+      "cross_rejected": 21,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 19,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 19,
+     "mutants_accepted": 0,
+     "cross_rejected": 21,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq, required_sum: int) returns (r: bool)\n  requires required_sum >= 0\n  requires forall i in [0, len(arr)) . arr[i] >= 0\n  ensures r == exists_sum(arr, required_sum)\nspec fun exists_sum(arr: seq, s: int): bool\n  decreases len(arr)\n= if s == 0 then true else if len(arr) == 0 then false else if arr[0] > s then exists_sum(arr[1..len(arr)], s) else exists_sum(arr[1..len(arr)], s) or exists_sum(arr[1..len(arr)], s - arr[0])\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 70,
+     "outside_requires": 6,
+     "unjudged_draws": 0,
+     "mutants_rejected": 70,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 97,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 24,
+     "domain_admitted": 0,
+     "reference_ran": 76,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 16,
+      "outside_requires": 3,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 16,
+      "mutants_accepted": 0,
+      "cross_rejected": 10,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 16,
+     "outside_requires": 3,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 16,
+     "mutants_accepted": 0,
+     "cross_rejected": 10,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

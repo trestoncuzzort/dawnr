@@ -1091,8 +1091,8 @@ Lowering status (2026-09-27, all seven `lower_*.py`): Dafny a `lemma`
 fn` (recursive spec fns revealed to fuel 2 in its proof, a nonlinear step
 proved by `nonlinear_arith` from the requires, guards and earlier steps on
 its path); SPARK a Boolean function with Pre/Post, its call in the
-value-neutral obligation wrapper (left out in a body with an early return,
-whose escape threading has no path guard for the Pre); Frama-C a ghost C
+value-neutral obligation wrapper (in a body with an early `return` too, where
+a lemma or method call is owed only on the runs that reach it); Frama-C a ghost C
 function with an ACSL contract and a ghost call; F* a `Lemma` with an
 `SMTPat`; Lean a theorem closed by grind with a `grind_pattern`; Rocq
 (2026-09-27, `t/lower_rocq.py`'s LEMMAS section) a theorem per lemma
@@ -2892,6 +2892,73 @@ so a certificate can ground `a` and `old(a)`.
   - A task writing two arrays, or whose result type has no default value, refuses by name.
 - **The hand-back:** writes a Python list mutated in place.
 
+### Memory (v1): refs and tables
+
+One field of all objects of one kind is a map from references to values. A program that reads and writes objects
+through references is stated over such maps: the form of the Why3 gallery's in-place list reversal, with `modifies`
+and `old` as in "Heap (v1)" and Dafny.
+
+```
+ref                      // a reference: null, ==, !=, and use as an address; no int is one and none is an int
+table, table<ref>        // a total map from ref to int, or to ref
+seq<ref>                 // a sequence of refs
+null                     // {"null": true}
+f[p]                     // {"op": "at", "args": [f, p]}, a read;  DEFINED IFF p != null
+f[p] := e;               // {"aset": ["f", p, e]}, a write;        DEFINED IFF p != null and e defined
+old(f[p])   old(f)[p]    // the table at the task's entry
+unchanged f except p, q  // {"unchanged": {"table": "f", "except": [p, q]}}
+unchanged f except in s  // {"unchanged": {"table": "f", "in": s}}
+```
+
+- **A table is a parameter** of the task, a method, a spec_fun or a lemma, and nothing else (`table-place`). It is
+  read, read at entry, or passed on to a parameter of its type; it is never compared, stored or assigned whole
+  (`table-value`).
+- **`ref`** is a parameter, a local, a return, a spec_fun result, or the element of a `seq<ref>` (`ref-place`).
+- **Aliasing is equality of addresses.** After `f[p] := e`, `f[q]` is `e` for `q == p` and what it was for every other
+  `q`. Two table parameters are always two different maps: nothing relates them.
+- **Every address has a value,** so a read owes no more than `p != null`. The obligation stands wherever a divisor's
+  `!= 0` stands: in code, contracts, invariants, spec_funs, lemmas and methods.
+- **`modifies f`** says the task may write `f`. What stays the same is stated by `unchanged`, in an `ensures` or a loop
+  invariant: for every address outside the exceptions, `f[a] == old(f)[a]`. Table reads inside the exceptions are
+  taken at entry; other names have their current value. It binds as loosely as a quantifier. The exceptions are
+  evaluated whether or not any address needs them: `except in s[lo..hi]` owes `s` defined and
+  `0 <= lo <= hi <= len(s)` also over an empty range (`t_rng` in Dafny and F*, beside the frame).
+- **Quantifiers** range over ints. One over the refs of a sequence does it by index.
+- **Not yet:** allocation, free, a reference to a field, an element or a local, tables of sequences or floats, a
+  method that writes a table (`table-method`), a task that writes a table and calls itself (`table-call`), and a table
+  read inside a comprehension or a higher-order call.
+
+**The interpreter** keeps a table as a default and the finitely many refs that hold something else. The inputs of a
+task with tables are built around a path of distinct refs, the tables and ref sequences from it, with aliasing, null
+and cycles among them; `requires` is then checked as written. The twin ladder adds a dropped write and a write moved
+to another table; a wrong ref or a read of another table come from WRONG-VAR.
+
+**The lowerings** (`tshape.desugar_tables`). A ref is an int and null is 0, which no task can observe. A task that
+writes tables returns its result and their final contents; no certificate is written for a task with refs or tables.
+- **Dafny:** `int -> int`; `t_rd` and `t_wr` carry `requires p != 0`. Outputs as a tuple.
+- **Verus:** `spec_fn(int) -> int`; `p != 0` is owed through the definedness conditions, as a divisor's `!= 0` is.
+- **F\*:** `int -> int`; `t_rd` and `t_wr` take `p: int{p <> 0}`. Outputs as nested pairs.
+- **Lean:** `Int → Int`; `p ≠ 0` in the well-formedness theorems. A `seq<ref>` variable is read by the total function
+  `t_at`, its index owed. Outputs as nested pairs.
+- **SPARK:** a table is a finite map over `Big_Integer` beside the value of every other address, so nothing bounds the
+  number of refs; `T_Rd` and `T_Wr` have the precondition `P /= 0`. `unchanged` ranges over an iterable of every
+  integer. Every measure is also a function of its own.
+- **Frama-C:** a table is a C array with no length, written in place; tables and sequences are different blocks
+  (`\base_addr`); no `\valid`. A read of the entry state is `t_get{Old}` or `t_get{Pre}`. Obligations are asserts in
+  the body, loop invariants, and the postconditions of an empty function `t_wf` for the contract and spec functions.
+  Refused by name: lemmas, a task that calls itself, a sequence that is not a parameter or a slice of one, a spec function
+  whose result is not an int, the library, and names the C text reserves (`t_...`, `<seq>_n`). `div` and `mod` are
+  written as for any other task.
+- **Rocq:** `Z -> Z`, `p <> 0` as definedness lemmas. A loop is proved only if it walks a path, or walks it and writes
+  each cell it passes, by one fixed script and one fact about paths that the file proves; another shape, list reversal
+  included, stays unproved. Lemmas in a task with tables are refused by name.
+- **Methods in Frama-C and Rocq:** as in "Methods (v1)", a call owes the method's `requires` and gives its `ensures`,
+  on the tables as they are at the call. A method writes no table, so its contract in Frama-C says nothing about two
+  tables being different blocks, and one table may be passed for two parameters. In Frama-C each method is a C function
+  with `assigns \nothing`, and a method that calls itself states its measure. In Rocq a method is a function variable
+  with its contract as a hypothesis, and the fixed scripts pose the contract at each call.
+- **The Python hand-back** refuses tables by name.
+
 ### Concurrency (v1): parallel loops
 
 Stated 2026-10-07 (PREDICT T47), NORTH-STAR.md's target 1, built on "Heap (v1)". A sensor pass (scale, clamp,
@@ -2962,6 +3029,63 @@ a value that rounds, the largest finite doubles (an overflow twin's witness) and
   hexadecimal one, measured), and a certificate declares a float witness the same way.
 - **Refused by name:** the other five. Dafny has no IEEE type; Verus, Lean, Rocq and F* have no float theory
   installed here.
+
+### Floats (v1): binary32
+
+`"float32"` is IEEE-754 binary32, the same type in its own size: every rule of "Floats (v1)" holds at that size,
+and the two sizes never mix.
+
+```
+"float32"                                            // the type: IEEE-754 binary32
+{"op": "float32", "args": [IntOrRealOrFloatExpr]}    // float32(x): x rounded once to the nearest binary32, ties to even;
+                                                     // DEFINED IFF the result is finite
+```
+
+- **Arithmetic:** `+`, `-`, `*`, `/` and unary minus on two float32 give a float32, each rounded once in binary32
+  and DEFINED IFF finite, as for `float`. Comparisons, `abs`, `min`, `max` and `sqrt` take float32 (`sqrt` is a
+  float32, correctly rounded). `real(f)` is a float32's exact value.
+- **Conversions are written.** `float(f)` of a float32 is exact and is a float; `float32(d)` of a float rounds once
+  and is defined only when finite. `float32(x)` of a float32 is refused (`float-conv`), as `float(x)` of a float is.
+- **Mixing is refused.** A float32 never meets a float, an int or a real in one operation: `arith-int` for the
+  arithmetic, `cmp-int` for `<` and the like, `eq-types` for `==`, `lib-types` for `min`, `max` and `abs`.
+- **Rounding, and why not twice.** Each operation takes the exact result, a rational, and rounds it once to binary32,
+  subnormals and ties included; it never rounds to binary64 first. For `+`, `-`, `*` and `/` on two binary32 values
+  the two-step answer is the same: a rounding through a format with at least 2 * 24 + 2 = 50 bits is innocuous for
+  these operations (Figueroa's bound), and binary64 has 53. Checked on a sample in `test_floats.py`. A real literal is
+  different, since it is not the result of such an operation: it is rounded once from its
+  exact value, so 1 + 2^-24 + 2^-60 rounds to 1 + 2^-23, where a rounding through binary64 would give the tie 1 + 2^-24
+  and then 1.
+- **The interpreter** holds a float32 as an `F32`, a binary64 holding a binary32 value, so each value keeps its size
+  and needs no type tag. Values enter at their declared size (the ladders and the readers). The input ladder for
+  float32 holds 0.1 as binary32, 2^24 and the next binary32 above it, the largest finite value and its negation (an
+  overflow's witness), the smallest normal and the smallest subnormal. The step above the largest finite value is
+  2^128, which is not finite, so no finite input stands for it.
+- **The hand-back** rounds each float32 operation by the same exact rule (its helper is copied from the interpreter),
+  and a float32 argument must be a binary32 value; a double that is not one is refused as an input.
+- **SPARK:** `Float`, the 32-bit IEEE type that GNAT has in Standard, as `Long_Float` is the 64-bit one (no
+  `with`-clause needed; `Interfaces.IEEE_Float_32` was the other choice). A literal is written as the exact decimal
+  value of its binary32, written through the identity function `T_F32` (and `T_F64` for binary64), so that the
+  literal is not a static expression: SPARK computes static expressions exactly, with no overflow check, and a
+  literal written bare would let an operation on literals fold with no rounding. Each identity function is declared
+  only in a text that calls it. `Float'Min` and `Float'Max` are used. `sqrt`, `real(f)`, and a run-time `float32(n)`
+  or `float(n)` of an int refuse by name. A sequence, set, map or comprehension with a float element refuses by name
+  in both kernels, and a float in a declared sequence type does too.
+- **Frama-C:** C's `float`. ACSL computes on reals, so every float32 operation in a specification is written with its
+  rounding made explicit, `((float)(a op b))`. In code the operation is C's own `float` operation (both operands are
+  `float`, so C does not widen them to `double`), preceded by `\is_finite` of the rounded value and a nonzero divisor.
+  A literal in code carries the `f` suffix for the same reason. Each float32 parameter is `requires \is_finite(p)`.
+  A spec function's float parameter keeps its C type (`double` or `float`), and a node whose type the lowering cannot
+  read, with a float inside it, refuses by name instead of being typed int or bool.
+- **Conversions between the sizes at run time:** `float(f)` of a float32 is exact and owes nothing; `float32(d)` of
+  a float rounds once and owes a finite result. Both lower in SPARK (`Long_Float (F)`, and `Float (D)` with its range
+  check) and in Frama-C (an explicit cast, `((double)(f))` and `((float)(d))`, with `\is_finite` for the second).
+- **A decimal under `float` or `float32`** is a rounded constant, not a real number, so Frama-C lowers it there and
+  nowhere else: a real-typed task, or a decimal outside a float conversion, still refuses by name.
+- **Refused by name, as for `float`:** `sqrt`, `real(f)`, and a run-time `float32(n)` or `float(n)` of an int, in
+  both kernels, and in Frama-C the same as in SPARK for every other real.
+- **A mixed-size operation is a fault of the caller.** A float32 operation that meets a binary64 value, or the
+  reverse, raises `FloatSize` in the interpreter, naming both sizes; it is never read as an undefined operation.
+- **Other kernels:** refused by name as for `float`, through the same helper.
 
 ## The twins
 

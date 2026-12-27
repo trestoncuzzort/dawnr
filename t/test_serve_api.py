@@ -121,6 +121,129 @@ def test_a_command_that_breaks_or_overruns_ends_as_failed_not_as_an_answer(api):
     assert slow["state"] == "failed" and "did not finish" in slow["why"]
 
 
+HOSTILE = "--host=evil.example:80"
+
+
+def test_a_text_that_looks_like_an_option_is_a_text(tmp_path, monkeypatch):
+    """The question `--host=evil.example:80` made `cite` read the first file's path as the question and send the
+    other file to evil.example."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from locallm import calc, cite_docs
+    seen = []
+
+    def stop(*args, **_kwargs):
+        seen.append(args)
+        raise SystemExit(0)
+    files = [{"name": "a.txt", "text": "The files hold evil.example host 80."}, {"name": "b.txt", "text": "The files hold it too."}]
+    monkeypatch.setattr(cite_docs, "ask", stop)
+    monkeypatch.setattr(calc, "calc", stop)
+    for n, (kind, body, module) in enumerate((("cite", {"question": HOSTILE, "files": files}, cite_docs), ("calc", {"question": HOSTILE}, calc),
+                                              ("calc", {"question": "--json=" + str(tmp_path / "mine.json")}, calc))):
+        job = tmp_path / str(n)
+        job.mkdir()
+        argv = serve_api.command(kind, body, job, "s:1", "b:2")
+        with pytest.raises(SystemExit):
+            module.main(argv[2:])
+        assert seen[-1][:2] == ("b:2", body["question"]), seen[-1]
+    for kind, body in (("ask", {"question": HOSTILE, "tests": ["assert f(1) == 1"]}), ("extract", {"fields": [HOSTILE], "files": files[:1]})):
+        job = tmp_path / kind
+        job.mkdir()
+        argv = serve_api.command(kind, body, job, "s:1", "b:2")
+        assert HOSTILE not in argv and any(a.endswith("=" + HOSTILE) for a in argv)
+
+
+@pytest.mark.parametrize("body", [
+    {"kind": "calc", "question": "2 + \0 2"}, {"kind": "calc", "question": "\ud800"}, {"kind": "verify", "python": "def f(n):\n    return '\udfff'\n"},
+    {"kind": "ask", "question": "x", "tests": ["assert f(1) == '\0'"]}, {"kind": "extract", "fields": ["a\0: b"], "files": [{"name": "a", "text": "b"}]},
+    {"kind": "cite", "question": "q", "files": [{"name": "a", "text": "\ud800"}]}])
+def test_a_character_no_command_line_holds_is_refused_and_leaves_nothing(api, body):
+    """A NUL in a question ended the one worker thread, and every later job stayed queued for ever."""
+    api.server.jobs.build = serve_api.command
+    status, reply = api("POST", "/v1/jobs", body)
+    assert status == 400 and "not text" in reply["error"], reply
+    assert list(api.server.jobs.dir.iterdir()) == []
+
+
+def test_the_worker_outlives_a_command_that_cannot_be_started(api, monkeypatch):
+    api.server.jobs.build = lambda kind, body, job, student, base: ["a\0b"] if body.get("nul") else stand_in(kind, body, job, student, base)
+    assert api.wait(api("POST", "/v1/jobs", {"kind": "calc", "nul": True})[1]["id"])["state"] == "failed"
+    real = serve_api.Jobs._run
+    monkeypatch.setattr(serve_api.Jobs, "_run", lambda self, jid, job: 1 / 0 if job["kind"] == "cite" else real(self, jid, job))
+    assert api.wait(api("POST", "/v1/jobs", {"kind": "cite"})[1]["id"])["state"] == "failed"
+    assert api.wait(api("POST", "/v1/jobs", {"kind": "calc"})[1]["id"])["state"] == "done"
+
+
+def test_names_that_are_too_long_or_differ_only_in_case_are_made_to_fit(tmp_path):
+    argv = serve_api.command("cite", {"question": "q", "files": [{"name": "x" * 400 + ".pdf", "text": "1"}, {"name": "A.txt", "text": "2"}, {"name": "a.txt", "text": "3"}]}, tmp_path, "s", "b")
+    names = [Path(f).name for f in argv[-3:]]
+    assert names[0].endswith(".pdf") and len(names[0]) == 100 and names[1:] == ["A.txt", "_a.txt"]
+
+
+def test_a_build_that_breaks_leaves_no_folder(api):
+    def broken(*_args, **_kwargs):
+        raise OSError("no room")
+    with pytest.raises(OSError):
+        api.server.jobs.build = broken
+        api.server.jobs.submit({"kind": "calc"}, None)
+    assert list(api.server.jobs.dir.iterdir()) == [] and api.server.jobs.jobs == {}
+
+
+DEEP = b"[" * 200_000
+
+
+@pytest.mark.parametrize("path, raw, status", [
+    ("/v1/jobs", DEEP, 400), ("/v1/jobs", b'{"kind": "check", "certificate": ' + DEEP, 400), ("/v1/chat/completions", b'{"model": ["dawnr-calc"]}', 400),
+    ("/v1/chat/completions", b'{"model": "dawnr-tools", "messages": [{"role": "user", "content": "x"}], "tools": [{"type": "function", "function": "oops"}]}', 400),
+    ("/v1/chat/completions", b'{"model": "dawnr-tools", "max_tokens": 1e999, "messages": [{"role": "user", "content": "x"}], "tools": [{"name": "f"}]}', 400)])
+def test_a_request_of_the_wrong_shape_gets_an_answer_and_not_a_closed_connection(api, path, raw, status):
+    assert api("POST", path, raw)[0] == status
+
+
+def test_a_chat_whose_messages_are_no_list_or_hold_no_text_is_told_so(api):
+    for messages in (5, {"role": "user"}, "hello", [{"role": "user", "content": [{"type": "text", "text": 5}]}]):
+        status, reply = api("POST", "/v1/chat/completions", {"model": "dawnr-calc", "messages": messages})
+        assert status == 200 and "could not read that" in reply["choices"][0]["message"]["content"], messages
+
+
+def test_a_token_outside_ascii_is_wrong_and_not_a_crash(api):
+    assert api("GET", "/v1/jobs/" + "0" * 16, token="t0k\xe9n")[0] == 401
+
+
+def test_a_base_model_whose_reply_is_no_chat_message_is_a_server_error(api, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from locallm import tool_check
+    ask = {"model": "dawnr-tools", "messages": [{"role": "user", "content": "x"}], "tools": [{"name": "f"}]}
+    for wrong in (ValueError("no JSON"), KeyError("choices"), http.client.IncompleteRead(b""), {"tool_calls": 5}, {"content": 5}, "text"):
+        def reply(*_args, wrong=wrong, **_kwargs):
+            if isinstance(wrong, Exception):
+                raise wrong
+            return wrong
+        monkeypatch.setattr(tool_check, "ask_model", reply)
+        status, said = api("POST", "/v1/chat/completions", ask)
+        assert status == 502 and "could not be read" in said["error"]["message"], wrong
+
+
+def test_a_key_sent_again_with_another_request_is_refused(api):
+    """The second request was answered with the first one's job."""
+    key = {"Idempotency-Key": "k9"}
+    first = api("POST", "/v1/jobs", {"kind": "calc", "question": "1 + 1"}, headers=key)
+    assert api("POST", "/v1/jobs", {"question": "1 + 1", "kind": "calc"}, headers=key)[1]["id"] == first[1]["id"]      # the order of its keys is no difference
+    status, reply = api("POST", "/v1/jobs", {"kind": "calc", "question": "2 + 2"}, headers=key)
+    assert status == 422 and "another request" in reply["error"]
+    chat = {"model": "dawnr-calc", "messages": [{"role": "user", "content": "3 + 3"}]}
+    assert api("POST", "/v1/chat/completions", chat, headers=key)[0] == 422
+
+
+def test_the_key_of_a_job_that_is_gone_is_forgotten(api, monkeypatch):
+    monkeypatch.setattr(serve_api, "KEEP", 1)
+    for n in range(4):
+        api.wait(api("POST", "/v1/jobs", {"kind": "calc"}, headers={"Idempotency-Key": f"n{n}"})[1]["id"])
+    end = time.time() + 10
+    while len(api.server.jobs.keys) > 1 and time.time() < end:
+        time.sleep(0.05)
+    assert list(api.server.jobs.keys) == ["n3"] and len(api.server.jobs.jobs) == 1
+
+
 def test_the_same_idempotency_key_gives_back_the_job_it_first_made(api):
     first = api("POST", "/v1/jobs", {"kind": "calc"}, headers={"Idempotency-Key": "k1"})
     again = api("POST", "/v1/jobs", {"kind": "calc"}, headers={"Idempotency-Key": "k1"})
@@ -179,7 +302,7 @@ def test_each_kind_becomes_the_terminals_own_command_with_its_inputs_inside_the_
         return serve_api.command(kind, body, d, "s:1", "b:2"), d
     argv, d = build("ask", {"question": "Double a number.", "tests": ["assert double(3) == 6"]})
     assert argv[1:8] == ["t/answer.py", "--student", "s:1", "--python", "b:2", "--consistency", "5"]
-    assert argv[8:] == ["--text", "Double a number.", "--test", "assert double(3) == 6", "--json", str(d / "result.json"),
+    assert argv[8:] == ["--text=Double a number.", "--test=assert double(3) == 6", "--json", str(d / "result.json"),
                         "--certificate", str(d / "certificate.json")]
     argv, d = build("prove", {"specification": "t 1\ntask f(n: int) returns (r: int)\n  ensures r == n\n{\n}\n"})
     assert argv[1:3] == ["t/prove.py", "prove"] and (d / "spec.t").read_text().startswith("t 1\ntask f")
@@ -187,11 +310,11 @@ def test_each_kind_becomes_the_terminals_own_command_with_its_inputs_inside_the_
     assert argv[1] == "t/verify_py.py" and argv[argv.index("--fn") + 1] == "f" and (d / "function.py").exists()
     argv, d = build("extract", {"fields": ["total(number): the amount due"],
                                 "files": [{"name": "../../etc/passwd", "text": "a"}, {"name": "passwd", "text": "b"}]})
-    files = argv[argv.index("--json") + 2:]
+    files = argv[argv.index("--") + 1:]
     assert argv[1] == "locallm/extract_docs.py" and [Path(f).parent for f in files] == [d / "files"] * 2
     assert sorted(Path(f).name for f in files) == ["_passwd", "passwd"]                   # a path is only its last part, and names do not collide
     argv, d = build("cite", {"question": "When?", "files": [{"name": "n.txt", "text": "x"}]})
-    assert argv[1:5] == ["locallm/cite_docs.py", "--host", "b:2", "When?"]
+    assert argv[1:5] == ["locallm/cite_docs.py", "--host", "b:2", "--"] and argv[5] == "When?"
     argv, d = build("calc", {"question": "2 + 2?"})
     assert argv[1] == "locallm/calc.py" and argv[-1] == "2 + 2?"
     argv, d = build("check", {"certificate": {"_type": "x"}, "provers": ["dafny"]})
@@ -346,6 +469,35 @@ def test_with_another_writer_the_jobs_that_write_t_ask_it_with_the_reference_and
     assert "--reference" not in build("calc", {"question": "2 + 2?"})
     jobs = serve_api.Jobs(tmp_path / "home", "https://writer.example/v1", "127.0.0.1:1", writer="big-model")
     assert jobs.writer == "big-model"
+
+
+def test_with_the_reference_the_jobs_that_write_t_ask_the_gateway_with_it_under_its_own_name(tmp_path, capsys):
+    # `dawnr serve api` behind the provider gateway: the writer keeps the gateway's own model name, and is asked with
+    # the language's reference, since the installed model that was trained on t is gone
+    def build(kind, body):
+        d = tmp_path / f"{kind}-r"
+        d.mkdir()
+        return serve_api.command(kind, body, d, "127.0.0.1:8712", "127.0.0.1:8712", reference=True)
+    for kind, body in (("ask", {"question": "Double.", "tests": ["assert double(3) == 6"]}),
+                       ("prove", {"specification": "t 1\ntask f(n: int) returns (r: int)\n  ensures r == n\n{\n}\n"}),
+                       ("verify", {"python": "def f(n: int):\n    return n\n"})):
+        argv = build(kind, body)
+        i = argv.index("--student")
+        assert argv[i:i + 5] == ["--student", "127.0.0.1:8712", "--reference", "--max-new", "3072"], argv
+        assert "--student-name" not in argv
+    assert "--reference" not in build("calc", {"question": "2 + 2?"})
+    seen = []
+
+    def capture(*args, **kwargs):
+        seen.append(kwargs)
+        raise serve_api.Bad("captured")
+    jobs = serve_api.Jobs(tmp_path / "home", "127.0.0.1:1", "127.0.0.1:1", build=capture, reference=True)
+    with pytest.raises(serve_api.Bad):
+        jobs.submit({"kind": "ask", "question": "Double.", "tests": ["assert double(3) == 6"]}, None)
+    assert seen == [{"reference": True}]
+    with pytest.raises(SystemExit) as shown:
+        serve_api.main(["--help"])
+    assert shown.value.code == 0 and "--reference" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("kind, body, why", [

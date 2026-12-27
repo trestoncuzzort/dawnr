@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_case as cases
 import native_sample as sampler
 
-FIELDS = ("variant", "unwind", "verdict", "unit_sha256", "properties", "confirmed_witnesses")
+FIELDS = ("variant", "unwind", "verdict", "unit_sha256", "native_preprocessed_sha256", "properties", "confirmed_witnesses")
 
 
 def compare(published: dict, summary: dict, same_solver: bool = True) -> list[str]:
@@ -49,19 +49,19 @@ def compare(published: dict, summary: dict, same_solver: bool = True) -> list[st
 def model_size(root: Path, out: Path, cbmc: str, unwind: int, bounds: dict, timeout: float, memory_limit_mb: int, solver: str) -> dict:
     """SAT variables and clauses of the fixed variant under the given bounds, and how long it took."""
     case = cases.load(root)
-    unit, _, _ = cases.build_unit(case, "fixed", root)
+    unit, _, parts = cases.build_unit(case, "fixed", root)
     out.mkdir(parents=True, exist_ok=False)
-    (out / "unit.c").write_text(unit)
-    stops, defines = cases.stops_unit(case.get("allowed_stops", []), unit)
+    (out / "unit.i").write_text(unit)
+    stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
     linked, _ = cases.link_models(case, out)
     model = cases.model_options(case, unwind, bounds)
-    args = ["unit.c", *linked, cases.STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
+    args = ["unit.i", *linked, cases.STOP_FILE, *defines, *model[:5], "--sat-solver", solver, *model[5:],
             "--json-ui", "--verbosity", "8",
             *cases.CHECKS, *case.get("checks", []), "--unwinding-assertions"]
-    run = cases.native.run_process([cbmc, *args], out, timeout, memory_limit_mb)
+    run = cases.native_run.tool([cbmc, *args], out, timeout, memory_limit_mb)
     sizes = re.findall(r"(\d+) variables, (\d+) clauses", run["stdout"])
-    return {"state": run["state"], "exit": run["exit"], "seconds": run["seconds"],
+    return {"state": run["state"], "exit": run["exit"], "gate_wall_seconds": run["seconds"], "resources": run.get("resources"), "arguments": args,
             "variables": max((int(pair[0]) for pair in sizes), default=None), "clauses": max((int(pair[1]) for pair in sizes), default=None)}
 
 
@@ -70,7 +70,7 @@ def tune(root: Path, out: Path, args) -> dict:
     published = cases.load(root)
     found = cases.find_bounds(root, out / "bounds", args.cbmc, args.timeout, args.memory_limit_mb, solver=args.solver)
     entry = {"case": root.name, "published_unwind": published.get("unwind", 4), "published_loops": published["loops"], "found": found["found"],
-             "reason": found.get("reason"), "attempts": len(found["attempts"]), "search_seconds": round(sum(item["seconds"] for item in found["attempts"]), 2),
+             "reason": found.get("reason"), "attempts": len(found["attempts"]), "search_gate_wall_seconds": round(sum(item["seconds"] for item in found["attempts"]), 2),
              "unwindset": found.get("unwindset"), "other_failures": found.get("other_failures")}
     if not found["found"]:
         return entry
@@ -85,7 +85,7 @@ def tune(root: Path, out: Path, args) -> dict:
     (copy / "case.json").write_text(json.dumps(case, indent=2) + "\n")
     summary = cases.suite(copy, out / "suite", args.cbmc, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
     entry["suite_ok"] = summary["ok"]
-    entry["rows"] = [{key: row.get(key) for key in ("variant", "unwind", "verdict", "properties", "confirmed_witnesses", "seconds")} for row in summary["rows"]]
+    entry["rows"] = [{key: row.get(key) for key in ("variant", "unwind", "verdict", "properties", "confirmed_witnesses", "resources")} for row in summary["rows"]]
     return entry
 
 
@@ -93,19 +93,20 @@ def original_formula(root: Path, out: Path, args) -> dict:
     """What a solver says about the formula of the original. It has to have a solution: if it were proved to have
     none, the exported formula would not carry the failing property, and no certificate of it would mean anything."""
     case = cases.load(root)
-    unit, _, _ = cases.build_unit(case, "original", root)
+    unit, _, parts = cases.build_unit(case, "original", root)
     out.mkdir(parents=True, exist_ok=False)
-    (out / "unit.c").write_text(unit)
-    stops, defines = cases.stops_unit(case.get("allowed_stops", []), unit)
+    (out / "unit.i").write_text(unit)
+    stops, defines = parts["stops"]
     (out / cases.STOP_FILE).write_text(stops)
     linked, _ = cases.link_models(case, out)
     # The same command as the gate's certificate (native_case.check), on the original.
-    formula = ["unit.c", *linked, cases.STOP_FILE, *defines, *cases.model_options(case, case.get("unwind", 4), case.get("unwindset", {})),
+    formula = ["unit.i", *linked, cases.STOP_FILE, *defines, *cases.model_options(case, case.get("unwind", 4), case.get("unwindset", {})),
                *cases.CHECKS, *case.get("checks", []), "--unwinding-assertions"]
     report = cases.certify(args.cbmc, formula, out, args.cadical, args.lrat_check, args.timeout, args.memory_limit_mb)
     for name in ("formula.cnf", "proof.lrat"):  # up to gigabytes, and nothing to read once the status is known
         (out / name).unlink(missing_ok=True)
-    return {key: report.get(key) for key in ("status", "variables", "clauses")} | {"solve_seconds": report.get("solve", {}).get("seconds")}
+    return {key: report.get(key) for key in ("status", "variables", "clauses")} | {
+        "arguments": report.get("export", {}).get("arguments", []), "solve_gate_wall_seconds": report.get("solve", {}).get("seconds")}
 
 
 def main(argv=None) -> int:
@@ -147,18 +148,21 @@ def main(argv=None) -> int:
             summary = cases.suite(root, args.out / root.name, args.cbmc, args.timeout, args.compiler, args.memory_limit_mb, args.solver, certify_with)
         except (OSError, ValueError, KeyError, TypeError) as error:
             summary = {"rows": [], "ok": False, "error": str(error)}
-        entry = {"case": root.name, "seconds": round(time.monotonic() - start, 1), "ok": summary.get("ok"), "error": summary.get("error"),
-                 "rows": [{key: row.get(key) for key in (*FIELDS, "seconds", "certificate") if key in row} for row in summary["rows"]],
-                 "peak_rss_mb": summary.get("peak_rss_mb"), "published": published[-1].name if published else None}
-        entry["moved"] = compare(json.loads(published[-1].read_text()), summary, args.solver == "minisat2") if published else []
+        entry = {"case": root.name, "fixture_gate_wall_seconds": round(time.monotonic() - start, 1), "ok": summary.get("ok"), "error": summary.get("error"),
+                 "rows": [{key: row.get(key) for key in (*FIELDS, "resources", "certificate") if key in row} for row in summary["rows"]],
+                 "resources": summary.get("resources"), "published": published[-1].name if published else None}
+        baseline = json.loads(published[-1].read_text()) if published else None
+        entry["moved"] = compare(baseline, summary, args.solver == baseline.get("solver", "minisat2")) if baseline else []
         if certify_with:
             entry["original_formula"] = original_formula(root, args.out / root.name / "original-formula", args)
             entry["certificates"] = [row["certificate"]["status"] for row in entry["rows"] if "certificate" in row]
         if args.sample:
-            result = sampler.sample(root, "fixed", args.out / root.name / "native-sample", args.sample, compiler=args.compiler, timeout=args.timeout)
+            checked = args.out / root.name / "fixed"
+            result = sampler.sample(root, "fixed", args.out / root.name / "native-sample", args.sample, compiler=args.compiler,
+                                    timeout=args.timeout, checked=checked if (checked / "receipt.json").is_file() else None)
             entry["sample"] = {key: result.get(key) for key in ("status", "draws", "reached_the_end", "rejected", "failed_assertions", "failed_properties", "seconds", "report")}
         report.append(entry)
-        print(json.dumps({key: entry[key] for key in ("case", "seconds", "ok", "published", "moved", "error", "peak_rss_mb", "certificates", "original_formula", "sample") if key in entry}), flush=True)
+        print(json.dumps({key: entry[key] for key in ("case", "fixture_gate_wall_seconds", "ok", "published", "moved", "error", "resources", "certificates", "original_formula", "sample") if key in entry}), flush=True)
     compared = sum(len(entry["rows"]) for entry in report if entry["published"])
     moved = sum(len(entry["moved"]) for entry in report)
     failed = sum(not entry["ok"] for entry in report)

@@ -1,0 +1,440 @@
+{
+ "fn": "base85_encode",
+ "tests": [
+  "assert base85_encode([1, 2, 3]) == [60, 78, 63]",
+  "assert base85_encode([]) == []",
+  "assert base85_encode([1]) == [60]",
+  "assert base85_encode([3, 1, 2]) == [115, 38, 72]",
+  "assert base85_encode([2, 2]) == [87, 105]"
+ ],
+ "refused": [
+  "answer 1: does not parse ('<' does not start an expression [Expr])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: does not parse (unexpected character '^' [Id])",
+  "answer 4: does not parse ('*' does not start an expression [Expr])",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "specification 3: `len(r) == 0 ==> len(data) == 0; len(data) == 0 ==> len(r) == 0; len(data) == 3 ==> len(r) == 3; len(data) == 1 ==> len(r) == 1; len(data) == 2 ==> len(r) == 2` says too little: it accepts 59% of the wrong results tried on your examples",
+  "specification 1: `len(r) == 0 ==> len(data) == 0; len(data) == 0 ==> len(r) == 0; data == [] ==> r == []; data == [1, 2, 3] ==> r == [60, 78, 63]; data == [3, 1, 2] ==> r == [115, 38, 72]; data == [2, 2] ==> r == [87, 105]; data == [72, 101, 108, 108, 111] ==> r == [64, 85, 88, 61, 104, 43, 63, 50, 52]`: weak specification",
+  "specification 2: `len(data) == 0 ==> r == []; data == [49, 50, 51, 52, 53] ==> r == [48, 101, 116, 79, 65, 50, 35]; data == [98, 97, 115, 101, 32, 56, 53] ==> r == [64, 85, 88, 61, 104, 43, 63, 50, 52]; data == [1, 2, 3] ==> r == [60, 78, 63]; data == [3, 1, 2] ==> r == [115, 38, 72]; data == [2, 2] ==> r == [87, 105]`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == 0 ==> len(data) == 0; len(data) == 0 ==> len(r) == 0; len(data) == 3 ==> len(r) == 3; len(data) == 1 ==> len(r) == 1; len(data) == 2 ==> len(r) == 2` says too little: it accepts 59% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.41379310344827586,
+    "tests": 5,
+    "mutants": 29
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`len(r) == 0 ==> len(data) == 0; len(data) == 0 ==> len(r) == 0; data == [] ==> r == []; data == [1, 2, 3] ==> r == [60, 78, 63]; data == [3, 1, 2] ==> r == [115, 38, 72]; data == [2, 2] ==> r == [87, 105]; data == [72, 101, 108, 108, 111] ==> r == [64, 85, 88, 61, 104, 43, 63, 50, 52]`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 70,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 38,
+    "mutants_accepted": 275,
+    "completeness": 0.121,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": [
+      88,
+      38,
+      81
+     ],
+     "also_accepts": [
+      88,
+      38
+     ]
+    },
+    "cross_rejected": 98,
+    "cross_accepted": 71,
+    "cross_completeness": 0.58,
+    "cross_witness": {
+     "args": [
+      [
+       3,
+       5,
+       5
+      ]
+     ],
+     "reference_said": [
+      115,
+      74,
+      105
+     ],
+     "also_accepts": [
+      88,
+      38,
+      81
+     ],
+     "which_is_the_answer_for": [
+      [
+       2,
+       4,
+       2
+      ]
+     ]
+    },
+    "domain_probes": 30,
+    "domain_admitted": 30,
+    "reference_ran": 70,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       0,
+       2,
+       4,
+       -1,
+       3
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(data) == 0 ==> r == []; data == [49, 50, 51, 52, 53] ==> r == [48, 101, 116, 79, 65, 50, 35]; data == [98, 97, 115, 101, 32, 56, 53] ==> r == [64, 85, 88, 61, 104, 43, 63, 50, 52]; data == [1, 2, 3] ==> r == [60, 78, 63]; data == [3, 1, 2] ==> r == [115, 38, 72]; data == [2, 2] ==> r == [87, 105]`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 70,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 29,
+    "mutants_accepted": 284,
+    "completeness": 0.093,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": [
+      88,
+      38,
+      81
+     ],
+     "also_accepts": [
+      88,
+      38
+     ]
+    },
+    "cross_rejected": 48,
+    "cross_accepted": 121,
+    "cross_completeness": 0.284,
+    "cross_witness": {
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": [
+      88,
+      38,
+      81
+     ],
+     "also_accepts": [],
+     "which_is_the_answer_for": [
+      []
+     ]
+    },
+    "domain_probes": 30,
+    "domain_admitted": 30,
+    "reference_ran": 70,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       0,
+       2,
+       4,
+       -1,
+       3
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8620689655172413,
+    "tests": 5,
+    "mutants": 29
+   },
+   "spec": "t 1\ntask f(data: seq) returns (r: seq)\n  ensures len(r) == 0 ==> len(data) == 0\n  ensures len(data) == 0 ==> len(r) == 0\n  ensures data == [] ==> r == []\n  ensures data == [1, 2, 3] ==> r == [60, 78, 63]\n  ensures data == [3, 1, 2] ==> r == [115, 38, 72]\n  ensures data == [2, 2] ==> r == [87, 105]\n  ensures data == [72, 101, 108, 108, 111] ==> r == [64, 85, 88, 61, 104, 43, 63, 50, 52]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 70,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 38,
+     "mutants_accepted": 275,
+     "completeness": 0.121,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        2,
+        4,
+        2
+       ]
+      ],
+      "reference_said": [
+       88,
+       38,
+       81
+      ],
+      "also_accepts": [
+       88,
+       38
+      ]
+     },
+     "cross_rejected": 98,
+     "cross_accepted": 71,
+     "cross_completeness": 0.58,
+     "cross_witness": {
+      "args": [
+       [
+        3,
+        5,
+        5
+       ]
+      ],
+      "reference_said": [
+       115,
+       74,
+       105
+      ],
+      "also_accepts": [
+       88,
+       38,
+       81
+      ],
+      "which_is_the_answer_for": [
+       [
+        2,
+        4,
+        2
+       ]
+      ]
+     },
+     "domain_probes": 30,
+     "domain_admitted": 30,
+     "reference_ran": 70,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        0,
+        2,
+        4,
+        -1,
+        3
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8275862068965517,
+    "tests": 5,
+    "mutants": 29
+   },
+   "spec": "t 1\ntask f(data: seq) returns (r: seq)\n  ensures len(data) == 0 ==> r == []\n  ensures data == [49, 50, 51, 52, 53] ==> r == [48, 101, 116, 79, 65, 50, 35]\n  ensures data == [98, 97, 115, 101, 32, 56, 53] ==> r == [64, 85, 88, 61, 104, 43, 63, 50, 52]\n  ensures data == [1, 2, 3] ==> r == [60, 78, 63]\n  ensures data == [3, 1, 2] ==> r == [115, 38, 72]\n  ensures data == [2, 2] ==> r == [87, 105]\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 70,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 29,
+     "mutants_accepted": 284,
+     "completeness": 0.093,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        2,
+        4,
+        2
+       ]
+      ],
+      "reference_said": [
+       88,
+       38,
+       81
+      ],
+      "also_accepts": [
+       88,
+       38
+      ]
+     },
+     "cross_rejected": 48,
+     "cross_accepted": 121,
+     "cross_completeness": 0.284,
+     "cross_witness": {
+      "args": [
+       [
+        2,
+        4,
+        2
+       ]
+      ],
+      "reference_said": [
+       88,
+       38,
+       81
+      ],
+      "also_accepts": [],
+      "which_is_the_answer_for": [
+       []
+      ]
+     },
+     "domain_probes": 30,
+     "domain_admitted": 30,
+     "reference_ran": 70,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        0,
+        2,
+        4,
+        -1,
+        3
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.41379310344827586,
+    "tests": 5,
+    "mutants": 29
+   },
+   "spec": "t 1\ntask f(data: seq) returns (r: seq)\n  ensures len(r) == 0 ==> len(data) == 0\n  ensures len(data) == 0 ==> len(r) == 0\n  ensures len(data) == 3 ==> len(r) == 3\n  ensures len(data) == 1 ==> len(r) == 1\n  ensures len(data) == 2 ==> len(r) == 2\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,138 @@
+{
+ "fn": "binary_search",
+ "tests": [
+  "assert binary_search(2, [1, 2, 3]) == 1",
+  "assert binary_search(0, []) == None",
+  "assert binary_search(1, [1]) == 0",
+  "assert binary_search(5, [3, 1, 2]) == None",
+  "assert binary_search(-1, [2, 2]) == None",
+  "assert binary_search(10, [-1, 5, 0, 4]) == None"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 2: does not parse (';' does not start an expression [Expr])",
+  "answer 3: does not parse (unexpected character '!' [Id])",
+  "answer 4: does not parse (expected ')', found ',' [Expr])",
+  "answer 5: does not parse (';' does not start an expression [Expr])",
+  "specification 1: `r == Some(i) ==> 0 <= i and i < len(arr) and arr[i] == item; r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)` is false at your function's own answer `binary_search(2, [1, 2, 3]) == 1`",
+  "specification 2: `r == Some(i) ==> 0 <= i and i < len(arr) and arr[i] == item; r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)` is false at your function's own answer `binary_search(2, [1, 2, 3]) == 1`",
+  "specification 3: `r == Some(i) ==> i >= 0 and i < len(arr) and arr[i] == item; r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)` is false at your function's own answer `binary_search(2, [1, 2, 3]) == 1`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (';' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == Some(i) ==> 0 <= i and i < len(arr) and arr[i] == item; r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)` is false at your function's own answer `binary_search(2, [1, 2, 3]) == 1`",
+   "at": "binary_search(2, [1, 2, 3]) == 1",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == Some(i) ==> 0 <= i and i < len(arr) and arr[i] == item; r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)` is false at your function's own answer `binary_search(2, [1, 2, 3]) == 1`",
+   "at": "binary_search(2, [1, 2, 3]) == 1",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == Some(i) ==> i >= 0 and i < len(arr) and arr[i] == item; r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)` is false at your function's own answer `binary_search(2, [1, 2, 3]) == 1`",
+   "at": "binary_search(2, [1, 2, 3]) == 1",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   },
+   "spec": "datatype Option = Nothing | Some(v: int)\nt 1\ntask f(item: int, arr: seq) returns (r: Option)\n  requires true\n  ensures r == Some(i) ==> 0 <= i and i < len(arr) and arr[i] == item\n  ensures r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   },
+   "spec": "datatype Option = Nothing | Some(v: int)\nt 1\ntask f(item: int, arr: seq) returns (r: Option)\n  requires true\n  ensures r == Some(i) ==> 0 <= i and i < len(arr) and arr[i] == item\n  ensures r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   },
+   "spec": "datatype Option = Nothing | Some(v: int)\nt 1\ntask f(item: int, arr: seq) returns (r: Option)\n  ensures r == Some(i) ==> i >= 0 and i < len(arr) and arr[i] == item\n  ensures r == Nothing ==> (forall i in [0, len(arr)) . arr[i] != item)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`binary_search(2, [1, 2, 3]) == 1`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,253 @@
+{
+ "fn": "index_of_rightmost_set_bit",
+ "tests": [
+  "assert index_of_rightmost_set_bit(2) == 2",
+  "assert index_of_rightmost_set_bit(1) == 1",
+  "assert index_of_rightmost_set_bit(5) == 1",
+  "assert index_of_rightmost_set_bit(10) == 2",
+  "assert index_of_rightmost_set_bit(3) == 1",
+  "assert index_of_rightmost_set_bit(7) == 1"
+ ],
+ "refused": [
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 4: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 1: `r >= 1; num % (2 * (r - 1)) == 0; num % (2 * r) != 0` is false at your function's own answer `index_of_rightmost_set_bit(8) == 4`",
+  "answer 3: `r >= 1; 2 * (r - 1) <= num and num < 2 * r or 2 * r - 1 <= num and num < 2 * r; forall k in [1, r) . 2 * (k - 1) > num or num < 2 * k ==> false` is false at your function's own answer `index_of_rightmost_set_bit(3) == 1`",
+  "answer 5: `r >= 1; num >= 1 ==> (exists k in [0, r) . 2 * k >= num); num >= 1 ==> r == 1 or r > 1 and 2 * (r - 1) < num` is false at your function's own answer `index_of_rightmost_set_bit(2) == 2`",
+  "specification 2: it does not parse (unexpected character '^' [Id])",
+  "specification 3: it does not parse (unexpected character '^' [Id])",
+  "specification 1: `r >= 1; num % (2 * r - 1) == 0; forall k in [1, r) . num % (2 * k) != 0` is false at your function's own answer `index_of_rightmost_set_bit(2) == 2`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`r >= 1; num % (2 * (r - 1)) == 0; num % (2 * r) != 0` is false at your function's own answer `index_of_rightmost_set_bit(8) == 4`",
+   "at": "index_of_rightmost_set_bit(8) == 4",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     8
+    ],
+    "reference_said": 4,
+    "agreed_before": 4
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r >= 1; 2 * (r - 1) <= num and num < 2 * r or 2 * r - 1 <= num and num < 2 * r; forall k in [1, r) . 2 * (k - 1) > num or num < 2 * k ==> false` is false at your function's own answer `index_of_rightmost_set_bit(3) == 1`",
+   "at": "index_of_rightmost_set_bit(3) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 4,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      5
+     ],
+     "expected": 1
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     3
+    ],
+    "reference_said": 1,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r >= 1; num >= 1 ==> (exists k in [0, r) . 2 * k >= num); num >= 1 ==> r == 1 or r > 1 and 2 * (r - 1) < num` is false at your function's own answer `index_of_rightmost_set_bit(2) == 2`",
+   "at": "index_of_rightmost_set_bit(2) == 2",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 0,
+    "points_failed": 6,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      2
+     ],
+     "expected": 2
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     2
+    ],
+    "reference_said": 2,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= 1; num % (2 * r - 1) == 0; forall k in [1, r) . num % (2 * k) != 0` is false at your function's own answer `index_of_rightmost_set_bit(2) == 2`",
+   "at": "index_of_rightmost_set_bit(2) == 2",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.8958333333333334,
+    "tests": 6,
+    "mutants": 48
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 0.8958333333333334,
+    "tests": 6,
+    "mutants": 48
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: int)\n  requires num > 0\n  ensures r >= 1\n  ensures num % (2 * r - 1) == 0\n  ensures forall k in [1, r) . num % (2 * k) != 0\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`index_of_rightmost_set_bit(2) == 2`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      8
+     ],
+     "reference_said": 4,
+     "agreed_before": 4
+    }
+   }
+  },
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 4,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       5
+      ],
+      "expected": 1
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      3
+     ],
+     "reference_said": 1,
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 0,
+     "points_failed": 6,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       2
+      ],
+      "expected": 2
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      2
+     ],
+     "reference_said": 2,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

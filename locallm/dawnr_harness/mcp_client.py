@@ -101,7 +101,7 @@ class StdioClient:
                 break
             try:
                 msg = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
+            except (ValueError, RecursionError):                # the second: "[" * 100000 killed this thread
                 self.stray.append(raw[:200].decode("utf-8", errors="replace"))
                 continue
             if not isinstance(msg, dict):

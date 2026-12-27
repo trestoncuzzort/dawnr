@@ -13,7 +13,7 @@ codex-rs/linux-sandbox/src/landlock.rs); this one is narrower on files, since a 
 read nothing of the user's.
 
 What the program can do afterwards, mirroring the bubblewrap backend (t/py_sandbox.py `_command`):
-  read and execute beneath /usr, /lib, /lib64, /bin and /etc/alternatives, and beneath the program's own install
+  read and execute beneath the installed system and multilib roots, and beneath the program's own install
   root when it lies elsewhere (a toolcache or venv interpreter); read JOB; read and write JOB/tmp
   (its working folder, HOME and TMPDIR); /dev/null, /dev/zero, /dev/full, /dev/random, /dev/urandom; its own
   /proc entry. Nothing else on any filesystem: not /home, not /tmp, not other processes' /proc.
@@ -29,7 +29,8 @@ What the seccomp filter refuses (EPERM), where bubblewrap's namespaces would hav
   - chmod, chown, utime and xattr changes by path: Landlock does not restrict these (its documentation's own
     warning), so a path outside the sandbox would otherwise be fair game;
   - TIOCSTI (pushing keystrokes into a terminal), as a second wall behind the absent terminal.
-New processes and threads are refused by RLIMIT_NPROC 0, set here and again by the runner, as under bubblewrap.
+Python solution jobs refuse new processes and threads with RLIMIT_NPROC 0. Native jobs instead receive the same
+bounded task cgroup under Landlock and bubblewrap, so ordinary candidate threads have the advertised allowance.
 
 It fails closed: if Landlock or seccomp cannot be applied the program is not run, and the exit code is 125.
 """
@@ -184,14 +185,15 @@ def program_prefix(program: str) -> str | None:
     read+execute only, the same right /usr already has; writes stay confined to JOB/tmp. None when the
     program already lies beneath one of the fixed roots."""
     real = os.path.realpath(program)
-    for root in ("/usr", "/lib", "/lib64", "/bin"):
+    for root in ("/usr", "/lib", "/lib32", "/lib64", "/libx32", "/bin"):
         if real == root or real.startswith(root + "/"):
             return None
     here = os.path.dirname(real)
     return os.path.dirname(here) if os.path.basename(here) == "bin" else here
 
 
-def landlock(nr: dict, abi: int, job: str, program: str | None = None) -> None:
+def landlock(nr: dict, abi: int, job: str, program: str | None = None, native_job: bool = False,
+             read_only: tuple[str, ...] = ()) -> None:
     handled = fs_rights(abi, FS)
     net = (NET_BIND_TCP | NET_CONNECT_TCP if abi >= 4 else 0) | (NET_BIND_UDP | NET_CONNECT_SEND_UDP if abi >= 10 else 0)
     scoped = SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL if abi >= 6 else 0
@@ -204,8 +206,14 @@ def landlock(nr: dict, abi: int, job: str, program: str | None = None) -> None:
     write = fs_rights(abi, ("READ_FILE", "READ_DIR", "WRITE_FILE", "TRUNCATE", "REMOVE_DIR", "REMOVE_FILE",
                             "MAKE_DIR", "MAKE_REG", "MAKE_SYM", "REFER"))
     dev_rw = fs_rights(abi, ("READ_FILE", "WRITE_FILE", "TRUNCATE"))
-    rules = [(d, read_x) for d in ("/usr", "/lib", "/lib64", "/bin", "/etc/alternatives")]
-    prefix = program_prefix(program) if program else None
+    rules = [(d, read_x) for d in ("/usr", "/lib", "/lib32", "/lib64", "/libx32", "/bin", "/etc/alternatives")]
+    if native_job:
+        roots = ["/usr/bin", "/usr/include", "/usr/lib", "/usr/lib32", "/usr/lib64", "/usr/libx32", "/usr/libexec/gcc",
+                 "/lib", "/lib32", "/lib64", "/libx32", "/bin", "/etc/alternatives"]
+        rules = [(d, read_x) for d in roots]
+        rules.append((job, read_x))
+        rules.extend((path, read) for path in read_only)
+    prefix = program_prefix(program) if program and not native_job else None
     if prefix:
         rules.append((prefix, read_x))
     rules += [(job, read), (os.path.join(job, "tmp"), write), (f"/proc/{os.getpid()}", read)]
@@ -290,6 +298,14 @@ def seccomp(arch: str, me: int, abi: int = 99) -> None:
 
 
 def main(argv: list[str]) -> None:
+    native_job = argv[:1] == ["--native-job"]
+    require_truncate = native_job or argv[:1] == ["--require-truncate"]
+    if require_truncate:
+        argv = argv[1:]
+    read_only = []
+    while argv[:1] == ["--read-only"] and len(argv) >= 2:
+        read_only.append(os.path.realpath(argv[1]))
+        argv = argv[2:]
     if len(argv) < 2:
         die("usage: landlock_exec.py JOB PROGRAM [ARG ...]")
     job, program, args = os.path.realpath(argv[0]), argv[1], argv[1:]
@@ -300,6 +316,8 @@ def main(argv: list[str]) -> None:
     abi = abi_version(nr)
     if abi < 1:
         die("this kernel has no Landlock (or it is disabled); the program was not run")
+    if require_truncate and abi < PRE_TRUNCATE_ABI:
+        die("native execution requires Landlock ABI 3 to restrict file truncation")
     try:
         os.makedirs(os.path.join(job, "tmp"), exist_ok=True)
     except OSError as e:
@@ -309,11 +327,12 @@ def main(argv: list[str]) -> None:
             die("could not tie this process to its parent")
         if prctl(PR_SET_NO_NEW_PRIVS, 1) != 0:
             die("could not set no_new_privs")
-        landlock(nr, abi, job, program)
+        landlock(nr, abi, job, program, native_job, tuple(read_only))
         seccomp(arch, me, abi)
     except Exception as e:                                  # noqa: BLE001 -- any failure: do not run the program
         die(f"the sandbox could not be applied ({type(e).__name__}: {e}); the program was not run")
-    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+    if not native_job:
+        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
     tmp = os.path.join(job, "tmp")
     os.chdir(tmp)
     env = {"HOME": tmp, "TMPDIR": tmp, "PATH": "/usr/bin:/bin"}

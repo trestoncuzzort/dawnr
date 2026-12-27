@@ -1,0 +1,816 @@
+{
+ "fn": "extract_remaining_primes",
+ "tests": [
+  "assert extract_remaining_primes([True, False], 2) == []",
+  "assert extract_remaining_primes([], 0) == []",
+  "assert extract_remaining_primes([True], 1) == []",
+  "assert extract_remaining_primes([True, True, False], 3) == []",
+  "assert extract_remaining_primes([False, False], 1) == []",
+  "assert extract_remaining_primes([True, False], 0) == [0]"
+ ],
+ "refused": [
+  "answer 1: no prover proved it",
+  "answer 2: refuted by dafny, verus",
+  "answer 4: no prover proved it",
+  "answer 5: no prover proved it",
+  "specification 1: `len(r) == sieve.count(true) - sieve[0..start].count(true); forall i in [0, len(r)) . r[i] >= start and sieve[r[i]]` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+  "specification 2: `len(r) == (forall i in [start, len(sieve)) . sieve[i]).count(true); forall k in [0, len(r)) . r[k] >= start and r[k] < len(sieve) and sieve[r[k]]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+  "specification 3: `forall i in [0, len(r)) . r[i] >= start and r[i] < start + len(sieve) and sieve[r[i] - start]; forall i in [start, len(sieve)) . sieve[i - start] ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `extract_remaining_primes([False, False, False, True], 1) == [3]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "prover",
+   "reason": "refuted by dafny, verus",
+   "cells": {
+    "dafny": "refuted / refuted",
+    "verus": "refuted / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == sieve.count(true) - sieve[0..start].count(true); forall i in [0, len(r)) . r[i] >= start and sieve[r[i]]` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == (forall i in [start, len(sieve)) . sieve[i]).count(true); forall k in [0, len(r)) . r[k] >= start and r[k] < len(sieve) and sieve[r[k]]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] >= start and r[i] < start + len(sieve) and sieve[r[i] - start]; forall i in [start, len(sieve)) . sieve[i - start] ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `extract_remaining_primes([False, False, False, True], 1) == [3]`",
+   "at": "extract_remaining_primes([False, False, False, True], 1) == [3]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      false,
+      false,
+      false,
+      true
+     ],
+     1
+    ],
+    "reference_said": [
+     3
+    ],
+    "agreed_before": 9
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ntask f(sieve: seq<bool>, start: int) returns (r: seq)\n  requires start >= 0\n  ensures len(r) == sieve.count(true) - sieve[0..start].count(true)\n  ensures forall i in [0, len(r)) . r[i] >= start and sieve[r[i]]\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ntask f(sieve: seq<bool>, start: int) returns (r: seq)\n  requires start >= 0\n  ensures len(r) == (forall i in [start, len(sieve)) . sieve[i]).count(true)\n  ensures forall k in [0, len(r)) . r[k] >= start and r[k] < len(sieve) and sieve[r[k]]\n  ensures forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.8888888888888888,
+    "tests": 6,
+    "mutants": 9
+   },
+   "spec": "t 1\ntask f(sieve: seq<bool>, start: int) returns (r: seq)\n  requires start >= 0\n  ensures forall i in [0, len(r)) . r[i] >= start and r[i] < start + len(sieve) and sieve[r[i] - start]\n  ensures forall i in [start, len(sieve)) . sieve[i - start] ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       false,
+       false,
+       false,
+       true
+      ],
+      1
+     ],
+     "reference_said": [
+      3
+     ],
+     "agreed_before": 9
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 173,
+     "mutants_accepted": 25,
+     "completeness": 0.874,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        true
+       ],
+       0
+      ],
+      "reference_said": [
+       0
+      ],
+      "also_accepts": [
+       0,
+       0
+      ]
+     },
+     "cross_rejected": 140,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 40,
+     "domain_admitted": 40,
+     "reference_ran": 60,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       2
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 28,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.808,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 118,
+      "mutants_accepted": 28,
+      "cross_rejected": 69,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         false,
+         false,
+         true,
+         false,
+         false,
+         false,
+         true,
+         true,
+         true,
+         true,
+         false,
+         true
+        ],
+        9
+       ],
+       "reference_said": [
+        9,
+        11
+       ],
+       "also_accepts": [
+        11,
+        9
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 28,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.808,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 118,
+     "mutants_accepted": 28,
+     "cross_rejected": 69,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+       ],
+       9
+      ],
+      "reference_said": [
+       9,
+       11
+      ],
+      "also_accepts": [
+       11,
+       9
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 173,
+     "mutants_accepted": 25,
+     "completeness": 0.874,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        true
+       ],
+       0
+      ],
+      "reference_said": [
+       0
+      ],
+      "also_accepts": [
+       0,
+       0
+      ]
+     },
+     "cross_rejected": 140,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 40,
+     "domain_admitted": 40,
+     "reference_ran": 60,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       2
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 28,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.808,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 118,
+      "mutants_accepted": 28,
+      "cross_rejected": 69,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         false,
+         false,
+         true,
+         false,
+         false,
+         false,
+         true,
+         true,
+         true,
+         true,
+         false,
+         true
+        ],
+        9
+       ],
+       "reference_said": [
+        9,
+        11
+       ],
+       "also_accepts": [
+        11,
+        9
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 28,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.808,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 118,
+     "mutants_accepted": 28,
+     "cross_rejected": 69,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+       ],
+       9
+      ],
+      "reference_said": [
+       9,
+       11
+      ],
+      "also_accepts": [
+       11,
+       9
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 156,
+     "mutants_accepted": 42,
+     "completeness": 0.788,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        true
+       ],
+       0
+      ],
+      "reference_said": [
+       0
+      ],
+      "also_accepts": [
+       0,
+       0
+      ]
+     },
+     "cross_rejected": 130,
+     "cross_accepted": 10,
+     "cross_completeness": 0.929,
+     "cross_witness": {
+      "args": [
+       [
+        true,
+        false
+       ],
+       2
+      ],
+      "reference_said": [],
+      "also_accepts": [
+       0
+      ],
+      "which_is_the_answer_for": [
+       [
+        true,
+        false
+       ],
+       0
+      ]
+     },
+     "domain_probes": 40,
+     "domain_admitted": 40,
+     "reference_ran": 60,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       2
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 28,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.719,
+      "cross_completeness": 0.942,
+      "mutants_rejected": 105,
+      "mutants_accepted": 41,
+      "cross_rejected": 65,
+      "cross_accepted": 4,
+      "weak_witness": {
+       "args": [
+        [
+         false,
+         false,
+         true,
+         false,
+         false,
+         false,
+         true,
+         true,
+         true,
+         true,
+         false,
+         true
+        ],
+        9
+       ],
+       "reference_said": [
+        9,
+        11
+       ],
+       "also_accepts": [
+        11,
+        9
+       ]
+      },
+      "cross_witness": {
+       "args": [
+        [
+         true,
+         true,
+         true,
+         true,
+         false,
+         false,
+         true,
+         true,
+         true,
+         false,
+         false,
+         false
+        ],
+        9
+       ],
+       "reference_said": [],
+       "also_accepts": [
+        1
+       ],
+       "which_is_the_answer_for": [
+        [
+         false,
+         true
+        ],
+        1
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 28,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.719,
+     "cross_completeness": 0.942,
+     "mutants_rejected": 105,
+     "mutants_accepted": 41,
+     "cross_rejected": 65,
+     "cross_accepted": 4,
+     "weak_witness": {
+      "args": [
+       [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+       ],
+       9
+      ],
+      "reference_said": [
+       9,
+       11
+      ],
+      "also_accepts": [
+       11,
+       9
+      ]
+     },
+     "cross_witness": {
+      "args": [
+       [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false
+       ],
+       9
+      ],
+      "reference_said": [],
+      "also_accepts": [
+       1
+      ],
+      "which_is_the_answer_for": [
+       [
+        false,
+        true
+       ],
+       1
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 173,
+     "mutants_accepted": 25,
+     "completeness": 0.874,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        true
+       ],
+       0
+      ],
+      "reference_said": [
+       0
+      ],
+      "also_accepts": [
+       0,
+       0
+      ]
+     },
+     "cross_rejected": 140,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 40,
+     "domain_admitted": 40,
+     "reference_ran": 60,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       2
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 28,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.808,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 118,
+      "mutants_accepted": 28,
+      "cross_rejected": 69,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         false,
+         false,
+         true,
+         false,
+         false,
+         false,
+         true,
+         true,
+         true,
+         true,
+         false,
+         true
+        ],
+        9
+       ],
+       "reference_said": [
+        9,
+        11
+       ],
+       "also_accepts": [
+        11,
+        9
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 28,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.808,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 118,
+     "mutants_accepted": 28,
+     "cross_rejected": 69,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+       ],
+       9
+      ],
+      "reference_said": [
+       9,
+       11
+      ],
+      "also_accepts": [
+       11,
+       9
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

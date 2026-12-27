@@ -70,6 +70,51 @@ def check_one(fname: str, want_line: int, want_col: int, want_prod: str):
     return "parsed with no error (expected a SurfaceError)"
 
 
+MSG_MANIFEST = os.path.join(MALFORMED_DIR, "EXPECTED-MSG.tsv")
+MSG_DIR = os.path.join(MALFORMED_DIR, "msg")
+PARSES = "parses"
+
+
+def read_msg_manifest(path: str) -> list:
+    """[(file, line, col, kind, count, text)] from EXPECTED-MSG.tsv. A row
+    whose program fails to parse is checked here; the others are checked by
+    t/test_wf_errors.py, which reads the same table."""
+    rows = []
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.rstrip("\n")
+            if not line or line.startswith("#") or line.startswith("file\t"):
+                continue
+            cols = line.split("\t")
+            if len(cols) != 7:
+                raise SystemExit("malformed EXPECTED-MSG.tsv row (want 7 "
+                                 "tab-separated columns): %r" % line)
+            fname, ln, col, kind, count, text, fixed = cols
+            rows.append((fname, int(ln), int(col), kind, int(count), text, fixed))
+    return rows
+
+
+def check_msg_parse(fname: str, want_line: int, want_col: int, want_kind: str, text: str):
+    """None when the row's parse error matches, PARSES when the program
+    parses (the checker test owns it), else a string describing the mismatch."""
+    path = os.path.join(MALFORMED_DIR, fname)
+    try:
+        surface.parse_file(path)
+    except surface.SurfaceError as exc:
+        got = (exc.line, exc.col, exc.production)
+        if got != (want_line, want_col, want_kind):
+            return ("mismatch: got line=%r col=%r production=%r, want line=%r "
+                    "col=%r production=%r" % (got + (want_line, want_col, want_kind)))
+        if text.startswith("NOT "):
+            if text[4:] in str(exc):
+                return "message %r must not say %r" % (str(exc), text[4:])
+            return None
+        if text not in str(exc):
+            return "message %r does not contain %r" % (str(exc), text)
+        return None
+    return PARSES
+
+
 def main() -> int:
     rows = read_manifest(MANIFEST)
     if not rows:
@@ -101,6 +146,30 @@ def main() -> int:
     total = len(rows)
     print("\n%d of %d malformed files raised the expected file/line/col/"
           "production" % (total - fails, total))
+
+    # The messages of the programs in t/malformed/msg/ that do not parse:
+    # position, production, and the words the message must say what to write.
+    msg_rows = read_msg_manifest(MSG_MANIFEST)
+    listed_msg = {r[0] for r in msg_rows}
+    on_disk_msg = {"msg/" + f for f in os.listdir(MSG_DIR) if f.endswith(".t")}   # the fixed/ and valid/ folders are not rows
+    if on_disk_msg - listed_msg:
+        print("FAIL: msg/ .t file(s) with no EXPECTED-MSG.tsv row: %s"
+              % " ".join(sorted(on_disk_msg - listed_msg)))
+        fails += 1
+    parse_rows = msg_fails = 0
+    for fname, want_line, want_col, kind, _count, text, _fixed in msg_rows:
+        problem = check_msg_parse(fname, want_line, want_col, kind, text)
+        if problem == PARSES:
+            continue
+        parse_rows += 1
+        if problem is None:
+            print("PASS  %s (message)" % fname)
+        else:
+            print("FAIL  %s (message): %s" % (fname, problem))
+            msg_fails += 1
+    print("%d of %d message rows of a program that does not parse say what to write"
+          % (parse_rows - msg_fails, parse_rows))
+    fails += msg_fails
     return 1 if (fails or extra) else 0
 
 

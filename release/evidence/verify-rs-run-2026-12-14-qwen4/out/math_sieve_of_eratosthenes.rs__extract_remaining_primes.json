@@ -1,0 +1,179 @@
+{
+ "fn": "extract_remaining_primes",
+ "tests": [
+  "assert extract_remaining_primes([True, False], 2) == []",
+  "assert extract_remaining_primes([], 0) == []",
+  "assert extract_remaining_primes([True], 1) == []",
+  "assert extract_remaining_primes([True, True, False], 3) == []",
+  "assert extract_remaining_primes([False, False], 1) == []",
+  "assert extract_remaining_primes([True, False], 0) == [0]"
+ ],
+ "refused": [
+  "answer 1: does not parse ('forall' does not start an expression [Expr])",
+  "answer 2: does not parse (expected ']', found ')' [Expr])",
+  "answer 3: not well formed (and over non-bool)",
+  "answer 5: not well formed (unbound var s)",
+  "answer 4: refuted by dafny, verus",
+  "specification 3: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 1: `len(r) == sieve.count(true) - (if start > 0 then sieve[0..start].count(true) else 0); forall i in [0, len(r)) . r[i] >= start and r[i] < len(sieve) and sieve[r[i]]; forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)` cannot be judged on your examples (sieve is seq, test passes seq<bool> (bool where an int is declared))",
+  "specification 2: `len(r) == sieve.count(true) - sieve[0..start].count(true); forall k in [0, len(r)) . r[k] >= start and r[k] < len(sieve) and sieve[r[k]]; forall k in [0, len(r)) . sieve.count(true) - sieve[0..r[k]].count(true) == k; forall k in [0, len(r) - 1) . r[k] < r[k + 1]; forall i in [start, len(sieve)) . sieve[i] ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var s)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "prover",
+   "reason": "refuted by dafny, verus",
+   "cells": {
+    "dafny": "refuted / refuted",
+    "verus": "refuted / refuted",
+    "spark": "abstain / abstain",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == sieve.count(true) - (if start > 0 then sieve[0..start].count(true) else 0); forall i in [0, len(r)) . r[i] >= start and r[i] < len(sieve) and sieve[r[i]]; forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]; forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)` cannot be judged on your examples (sieve is seq, test passes seq<bool> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "sieve is seq, test passes seq<bool> (bool where an int is declared)"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == sieve.count(true) - sieve[0..start].count(true); forall k in [0, len(r)) . r[k] >= start and r[k] < len(sieve) and sieve[r[k]]; forall k in [0, len(r)) . sieve.count(true) - sieve[0..r[k]].count(true) == k; forall k in [0, len(r) - 1) . r[k] < r[k + 1]; forall i in [start, len(sieve)) . sieve[i] ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "sieve is seq, test passes seq<bool> (bool where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(sieve: seq, start: int) returns (r: seq)\n  requires start >= 0\n  requires start <= len(sieve)\n  ensures len(r) == sieve.count(true) - (if start > 0 then sieve[0..start].count(true) else 0)\n  ensures forall i in [0, len(r)) . r[i] >= start and r[i] < len(sieve) and sieve[r[i]]\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]\n  ensures forall i in [start, len(sieve)) . sieve[i] ==> (exists j in [0, len(r)) . r[j] == i)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ngate loops\ntask f(sieve: seq<bool>, start: int) returns (r: seq)\n  requires start >= 0\n  requires start <= len(sieve)\n  ensures len(r) == sieve.count(true) - sieve[0..start].count(true)\n  ensures forall k in [0, len(r)) . r[k] >= start and r[k] < len(sieve) and sieve[r[k]]\n  ensures forall k in [0, len(r)) . sieve.count(true) - sieve[0..r[k]].count(true) == k\n  ensures forall k in [0, len(r) - 1) . r[k] < r[k + 1]\n  ensures forall i in [start, len(sieve)) . sieve[i] ==> (exists k in [0, len(r)) . r[k] == i)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 198,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 107,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 40,
+     "domain_admitted": 40,
+     "reference_ran": 60,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       2
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 28,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 146,
+      "mutants_accepted": 0,
+      "cross_rejected": 51,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 28,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 146,
+     "mutants_accepted": 0,
+     "cross_rejected": 51,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

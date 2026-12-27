@@ -1,0 +1,95 @@
+{
+ "fn": "hamming_distance",
+ "tests": [
+  "assert hamming_distance('ab', 'ab') == 0",
+  "assert hamming_distance('', '') == 0",
+  "assert hamming_distance('na\u00efve', 'na\u00efve') == 0",
+  "assert hamming_distance('a', 'a') == 0",
+  "assert hamming_distance('hello', 'hello') == 0",
+  "assert hamming_distance('Hello World', 'Hello World') == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ']', found 'where' [Expr])",
+  "answer 2: does not parse (expected ']', found 'where' [Expr])",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse (expected ']', found 'where' [Expr])",
+  "answer 5: does not parse (expected ']', found 'where' [Expr])",
+  "specification 1: it does not parse (expected ']', found 'where' [Expr])",
+  "specification 3: it does not parse (expected ']', found 'where' [Expr])",
+  "specification 2: `r >= 0; r == (forall i in [0, len(s1)) . s1[i] == s2[i]).count(false)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found 'where' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= 0; r == (forall i in [0, len(s1)) . s1[i] == s2[i]).count(false)` cannot be judged on your examples (TypeError: object of type 'bool' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'bool' has no len()"
+   },
+   "spec": "t 1\ntask f(s1: seq, s2: seq) returns (r: int)\n  requires len(s1) == len(s2)\n  ensures r >= 0\n  ensures r == (forall i in [0, len(s1)) . s1[i] == s2[i]).count(false)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

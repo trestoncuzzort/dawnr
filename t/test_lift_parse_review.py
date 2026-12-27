@@ -169,3 +169,29 @@ def test_empty_bitvector_summary_does_not_relabel_errors():
         assert exc.reason == 'parse-failure', exc.reason
         return
     raise AssertionError('Expected a parse error')
+
+
+def test_not_binds_tighter_than_every_relation():
+    """Dafny 4.11 proves `(!a == b == c) == ((!a == b) && (b == c))` and not the other reading, `!(a == b == c)`, which
+    this parser had until 2026-12-19. `a == !b` was refused for the same reason."""
+    import lift_parse as lp
+
+    def printed(expr):
+        return lp._print_expr(lp.parse(f'method M(a: bool, b: bool, c: bool, s: seq<bool>) ensures {expr} {{}}').decls[0].specs[0].expr)
+
+    for expr, want in (('!a == b == c', '((!a) == b == c)'), ('a == !b', '(a == (!b))'), ('!a != !b', '((!a) != (!b))'), ('!!a == !!b', '((!(!a)) == (!(!b)))'),
+                       ('!s[0] && !(a == b) || c', None), ('!s[0] && !(a == b)', '((!s[0]) && (!(a == b)))'), ('!forall i :: s[i] == a', '(!(forall i :: (s[i] == a)))'),
+                       ('a ==> !b <==> !c', '((a ==> (!b)) <==> (!c))')):
+        if want is None:
+            try:
+                printed(expr)
+            except lp.LiftParseError:
+                continue
+            raise AssertionError('`&&` and `||` were read together without parentheses')
+        assert printed(expr) == want, (expr, printed(expr))
+
+
+def test_set_disjointness_is_still_read_beside_a_double_not():
+    import lift_parse as lp
+    tree = lp.parse('method M(a: set<int>, b: set<int>) ensures a !! b {}').decls[0].specs[0].expr
+    assert isinstance(tree, lp.Chain) and tree.ops == ('!!',)

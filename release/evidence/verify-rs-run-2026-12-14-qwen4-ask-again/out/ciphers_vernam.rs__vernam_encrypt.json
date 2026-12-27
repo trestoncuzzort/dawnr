@@ -1,0 +1,777 @@
+{
+ "fn": "vernam_encrypt",
+ "tests": [
+  "assert vernam_encrypt('HELLO', 'KEY') == 'RIJVS'",
+  "assert vernam_encrypt('hello', 'key') == 'RIJVS'",
+  "assert vernam_encrypt('HeLLo', 'KeY') == 'RIJVS'",
+  "assert vernam_encrypt('A', 'B') == 'B'",
+  "assert vernam_encrypt('Z', 'B') == 'A'",
+  "assert vernam_encrypt('', 'KEY') == ''",
+  "assert vernam_encrypt('12345', 'KEY') == ''",
+  "assert vernam_encrypt('na\u00efve', 'na\u00efve') == 'AAQI'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert vernam_encrypt('na\u00efve', 'na\u00efve') == 'AAQI'`: it returns [])",
+  "answer 2: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse ('forall' does not start an expression [Expr])",
+  "answer 3: `r == [] or r == vernam_enc(plaintext.upper(), key.upper())` is false at your function's own answer `vernam_encrypt([71, 78, 79, 70, 76, 68, 81], [67, 67]) == 'IPQHNFS'`",
+  "answer 5: `r == vernam_enc(plaintext.upper(), key.upper(), len(plaintext))` is false at your function's own answer `vernam_encrypt([1, 4, 0], [70]) == ''`",
+  "specification 1: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 2: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 3: `r == vernam_enc(plaintext, key)` is false at your function's own answer `vernam_encrypt('HELLO', 'KEY') == 'RIJVS'`",
+  "answer 2, asked again: `r == [] or len(r) > 0 and (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90); len(key) == 1 ==> r == plaintext.upper(); plaintext == [] ==> r == []; len(plaintext) > 0 ==> len(r) > 0; plaintext.lower() == [104, 101, 108, 108, 111] ==> r == [82, 73, 74, 86, 83]; plaintext.lower() == [97] ==> r == [66]; plaintext.lower() == [122] ==> r == [65]; plaintext.lower() == [49, 50, 51, 52, 53] ==> r == []; plaintext.lower() == [110, 97, 239, 118, 101] ==> r == [65, 65, 81, 73]` is false at your function's own answer `vernam_encrypt([1, 4, 0], [70]) == ''`",
+  "answer 4, asked again: not well formed (isdigit wants a seq)",
+  "answer 4, asked again 2 times: the same task came back",
+  "specification 1, asked again: it does not parse (expected '{', found 'pt' [Stmt])",
+  "specification 1, asked again 2 times: `r == vernam_result(plaintext, key)` is false at your function's own answer `vernam_encrypt('HELLO', 'KEY') == 'RIJVS'`",
+  "specification 2, asked again: `r == vernam_result(plaintext, key)`: the specification is false at the Python's answer on an input larger than the examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_encrypt('na\u00efve', 'na\u00efve') == 'AAQI'`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r == [] or r == vernam_enc(plaintext.upper(), key.upper())` is false at your function's own answer `vernam_encrypt([71, 78, 79, 70, 76, 68, 81], [67, 67]) == 'IPQHNFS'`",
+   "at": "vernam_encrypt([71, 78, 79, 70, 76, 68, 81], [67, 67]) == 'IPQHNFS'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 2,
+    "points_failed": 6,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       72,
+       69,
+       76,
+       76,
+       79
+      ],
+      [
+       75,
+       69,
+       89
+      ]
+     ],
+     "expected": [
+      82,
+      73,
+      74,
+      86,
+      83
+     ]
+    },
+    "points_total": 8,
+    "exploited_by": "empty sequence",
+    "lazy_programs_tried": 5,
+    "wrong_at_points": 6,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      71,
+      78,
+      79,
+      70,
+      76,
+      68,
+      81
+     ],
+     [
+      67,
+      67
+     ]
+    ],
+    "reference_said": "IPQHNFS",
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r == vernam_enc(plaintext.upper(), key.upper(), len(plaintext))` is false at your function's own answer `vernam_encrypt([1, 4, 0], [70]) == ''`",
+   "at": "vernam_encrypt([1, 4, 0], [70]) == ''",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 1,
+    "points_failed": 7,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       72,
+       69,
+       76,
+       76,
+       79
+      ],
+      [
+       75,
+       69,
+       89
+      ]
+     ],
+     "expected": [
+      82,
+      73,
+      74,
+      86,
+      83
+     ]
+    },
+    "points_total": 8,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      1,
+      4,
+      0
+     ],
+     [
+      70
+     ]
+    ],
+    "reference_said": "",
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == vernam_enc(plaintext, key)` is false at your function's own answer `vernam_encrypt('HELLO', 'KEY') == 'RIJVS'`",
+   "at": "vernam_encrypt('HELLO', 'KEY') == 'RIJVS'",
+   "scores": {
+    "correctness": 0.375,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 43
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "specification check",
+   "reason": "`r == [] or len(r) > 0 and (forall i in [0, len(r)) . r[i] >= 65 and r[i] <= 90); len(key) == 1 ==> r == plaintext.upper(); plaintext == [] ==> r == []; len(plaintext) > 0 ==> len(r) > 0; plaintext.lower() == [104, 101, 108, 108, 111] ==> r == [82, 73, 74, 86, 83]; plaintext.lower() == [97] ==> r == [66]; plaintext.lower() == [122] ==> r == [65]; plaintext.lower() == [49, 50, 51, 52, 53] ==> r == []; plaintext.lower() == [110, 97, 239, 118, 101] ==> r == [65, 65, 81, 73]` is false at your function's own answer `vernam_encrypt([1, 4, 0], [70]) == ''`",
+   "at": "vernam_encrypt([1, 4, 0], [70]) == ''",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 3,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      65,
+      66
+     ],
+     "expected": 66
+    },
+    "points_total": 8,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      1,
+      4,
+      0
+     ],
+     [
+      70
+     ]
+    ],
+    "reference_said": "",
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (isdigit wants a seq)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'pt' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "examples",
+   "reason": "`r == vernam_result(plaintext, key)` is false at your function's own answer `vernam_encrypt('HELLO', 'KEY') == 'RIJVS'`",
+   "at": "vernam_encrypt('HELLO', 'KEY') == 'RIJVS'",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 43
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "specification check",
+   "reason": "`r == vernam_result(plaintext, key)`: the specification is false at the Python's answer on an input larger than the examples",
+   "passes": false,
+   "why": "the specification is false at the Python's answer on an input larger than the examples",
+   "agreement": {
+    "points_held": 8,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 8,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 73,
+    "outside_requires": 0,
+    "unjudged_draws": 1,
+    "mutants_rejected": 283,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 150,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 26,
+    "domain_admitted": 18,
+    "reference_ran": 74,
+    "pre_completeness": 0.308,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [
+       207,
+       221,
+       236
+      ]
+     ],
+     "reference_raised": true
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      [
+       197,
+       196,
+       118,
+       135,
+       187,
+       171,
+       176,
+       98,
+       106,
+       102,
+       223,
+       205,
+       164,
+       174,
+       131,
+       110,
+       152,
+       112
+      ],
+      [
+       179,
+       206,
+       230,
+       123,
+       106,
+       206,
+       181,
+       153,
+       203,
+       165,
+       240,
+       184,
+       241,
+       210,
+       123,
+       169,
+       178
+      ]
+     ],
+     "reference_said": "EKSOBBWY",
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   },
+   "larger": {
+    "status": "disagrees",
+    "args": [
+     [
+      197,
+      196,
+      118,
+      135,
+      187,
+      171,
+      176,
+      98,
+      106,
+      102,
+      223,
+      205,
+      164,
+      174,
+      131,
+      110,
+      152,
+      112
+     ],
+     [
+      179,
+      206,
+      230,
+      123,
+      106,
+      206,
+      181,
+      153,
+      203,
+      165,
+      240,
+      184,
+      241,
+      210,
+      123,
+      169,
+      178
+     ]
+    ],
+    "reference_said": "EKSOBBWY",
+    "ensures": 0,
+    "requires_caps_size": false
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.375,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 43
+   },
+   "spec": "t 1\ngate loops\ntask f(plaintext: seq, key: seq) returns (r: seq)\n  requires len(key) > 0\n  requires key_filter_nonempty(key)\n  ensures r == vernam_enc(plaintext, key)\nspec fun key_filter_nonempty(s: seq): bool\n  decreases len(s)\n= if len(s) == 0 then false else if is_alpha(s[0]) then true else key_filter_nonempty(s[1..len(s)])\nspec fun to_upper(plaintext: seq, key: seq): seq\n  decreases len(plaintext) + len(key)\n= if len(plaintext) == 0 then [] else if len(key) == 0 then [] else (if is_alpha(plaintext[0]) then [plaintext[0]] else to_upper(plaintext[1..len(plaintext)], key)) + (if is_alpha(key[0]) then [key[0]] else to_upper(plaintext, key[1..len(key)]))\nspec fun filtered_upper(plaintext: seq, key: seq): seq\n  decreases len(plaintext) + len(key)\n= if len(plaintext) == 0 then [] else if len(key) == 0 then [] else (if is_alpha(plaintext[0]) then [plaintext[0]] else filtered_upper(plaintext[1..len(plaintext)], key)) + (if is_alpha(key[0]) then [key[0]] else filtered_upper(plaintext, key[1..len(key)]))\nspec fun vernam_enc(plaintext: seq, key: seq): seq\n  decreases len(plaintext)\n= if len(plaintext) == 0 then [] else if len(key) == 0 then [] else [encrypted_char(plaintext[0], key[0], key)] + vernam_enc(plaintext[1..len(plaintext)], key)\nspec fun is_alpha(c: int): bool\n= c >= 65 and c <= 90 or c >= 97 and c <= 122\nspec fun upper_char(c: int): int\n= if c >= 97 and c <= 122 then c - 32 else c\nspec fun encrypted_char(c: int, k: int, key: seq): int\n= if is_alpha(c) then 65 + mod26(upper_char(c) - 65 + upper_char(kf(key, 0)) - 65) else 65\nspec fun kf(key: seq, idx: int): int\n  decreases len(key)\n= if len(key) == 0 then 65 else key[idx]\nspec fun mod26(n: int): int\n  decreases n\n= if n < 0 then mod26(n + 26) else if n >= 26 then mod26(n - 26) else n\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 43
+   },
+   "spec": "t 1\ngate loops\ntask f(plaintext: seq, key: seq) returns (r: seq)\n  requires len(key) > 0\n  requires len(filter_alpha(key.upper())) > 0\n  ensures r == vernam_result(plaintext, key)\nspec fun filter_alpha(s: seq): seq\n  decreases 0\n= if len(s) == 0 then [] else if is_alpha(s[0]) then [s[0]] + filter_alpha(s[1..len(s)]) else filter_alpha(s[1..len(s)])\nspec fun mod26(n: int): int\n  decreases 0\n= if n >= 26 then mod26(n - 26) else n\nspec fun vernam_char(p: int, k: int): int\n  decreases 0\n= mod26(p + k) + 65\nspec fun vernam_result(plaintext: seq, key: seq): seq\n  decreases 0\n= if len(filter_alpha(plaintext.upper())) == 0 then [] else [vernam_char(filter_alpha(plaintext.upper())[0] - 65, filter_alpha(key.upper())[mod26(0)])] + vernam_result(filter_alpha(plaintext.upper())[1..len(filter_alpha(plaintext.upper()))], key)\n{\n}\n",
+   "again": 2
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 8,
+    "mutants": 43
+   },
+   "spec": "t 1\ngate loops\ntask f(plaintext: seq, key: seq) returns (r: seq)\n  requires len(key) > 0\n  ensures r == vernam_result(plaintext, key)\nspec fun upper_c(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[0] >= 97 and s[0] <= 122 then [s[0] - 97 + 65] + upper_c(s[1..len(s)]) else if s[0] >= 65 and s[0] <= 90 then [s[0]] + upper_c(s[1..len(s)]) else upper_c(s[1..len(s)])\nspec fun alpha_vals(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[0] >= 65 and s[0] <= 90 then [s[0] - 65] + alpha_vals(s[1..len(s)]) else alpha_vals(s[1..len(s)])\nspec fun mod_val(n: int, m: int): int\n  decreases n\n= if n < m then n else mod_val(n - m, m)\nspec fun enc_char(p: int, k: int): int\n= 65 + mod_val(p + k, 26)\nspec fun enc_seq(p: seq, k: seq, i: int): seq\n  decreases len(p) - i\n= if i >= len(p) then [] else [enc_char(p[i], k[mod_val(i, len(k))])] + enc_seq(p, k, i + 1)\nspec fun vernam_result(plaintext: seq, key: seq): seq\n= enc_seq(alpha_vals(upper_c(plaintext)), alpha_vals(upper_c(key)), 0)\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer on an input larger than the examples",
+    "agreement": {
+     "points_held": 8,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 8,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 73,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "mutants_rejected": 283,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 26,
+     "domain_admitted": 18,
+     "reference_ran": 74,
+     "pre_completeness": 0.308,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        207,
+        221,
+        236
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "disagrees",
+      "args": [
+       [
+        197,
+        196,
+        118,
+        135,
+        187,
+        171,
+        176,
+        98,
+        106,
+        102,
+        223,
+        205,
+        164,
+        174,
+        131,
+        110,
+        152,
+        112
+       ],
+       [
+        179,
+        206,
+        230,
+        123,
+        106,
+        206,
+        181,
+        153,
+        203,
+        165,
+        240,
+        184,
+        241,
+        210,
+        123,
+        169,
+        178
+       ]
+      ],
+      "reference_said": "EKSOBBWY",
+      "ensures": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "disagrees",
+     "args": [
+      [
+       197,
+       196,
+       118,
+       135,
+       187,
+       171,
+       176,
+       98,
+       106,
+       102,
+       223,
+       205,
+       164,
+       174,
+       131,
+       110,
+       152,
+       112
+      ],
+      [
+       179,
+       206,
+       230,
+       123,
+       106,
+       206,
+       181,
+       153,
+       203,
+       165,
+       240,
+       184,
+       241,
+       210,
+       123,
+       169,
+       178
+      ]
+     ],
+     "reference_said": "EKSOBBWY",
+     "ensures": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`vernam_encrypt('HELLO', 'KEY') == 'RIJVS'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 2,
+     "points_failed": 6,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        72,
+        69,
+        76,
+        76,
+        79
+       ],
+       [
+        75,
+        69,
+        89
+       ]
+      ],
+      "expected": [
+       82,
+       73,
+       74,
+       86,
+       83
+      ]
+     },
+     "points_total": 8,
+     "exploited_by": "empty sequence",
+     "lazy_programs_tried": 5,
+     "wrong_at_points": 6,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       71,
+       78,
+       79,
+       70,
+       76,
+       68,
+       81
+      ],
+      [
+       67,
+       67
+      ]
+     ],
+     "reference_said": "IPQHNFS",
+     "agreed_before": 2
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 1,
+     "points_failed": 7,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        72,
+        69,
+        76,
+        76,
+        79
+       ],
+       [
+        75,
+        69,
+        89
+       ]
+      ],
+      "expected": [
+       82,
+       73,
+       74,
+       86,
+       83
+      ]
+     },
+     "points_total": 8,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       1,
+       4,
+       0
+      ],
+      [
+       70
+      ]
+     ],
+     "reference_said": "",
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 3,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       65,
+       66
+      ],
+      "expected": 66
+     },
+     "points_total": 8,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       1,
+       4,
+       0
+      ],
+      [
+       70
+      ]
+     ],
+     "reference_said": "",
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 6,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

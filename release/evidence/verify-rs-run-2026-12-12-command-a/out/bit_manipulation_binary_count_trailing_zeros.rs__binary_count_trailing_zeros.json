@@ -1,0 +1,86 @@
+{
+ "fn": "binary_count_trailing_zeros",
+ "tests": [
+  "assert binary_count_trailing_zeros(25) == 0",
+  "assert binary_count_trailing_zeros(36) == 2",
+  "assert binary_count_trailing_zeros(16) == 4",
+  "assert binary_count_trailing_zeros(58) == 1",
+  "assert binary_count_trailing_zeros(4294967296) == 32",
+  "assert binary_count_trailing_zeros(0) == 0",
+  "assert binary_count_trailing_zeros(1) == 0",
+  "assert binary_count_trailing_zeros(2) == 1",
+  "assert binary_count_trailing_zeros(4) == 2",
+  "assert binary_count_trailing_zeros(8) == 3",
+  "assert binary_count_trailing_zeros(1024) == 10"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ']' [Expr])",
+  "answer 2: does not parse ('>' does not start an expression [Expr])",
+  "answer 3: does not parse (expected ')', found ']' [Expr])",
+  "answer 4: does not parse (unexpected character '^' [Id])",
+  "answer 5: not well formed (assign to num, not a return or local)",
+  "specification 1: it does not parse (expected ')', found ']' [Expr])",
+  "specification 2: it does not parse (unexpected character '^' [Id])",
+  "specification 3: it does not parse (unexpected character '^' [Id])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('>' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (assign to num, not a return or local)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

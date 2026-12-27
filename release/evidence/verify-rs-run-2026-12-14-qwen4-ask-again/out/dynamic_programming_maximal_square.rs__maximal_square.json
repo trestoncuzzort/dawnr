@@ -1,0 +1,292 @@
+{
+ "fn": "maximal_square",
+ "tests": [
+  "assert maximal_square([[1, 2], [3, 4]]) == (1, [[1, 2], [3, 4]])",
+  "assert maximal_square([]) == (0, [])",
+  "assert maximal_square([[1]]) == (1, [[1]])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ',' [Task])",
+  "answer 2: does not parse (expected ')', found ',' [Task])",
+  "answer 3: does not parse (expected ')', found ',' [Task])",
+  "answer 4: does not parse (expected ')', found ',' [Task])",
+  "answer 5: does not parse (expected ')', found ',' [Task])",
+  "specification 1: it does not parse (expected ')', found ',' [Task])",
+  "specification 2: it does not parse (expected ')', found ',' [Task])",
+  "specification 3: it does not parse (expected ')', found ',' [Task])",
+  "answer 1, asked again: does not parse (expected '{', found ')' [Stmt])",
+  "answer 1, asked again 2 times: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 2, asked again: does not parse (expected ']', found ')' [Expr])",
+  "answer 2, asked again 2 times: does not parse (expected ']', found ')' [Expr])",
+  "answer 3, asked again: does not parse ('forall' does not start an expression [Expr])",
+  "answer 3, asked again 2 times: does not parse (unterminated block [Stmt])",
+  "answer 4, asked again: does not parse ('exists' does not start an expression [Expr])",
+  "answer 4, asked again 2 times: does not parse ('if' does not start an expression [Expr])",
+  "answer 5, asked again: fails a test (`assert maximal_square([[1, 2], [3, 4]]) == (1, [[1, 2], [3, 4]])`: type)",
+  "specification 1, asked again: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 1, asked again 2 times: it does not parse (expected '{', found ')' [Stmt])",
+  "specification 2, asked again: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 2, asked again 2 times: it does not parse (expected '{', found ')' [Stmt])",
+  "specification 3, asked again: it does not parse (expected '{', found 'v' [Stmt])",
+  "specification 3, asked again 2 times: `r == ms(matrix, 0); r >= 0; r == 0 ==> len(matrix) == 0 or (forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . matrix[i][j] != 1); r > 0 ==> (exists i in [0, len(matrix)) . exists j in [0, len(matrix[i])) . i + r <= len(matrix) and j + r <= len(matrix[i]) and (forall a in [0, r) . forall b in [0, r) . matrix[i + a][j + b] == 1)); r > 0 ==> (forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . i + r + 1 <= len(matrix) ==> j + r + 1 <= len(matrix[i]) ==> (exists a in [0, r + 1) . exists b in [0, r + 1) . matrix[i + a][j + b] != 1))` cannot be judged on your examples (the result is int, the test expects (int, seq<seq>) (tuple where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ')' [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (unterminated block [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert maximal_square([[1, 2], [3, 4]]) == (1, [[1, 2], [3, 4]])`: type)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found ')' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found ')' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'v' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "`r == ms(matrix, 0); r >= 0; r == 0 ==> len(matrix) == 0 or (forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . matrix[i][j] != 1); r > 0 ==> (exists i in [0, len(matrix)) . exists j in [0, len(matrix[i])) . i + r <= len(matrix) and j + r <= len(matrix[i]) and (forall a in [0, r) . forall b in [0, r) . matrix[i + a][j + b] == 1)); r > 0 ==> (forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . i + r + 1 <= len(matrix) ==> j + r + 1 <= len(matrix[i]) ==> (exists a in [0, r + 1) . exists b in [0, r + 1) . matrix[i + a][j + b] != 1))` cannot be judged on your examples (the result is int, the test expects (int, seq<seq>) (tuple where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq<seq>) (tuple where an int is declared)"
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3, asked again 2 times",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq<seq>) (tuple where an int is declared)"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(matrix: seq<seq>) returns (r: int)\n  requires len(matrix) > 0 ==> len(matrix[0]) > 0\n  requires len(matrix) > 0 ==> (forall i in [0, len(matrix)) . len(matrix[i]) == len(matrix[0]))\n  ensures r == ms(matrix, 0)\n  ensures r >= 0\n  ensures r == 0 ==> len(matrix) == 0 or (forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . matrix[i][j] != 1)\n  ensures r > 0 ==> (exists i in [0, len(matrix)) . exists j in [0, len(matrix[i])) . i + r <= len(matrix) and j + r <= len(matrix[i]) and (forall a in [0, r) . forall b in [0, r) . matrix[i + a][j + b] == 1))\n  ensures r > 0 ==> (forall i in [0, len(matrix)) . forall j in [0, len(matrix[i])) . i + r + 1 <= len(matrix) ==> j + r + 1 <= len(matrix[i]) ==> (exists a in [0, r + 1) . exists b in [0, r + 1) . matrix[i + a][j + b] != 1))\nspec fun ms(matrix: seq<seq>, i: int): int\n  decreases len(matrix) - i\n= if i >= len(matrix) then 0 else if len(matrix[i]) == 0 then ms(matrix, i + 1) else if ms1(matrix[i], 0, 0, len(matrix[i]) - 1, 0) > ms(matrix, i + 1) then ms1(matrix[i], 0, 0, len(matrix[i]) - 1, 0) else ms(matrix, i + 1)\nspec fun ms1(row: seq, i: int, j: int, k: int, result: int): int\n  decreases k - i\n= if i > k then result else if row[i] != 1 then ms1(row, i + 1, j, k, result) else if j == 0 then ms1(row, i + 1, j, k, if result > 1 then 1 else result) else if k == len(row) - 1 then ms1(row, i + 1, j, k, if result > 1 then 1 else result) else ms1(row, i + 1, j + 1, k, if result > 1 then result + 1 else 1)\n{\n}\n",
+   "again": 2
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the answer is the returned value with the changed argument `matrix`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 15,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

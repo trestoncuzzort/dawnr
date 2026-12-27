@@ -1,0 +1,102 @@
+{
+ "fn": "maximum_subarray",
+ "tests": [
+  "assert maximum_subarray([1, 2, 3]) == 6",
+  "assert maximum_subarray([1]) == 1",
+  "assert maximum_subarray([3, 1, 2]) == 6",
+  "assert maximum_subarray([2, 2]) == 4",
+  "assert maximum_subarray([-1, 5, 0, 4]) == 9",
+  "assert maximum_subarray([10, -3, 7, 7, 0]) == 21"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 2: not well formed (quantifier body is not bool)",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse (expected '{', found 'spec' [Stmt])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 2: it does not parse (expected '{', found 'for' [Stmt])",
+  "specification 3: it does not parse (expected '{', found 'for' [Stmt])",
+  "specification 1: `r >= max(array); exists lo in [0, len(array)) . exists hi in [lo, len(array)) . r == sum(array, lo, hi)` is false at your function's own answer `maximum_subarray([1, 2, 3]) == 6`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier body is not bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'spec' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'for' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'for' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r >= max(array); exists lo in [0, len(array)) . exists hi in [lo, len(array)) . r == sum(array, lo, hi)` is false at your function's own answer `maximum_subarray([1, 2, 3]) == 6`",
+   "at": "maximum_subarray([1, 2, 3]) == 6",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.8888888888888888,
+    "tests": 6,
+    "mutants": 72
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 0.8888888888888888,
+    "tests": 6,
+    "mutants": 72
+   },
+   "spec": "t 1\ngate loops\ntask f(array: seq) returns (r: int)\n  requires len(array) > 0\n  ensures r >= max(array)\n  ensures exists lo in [0, len(array)) . exists hi in [lo, len(array)) . r == sum(array, lo, hi)\nspec fun max(s: seq): int\n  decreases len(s)\n= if len(s) == 1 then s[0] else if s[0] >= s[1] then max(s[1..len(s)]) else max(s[1..len(s)])\nspec fun sum(s: seq, lo: int, hi: int): int\n  decreases hi - lo\n= if lo == hi then 0 else s[lo] + sum(s, lo + 1, hi)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`maximum_subarray([1, 2, 3]) == 6`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

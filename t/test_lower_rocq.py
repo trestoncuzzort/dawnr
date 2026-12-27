@@ -2,7 +2,7 @@
 2026-09-11.
 
 Two fixes landed here, each closing a whole cluster of the 2026-09-10
-lifted corpus's rocq FINDINGs (t/COVERAGE-lifted-785.md, re-measured
+lifted corpus's rocq FINDINGs (the coverage census, re-measured
 before this wave in t/ROADMAP.md's own 16.2 entry):
 
   1. gen_loop's own invariant set now carries one synthetic equality per
@@ -54,6 +54,7 @@ evidence. Skipped, not failed, when coqc is absent (this machine's own
 docskills/tup venvs never carry it; ROADMAP 16.2's own worktree does).
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -808,6 +809,16 @@ spec fun vxmax(speed: int): int
             r = subprocess.run([COQC, "-q", str(p)], capture_output=True, text=True, cwd=td, timeout=600)
             self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
 
+    def _stopped_unproved_in_the_theorem(self, src: str, log: str):
+        """coqc's error is one the adapter reads as unproved, and it is in the task's own theorem, not in a lemma
+        before it. Which of those messages it is depends on the branch that failed last: the generated
+        `fail "unsolved ..."`, or Rocq's own "No applicable tactic" from the enclosing `first` (Rocq 9.2)."""
+        from verifiers.rocq import UNPROVED_MARKS
+        self.assertTrue(any(m in log for m in UNPROVED_MARKS), log[-3000:])
+        stopped = int(re.findall(r'line (\d+), characters [\d-]+:\nError', log)[-1])
+        theorem = src.split("\n").index("Proof.", src[:src.rindex("\nTheorem ")].count("\n")) + 1
+        self.assertGreater(stopped, theorem, log[-3000:])
+
     @staticmethod
     def _wrong(task: dict, old: str, new: str) -> list:
         import json
@@ -823,9 +834,10 @@ spec fun vxmax(speed: int): int
         body = json.loads(json.dumps(t["body"]))
         body[1]["if"]["else"] = body[1]["if"]["then"]
         self.assertNotEqual(body, t["body"])
-        ok, log = _compile(lower_rocq.lower(t, body))
+        src = lower_rocq.lower(t, body)
+        ok, log = _compile(src)
         self.assertFalse(ok, "a wrong program verified")
-        self.assertIn("unsolved t verification condition", log)
+        self._stopped_unproved_in_the_theorem(src, log)
 
     @unittest.skipUnless(COQC, "coqc not on PATH")
     def test_bool_ensures_proves_and_seeded_fault_does_not(self):
@@ -836,9 +848,10 @@ spec fun vxmax(speed: int): int
         # seeded fault: (x + 5) / 5, off by one at every multiple of 5
         s = json.dumps(t["body"])
         self.assertIn('{"int": 4}', s)
-        ok, log = _compile(lower_rocq.lower(t, json.loads(s.replace('{"int": 4}', '{"int": 5}'))))
+        src = lower_rocq.lower(t, json.loads(s.replace('{"int": 4}', '{"int": 5}')))
+        ok, log = _compile(src)
         self.assertFalse(ok, "a wrong program verified")
-        self.assertIn("unsolved t verification condition", log)
+        self._stopped_unproved_in_the_theorem(src, log)
 
 
 class QuantifiedLoopStepTest(unittest.TestCase):

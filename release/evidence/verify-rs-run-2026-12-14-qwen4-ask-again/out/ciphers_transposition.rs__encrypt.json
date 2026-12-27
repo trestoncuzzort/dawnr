@@ -1,0 +1,266 @@
+{
+ "fn": "encrypt",
+ "tests": [
+  "assert encrypt('', []) == ''",
+  "assert encrypt('a', [1]) == 'a'",
+  "assert encrypt('hello', [3, 1, 2]) == 'eo lh l'",
+  "assert encrypt('Hello World', [2, 2]) == 'HloWrd el ol'",
+  "assert encrypt('racecar', [3, 1, 2]) == 'acc are r'",
+  "assert encrypt('ab', [1]) == 'ab'"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'n' [Stmt])",
+  "answer 2: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3: fails a test (`assert encrypt('', []) == ''`: requires-excluded)",
+  "answer 4: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 5: does not parse (expected '{', found 'k' [Stmt])",
+  "specification 1: it does not parse (expected '{', found 'n' [Stmt])",
+  "specification 2: it does not parse (expected 'else', found 'n' [Expr])",
+  "specification 3: it does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 1, asked again: the same task came back",
+  "answer 2, asked again: not well formed (+ wants all ints or all reals (not ['int', 'seq']); write real(x) to convert)",
+  "answer 2, asked again 2 times: fails a test (`assert encrypt('hello', [3, 1, 2]) == 'eo lh l'`: it returns [104, 101, 108, 108, 111, 108, 111, 111])",
+  "answer 4, asked again: does not parse (expected '=', found 'requires' [SpecFun])",
+  "answer 4, asked again 2 times: does not parse (expected '{', found 'r' [Stmt])",
+  "answer 5, asked again: fails a test (`assert encrypt('', []) == ''`: requires-excluded)",
+  "specification 1, asked again: it does not parse ('end of input' does not start an expression [Expr])",
+  "specification 1, asked again 2 times: the same task came back",
+  "specification 2, asked again: it does not parse (expected 'else', found 'end of input' [Expr])",
+  "specification 2, asked again 2 times: the same task came back",
+  "specification 3, asked again: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 3, asked again 2 times: `len(r) + len(r.split()) - 1 == len(msg); len(r.split()) <= len(key_order); r.strip() == enc_result(msg, key_order)` is false at your function's own answer `encrypt('', []) == ''`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert encrypt('', []) == ''`: requires-excluded)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'k' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'else', found 'n' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (+ wants all ints or all reals (not ['int', 'seq']); write real(x) to convert)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert encrypt('hello', [3, 1, 2]) == 'eo lh l'`: it returns [104, 101, 108, 108, 111, 108, 111, 111])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected '=', found 'requires' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'r' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert encrypt('', []) == ''`: requires-excluded)",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'else', found 'end of input' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "`len(r) + len(r.split()) - 1 == len(msg); len(r.split()) <= len(key_order); r.strip() == enc_result(msg, key_order)` is false at your function's own answer `encrypt('', []) == ''`",
+   "at": "encrypt('', []) == ''",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 37
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3, asked again 2 times",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate loops\ntask f(msg: seq, key_order: seq) returns (r: seq)\n  requires len(msg) == 0 ==> len(key_order) == 0\n  requires len(msg) > 0 ==> len(key_order) > 0\n  requires forall i in [0, len(key_order)) . key_order[i] >= 1 and key_order[i] <= len(key_order)\n  ensures len(r) + len(r.split()) - 1 == len(msg)\n  ensures len(r.split()) <= len(key_order)\n  ensures r.strip() == enc_result(msg, key_order)\nspec fun enc_result(msg: seq, key_order: seq): seq\n  decreases 0\n= if len(msg) == 0 then [] else trim_end(insert_spaces(concat_cols(msg, key_order, 0, sorted_order(key_order, len(key_order))), div_ceil(len(msg), len(key_order)), 0, 0))\nspec fun sorted_order(key_order: seq, k: int): seq\n  decreases k\n= if k == 0 then [] else insert_sorted(key_order, key_order[k - 1], sorted_order(key_order, k - 1))\nspec fun insert_sorted(key_order: seq, val: int, lst: seq): seq\n  decreases len(lst)\n= if len(lst) == 0 then [val] else if val < lst[0] then [val] + lst else [lst[0]] + insert_sorted(key_order, val, lst[1..len(lst)])\nspec fun concat_cols(msg: seq, key_order: seq, idx: int, order: seq): seq\n  decreases len(order) - idx\n= if idx >= len(order) then [] else extract_col(msg, key_order, order[idx]) + concat_cols(msg, key_order, idx + 1, order)\nspec fun extract_col(msg: seq, key_order: seq, col_idx: int): seq\n  decreases len(msg)\n= if len(msg) <= col_idx then [] else [msg[0]] + extract_col(msg[col_idx..len(msg)], key_order, col_idx)\nspec fun div_ceil(a: int, b: int): int\n  decreases a\n= if a <= 0 then 0 else if a <= b then 1 else 1 + div_ceil(a - b, b)\nspec fun insert_spaces(s: seq, n: int, pos: int, cnt: int): seq\n  decreases len(s) - pos\n= if pos >= len(s) then [] else if cnt == n then [s[pos], 32] + insert_spaces(s, n, pos + 1, 0) else [s[pos]] + insert_spaces(s, n, pos + 1, cnt + 1)\nspec fun trim_end(s: seq): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[len(s) - 1] == 32 then trim_end(s[0..len(s) - 1]) else s\n{\n}\n",
+   "again": 2
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 12,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

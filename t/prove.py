@@ -134,7 +134,7 @@ def failing(task: dict, entry: dict | None) -> list[dict]:
     out = []
     for source, point in zip(entry["rec"]["test_list"], entry["points"]) if entry else ():
         try:
-            verdict = se.run_point(task, point)
+            verdict = se.run_point(task, point, memo=True)
         except Exception as error:                              # noqa: BLE001 -- a crash on a test is that test failing
             verdict = {"verdict": f"raised {type(error).__name__}"}
         if verdict["verdict"] != "pass":
@@ -395,10 +395,12 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "prove":
         try:
-            spec = read_spec(a.spec.read_text(encoding="utf-8"))
+            spec = read_spec(a.spec.read_text(encoding="utf-8-sig"))
             tests = read_tests(a.test, spec)
         except OSError as error:
             raise SystemExit(f"prove: cannot read {a.spec}: {error.strerror}")
+        except UnicodeDecodeError:
+            raise SystemExit(f"prove: {a.spec} is not UTF-8 text")
         except Refused as refused:
             raise SystemExit(f"prove: {refused}")
         student = None if spec.get("body") else python_beside.api_decode("openai", [a.student], a.student_name)

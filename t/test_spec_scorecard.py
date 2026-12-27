@@ -39,6 +39,8 @@ class PostCompleteness(unittest.TestCase):
             stdout = io.StringIO()
 
             def compare(task, entry, n, rnd):
+                if entry["reference"].get("raises"):
+                    raise ValueError("the comparison did not finish")
                 return checked(**{"completeness": None, **entry["reference"]}, exploited_by=entry["exploit"])
 
             with (patch.object(card, "HERE", root), patch.object(card.se, "pool", return_value=pool),
@@ -46,7 +48,21 @@ class PostCompleteness(unittest.TestCase):
                   patch.object(sys, "argv", ["spec_scorecard", "--tag", "arm", "--out", str(path)]),
                   redirect_stdout(stdout)):
                 card.main()
-            return json.loads(path.read_text())[0]["populations"]["clean"], stdout.getvalue()
+            self.record = json.loads(path.read_text())[0]
+            return self.record["populations"]["clean"], stdout.getvalue()
+
+    def test_a_proven_answer_that_could_not_be_scored_is_counted_and_printed(self):
+        # it used to leave the population without a trace: the rates read as if it had never been proven
+        q, printed = self.report([({"status": "agrees", "draws": 10, "completeness": 1.0}, None),
+                                  ({"raises": True}, None)])
+        self.assertEqual(q["answers"], 1)
+        self.assertEqual(self.record["not_scored"], {"ValueError": 1})
+        self.assertRegex(printed, r"not scored: 1 proven answer")
+
+    def test_a_set_scored_in_full_says_nothing_about_unscored_answers(self):
+        q, printed = self.report([({"status": "agrees", "draws": 10, "completeness": 1.0}, None)])
+        self.assertEqual(self.record["not_scored"], {})
+        self.assertNotIn("not scored", printed)
 
     def test_unknown_comparisons_have_no_rate(self):
         q, printed = self.report([({"status": "no reference"}, None),

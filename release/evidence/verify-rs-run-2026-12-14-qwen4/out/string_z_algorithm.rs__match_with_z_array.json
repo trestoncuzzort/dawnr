@@ -1,0 +1,167 @@
+{
+ "fn": "match_with_z_array",
+ "tests": [
+  "assert match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []",
+  "assert match_with_z_array([], [], 0, False) == []",
+  "assert match_with_z_array([1], [1], 1, True) == []",
+  "assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]",
+  "assert match_with_z_array([-1, 5, 0, 4], [-1, 5, 0, 4], 10, False) == [0, 0, 0, 0]",
+  "assert match_with_z_array([10, -3, 7, 7, 0], [10, -3, 7, 7, 0], 3, True) == []"
+ ],
+ "refused": [
+  "answer 2: not well formed (ite branches differ: bool vs seq)",
+  "answer 3: does not parse (expected ']', found '|' [Expr])",
+  "answer 4: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 5: does not parse (unexpected character '!' [Id])",
+  "answer 1: `only_full_matches ==> (forall k in [0, len(r)) . k >= 0 and k < len(input_string) and k >= start_index and k + len(pattern) <= len(input_string) and (forall j in [0, len(pattern)) . input_string[k + j] == pattern[j])); only_full_matches ==> (forall k in [start_index, len(input_string) - len(pattern) + 1) . k >= 0 and k + len(pattern) <= len(input_string) and (forall j in [0, len(pattern)) . input_string[k + j] == pattern[j]) ==> (exists m in [0, len(r)) . r[m] == k)); not only_full_matches ==> len(r) == len(pattern); not only_full_matches ==> (forall k in [0, len(r)) . r[k] == 0)` is false at your function's own answer `match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]`",
+  "specification 2: it does not parse (unexpected character '!' [Id])",
+  "specification 3: it does not parse (expected ')', found 'min_len' [Expr])",
+  "specification 1: `r == z_array_result(input_string, pattern, start_index, only_full_matches)` is false at your function's own answer `match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (ite branches differ: bool vs seq)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found '|' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`only_full_matches ==> (forall k in [0, len(r)) . k >= 0 and k < len(input_string) and k >= start_index and k + len(pattern) <= len(input_string) and (forall j in [0, len(pattern)) . input_string[k + j] == pattern[j])); only_full_matches ==> (forall k in [start_index, len(input_string) - len(pattern) + 1) . k >= 0 and k + len(pattern) <= len(input_string) and (forall j in [0, len(pattern)) . input_string[k + j] == pattern[j]) ==> (exists m in [0, len(r)) . r[m] == k)); not only_full_matches ==> len(r) == len(pattern); not only_full_matches ==> (forall k in [0, len(r)) . r[k] == 0)` is false at your function's own answer `match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]`",
+   "at": "match_with_z_array([-1], [-1, 5, 2], 6, False) == [0]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     [
+      -1
+     ],
+     [
+      -1,
+      5,
+      2
+     ],
+     6,
+     false
+    ],
+    "reference_said": [
+     0
+    ],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'min_len' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == z_array_result(input_string, pattern, start_index, only_full_matches)` is false at your function's own answer `match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`",
+   "at": "match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 12
+   },
+   "spec": "t 1\ngate loops\ntask f(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool) returns (r: seq)\n  requires start_index >= 0\n  ensures r == z_array_result(input_string, pattern, start_index, only_full_matches)\nspec fun z_array_result(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool): seq\n  decreases 0\n= if start_index >= len(input_string) then [] else if only_full_matches then full_matches(z_array(input_string, pattern, start_index), len(pattern)) else z_array(input_string, pattern, start_index)\nspec fun z_array(input_string: seq, pattern: seq, start_index: int): seq\n  decreases 0\n= if start_index >= len(input_string) then [] else [z_val(input_string, pattern, start_index, 0)] + z_array(input_string, pattern, start_index + 1)\nspec fun z_val(input_string: seq, pattern: seq, start_index: int, z_value: int): int\n  decreases len(pattern) - z_value\n= if start_index + z_value >= len(input_string) or z_value >= len(pattern) then z_value else if input_string[start_index + z_value] != pattern[z_value] then z_value else z_val(input_string, pattern, start_index, z_value + 1)\nspec fun full_matches(z: seq, pattern_size: int): seq\n  decreases 0\n= if len(z) == 0 then [] else if z[0] == pattern_size then [0] + full_matches(z[1..len(z)], pattern_size) else full_matches(z[1..len(z)], pattern_size)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      [
+       -1
+      ],
+      [
+       -1,
+       5,
+       2
+      ],
+      6,
+      false
+     ],
+     "reference_said": [
+      0
+     ],
+     "agreed_before": 1
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

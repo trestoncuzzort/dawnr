@@ -1,0 +1,23 @@
+{
+  "format": "dawnr-domain/1",
+  "project": "libuv/libuv",
+  "revision": "770cd042402a3eab2a5da1d340748909ce71f5ee",
+  "public_headers": ["include"],
+  "senders": [],
+  "assume": [
+    {
+      "function": "uv_wtf8_to_utf16",
+      "line": "uv_wtf8_length_as_utf16(source_ptr) > 0 && w_target_len >= (size_t) uv_wtf8_length_as_utf16(source_ptr)",
+      "why": "the docs say the utf16_len count must include space for the NUL terminator, and uv_wtf8_length_as_utf16 gives that length including the NUL; the code says uv_wtf8_length_as_utf16 should have been called and checked first, and it returns UV_EINVAL, a negative, for invalid input",
+      "source": "docs/src/misc.rst:962-973, src/idna.c:376-391, src/idna.c:400"
+    },
+    {
+      "function": "uv__get_surrogate_value",
+      "line": "w_source_ptr_len != 0",
+      "why": "the docs give utf16_len as -1 for a NUL-terminated string and otherwise its length, and both callers call it only while w_source_len is not 0",
+      "source": "docs/src/misc.rst:937-950, src/idna.c:439-440, src/idna.c:502-503"
+    }
+  ],
+  "intended": [],
+  "note": "written 2026-12-17, after the scan rows' outcomes were known"
+}

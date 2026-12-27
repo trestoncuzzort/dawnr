@@ -1,0 +1,283 @@
+{
+ "fn": "vernam_decrypt",
+ "tests": [
+  "assert vernam_decrypt('RIJVS', 'KEY') == 'HELLO'",
+  "assert vernam_decrypt('rijvs', 'key') == 'HELLO'",
+  "assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'",
+  "assert vernam_decrypt('B', 'B') == 'A'",
+  "assert vernam_decrypt('A', 'B') == 'Z'",
+  "assert vernam_decrypt('na\u00efve', 'na\u00efve') == 'AAAA'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])",
+  "answer 2: fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])",
+  "answer 3: fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])",
+  "answer 4: fails a test (`assert vernam_decrypt('RIJVS', 'KEY') == 'HELLO'`: it returns [85, 82, 89, 89, 66])",
+  "answer 5: fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])",
+  "specification 1: `len(plaintext) == len(ciphertext); forall i in [0, len(plaintext)) . 65 <= plaintext[i] and plaintext[i] <= 90; forall i in [0, len(plaintext)) . plaintext[i] == (ciphertext[i] - key[i % len(key)] + 26) % 26 + 65`: the requires excludes a supplied example",
+  "specification 2: `len(r) == len(ciphertext); forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(ciphertext)) . r[i] == (ciphertext[i] - key[i % len(key)] + 26) % 26 + 65`: the requires excludes a supplied example",
+  "specification 3: `len(plaintext) == len(ciphertext); forall i in [0, len(plaintext)) . 65 <= plaintext[i] and plaintext[i] <= 90; forall i in [0, len(plaintext)) . (ciphertext[i] - 65 + 26 - (key[i % len(key)] - 65)) % 26 == plaintext[i] - 65`: the requires excludes a supplied example"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_decrypt('RIJVS', 'KEY') == 'HELLO'`: it returns [85, 82, 89, 89, 66])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert vernam_decrypt('RiJvS', 'kEy') == 'HELLO'`: it returns [66, 75, 70, 76, 79])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`len(plaintext) == len(ciphertext); forall i in [0, len(plaintext)) . 65 <= plaintext[i] and plaintext[i] <= 90; forall i in [0, len(plaintext)) . plaintext[i] == (ciphertext[i] - key[i % len(key)] + 26) % 26 + 65`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 0,
+    "points_excluded": 3,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 26,
+    "outside_requires": 51,
+    "unjudged_draws": 0,
+    "mutants_rejected": 169,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 71,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 23,
+    "domain_admitted": 0,
+    "reference_ran": 77,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`len(r) == len(ciphertext); forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90; forall i in [0, len(ciphertext)) . r[i] == (ciphertext[i] - key[i % len(key)] + 26) % 26 + 65`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 0,
+    "points_excluded": 3,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 26,
+    "outside_requires": 51,
+    "unjudged_draws": 0,
+    "mutants_rejected": 169,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 71,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 23,
+    "domain_admitted": 0,
+    "reference_ran": 77,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`len(plaintext) == len(ciphertext); forall i in [0, len(plaintext)) . 65 <= plaintext[i] and plaintext[i] <= 90; forall i in [0, len(plaintext)) . (ciphertext[i] - 65 + 26 - (key[i % len(key)] - 65)) % 26 == plaintext[i] - 65`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 0,
+    "points_excluded": 3,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 26,
+    "outside_requires": 51,
+    "unjudged_draws": 0,
+    "mutants_rejected": 169,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 71,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 23,
+    "domain_admitted": 0,
+    "reference_ran": 77,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 18
+   },
+   "spec": "t 1\ntask f(ciphertext: seq, key: seq) returns (plaintext: seq)\n  requires len(key) > 0\n  requires forall i in [0, len(ciphertext)) . 65 <= ciphertext[i] and ciphertext[i] <= 90\n  requires forall i in [0, len(key)) . 65 <= key[i] and key[i] <= 90\n  ensures len(plaintext) == len(ciphertext)\n  ensures forall i in [0, len(plaintext)) . 65 <= plaintext[i] and plaintext[i] <= 90\n  ensures forall i in [0, len(plaintext)) . plaintext[i] == (ciphertext[i] - key[i % len(key)] + 26) % 26 + 65\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 3,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 51,
+     "unjudged_draws": 0,
+     "mutants_rejected": 169,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 71,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 23,
+     "domain_admitted": 0,
+     "reference_ran": 77,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 18
+   },
+   "spec": "t 1\ntask f(ciphertext: seq, key: seq) returns (r: seq)\n  requires len(key) > 0\n  requires forall i in [0, len(ciphertext)) . 65 <= ciphertext[i] and ciphertext[i] <= 90\n  requires forall i in [0, len(key)) . 65 <= key[i] and key[i] <= 90\n  ensures len(r) == len(ciphertext)\n  ensures forall i in [0, len(r)) . 65 <= r[i] and r[i] <= 90\n  ensures forall i in [0, len(ciphertext)) . r[i] == (ciphertext[i] - key[i % len(key)] + 26) % 26 + 65\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 3,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 51,
+     "unjudged_draws": 0,
+     "mutants_rejected": 169,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 71,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 23,
+     "domain_admitted": 0,
+     "reference_ran": 77,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 18
+   },
+   "spec": "t 1\ntask f(ciphertext: seq, key: seq) returns (plaintext: seq)\n  requires len(key) > 0\n  requires forall i in [0, len(key)) . 65 <= key[i] and key[i] <= 90\n  requires forall i in [0, len(ciphertext)) . 65 <= ciphertext[i] and ciphertext[i] <= 90\n  ensures len(plaintext) == len(ciphertext)\n  ensures forall i in [0, len(plaintext)) . 65 <= plaintext[i] and plaintext[i] <= 90\n  ensures forall i in [0, len(plaintext)) . (ciphertext[i] - 65 + 26 - (key[i % len(key)] - 65)) % 26 == plaintext[i] - 65\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 3,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 26,
+     "outside_requires": 51,
+     "unjudged_draws": 0,
+     "mutants_rejected": 169,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 71,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 23,
+     "domain_admitted": 0,
+     "reference_ran": 77,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

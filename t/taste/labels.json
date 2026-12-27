@@ -1,0 +1,8 @@
+{"landed": {"basis": "landed as a commit by a maintainer",
+            "prs": ["curl/curl#23600", "curl/curl#23603", "curl/curl#23614", "php/php-src#26266", "kmod-project/kmod#517", "kmod-project/kmod#521"]},
+ "fixed_otherwise": {"libfuse/libfuse#1691": "fixed by the maintainers' own change", "meta/zstd#4864": "fixed by a later pull request",
+                     "boostorg/circular_buffer#55": "fixed by a later pull request", "PX4/PX4-Autopilot#29166": "fixed at board level by another change",
+                     "PX4/PX4-Autopilot#29137": "already fixed by an earlier change"},
+ "not_useful": {"PX4/PX4-Autopilot#29134": "input no real sender emits", "PX4/PX4-Autopilot#29128": "speculative, no test that shows the failure",
+                "PX4/PX4-Autopilot#29661": "misconfiguration, not a defect", "subsurface/subsurface#5209": "error case does not matter where the function is used"},
+ "sweeps": [{"repository_prefix": "PX4/", "closed_on": ["2026-10-13", "2026-10-14"], "basis": "closed in a sweep with no comment"}]}

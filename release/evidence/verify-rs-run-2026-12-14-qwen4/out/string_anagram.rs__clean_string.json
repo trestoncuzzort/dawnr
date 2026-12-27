@@ -1,0 +1,369 @@
+{
+ "fn": "clean_string",
+ "tests": [
+  "assert clean_string('ab') == 'ab'",
+  "assert clean_string('') == ''",
+  "assert clean_string('na\u00efve') == 'na\u00efve'",
+  "assert clean_string('a') == 'a'",
+  "assert clean_string('hello') == 'hello'",
+  "assert clean_string('Hello World') == 'helloworld'"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100])",
+  "answer 3: fails a test (`assert clean_string('na\u00efve') == 'na\u00efve'`: requires-excluded)",
+  "answer 4: fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100])",
+  "answer 5: fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [])",
+  "answer 2: `r == s.lower() or (forall i in [0, len(s)) . s[i] == 32 ==> s.lower()[i] == 32); forall i in [0, len(r)) . s[i] == 32 ==> r[i] == s.lower()[i]`: weak specification",
+  "specification 1: `(forall i in [0, len(s)) . s[i] == 32 or s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122) ==> (forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122 and len(r) == (forall i in [0, len(s)) . if s[i] == 32 then 0 else 1) and (forall i in [0, len(s)) . s[i] != 32 ==> (exists j in [0, len(r)) . j >= i and r[j] == (if s[i] >= 65 and s[i] <= 90 then s[i] + 32 else s[i])))); (exists i in [0, len(s)) . s[i] != 32 and not (s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122)) ==> len(r) == 0` is false at your function's own answer `clean_string('ab') == 'ab'`",
+  "specification 2: `(forall i in [0, len(s)) . s[i] == 32 or s.isalpha()) ==> s.lower() == r; (exists i in [0, len(s)) . s[i] != 32 and not s.isalpha()) ==> len(r) == 0` is false at your function's own answer `clean_string('na\u00efve') == 'na\u00efve'`",
+  "specification 3: `r == clean(s, 0)`: the requires excludes a supplied example"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert clean_string('na\u00efve') == 'na\u00efve'`: requires-excluded)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert clean_string('Hello World') == 'helloworld'`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`r == s.lower() or (forall i in [0, len(s)) . s[i] == 32 ==> s.lower()[i] == 32); forall i in [0, len(r)) . s[i] == 32 ==> r[i] == s.lower()[i]`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       72,
+       101,
+       108,
+       108,
+       111,
+       32,
+       87,
+       111,
+       114,
+       108,
+       100
+      ]
+     ],
+     "expected": [
+      104,
+      101,
+      108,
+      108,
+      111,
+      119,
+      111,
+      114,
+      108,
+      100
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": "empty sequence",
+    "lazy_programs_tried": 5,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 37,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 37,
+    "mutants_accepted": 146,
+    "completeness": 0.202,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       221
+      ]
+     ],
+     "reference_said": "\u00dd",
+     "also_accepts": []
+    },
+    "cross_rejected": 0,
+    "cross_accepted": 51,
+    "cross_completeness": 0.0,
+    "cross_witness": {
+     "args": [
+      [
+       221
+      ]
+     ],
+     "reference_said": "\u00dd",
+     "also_accepts": "",
+     "which_is_the_answer_for": [
+      []
+     ]
+    },
+    "domain_probes": 63,
+    "domain_admitted": 63,
+    "reference_ran": 37,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       121,
+       176,
+       102
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`(forall i in [0, len(s)) . s[i] == 32 or s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122) ==> (forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122 and len(r) == (forall i in [0, len(s)) . if s[i] == 32 then 0 else 1) and (forall i in [0, len(s)) . s[i] != 32 ==> (exists j in [0, len(r)) . j >= i and r[j] == (if s[i] >= 65 and s[i] <= 90 then s[i] + 32 else s[i])))); (exists i in [0, len(s)) . s[i] != 32 and not (s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122)) ==> len(r) == 0` is false at your function's own answer `clean_string('ab') == 'ab'`",
+   "at": "clean_string('ab') == 'ab'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.972972972972973,
+    "tests": 6,
+    "mutants": 37
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`(forall i in [0, len(s)) . s[i] == 32 or s.isalpha()) ==> s.lower() == r; (exists i in [0, len(s)) . s[i] != 32 and not s.isalpha()) ==> len(r) == 0` is false at your function's own answer `clean_string('na\u00efve') == 'na\u00efve'`",
+   "at": "clean_string('na\u00efve') == 'na\u00efve'",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 37
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r == clean(s, 0)`: the requires excludes a supplied example",
+   "passes": false,
+   "why": "the requires excludes a supplied example",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 1,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 35,
+    "outside_requires": 2,
+    "unjudged_draws": 0,
+    "mutants_rejected": 173,
+    "mutants_accepted": 0,
+    "completeness": 1.0,
+    "weak": false,
+    "cross_rejected": 89,
+    "cross_accepted": 0,
+    "cross_completeness": 1.0,
+    "domain_probes": 63,
+    "domain_admitted": 0,
+    "reference_ran": 37,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.972972972972973,
+    "tests": 6,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures (forall i in [0, len(s)) . s[i] == 32 or s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122) ==> (forall i in [0, len(r)) . r[i] >= 97 and r[i] <= 122 and len(r) == (forall i in [0, len(s)) . if s[i] == 32 then 0 else 1) and (forall i in [0, len(s)) . s[i] != 32 ==> (exists j in [0, len(r)) . j >= i and r[j] == (if s[i] >= 65 and s[i] <= 90 then s[i] + 32 else s[i]))))\n  ensures (exists i in [0, len(s)) . s[i] != 32 and not (s[i] >= 65 and s[i] <= 90 or s[i] >= 97 and s[i] <= 122)) ==> len(r) == 0\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures (forall i in [0, len(s)) . s[i] == 32 or s.isalpha()) ==> s.lower() == r\n  ensures (exists i in [0, len(s)) . s[i] != 32 and not s.isalpha()) ==> len(r) == 0\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 29
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  requires forall i in [0, len(s)) . s[i] == 32 ==> (forall j in [0, len(s)) . j < i ==> s[j] == 32 or s[j] == 97 or s[j] == 98 or s[j] == 99 or s[j] == 100 or s[j] == 101 or s[j] == 102 or s[j] == 103 or s[j] == 104 or s[j] == 105 or s[j] == 106 or s[j] == 107 or s[j] == 108 or s[j] == 109 or s[j] == 110 or s[j] == 111 or s[j] == 112 or s[j] == 113 or s[j] == 114 or s[j] == 115 or s[j] == 116 or s[j] == 117 or s[j] == 118 or s[j] == 119 or s[j] == 120 or s[j] == 121 or s[j] == 122 or s[j] == 65 or s[j] == 66 or s[j] == 67 or s[j] == 68 or s[j] == 69 or s[j] == 70 or s[j] == 71 or s[j] == 72 or s[j] == 73 or s[j] == 74 or s[j] == 75 or s[j] == 76 or s[j] == 77 or s[j] == 78 or s[j] == 79 or s[j] == 80 or s[j] == 81 or s[j] == 82 or s[j] == 83 or s[j] == 84 or s[j] == 85 or s[j] == 86 or s[j] == 87 or s[j] == 88 or s[j] == 89 or s[j] == 90 or s[j] == 233)\n  requires forall i in [0, len(s)) . s[i] != 32 ==> s[i] >= 97 and s[i] <= 122 or s[i] >= 65 and s[i] <= 90 or s[i] == 233\n  ensures r == clean(s, 0)\nspec fun clean(s: seq, i: int): seq\n  decreases len(s) - i\n= if i >= len(s) then [] else if s[i] == 32 then clean(s, i + 1) else if s[i] >= 65 and s[i] <= 90 then [s[i] + 32] + clean(s, i + 1) else [s[i]] + clean(s, i + 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the requires excludes a supplied example",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 1,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 35,
+     "outside_requires": 2,
+     "unjudged_draws": 0,
+     "mutants_rejected": 173,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 89,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 63,
+     "domain_admitted": 0,
+     "reference_ran": 37,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        72,
+        101,
+        108,
+        108,
+        111,
+        32,
+        87,
+        111,
+        114,
+        108,
+        100
+       ]
+      ],
+      "expected": [
+       104,
+       101,
+       108,
+       108,
+       111,
+       119,
+       111,
+       114,
+       108,
+       100
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": "empty sequence",
+     "lazy_programs_tried": 5,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 37,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 37,
+     "mutants_accepted": 146,
+     "completeness": 0.202,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        221
+       ]
+      ],
+      "reference_said": "\u00dd",
+      "also_accepts": []
+     },
+     "cross_rejected": 0,
+     "cross_accepted": 51,
+     "cross_completeness": 0.0,
+     "cross_witness": {
+      "args": [
+       [
+        221
+       ]
+      ],
+      "reference_said": "\u00dd",
+      "also_accepts": "",
+      "which_is_the_answer_for": [
+       []
+      ]
+     },
+     "domain_probes": 63,
+     "domain_admitted": 63,
+     "reference_ran": 37,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        121,
+        176,
+        102
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

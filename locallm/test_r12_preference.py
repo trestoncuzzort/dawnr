@@ -55,14 +55,22 @@ def pairs(n=8):
     loss lifts it and every token the rejected side shares with it; the
     rejected side has to fall through the edit and the tokens after it, which
     is where Smaug reports plain DPO lowering the chosen side as well.
+
+    Every pair's document is on the training side of the default split (by hash, seed 1337, a tenth held out),
+    where the language-model loss does lift it. Of the eight first written here, pair 1's landed in validation: the
+    language-model pass held it out and the pair pass trained on it, the leak the trainer now refuses to make (the
+    locallm review of 2026-12-16, finding T-2). A number whose document the split holds out is skipped; the task
+    ids still count up from 1000.
     """
-    out = []
-    for i in range(n):
-        out.append({"task_id": 1000 + i,
-                    "prompt": f"Problem: scale the number {i}\nSignature: g{i}(int) -> int\n",
-                    "chosen": "q := x * y;\n  q := q * %d;\n}" % (i + 2),
-                    "rejected": "q := x / y;\n  q := q * %d;\n}" % (i + 2),
-                    "provenance": {"synthetic": True}})
+    out, i = [], 0
+    while len(out) < n:
+        prompt = f"Problem: scale the number {i}\nSignature: g{i}(int) -> int\n"
+        chosen = "q := x * y;\n  q := q * %d;\n}" % (i + 2)
+        if not data.hash_holdout(prompt + chosen, 1337, 0.1):
+            out.append({"task_id": 1000 + len(out), "prompt": prompt, "chosen": chosen,
+                        "rejected": "q := x / y;\n  q := q * %d;\n}" % (i + 2),
+                        "provenance": {"synthetic": True}})
+        i += 1
     return out
 
 
@@ -412,6 +420,30 @@ class TrainerTests(unittest.TestCase):
         _, proc = self.run_script("--pairs", str(other), "--pref-loss", "dpop", expect=1)
         self.assertIn(":1:", proc.stderr)
         self.assertIn("chosen program is not in", proc.stderr)
+
+    def test_a_pair_whose_document_the_split_holds_out_is_left_out_and_recorded(self):
+        # load_pairs asked only that a pair's document be in --data, and one on the validation side was trained on by
+        # the pair pass (the locallm review of 2026-12-16, finding T-2). It is left out and named in run.json now,
+        # and a file holding nothing else is refused
+        held = [d for d in fold_documents() if data.hash_holdout(d, 1337, 0.1) and len(d) < 92][:2]  # in the block
+        self.assertEqual(len(held), 2)
+
+        def from_document(document, task_id):
+            head, _, rest = document.partition("\nSignature:")
+            signature, _, program = rest.partition("\n")
+            return {"task_id": task_id, "prompt": head + "\nSignature:" + signature + "\n", "chosen": program,
+                    "rejected": "r := 0;\n}"}
+        rows = pairs(2) + [from_document(d, 2000 + k) for k, d in enumerate(held)]
+        mixed = Path(self.tmp.name) / "held-out-pairs.jsonl"
+        mixed.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        out, _ = self.run_script("--pairs", str(mixed), "--pref-loss", "dpop", "--lr", "1e-3", steps=5)
+        record = self.run_json(out)["identities"]["pairs"]
+        self.assertEqual(record["pairs"], 2)
+        self.assertEqual(record["left_out_validation"], {"pairs": 2, "task_ids": [2000, 2001]})
+        only = Path(self.tmp.name) / "only-held-out-pairs.jsonl"
+        only.write_text("".join(json.dumps(r) + "\n" for r in rows[2:]), encoding="utf-8")
+        _, proc = self.run_script("--pairs", str(only), "--pref-loss", "dpop", expect=1)
+        self.assertIn("holds out for validation", proc.stderr)
 
     def test_a_dpop_run_resumes_against_the_same_reference(self):
         out, _ = self.run_script("--pairs", str(self.pairs), "--pref-loss", "dpop", "--lr", "1e-3", steps=5)

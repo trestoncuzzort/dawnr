@@ -1,0 +1,106 @@
+{
+ "fn": "generate",
+ "tests": [
+  "assert generate([1, 2, 3], [1, 2, 3], [True, False], [[1, 2], [3, 4]]) == ([1, 2, 3], [True, False], [[1, 2], [3, 4], [1, 2, 3]])",
+  "assert generate([], [], [], []) == ([], [], [[]])",
+  "assert generate([1], [1], [True], [[1]]) == ([1], [True], [[1], [1]])",
+  "assert generate([3, 1, 2], [3, 1, 2], [True, True, False], [[3], [], [1, 2]]) == ([3, 1, 2], [True, True, False], [[3], [], [1, 2], [3, 1, 2]])",
+  "assert generate([2, 2], [2, 2], [False, False], [[1, 2], [3, 4]]) == ([2, 2], [False, False], [[1, 2], [3, 4], [2, 2]])",
+  "assert generate([-1, 5, 0, 4], [-1, 5, 0, 4], [False, True, True, True], []) == ([-1, 5, 0, 4], [False, True, True, True], [[-1, 5, 0, 4]])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2: not well formed (find wants (seq, seq))",
+  "answer 3: not well formed (at wants (a seq of any element type, int))",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse (expected ']', found ':=' [Stmt])",
+  "specification 2: it does not parse (expected '{', found 'for' [Stmt])",
+  "specification 1: `len(r) >= len(permutations); forall i in [0, len(permutations)) . permutations[i] == r[i]; forall i in [len(permutations), len(r)) . (exists j in [0, len(nums)) . r[i] == nums[j..j + 1] + current) or r[i] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+  "specification 3: `len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0); forall p in r . len(p) <= len(nums); forall p in r . forall i in [0, len(p)) . exists j in [0, len(nums)) . p[i] == nums[j]; forall p in permutations . p in r` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (find wants (seq, seq))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (at wants (a seq of any element type, int))"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found ':=' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'for' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) >= len(permutations); forall i in [0, len(permutations)) . permutations[i] == r[i]; forall i in [len(permutations), len(r)) . (exists j in [0, len(nums)) . r[i] == nums[j..j + 1] + current) or r[i] == current` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0); forall p in r . len(p) <= len(nums); forall p in r . forall i in [0, len(p)) . exists j in [0, len(nums)) . p[i] == nums[j]; forall p in permutations . p in r` cannot be judged on your examples (the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared))",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "spec": "datatype Item = Bool(b: bool) | Int(i: int) | Seq(xs: seq)\nt 1\ngate quantifiers\ntask f(nums: seq, current: seq, used: seq<bool>, permutations: seq<seq>) returns (r: seq<seq>)\n  requires len(nums) == len(used)\n  requires forall i in [0, len(nums)) . used[i] == false or used[i] == true\n  ensures len(r) >= len(permutations)\n  ensures forall i in [0, len(permutations)) . permutations[i] == r[i]\n  ensures forall i in [len(permutations), len(r)) . (exists j in [0, len(nums)) . r[i] == nums[j..j + 1] + current) or r[i] == current\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>, the test expects seq<seq<Item>> (bool where an int is declared)"
+   },
+   "spec": "datatype Item = Int(i: int)\nt 1\ngate quantifiers\ntask f(nums: seq, current: seq, used: seq<bool>, permutations: seq<seq>) returns (r: seq<seq>)\n  requires len(nums) == len(used)\n  requires forall i in [0, len(nums)) . used[i] == (current.count(nums[i]) > 0)\n  requires forall p in permutations . len(p) <= len(nums)\n  requires forall p in permutations . forall i in [0, len(p)) . exists j in [0, len(nums)) . p[i] == nums[j]\n  ensures len(r) == len(permutations) + (if len(current) == len(nums) then 1 else 0)\n  ensures forall p in r . len(p) <= len(nums)\n  ensures forall p in r . forall i in [0, len(p)) . exists j in [0, len(nums)) . p[i] == nums[j]\n  ensures forall p in permutations . p in r\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed arguments `current`, `used` and `permutations` are returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

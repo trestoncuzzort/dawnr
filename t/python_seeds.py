@@ -256,12 +256,16 @@ def _input_integers(value):
             yield from _input_integers(part)
 
 
-def additions(task, src, fn, names, existing, tried_integers, n, make_probe):
-    """Return distinct successful supplemental probes and the disposition of every mined integer."""
+def additions(task, src, fn, names, existing, tried_integers, n, make_probe, seeds=None):
+    """Return distinct successful supplemental probes and the disposition of every mined integer. `seeds` reads
+    the integers of a function in another language, in _python_seeds's shape (t/rust_read.py's integer_seeds)."""
     report = {"attempted": 0, "already drawn": 0, "added": 0, "mined literals": 0,
               "probed literals": 0, "skipped literals": {}, "skipped inputs": {}}
     try:
-        values, preferred, reason = _python_seeds(src, fn)
+        if seeds is None:
+            values, preferred, reason = _python_seeds(src, fn)
+        else:
+            values, preferred, reason = seeds(src, fn)
         digits = min(filter(None, (getattr(sys.int_info, "default_max_str_digits", 4300),
                                    getattr(sys, "get_int_max_str_digits", lambda: 0)())))
         maximum = 10 ** digits - 1

@@ -1,0 +1,352 @@
+{
+ "fn": "sieve_of_eratosthenes",
+ "tests": [
+  "assert sieve_of_eratosthenes(2) == [2]",
+  "assert sieve_of_eratosthenes(0) == []",
+  "assert sieve_of_eratosthenes(1) == []",
+  "assert sieve_of_eratosthenes(5) == [2, 3, 5]",
+  "assert sieve_of_eratosthenes(10) == [2, 3, 5, 7]",
+  "assert sieve_of_eratosthenes(3) == [2, 3]"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun sieve_helper)",
+  "answer 2: not well formed (call of unknown fun sieve_from)",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 5: does not parse ('end of input' does not start an expression [Expr])",
+  "specification 1, body 1: no prover proved it",
+  "specification 1, body 2: no prover proved it",
+  "specification 1, body 3: no prover proved it",
+  "specification 2, body 1: does not parse",
+  "specification 2, body 2: no prover proved it",
+  "specification 2, body 3: does not parse",
+  "specification 3, body 1: fails a test",
+  "specification 3, body 2: does not parse",
+  "specification 3, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun sieve_helper)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun sieve_from)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / unproved",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "abstain / abstain",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / unproved",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "abstain / abstain",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / unproved",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "abstain / abstain",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "timeout / refuted",
+    "rocq": "unproved / refuted",
+    "fstar": "timeout / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "malformed / malformed",
+    "spark": "vacuous / refuted",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: seq)\n  requires num >= 0\n  ensures len(r) == count_primes(num)\n  ensures forall i in [0, len(r)) . r[i] >= 2 and r[i] <= num and is_prime(r[i])\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[j] < r[i]\n  ensures forall p in [2, num + 1) . is_prime(p) ==> (exists i in [0, len(r)) . r[i] == p)\nspec fun is_prime(n: int): bool\n  decreases n\n= n >= 2 and (forall d in [2, n) . n % d != 0)\nspec fun count_primes(n: int): int\n  decreases n\n= if n < 2 then 0 else 1 + count_primes(n - 1) - (if is_prime(n) then 0 else 1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 481,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 237,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 57,
+      "outside_requires": 0,
+      "unjudged_draws": 3,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 454,
+      "mutants_accepted": 0,
+      "cross_rejected": 144,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 57,
+     "outside_requires": 0,
+     "unjudged_draws": 3,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 454,
+     "mutants_accepted": 0,
+     "cross_rejected": 144,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: seq)\n  requires num >= 0\n  ensures num < 2 ==> r == []\n  ensures num >= 2 ==> len(r) >= 1\n  ensures num >= 2 ==> r[0] == 2\n  ensures forall k in [0, len(r)) . r[k] >= 2 and r[k] <= num\n  ensures forall k in [0, len(r)) . forall d in [2, r[k]) . r[k] % d != 0\n  ensures forall k in [1, len(r)) . r[k - 1] < r[k]\n  ensures forall p in [2, num + 1) . (forall d in [2, p) . p % d != 0) ==> (exists k in [0, len(r)) . r[k] == p)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 481,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 237,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 59,
+      "outside_requires": 0,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 470,
+      "mutants_accepted": 0,
+      "cross_rejected": 150,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 470,
+     "mutants_accepted": 0,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(num: int) returns (r: seq)\n  requires num >= 0\n  ensures num < 2 ==> len(r) == 0\n  ensures num >= 2 ==> len(r) > 0\n  ensures forall i in [0, len(r)) . 2 <= r[i] and r[i] <= num\n  ensures forall i in [0, len(r)) . forall j in [2, r[i]) . r[i] % j != 0\n  ensures forall i in [1, len(r)) . r[i - 1] < r[i]\n  ensures forall p in [2, num + 1) . (forall j in [2, p) . p % j != 0) ==> (exists i in [0, len(r)) . r[i] == p)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 481,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 237,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 59,
+      "outside_requires": 0,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 470,
+      "mutants_accepted": 0,
+      "cross_rejected": 150,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 59,
+     "outside_requires": 0,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 470,
+     "mutants_accepted": 0,
+     "cross_rejected": 150,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 9,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

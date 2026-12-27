@@ -104,12 +104,21 @@ _WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six"
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
+LARGEST = 4096                 # bits of a numerator or a denominator: far past any sum a person asks about
+
+
 class Unusable(Exception):
     """A working that cannot be used; the message says why."""
 
 
+def _bits(x: Fraction) -> int:
+    return max(x.numerator.bit_length(), x.denominator.bit_length())
+
+
 def _round(x: Fraction, places: Fraction = Fraction(0)) -> Fraction:
     """Half away from zero, at `places` decimal places: what a person rounding money expects, not banker's rounding."""
+    if places.denominator != 1 or abs(places) > 64:
+        raise Unusable("`round` to a number of places that is not a small whole number")
     scale = Fraction(10) ** int(places)
     scaled = x * scale
     whole = math.floor(abs(scaled) + Fraction(1, 2))
@@ -120,6 +129,8 @@ def _number(node: ast.Constant, source: str) -> Fraction:
     text = ast.get_source_segment(source, node) or repr(node.value)
     if isinstance(node.value, bool) or not isinstance(node.value, (int, float)):
         raise Unusable(f"`{text}` is not a number")
+    if not re.fullmatch(r"[0-9][0-9_]{0,399}(?:\.[0-9_]{0,400})?(?:[eE][+-]?[0-9]{1,3})?|\.[0-9_]{1,400}", text):
+        raise Unusable(f"`{text[:40]}` is not a decimal number")
     return Fraction(text)                                       # from the digits as written: 0.1 is one tenth
 
 
@@ -130,6 +141,8 @@ def evaluate(program: str) -> tuple[Fraction, list[Fraction]]:
         tree = ast.parse(program)
     except SyntaxError as error:
         raise Unusable(f"it is not arithmetic this reads (line {error.lineno})") from None
+    except (ValueError, RecursionError, MemoryError):           # a NUL, a numeral of thousands of digits, deep nesting
+        raise Unusable("it is not arithmetic this reads") from None
     names: dict[str, Fraction] = {}
     written: list[Fraction] = []
 
@@ -151,22 +164,31 @@ def evaluate(program: str) -> tuple[Fraction, list[Fraction]]:
                     raise Unusable("a power that is not a small whole number")
                 if a == 0 and b < 0:
                     raise Unusable("a division by zero")
+                if _bits(a) * abs(b) > LARGEST:
+                    raise Unusable("a number too large to show")
                 return a ** int(b)
             if type(node.op) not in _OPS:
                 raise Unusable("an operator this does not compute")
             if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and b == 0:
                 raise Unusable("a division by zero")
-            return _OPS[type(node.op)](a, b)
+            x = _OPS[type(node.op)](a, b)
+            if _bits(x) > LARGEST:
+                raise Unusable("a number too large to show")
+            return x
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _CALLS and not node.keywords:
             args = [value(x) for x in node.args]
-            if not args or (node.func.id in ("abs", "floor", "ceil") and len(args) != 1) or (node.func.id == "round" and len(args) > 2):
+            if not args or (node.func.id in ("abs", "floor", "ceil") and len(args) != 1) or (
+                    node.func.id == "round" and len(args) > 2) or (node.func.id in ("min", "max") and len(args) < 2):
                 raise Unusable(f"`{node.func.id}` with the wrong number of values")
             return Fraction(_CALLS[node.func.id](*args))
         raise Unusable("something other than arithmetic")
     for line in tree.body:
         if not (isinstance(line, ast.Assign) and len(line.targets) == 1 and isinstance(line.targets[0], ast.Name)):
             raise Unusable("a line that is not `name = arithmetic`")
-        names[line.targets[0].id] = value(line.value)
+        try:
+            names[line.targets[0].id] = value(line.value)
+        except RecursionError:
+            raise Unusable("it is not arithmetic this reads") from None
     if "answer" not in names:
         raise Unusable("it never assigns `answer`")
     return names["answer"], written
@@ -206,34 +228,78 @@ def show(x: Fraction) -> str:
         digits = 0
         while (x * 10 ** digits).denominator != 1:
             digits += 1
-        return f"{float(x):.{digits}f}" if digits <= 12 else f"{x.numerator}/{x.denominator}"
-    return f"{x.numerator}/{x.denominator} (about {float(x):.4f})"
+        if digits > 12:
+            return f"{x.numerator}/{x.denominator}"
+        whole = str(abs(int(x * 10 ** digits))).rjust(digits + 1, "0")     # the digits themselves: a float holds about 16
+        return ("-" if x < 0 else "") + whole[:-digits] + "." + whole[-digits:]
+    return f"{x.numerator}/{x.denominator} (about {_about(x)})"
+
+
+def _about(x: Fraction) -> str:
+    """Four decimals of a rational, rounded from the rational itself and not from a float of it."""
+    near = str(abs(int(_round(x, Fraction(4)) * 10 ** 4))).rjust(5, "0")
+    return ("-" if x < 0 else "") + near[:-4] + "." + near[-4:]
 
 
 # The prose answer's prompt, word for word what was measured as the `prose` arm of K1 to K5.
 REASON_SYSTEM = ("Work the problem out step by step. Then give the final number on a line of its own, after ####, "
                  "with no units.")
-_STATED = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+_CURRENCY = "$\u20ac\u00a3\u00a5\u20b9"
+# A number as prose writes it, with everything that touches it: a sign before or after the currency mark, thousands
+# grouped in threes, and what follows it when that makes it part of something else (`3/4`, `10:30`, `2026-12-19`).
+_STATED = re.compile(
+    rf"(?P<open>\()?(?P<sign>(?<![\w.)])(?<!\d\s)[-+])?\s?[{_CURRENCY}]?\s?(?P<late>(?<=[{_CURRENCY}])-)?"
+    r"(?<![\w.,/:])(?P<number>\d[\d,]*(?:\.\d+)?|\.\d+)(?P<rest>[\w/:-]*)")
+_SCALE = {"thousand": 10 ** 3, "million": 10 ** 6, "billion": 10 ** 9, "trillion": 10 ** 12}
+
+
+def _read(m: re.Match, text: str) -> Fraction | None:
+    """The number a match states, or None when what touches it makes it something this does not read: a date, a
+    time, a range, a comma that does not group thousands, an amount in brackets (which is how accounts write a loss)."""
+    digits, rest = m.group("number"), m.group("rest")
+    if "," in digits and not re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", digits):
+        return None
+    x = Fraction(digits.replace(",", ""))
+    if rest:
+        over = re.fullmatch(r"/(\d+)", rest)
+        if over and int(over.group(1)) and x.denominator == 1:
+            x /= int(over.group(1))
+        elif rest[0] in "/:-" and rest[1:2].isdigit() or rest[0].isalnum() and rest[0].isdigit():
+            return None
+    after = text[m.end():]
+    mixed = re.match(r"\s(\d+)/(\d+)(?![\w/])", after)
+    if mixed and not rest and x.denominator == 1 and 0 < int(mixed.group(1)) < int(mixed.group(2)):
+        x += Fraction(int(mixed.group(1)), int(mixed.group(2)))        # 3 1/2
+    elif re.match(r"\s\d{3}(?![\d.,])", after) and not rest and len(digits) <= 3:
+        return None                                             # `1 250`: one number or two
+    scale = re.match(r"\s?(thousand|million|billion|trillion)\b", (rest if rest[:1].isalpha() else "") + after, re.I)
+    if scale:
+        x *= _SCALE[scale.group(1).lower()]
+    if m.group("open") and after.startswith(")") and not m.group("sign"):
+        return None
+    return -x if "-" in (m.group("sign"), m.group("late")) else x
+
+
+def reason(host: str, question: str, post=rag_rgb._post) -> tuple[str, bool]:
+    """(the model answering as it does, step by step in words and ending `#### <number>`; whether the server ended
+    the reply at its length limit, so that what it ends on is not where the reasoning ends)."""
+    body = {"messages": [{"role": "system", "content": REASON_SYSTEM}, {"role": "user", "content": question}],
+            "temperature": 0, "max_tokens": 600}
+    choice = post(f"http://{host}/v1/chat/completions", body)["choices"][0]
+    return choice["message"]["content"] or "", choice.get("finish_reason") == "length"
 
 
 def ask_reasoned(host: str, question: str, post=rag_rgb._post) -> str:
-    """The model answering as it does: step by step in words, ending `#### <number>`."""
-    body = {"messages": [{"role": "system", "content": REASON_SYSTEM}, {"role": "user", "content": question}],
-            "temperature": 0, "max_tokens": 600}
-    return post(f"http://{host}/v1/chat/completions", body)["choices"][0]["message"]["content"] or ""
+    return reason(host, question, post)[0]
 
 
 def reasoned_number(reply: str) -> Fraction | None:
-    """The number after the last ####, or the last number of a reply that has none."""
-    tail = reply.rsplit("####", 1)[1] if "####" in reply else reply
-    found = _STATED.findall(tail)
-    if not found:
-        return None
-    text = (found[0] if "####" in reply else found[-1]).replace(",", "")
-    try:
-        return Fraction(text)
-    except (ValueError, ZeroDivisionError):
-        return None
+    """The number after the last ####, or the last number of a reply that has none; None when that number is
+    written in a way this does not read, because a piece of it would be a different number."""
+    marked = "####" in reply
+    tail = (reply.rsplit("####", 1)[1] if marked else reply).replace("\u2212", "-")
+    found = list(_STATED.finditer(tail))
+    return _read(found[0] if marked else found[-1], tail) if found else None
 
 
 def ask(host: str, question: str, temperature: float, seed: int, post=rag_rgb._post) -> str:
@@ -243,7 +309,7 @@ def ask(host: str, question: str, temperature: float, seed: int, post=rag_rgb._p
     reply = post(f"http://{host}/v1/chat/completions", body)["choices"][0]["message"]["content"] or ""
     try:
         result = json.loads(reply)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return ""
     program = result.get("program") if isinstance(result, dict) else None
     return program if isinstance(program, str) else ""
@@ -273,11 +339,12 @@ def judge(question: str, programs: list[str], grounded: bool = True) -> dict:
     return dict(out, answer=values[0])
 
 
-def settle(question: str, reasoned: str, programs: list[str], needed: int = 1) -> dict:
+def settle(question: str, reasoned: str, programs: list[str], needed: int = 1, cut: bool = False) -> dict:
     """The gate `dawnr calc` runs: the number the prose reasoning ends on is the answer only when at least `needed`
     of the workings, computed exactly, give that number. {"answer": Fraction | None, "why", "stated", "reasoned",
-    "ways": [{"program", "value" | "why", "note"?}], "agree": n}."""
-    stated, ways = reasoned_number(reasoned), []
+    "ways": [{"program", "value" | "why", "note"?}], "agree": n}. `cut`: the reasoning stopped at the length limit,
+    so the last number in it is a step and not the result."""
+    stated, ways = None if cut else reasoned_number(reasoned), []
     for program in programs:
         try:
             value, written = evaluate(program)
@@ -289,6 +356,8 @@ def settle(question: str, reasoned: str, programs: list[str], needed: int = 1) -
                      **({"note": "it uses " + ", ".join(show(x) for x in extra) + ", which the question does not state"} if extra else {})})
     values = [w["value"] for w in ways if "value" in w]
     out = {"answer": None, "stated": stated, "reasoned": reasoned, "ways": ways, "agree": sum(1 for v in values if v == stated)}
+    if cut:
+        return dict(out, why="the reasoning was cut off at the length limit before it ended")
     if stated is None:
         return dict(out, why="the reasoning does not end on a number")
     if not values:
@@ -301,9 +370,9 @@ def settle(question: str, reasoned: str, programs: list[str], needed: int = 1) -
 
 
 def calc(host: str, question: str, ways: int = 3, needed: int = 1, post=rag_rgb._post) -> dict:
-    reasoned = ask_reasoned(host, question, post)
-    programs = [ask(host, question, 0.0 if k == 0 else TEMPERATURE, k, post) for k in range(ways)]
-    return dict(settle(question, reasoned, programs, needed), question=question)
+    reasoned, cut = reason(host, question, post)
+    programs = [] if cut else [ask(host, question, 0.0 if k == 0 else TEMPERATURE, k, post) for k in range(ways)]
+    return dict(settle(question, reasoned, programs, needed, cut), question=question)
 
 
 def render(r: dict) -> str:

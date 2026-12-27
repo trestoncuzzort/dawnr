@@ -1,0 +1,254 @@
+{
+ "fn": "find_full_matches",
+ "tests": [
+  "assert find_full_matches([1, 2, 3], 2) == [1]",
+  "assert find_full_matches([], 0) == []",
+  "assert find_full_matches([1], 1) == [0]",
+  "assert find_full_matches([3, 1, 2], 5) == []",
+  "assert find_full_matches([], 7) == []",
+  "assert find_full_matches([1], 12) == []"
+ ],
+ "refused": [
+  "answer 3: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 5: does not parse (unexpected character '\\\\' [Id])",
+  "answer 1: `forall i in [0, len(r)) . 0 <= i and i < len(z_array) and z_array[i] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists j in [0, len(r)) . r[j] == i); len(r) == z_array.count([pattern_size])` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+  "answer 2: `forall i in [0, len(r)) . 0 <= r[i] and r[i] + pattern_size <= len(z_array); forall i in [0, len(r)) . z_array[r[i]] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i); len(r) == (seq(0, 0) + z_array).count([pattern_size])` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+  "specification 1: `len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 2: `len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i); forall i in [0, len(r) - 1) . r[i] < r[i + 1]` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 3: `len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'int' has no len())"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '\\\\' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . 0 <= i and i < len(z_array) and z_array[i] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists j in [0, len(r)) . r[j] == i); len(r) == z_array.count([pattern_size])` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+   "at": "find_full_matches([0, 1, 3], 3) == [2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ],
+      2
+     ],
+     "expected": [
+      1
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     3
+    ],
+    "reference_said": [
+     2
+    ],
+    "agreed_before": 4
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . 0 <= r[i] and r[i] + pattern_size <= len(z_array); forall i in [0, len(r)) . z_array[r[i]] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i); len(r) == (seq(0, 0) + z_array).count([pattern_size])` is false at your function's own answer `find_full_matches([0, 1, 3], 3) == [2]`",
+   "at": "find_full_matches([0, 1, 3], 3) == [2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      0,
+      1,
+      3
+     ],
+     3
+    ],
+    "reference_said": [
+     2
+    ],
+    "agreed_before": 4
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i); forall i in [0, len(r) - 1) . r[i] < r[i + 1]` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == z_array.count(pattern_size); forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size; forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]; forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(z_array: seq, pattern_size: int) returns (r: seq)\n  ensures len(r) == z_array.count(pattern_size)\n  ensures forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size\n  ensures forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]\n  ensures forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(z_array: seq, pattern_size: int) returns (r: seq)\n  ensures len(r) == z_array.count(pattern_size)\n  ensures forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size\n  ensures forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)\n  ensures forall i in [0, len(r) - 1) . r[i] < r[i + 1]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(z_array: seq, pattern_size: int) returns (r: seq)\n  ensures len(r) == z_array.count(pattern_size)\n  ensures forall k in [0, len(r)) . r[k] >= 0 and r[k] < len(z_array) and z_array[r[k]] == pattern_size\n  ensures forall k in [0, len(r)) . forall j in [0, k) . r[j] < r[k]\n  ensures forall i in [0, len(z_array)) . z_array[i] == pattern_size ==> (exists k in [0, len(r)) . r[k] == i)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ],
+       2
+      ],
+      "expected": [
+       1
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      3
+     ],
+     "reference_said": [
+      2
+     ],
+     "agreed_before": 4
+    }
+   }
+  },
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       0,
+       1,
+       3
+      ],
+      3
+     ],
+     "reference_said": [
+      2
+     ],
+     "agreed_before": 4
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

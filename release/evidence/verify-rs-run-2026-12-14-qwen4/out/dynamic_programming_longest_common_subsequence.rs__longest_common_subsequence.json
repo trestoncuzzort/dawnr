@@ -1,0 +1,279 @@
+{
+ "fn": "longest_common_subsequence",
+ "tests": [
+  "assert longest_common_subsequence('ab', 'ab') == 'ab'",
+  "assert longest_common_subsequence('', '') == ''",
+  "assert longest_common_subsequence('na\u00efve', 'na\u00efve') == 'na\u00efve'",
+  "assert longest_common_subsequence('a', 'a') == 'a'",
+  "assert longest_common_subsequence('hello', 'hello') == 'hello'",
+  "assert longest_common_subsequence('Hello World', 'Hello World') == 'Hello World'"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'id', found 't' [Task])",
+  "answer 2: does not parse (expected 'id', found 't' [Task])",
+  "answer 3: does not parse (expected 'id', found 't' [Task])",
+  "answer 4: does not parse (expected 'id', found 't' [Task])",
+  "answer 5: does not parse (expected 'id', found 't' [SpecFun])",
+  "specification 2: it does not parse (expected 'id', found 'var' [Expr])",
+  "specification 3: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 1: `is_subseq(r, first_seq); is_subseq(r, second_seq); forall k in [0, len(r) + 1) . lcs_len(first_seq[0..k], second_seq) <= len(r)`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 'var' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`is_subseq(r, first_seq); is_subseq(r, second_seq); forall k in [0, len(r) + 1) . lcs_len(first_seq[0..k], second_seq) <= len(r)`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "empty sequence",
+    "lazy_programs_tried": 5,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 82,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 178,
+    "mutants_accepted": 36,
+    "completeness": 0.832,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       109,
+       105,
+       111,
+       102,
+       100,
+       106,
+       99
+      ],
+      [
+       105,
+       108,
+       111,
+       111,
+       99,
+       110
+      ]
+     ],
+     "reference_said": "ioc",
+     "also_accepts": [
+      105,
+      111
+     ]
+    },
+    "cross_rejected": 84,
+    "cross_accepted": 59,
+    "cross_completeness": 0.587,
+    "cross_witness": {
+     "args": [
+      [
+       95,
+       96,
+       98,
+       100
+      ],
+      [
+       95,
+       99,
+       100
+      ]
+     ],
+     "reference_said": "_d",
+     "also_accepts": "",
+     "which_is_the_answer_for": [
+      [
+       110,
+       111,
+       102,
+       108
+      ],
+      [
+       113
+      ]
+     ]
+    },
+    "domain_probes": 18,
+    "domain_admitted": 18,
+    "reference_ran": 82,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [
+       -5,
+       1
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.8108108108108109,
+    "tests": 6,
+    "mutants": 37
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(first_seq: seq, second_seq: seq) returns (r: seq)\n  ensures is_subseq(r, first_seq)\n  ensures is_subseq(r, second_seq)\n  ensures forall k in [0, len(r) + 1) . lcs_len(first_seq[0..k], second_seq) <= len(r)\nspec fun is_subseq(sub: seq, full: seq): bool\n  decreases len(full)\n= if len(sub) == 0 then true else if len(full) == 0 then false else if sub[0] == full[0] then is_subseq(sub[1..len(sub)], full[1..len(full)]) else is_subseq(sub, full[1..len(full)])\nspec fun lcs_len(a: seq, b: seq): int\n  decreases len(a) + len(b)\n= if len(a) == 0 or len(b) == 0 then 0 else if a[len(a) - 1] == b[len(b) - 1] then lcs_len(a[0..len(a) - 1], b[0..len(b) - 1]) + 1 else if lcs_len(a[0..len(a) - 1], b) >= lcs_len(a, b[0..len(b) - 1]) then lcs_len(a[0..len(a) - 1], b) else lcs_len(a, b[0..len(b) - 1])\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "empty sequence",
+     "lazy_programs_tried": 5,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 82,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 178,
+     "mutants_accepted": 36,
+     "completeness": 0.832,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        109,
+        105,
+        111,
+        102,
+        100,
+        106,
+        99
+       ],
+       [
+        105,
+        108,
+        111,
+        111,
+        99,
+        110
+       ]
+      ],
+      "reference_said": "ioc",
+      "also_accepts": [
+       105,
+       111
+      ]
+     },
+     "cross_rejected": 84,
+     "cross_accepted": 59,
+     "cross_completeness": 0.587,
+     "cross_witness": {
+      "args": [
+       [
+        95,
+        96,
+        98,
+        100
+       ],
+       [
+        95,
+        99,
+        100
+       ]
+      ],
+      "reference_said": "_d",
+      "also_accepts": "",
+      "which_is_the_answer_for": [
+       [
+        110,
+        111,
+        102,
+        108
+       ],
+       [
+        113
+       ]
+      ]
+     },
+     "domain_probes": 18,
+     "domain_admitted": 18,
+     "reference_ran": 82,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

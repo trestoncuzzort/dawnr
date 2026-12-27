@@ -1,0 +1,115 @@
+{
+ "fn": "md5_hex",
+ "tests": [
+  "assert md5_hex([1, 2, 3]) == '5289df737df57326fcdd22597afb1fac'",
+  "assert md5_hex([]) == 'd41d8cd98f00b204e9800998ecf8427e'",
+  "assert md5_hex([1]) == '55a54008ad1ba589aa210d2629c1df41'",
+  "assert md5_hex([3, 1, 2]) == 'a867f6e8ebd4e3a90c6084c9738b506b'",
+  "assert md5_hex([2, 2]) == 'bb0132754d128b1bbeb6897169b31159'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('/' does not start a statement [Stmt])",
+  "answer 2: does not parse (expected ']', found 'xd4' [Expr])",
+  "answer 3: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 4: does not parse (expected '{', found 'when' [Stmt])",
+  "answer 5: does not parse ('/' does not start a statement [Stmt])",
+  "specification 3: it does not parse (expected ']', found 'x6d' [Expr])",
+  "specification 1: `r == [52, 89, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] ==> input == [1, 2, 3]; r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] ==> input == []; r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] ==> input == [1]; r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] ==> input == [3, 1, 2]; r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57] ==> input == [2, 2]` says too little: it accepts 100% of the wrong results tried on your examples",
+  "specification 2: `r == [52, 89, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] ==> input == [1, 2, 3]; r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] ==> input == []; r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] ==> input == [1]; r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] ==> input == [3, 1, 2]; r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57] ==> input == [2, 2]` says too little: it accepts 100% of the wrong results tried on your examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'xd4' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'when' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found 'x6d' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == [52, 89, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] ==> input == [1, 2, 3]; r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] ==> input == []; r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] ==> input == [1]; r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] ==> input == [3, 1, 2]; r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57] ==> input == [2, 2]` says too little: it accepts 100% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 5,
+    "mutants": 38
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == [52, 89, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] ==> input == [1, 2, 3]; r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] ==> input == []; r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] ==> input == [1]; r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] ==> input == [3, 1, 2]; r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57] ==> input == [2, 2]` says too little: it accepts 100% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 5,
+    "mutants": 38
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 5,
+    "mutants": 38
+   },
+   "spec": "t 1\ntask f(input: seq) returns (r: seq)\n  ensures r == [52, 89, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] ==> input == [1, 2, 3]\n  ensures r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] ==> input == []\n  ensures r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] ==> input == [1]\n  ensures r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] ==> input == [3, 1, 2]\n  ensures r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57] ==> input == [2, 2]\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.0,
+    "tests": 5,
+    "mutants": 38
+   },
+   "spec": "t 1\ntask f(input: seq) returns (r: seq)\n  ensures r == [52, 89, 100, 102, 55, 51, 55, 100, 102, 53, 55, 51, 50, 54, 102, 99, 100, 100, 50, 50, 53, 57, 55, 97, 102, 98, 49, 102, 97, 99] ==> input == [1, 2, 3]\n  ensures r == [100, 52, 49, 100, 56, 99, 100, 57, 56, 102, 48, 48, 98, 50, 48, 52, 101, 57, 56, 48, 48, 57, 57, 56, 101, 99, 102, 56, 52, 50, 55, 101] ==> input == []\n  ensures r == [53, 53, 97, 53, 52, 48, 48, 56, 97, 100, 49, 98, 97, 53, 56, 57, 97, 97, 50, 49, 48, 100, 50, 54, 50, 57, 99, 49, 100, 102, 52, 49] ==> input == [1]\n  ensures r == [97, 56, 54, 55, 102, 54, 101, 56, 101, 98, 100, 52, 101, 51, 97, 57, 48, 99, 54, 48, 56, 52, 99, 57, 55, 51, 56, 98, 53, 48, 54, 98] ==> input == [3, 1, 2]\n  ensures r == [98, 98, 48, 49, 51, 50, 55, 53, 52, 100, 49, 50, 56, 98, 49, 98, 98, 101, 98, 54, 56, 57, 55, 49, 54, 57, 98, 51, 49, 49, 53, 57] ==> input == [2, 2]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

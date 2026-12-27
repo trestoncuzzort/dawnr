@@ -1,0 +1,185 @@
+{
+ "fn": "ch",
+ "tests": [
+  "assert ch(2, 2, 2) == 2",
+  "assert ch(0, 0, 0) == 0",
+  "assert ch(1, 1, 1) == 1",
+  "assert ch(5, 5, 5) == 5",
+  "assert ch(10, 10, 10) == 10",
+  "assert ch(3, 3, 3) == 3"
+ ],
+ "refused": [
+  "answer 1: not well formed (and over non-bool)",
+  "answer 2: not well formed (and over non-bool)",
+  "answer 3: not well formed (and over non-bool)",
+  "answer 4: not well formed (and over non-bool)",
+  "answer 5: not well formed (and over non-bool)",
+  "specification 1: it does not parse (unexpected character '&' [Id])",
+  "specification 3: it does not parse (unexpected character '&' [Id])",
+  "specification 2: `b == 1 and c == 1 and d == 1 ==> r == 1; b == 2 and c == 2 and d == 2 ==> r == 2; b == 0 and c == 0 and d == 0 ==> r == 0; b == 5 and c == 5 and d == 5 ==> r == 5; b == 10 and c == 10 and d == 10 ==> r == 10; b == 3 and c == 3 and d == 3 ==> r == 3`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (and over non-bool)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`b == 1 and c == 1 and d == 1 ==> r == 1; b == 2 and c == 2 and d == 2 ==> r == 2; b == 0 and c == 0 and d == 0 ==> r == 0; b == 5 and c == 5 and d == 5 ==> r == 5; b == 10 and c == 10 and d == 10 ==> r == 10; b == 3 and c == 3 and d == 3 ==> r == 3`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 17,
+    "mutants_accepted": 1004,
+    "completeness": 0.017,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      2,
+      0,
+      1
+     ],
+     "reference_said": 1,
+     "also_accepts": -3
+    },
+    "cross_rejected": 4,
+    "cross_accepted": 253,
+    "cross_completeness": 0.016,
+    "cross_witness": {
+     "args": [
+      3,
+      6,
+      1
+     ],
+     "reference_said": 2,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      2,
+      0,
+      1
+     ]
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 60
+   },
+   "spec": "t 0\ntask f(b: int, c: int, d: int) returns (r: int)\n  ensures b == 1 and c == 1 and d == 1 ==> r == 1\n  ensures b == 2 and c == 2 and d == 2 ==> r == 2\n  ensures b == 0 and c == 0 and d == 0 ==> r == 0\n  ensures b == 5 and c == 5 and d == 5 ==> r == 5\n  ensures b == 10 and c == 10 and d == 10 ==> r == 10\n  ensures b == 3 and c == 3 and d == 3 ==> r == 3\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 17,
+     "mutants_accepted": 1004,
+     "completeness": 0.017,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       2,
+       0,
+       1
+      ],
+      "reference_said": 1,
+      "also_accepts": -3
+     },
+     "cross_rejected": 4,
+     "cross_accepted": 253,
+     "cross_completeness": 0.016,
+     "cross_witness": {
+      "args": [
+       3,
+       6,
+       1
+      ],
+      "reference_said": 2,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       2,
+       0,
+       1
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

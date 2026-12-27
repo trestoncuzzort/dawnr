@@ -1,0 +1,191 @@
+{
+ "fn": "match_with_z_array",
+ "tests": [
+  "assert match_with_z_array([1, 2, 3], [1, 2, 3], 2, True) == []",
+  "assert match_with_z_array([], [], 0, False) == []",
+  "assert match_with_z_array([1], [1], 1, True) == []",
+  "assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]",
+  "assert match_with_z_array([-1, 5, 0, 4], [-1, 5, 0, 4], 10, False) == [0, 0, 0, 0]",
+  "assert match_with_z_array([10, -3, 7, 7, 0], [10, -3, 7, 7, 0], 3, True) == []"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert match_with_z_array([], [], 0, False) == []`: it returns [0])",
+  "answer 2: fails a test (`assert match_with_z_array([], [], 0, False) == []`: it returns [0])",
+  "answer 3: fails a test (`assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`: it returns [])",
+  "answer 4: fails a test (`assert match_with_z_array([], [], 0, False) == []`: budget)",
+  "answer 5: fails a test (`assert match_with_z_array([], [], 0, False) == []`: it returns [0])",
+  "specification 2: it does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 3: `forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(input_string); forall i in [0, len(r)) . forall j in [0, len(pattern)) . i + j < len(input_string) ==> input_string[i + j] == pattern[j]; not only_full_matches ==> (forall i in [0, len(input_string)) . (exists j in [0, len(r)) . i == r[j]) ==> (forall k in [0, len(pattern)) . i + k < len(input_string) ==> input_string[i + k] == pattern[k])); only_full_matches ==> (forall i in [0, len(r)) . i + len(pattern) <= len(input_string))` says too little: it accepts 75% of the wrong results tried on your examples",
+  "specification 1: `only_full_matches ==> (forall i in [0, len(r)) . r[i] >= start_index and r[i] + len(pattern) <= len(input_string) and input_string[r[i]..r[i] + len(pattern)] == pattern); not only_full_matches ==> (forall i in [0, len(r)) . r[i] >= start_index and r[i] < len(input_string) and (exists j in [0, len(pattern)) . input_string[r[i]] == pattern[j])); forall i in [0, len(input_string)) . (exists j in [0, len(r)) . r[j] == i) ==> only_full_matches ==> i + len(pattern) <= len(input_string) and input_string[i..i + len(pattern)] == pattern; forall i in [0, len(input_string)) . (exists j in [0, len(r)) . r[j] == i) ==> not only_full_matches ==> (exists k in [0, len(pattern)) . input_string[i] == pattern[k])` is false at your function's own answer `match_with_z_array([0, 1, 2, 4, 5], [-1, -1, -1, 1], 0, False) == [0, 0, 0, 0, 0]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([], [], 0, False) == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([], [], 0, False) == []`: it returns [0])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([3, 1, 2], [3, 1, 2], 5, False) == [0, 0, 0]`: it returns [])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([], [], 0, False) == []`: budget)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert match_with_z_array([], [], 0, False) == []`: it returns [0])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(input_string); forall i in [0, len(r)) . forall j in [0, len(pattern)) . i + j < len(input_string) ==> input_string[i + j] == pattern[j]; not only_full_matches ==> (forall i in [0, len(input_string)) . (exists j in [0, len(r)) . i == r[j]) ==> (forall k in [0, len(pattern)) . i + k < len(input_string) ==> input_string[i + k] == pattern[k])); only_full_matches ==> (forall i in [0, len(r)) . i + len(pattern) <= len(input_string))` says too little: it accepts 75% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.25,
+    "tests": 4,
+    "mutants": 4
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`only_full_matches ==> (forall i in [0, len(r)) . r[i] >= start_index and r[i] + len(pattern) <= len(input_string) and input_string[r[i]..r[i] + len(pattern)] == pattern); not only_full_matches ==> (forall i in [0, len(r)) . r[i] >= start_index and r[i] < len(input_string) and (exists j in [0, len(pattern)) . input_string[r[i]] == pattern[j])); forall i in [0, len(input_string)) . (exists j in [0, len(r)) . r[j] == i) ==> only_full_matches ==> i + len(pattern) <= len(input_string) and input_string[i..i + len(pattern)] == pattern; forall i in [0, len(input_string)) . (exists j in [0, len(r)) . r[j] == i) ==> not only_full_matches ==> (exists k in [0, len(pattern)) . input_string[i] == pattern[k])` is false at your function's own answer `match_with_z_array([0, 1, 2, 4, 5], [-1, -1, -1, 1], 0, False) == [0, 0, 0, 0, 0]`",
+   "at": "match_with_z_array([0, 1, 2, 4, 5], [-1, -1, -1, 1], 0, False) == [0, 0, 0, 0, 0]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 0,
+    "points_excluded": 2,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      0,
+      1,
+      2,
+      4,
+      5
+     ],
+     [
+      -1,
+      -1,
+      -1,
+      1
+     ],
+     0,
+     false
+    ],
+    "reference_said": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "agreed_before": 0
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 4
+   },
+   "spec": "t 1\ntask f(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool) returns (r: seq)\n  requires 0 <= start_index and start_index <= len(input_string)\n  ensures only_full_matches ==> (forall i in [0, len(r)) . r[i] >= start_index and r[i] + len(pattern) <= len(input_string) and input_string[r[i]..r[i] + len(pattern)] == pattern)\n  ensures not only_full_matches ==> (forall i in [0, len(r)) . r[i] >= start_index and r[i] < len(input_string) and (exists j in [0, len(pattern)) . input_string[r[i]] == pattern[j]))\n  ensures forall i in [0, len(input_string)) . (exists j in [0, len(r)) . r[j] == i) ==> only_full_matches ==> i + len(pattern) <= len(input_string) and input_string[i..i + len(pattern)] == pattern\n  ensures forall i in [0, len(input_string)) . (exists j in [0, len(r)) . r[j] == i) ==> not only_full_matches ==> (exists k in [0, len(pattern)) . input_string[i] == pattern[k])\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 0,
+     "points_excluded": 2,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       0,
+       1,
+       2,
+       4,
+       5
+      ],
+      [
+       -1,
+       -1,
+       -1,
+       1
+      ],
+      0,
+      false
+     ],
+     "reference_said": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.25,
+    "tests": 4,
+    "mutants": 4
+   },
+   "spec": "t 1\ntask f(input_string: seq, pattern: seq, start_index: int, only_full_matches: bool) returns (r: seq)\n  requires 0 <= start_index and start_index <= len(input_string)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] < len(input_string)\n  ensures forall i in [0, len(r)) . forall j in [0, len(pattern)) . i + j < len(input_string) ==> input_string[i + j] == pattern[j]\n  ensures not only_full_matches ==> (forall i in [0, len(input_string)) . (exists j in [0, len(r)) . i == r[j]) ==> (forall k in [0, len(pattern)) . i + k < len(input_string) ==> input_string[i + k] == pattern[k]))\n  ensures only_full_matches ==> (forall i in [0, len(r)) . i + len(pattern) <= len(input_string))\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

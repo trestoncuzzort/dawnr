@@ -60,6 +60,50 @@ def test_text_in_a_legacy_encoding_a_web_page_and_a_word_document_are_read_as_wh
     assert "interest of 1.5% a month" in pages[0][1] and how == "docx"
 
 
+def test_a_raised_mark_after_a_number_is_not_one_of_its_digits(tmp_path):
+    """`$250` with the footnote mark 1 was read as 2501, and ten to the sixth as 106."""
+    page = tmp_path / "page.html"
+    page.write_text("<p>The fee is $250<sup>1</sup>. About 10<sup>1</sup><sup>2</sup> grains on the 1<sup>st</sup> day, in H<sub>2</sub>O, x<sup>2</sup>.</p>")
+    assert doc_read.read(page)[0][0][1] == "The fee is $250 1. About 10 12 grains on the 1st day, in H2O, x2."
+
+    def run(text, raised=False):
+        return (f'<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>{text}</w:t></w:r>' if raised else f"<w:r><w:t>{text}</w:t></w:r>")
+    body = run("The fee is $250") + run("1", True) + run(". About 10") + run("1", True) + run("2", True) + run(" on the 1") + run("st", True) + run(" day, 25") + run("00 in all.")
+    raw = docx(["PLACE"])
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as old, zipfile.ZipFile(buf, "w") as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name).replace(b"<w:r><w:t>PLACE</w:t></w:r>", body.encode()))
+    (tmp_path / "fee.docx").write_bytes(buf.getvalue())
+    assert doc_read.read(tmp_path / "fee.docx")[0][0][1] == "The fee is $250 1. About 10 12 on the 1st day, 2500 in all."
+
+
+def test_a_raised_mark_in_a_sheet_and_on_a_slide_is_kept_apart_too():
+    import xml.etree.ElementTree as ET
+    sheet = ET.fromstring(f'<si xmlns="{doc_read._S[1:-1]}"><r><t>250</t></r><r><rPr><vertAlign val="superscript"/></rPr><t>1</t></r><r><t> due</t></r></si>')
+    marked = [(r, r.find(f"{doc_read._S}rPr/{doc_read._S}vertAlign") is not None) for r in sheet]
+    assert doc_read._runs(marked, doc_read._S + "t") == "250 1 due"
+    slide = ET.fromstring(f'<a:p xmlns:a="{doc_read._A[1:-1]}"><a:r><a:t>250</a:t></a:r><a:r><a:rPr baseline="30000"/><a:t>1</a:t></a:r><a:r><a:rPr/><a:t> due, 5</a:t></a:r>'
+                          '<a:r><a:t>0</a:t></a:r></a:p>')
+    assert doc_read._drawing_text(slide) == ["250 1 due, 50"]
+
+
+def test_a_text_box_and_a_moved_sentence_are_read_once(tmp_path):
+    box = "<w:txbxContent><w:p><w:r><w:t>Total: 99</w:t></w:r></w:p></w:txbxContent>"
+    body = ('<w:p><w:r><w:t>Before.</w:t></w:r><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+            f"<mc:Choice>{box}</mc:Choice><mc:Fallback>{box}</mc:Fallback></mc:AlternateContent></w:r></w:p>"
+            "<w:p><w:moveFrom><w:r><w:t>Pay by May.</w:t></w:r></w:moveFrom></w:p><w:p><w:moveTo><w:r><w:t>Pay by May.</w:t></w:r></w:moveTo></w:p>")
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(docx(["PLACE"]))) as old, zipfile.ZipFile(buf, "w") as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name).replace(b"<w:p><w:r><w:t>PLACE</w:t></w:r></w:p>", body.encode()))
+    (tmp_path / "box.docx").write_bytes(buf.getvalue())
+    text = doc_read.read(tmp_path / "box.docx")[0][0][1]
+    assert [line for line in text.split("\n") if line] == ["Before.", "Total: 99", "Pay by May."]
+
+
 @needs_pdftotext
 def test_a_pdf_is_read_page_by_page_and_a_quote_is_shown_with_its_page(tmp_path):
     f = tmp_path / "invoice.pdf"
@@ -211,6 +255,27 @@ def test_slides_are_read_in_the_presentations_order_with_the_speakers_notes(tmp_
 
 ODF = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
        'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"')
+
+
+def test_a_cell_past_the_last_column_or_a_huge_count_is_not_spread_out(tmp_path):
+    # by its letters "ZZZZZZZZ1" is column 217,180,147,158, and the reader built a row that long: a 1,083-byte file
+    # ran out of memory after 11.7 s (the locallm review of 2026-12-16, finding H-14). Excel's sheets are "1,048,576
+    # rows by 16,384 columns", the last column XFD; a cell past it is not read, and the sheet says so
+    book = archive(tmp_path / "wide.xlsx", {
+        "xl/workbook.xml": f'<workbook {S}><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'<Relationships {RELS}><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": f'<worksheet {S}><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="ZZZZ1"><v>2</v></c>'
+                                    '<c r="ZZZZZZZZ1"><v>3</v></c><c r="XFD1"><v>4</v></c></row></sheetData></worksheet>'})
+    pages, _ = doc_read.read(book)
+    assert pages[0][1].split("\n") == ["Sheet: A", "1" + "\t" * 16383 + "4", "[2 cells past column XFD not read]"]
+    # OpenDocument's repeat counts the same way: <text:s text:c="N"/> is N spaces, and a count not a number is one
+    letter = archive(tmp_path / "spaced.odt", {"content.xml": f'<office:document-content {ODF}><office:body><office:text>'
+        '<text:p>a<text:s text:c="1000000000000"/>b<text:s text:c="x"/>c</text:p>'
+        '<table:table><table:table-row table:number-rows-repeated="many"><table:table-cell table:number-columns-repeated="-3">'
+        '<text:p>d</text:p></table:table-cell></table:table-row></table:table>'
+        '</office:text></office:body></office:document-content>'})
+    text = doc_read.read(letter)[0][0][1]
+    assert text.split("\n") == ["a" + " " * doc_read.SPACE_REPEAT + "b c", "d"]
 
 
 def test_opendocument_text_sheets_and_slides_are_read_from_their_content(tmp_path):

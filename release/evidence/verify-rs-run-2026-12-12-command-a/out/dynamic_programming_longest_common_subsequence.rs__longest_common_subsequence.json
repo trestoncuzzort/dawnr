@@ -1,0 +1,81 @@
+{
+ "fn": "longest_common_subsequence",
+ "tests": [
+  "assert longest_common_subsequence('ab', 'ab') == 'ab'",
+  "assert longest_common_subsequence('', '') == ''",
+  "assert longest_common_subsequence('na\u00efve', 'na\u00efve') == 'na\u00efve'",
+  "assert longest_common_subsequence('a', 'a') == 'a'",
+  "assert longest_common_subsequence('hello', 'hello') == 'hello'",
+  "assert longest_common_subsequence('Hello World', 'Hello World') == 'Hello World'"
+ ],
+ "refused": [
+  "answer 1: does not parse (seq<int> is spelled seq [Type])",
+  "answer 2: does not parse (unexpected character '\\\\' [Id])",
+  "answer 3: does not parse (seq<int> is spelled seq [Type])",
+  "answer 4: does not parse (seq<int> is spelled seq [Type])",
+  "answer 5: does not parse (seq<int> is spelled seq [Type])",
+  "specification 1: it does not parse (expected 'id', found 't' [Expr])",
+  "specification 2: it does not parse (expected 'id', found 't' [Expr])",
+  "specification 3: it does not parse (expected 'id', found 't' [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (seq<int> is spelled seq [Type])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '\\\\' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (seq<int> is spelled seq [Type])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (seq<int> is spelled seq [Type])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (seq<int> is spelled seq [Type])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

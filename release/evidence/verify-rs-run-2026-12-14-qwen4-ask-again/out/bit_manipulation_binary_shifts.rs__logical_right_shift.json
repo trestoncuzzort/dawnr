@@ -1,0 +1,497 @@
+{
+ "fn": "logical_right_shift",
+ "tests": [
+  "assert logical_right_shift(2, 2) == '0b0'",
+  "assert logical_right_shift(0, 0) == '0b0'",
+  "assert logical_right_shift(1, 1) == '0b0'",
+  "assert logical_right_shift(5, 5) == '0b0'",
+  "assert logical_right_shift(10, 10) == '0b0'",
+  "assert logical_right_shift(3, 3) == '0b0'"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 3: does not parse (unexpected character '^' [Id])",
+  "answer 4: not well formed (task decreases without a self-call)",
+  "answer 5: does not parse (unexpected character '^' [Id])",
+  "specification 2: `len(r) >= 3; r[0] == 48 and r[1] == 98; forall k in [2, len(r)) . r[k] >= 48 and r[k] <= 49; r[2..len(r)] == tostr(rshift_val(number, shift_amount))` is false at your function's own answer `logical_right_shift(2, 2) == '0b0'`",
+  "specification 3: `r == [48, 98] + int_to_bin(div(number, seq(1, 2) * seq(shift_amount, 1)))` cannot be judged on your examples (TypeError: can't multiply sequence by non-int of type 'tuple')",
+  "specification 1: `r[0..2] == [48, 98]; r[2..len(r)] == tostr(div(number, pow2(shift_amount))); len(r) >= 2; forall k in [2, len(r)) . r[k] >= 48 and r[k] <= 57` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+  "answer 1, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 1, asked again 2 times: `r == [48, 98] + tostr(number / pow2(shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+  "answer 2, asked again: `r == [48, 98] + tostr(logical_right_shift_val(number, shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+  "answer 3, asked again: `r[0..2] == [48, 98]; r[2] == 48 or r[2] == 49; r == [48, 98] + tostr(div_pow2(number, shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+  "answer 4, asked again: `r[0..2] == [48, 98]; r == [48, 98, 48] or len(r) > 2 and r[2] == 49; r == [48, 98, 48] ==> number < seq_pow(2, shift_amount); r != [48, 98, 48] ==> number >= seq_pow(2, shift_amount) and number < seq_pow(2, seq_len_bin(number - shift_amount)); len(r) == seq_len_bin(number - shift_amount) + 2` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+  "answer 5, asked again: not well formed (task decreases without a self-call)",
+  "answer 5, asked again 2 times: `r[0..2] == [48, 98]; r == [48, 98] + tostr(number / pow2(shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) >= 3; r[0] == 48 and r[1] == 98; forall k in [2, len(r)) . r[k] >= 48 and r[k] <= 49; r[2..len(r)] == tostr(rshift_val(number, shift_amount))` is false at your function's own answer `logical_right_shift(2, 2) == '0b0'`",
+   "at": "logical_right_shift(2, 2) == '0b0'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 42
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == [48, 98] + int_to_bin(div(number, seq(1, 2) * seq(shift_amount, 1)))` cannot be judged on your examples (TypeError: can't multiply sequence by non-int of type 'tuple')",
+   "scores": {
+    "unscorable": "TypeError: can't multiply sequence by non-int of type 'tuple'"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`r[0..2] == [48, 98]; r[2..len(r)] == tostr(div(number, pow2(shift_amount))); len(r) >= 2; forall k in [2, len(r)) . r[k] >= 48 and r[k] <= 57` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+   "at": "logical_right_shift(2, 0) == '0b10'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0
+    ],
+    "reference_said": "0b10",
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r == [48, 98] + tostr(number / pow2(shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+   "at": "logical_right_shift(2, 0) == '0b10'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     2,
+     0
+    ],
+    "reference_said": "0b10",
+    "agreed_before": 0
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "specification check",
+   "reason": "`r == [48, 98] + tostr(logical_right_shift_val(number, shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+   "at": "logical_right_shift(2, 0) == '0b10'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     2,
+     0
+    ],
+    "reference_said": "0b10",
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "specification check",
+   "reason": "`r[0..2] == [48, 98]; r[2] == 48 or r[2] == 49; r == [48, 98] + tostr(div_pow2(number, shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+   "at": "logical_right_shift(2, 0) == '0b10'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 2,
+    "args": [
+     2,
+     0
+    ],
+    "reference_said": "0b10",
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "specification check",
+   "reason": "`r[0..2] == [48, 98]; r == [48, 98, 48] or len(r) > 2 and r[2] == 49; r == [48, 98, 48] ==> number < seq_pow(2, shift_amount); r != [48, 98, 48] ==> number >= seq_pow(2, shift_amount) and number < seq_pow(2, seq_len_bin(number - shift_amount)); len(r) == seq_len_bin(number - shift_amount) + 2` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+   "at": "logical_right_shift(2, 0) == '0b10'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     2,
+     0
+    ],
+    "reference_said": "0b10",
+    "agreed_before": 0
+   },
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r[0..2] == [48, 98]; r == [48, 98] + tostr(number / pow2(shift_amount))` is false at your function's own answer `logical_right_shift(2, 0) == '0b10'`",
+   "at": "logical_right_shift(2, 0) == '0b10'",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     2,
+     0
+    ],
+    "reference_said": "0b10",
+    "agreed_before": 0
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 42
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires number >= 0\n  requires shift_amount >= 0\n  ensures r[0..2] == [48, 98]\n  ensures r[2..len(r)] == tostr(div(number, pow2(shift_amount)))\n  ensures len(r) >= 2\n  ensures forall k in [2, len(r)) . r[k] >= 48 and r[k] <= 57\nspec fun pow2(n: int): int\n  decreases n\n= if n == 0 then 1 else 2 * pow2(n - 1)\nspec fun div(a: int, b: int): int\n  decreases a\n= if a < b then 0 else 1 + div(a - b, b)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 42
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires number >= 0\n  requires shift_amount >= 0\n  ensures len(r) >= 3\n  ensures r[0] == 48 and r[1] == 98\n  ensures forall k in [2, len(r)) . r[k] >= 48 and r[k] <= 49\n  ensures r[2..len(r)] == tostr(rshift_val(number, shift_amount))\nspec fun rshift_val(n: int, s: int): int\n  decreases n\n= if n == 0 then 0 else if s == 0 then n else rshift_val(n - (n - n / 2 * 2), s - 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: can't multiply sequence by non-int of type 'tuple'"
+   },
+   "spec": "t 1\ngate loops\ntask f(number: int, shift_amount: int) returns (r: seq)\n  requires number >= 0\n  requires shift_amount >= 0\n  ensures r == [48, 98] + int_to_bin(div(number, seq(1, 2) * seq(shift_amount, 1)))\n  decreases 0\nspec fun div(n: int, d: int): int\n  decreases n\n= if n < d then 0 else 1 + div(n - d, d)\nspec fun int_to_bin(n: int): seq\n  decreases n\n= if n == 0 then [48] else if n == 1 then [49] else if n % 2 == 0 then int_to_bin(n / 2) + [48] else int_to_bin(n / 2) + [49]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "agreed_before": 0
+    }
+   },
+   "again": 2
+  },
+  {
+   "source": "answer 2, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 3, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 2,
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 4, asked again",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "agreed_before": 0
+    }
+   },
+   "again": 1
+  },
+  {
+   "source": "answer 5, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      2,
+      0
+     ],
+     "reference_said": "0b10",
+     "agreed_before": 0
+    }
+   },
+   "again": 2
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 7,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

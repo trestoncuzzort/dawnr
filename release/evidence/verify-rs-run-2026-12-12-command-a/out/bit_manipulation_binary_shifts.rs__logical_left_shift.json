@@ -1,0 +1,83 @@
+{
+ "fn": "logical_left_shift",
+ "tests": [
+  "assert logical_left_shift(2, 2) == '0b1000'",
+  "assert logical_left_shift(0, 0) == '0b0'",
+  "assert logical_left_shift(1, 1) == '0b10'",
+  "assert logical_left_shift(5, 5) == '0b10100000'",
+  "assert logical_left_shift(10, 10) == '0b10100000000000'",
+  "assert logical_left_shift(3, 3) == '0b11000'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('<' does not start an expression [Expr])",
+  "answer 2: does not parse ('<' does not start an expression [Expr])",
+  "answer 3: does not parse ('<' does not start an expression [Expr])",
+  "answer 4: does not parse ('<' does not start an expression [Expr])",
+  "answer 5: does not parse ('<' does not start an expression [Expr])",
+  "specification 1: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)",
+  "specification 2: it does not parse ('<' does not start an expression [Expr])",
+  "specification 3: it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('<' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field)"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

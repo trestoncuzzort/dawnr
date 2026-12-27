@@ -1,0 +1,255 @@
+{
+ "fn": "heap_permute",
+ "tests": [
+  "assert heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]",
+  "assert heap_permute([]) == [[]]",
+  "assert heap_permute([1]) == [[1]]",
+  "assert heap_permute([3, 1, 2]) == [[1, 2, 3], [1, 2, 3], [2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2]]",
+  "assert heap_permute([2, 2]) == [[2, 2], [2, 2]]",
+  "assert heap_permute([-1, 5, 0, 4]) == [[5, 0, 4, -1], [5, 0, 4, -1], [0, 4, 5, -1], [0, 4, 5, -1], [4, 5, 0, -1], [4, 5, 0, -1], [-1, 0, 4, 5], [-1, 0, 4, 5], [0, 4, -1, 5], [0, 4, -1, 5], [4, -1, 0, 5], [4, -1, 0, 5], [-1, 5, 4, 0], [-1, 5, 4, 0], [5, 4, -1, 0], [5, 4, -1, 0], [4, -1, 5, 0], [4, -1, 5, 0], [-1, 5, 4, 0], [-1, 5, 4, 0], [5, 4, -1, 0], [5, 4, -1, 0], [4, -1, 5, 0], [4, -1, 5, 0]]"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun swap)",
+  "answer 2: does not parse ('decreases' does not start a statement [Stmt])",
+  "answer 3: fails a test (`assert heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], `: undefined)",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse (expected 'task', found 'gate' [Task])",
+  "specification 1: it does not parse ('if' does not start an expression [Expr])",
+  "specification 2: `len(r) == fact(len(arr)); len(arr) == 0 ==> r == [[]]; len(arr) > 0 ==> (forall k in [0, len(r)) . len(r[k]) == len(arr) and is_perm_of(r[k], arr)); len(arr) > 0 ==> (forall k in [0, len(r)) . exists j in [0, len(arr)) . r[k] == arr[j..len(arr)] + arr[0..j]); len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 0 ==> r[k] == r[k + 1]); len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 1 ==> r[k] == r[k - 1]); len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 0 ==> (forall j in [0, k) . r[j] != r[k])); len(arr) > 0 ==> (forall k in [0, len(r)) . (forall j in [0, k) . r[j] != r[k]) ==> (exists j in [0, len(arr)) . r[k] == arr[j..len(arr)] + arr[0..j])); len(arr) > 0 ==> (forall j in [0, len(arr)) . exists k in [0, len(r)) . r[k] == arr[j..len(arr)] + arr[0..j])` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+  "specification 3: `len(arr) == 0 ==> len(r) == 1 and r[0] == []; len(arr) > 0 ==> len(r) == len(r) and len(r) > 0; len(arr) > 0 ==> (forall k in [0, len(r)) . len(r[k]) == len(arr)); len(arr) > 0 ==> (forall k in [0, len(r)) . is_permutation(r[k], arr)); len(arr) > 0 ==> (forall k in [0, len(r)) . forall j in [0, len(arr)) . exists m in [0, len(arr)) . m < len(arr) and arr[m] == r[k][j]); len(arr) > 0 ==> (forall k in [0, len(r)) . forall j in [0, len(arr)) . j < len(arr) ==> (exists m in [0, len(arr)) . m < len(arr) and arr[m] == r[k][j]))` says too little: it accepts 56% of the wrong results tried on your examples",
+  "answer 1, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 1, asked again 2 times: not well formed (task decreases without a self-call)",
+  "answer 2, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2, asked again 2 times: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4, asked again 2 times: not well formed (task decreases without a self-call)",
+  "answer 5, asked again: not well formed (call of unknown fun count_in)",
+  "answer 5, asked again 2 times: does not parse (expected 'task', found 'gate' [Task])",
+  "specification 1, asked again: `len(r) == fact(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . is_perm(r[p], arr); forall p in [0, len(r)) . forall q in [0, p) . r[p] != r[q]; forall p in [0, len(arr)) . exists j in [0, len(r)) . r[j] == arr[p..p + 1]` is false at your function's own answer `heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun swap)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('decreases' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], `: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'gate' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == fact(len(arr)); len(arr) == 0 ==> r == [[]]; len(arr) > 0 ==> (forall k in [0, len(r)) . len(r[k]) == len(arr) and is_perm_of(r[k], arr)); len(arr) > 0 ==> (forall k in [0, len(r)) . exists j in [0, len(arr)) . r[k] == arr[j..len(arr)] + arr[0..j]); len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 0 ==> r[k] == r[k + 1]); len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 1 ==> r[k] == r[k - 1]); len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 0 ==> (forall j in [0, k) . r[j] != r[k])); len(arr) > 0 ==> (forall k in [0, len(r)) . (forall j in [0, k) . r[j] != r[k]) ==> (exists j in [0, len(arr)) . r[k] == arr[j..len(arr)] + arr[0..j])); len(arr) > 0 ==> (forall j in [0, len(arr)) . exists k in [0, len(r)) . r[k] == arr[j..len(arr)] + arr[0..j])` cannot be judged on your examples (TypeError: object of type 'int' has no len())",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(arr) == 0 ==> len(r) == 1 and r[0] == []; len(arr) > 0 ==> len(r) == len(r) and len(r) > 0; len(arr) > 0 ==> (forall k in [0, len(r)) . len(r[k]) == len(arr)); len(arr) > 0 ==> (forall k in [0, len(r)) . is_permutation(r[k], arr)); len(arr) > 0 ==> (forall k in [0, len(r)) . forall j in [0, len(arr)) . exists m in [0, len(arr)) . m < len(arr) and arr[m] == r[k][j]); len(arr) > 0 ==> (forall k in [0, len(r)) . forall j in [0, len(arr)) . j < len(arr) ==> (exists m in [0, len(arr)) . m < len(arr) and arr[m] == r[k][j]))` says too little: it accepts 56% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.4444444444444444,
+    "tests": 6,
+    "mutants": 18
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun count_in)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'gate' [Task])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == fact(len(arr)); forall p in [0, len(r)) . len(r[p]) == len(arr); forall p in [0, len(r)) . is_perm(r[p], arr); forall p in [0, len(r)) . forall q in [0, p) . r[p] != r[q]; forall p in [0, len(arr)) . exists j in [0, len(r)) . r[j] == arr[p..p + 1]` is false at your function's own answer `heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]`",
+   "at": "heap_permute([1, 2, 3]) == [[2, 3, 1], [2, 3, 1], [3, 1, 2], [3, 1, 2], [1, 2, 3], [1, 2, 3]]",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 18
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "TypeError: object of type 'int' has no len()"
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(r) == fact(len(arr))\n  ensures len(arr) == 0 ==> r == [[]]\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . len(r[k]) == len(arr) and is_perm_of(r[k], arr))\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . exists j in [0, len(arr)) . r[k] == arr[j..len(arr)] + arr[0..j])\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 0 ==> r[k] == r[k + 1])\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 1 ==> r[k] == r[k - 1])\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . k % 2 == 0 ==> (forall j in [0, k) . r[j] != r[k]))\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . (forall j in [0, k) . r[j] != r[k]) ==> (exists j in [0, len(arr)) . r[k] == arr[j..len(arr)] + arr[0..j]))\n  ensures len(arr) > 0 ==> (forall j in [0, len(arr)) . exists k in [0, len(r)) . r[k] == arr[j..len(arr)] + arr[0..j])\nspec fun fact(n: int): int\n  decreases n\n= if n <= 1 then 1 else n * fact(n - 1)\nspec fun is_perm_of(s: seq, orig: seq): bool\n= forall x in [0, 100) . s.count(x) == orig.count(x)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.4444444444444444,
+    "tests": 6,
+    "mutants": 18
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(arr) == 0 ==> len(r) == 1 and r[0] == []\n  ensures len(arr) > 0 ==> len(r) == len(r) and len(r) > 0\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . len(r[k]) == len(arr))\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . is_permutation(r[k], arr))\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . forall j in [0, len(arr)) . exists m in [0, len(arr)) . m < len(arr) and arr[m] == r[k][j])\n  ensures len(arr) > 0 ==> (forall k in [0, len(r)) . forall j in [0, len(arr)) . j < len(arr) ==> (exists m in [0, len(arr)) . m < len(arr) and arr[m] == r[k][j]))\nspec fun is_permutation(s: seq, arr: seq): bool\n  decreases 0\n= forall i in [0, len(arr)) . count_in(s, arr[i]) == count_in(arr, arr[i])\nspec fun count_in(s: seq, x: int): int\n  decreases 0\n= count_helper(s, x, 0)\nspec fun count_helper(s: seq, x: int, i: int): int\n  decreases len(s) - i\n= if i >= len(s) then 0 else if s[i] == x then 1 + count_helper(s, x, i + 1) else count_helper(s, x, i + 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 18
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq) returns (r: seq<seq>)\n  ensures len(r) == fact(len(arr))\n  ensures forall p in [0, len(r)) . len(r[p]) == len(arr)\n  ensures forall p in [0, len(r)) . is_perm(r[p], arr)\n  ensures forall p in [0, len(r)) . forall q in [0, p) . r[p] != r[q]\n  ensures forall p in [0, len(arr)) . exists j in [0, len(r)) . r[j] == arr[p..p + 1]\nspec fun fact(n: int): int\n  decreases n\n= if n <= 1 then 1 else n * fact(n - 1)\nspec fun is_perm(s: seq, arr: seq): bool\n= len(s) == len(arr) and (forall i in [0, len(s)) . exists j in [0, len(arr)) . s[i] == arr[j])\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 9,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

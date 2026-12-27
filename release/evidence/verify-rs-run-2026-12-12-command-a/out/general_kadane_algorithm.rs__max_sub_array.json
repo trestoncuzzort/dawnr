@@ -1,0 +1,81 @@
+{
+ "fn": "max_sub_array",
+ "tests": [
+  "assert max_sub_array([1, 2, 3]) == 6",
+  "assert max_sub_array([]) == 0",
+  "assert max_sub_array([1]) == 1",
+  "assert max_sub_array([3, 1, 2]) == 6",
+  "assert max_sub_array([2, 2]) == 4",
+  "assert max_sub_array([-1, 5, 0, 4]) == 9"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: not well formed (call of unknown fun max)",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: not well formed (call of unknown fun max)",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1: it does not parse (expected '{', found 'max_ending_here' [Stmt])",
+  "specification 2: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 3: it does not parse (expected '{', found 'max_ending_here' [Stmt])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun max)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun max)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'max_ending_here' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'max_ending_here' [Stmt])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

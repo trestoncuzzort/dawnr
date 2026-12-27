@@ -10,6 +10,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_check as native
 
+NATIVE_REASON = native.native_run.unavailable()
+needs_native = pytest.mark.skipif(bool(NATIVE_REASON), reason=NATIVE_REASON or "native execution is ready")
+
 
 def completed(data, code=0):
     return {"state": "finished", "exit": code, "stdout": json.dumps(data), "stderr": "", "seconds": 0.0}
@@ -125,6 +128,7 @@ def test_mutation_and_harness_assumptions_have_distinct_identities():
     assert all(scope["unit_sha256"] == native.digest(unit) for unit, scope, _ in generated.values())
 
 
+@needs_native
 def test_missing_tool_writes_explicit_nonresult_and_retains_harness(tmp_path):
     result = native.check("fixed", tmp_path / "run", cbmc="/no-such-cbmc-for-this-test")
     assert result["verdict"] == "absent"
@@ -145,7 +149,7 @@ def test_public_locations_omit_working_directory():
 CBMC = os.environ.get("CBMC", "")
 
 
-@pytest.mark.skipif(not CBMC, reason="set CBMC to run the native pilot")
+@pytest.mark.skipif(not CBMC or bool(NATIVE_REASON), reason=NATIVE_REASON or "set CBMC to run the native pilot")
 @pytest.mark.parametrize("case,unwind,verdict", [("original", 4, "counterexample"), ("fixed", 4, "complete"),
                                                ("mutant", 4, "counterexample"), ("vacuous", 4, "vacuous"),
                                                ("loop", 1, "incomplete"), ("loop", 4, "complete")])
@@ -326,6 +330,9 @@ def test_running_out_of_memory_is_a_named_nonresult():
     inventory, coverage, checking, scope = sample()
     coverage.update(exit=6, stdout=json.dumps([{"messageType": "ERROR", "messageText": "Out of memory"}]))
     assert native.interpret(inventory, coverage, checking, scope)["verdict"] == "out_of_memory"
+    inventory, coverage, checking, scope = sample()
+    coverage.update(state="resource_limit", exit=137, stdout="", memory_exhausted=True)
+    assert native.interpret(inventory, coverage, checking, scope)["verdict"] == "out_of_memory"
     # The same words in a successful run are only words.
     inventory, coverage, checking, scope = sample()
     edit(checking, lambda d: d.insert(0, {"messageType": "STATUS-MESSAGE", "messageText": "Out of memory"}))
@@ -351,3 +358,30 @@ def test_where_the_ceiling_is_not_enforced_the_run_still_happens(tmp_path, monke
     monkeypatch.setattr(native, "MEMORY_LIMIT_ENFORCED", False)
     run = native.run_process([sys.executable, "-c", "print('ran')"], tmp_path, 60, memory_limit_mb=1)
     assert run["exit"] == 0 and run["stdout"].strip() == "ran"
+
+
+@needs_native
+def test_pilot_replay_reports_a_missing_sandbox(tmp_path, monkeypatch):
+    from native_run import py_sandbox
+
+    monkeypatch.setattr(py_sandbox, "available", lambda: False)
+    monkeypatch.setattr(py_sandbox, "why_unavailable", lambda: "no sandbox for this test")
+    definition, _ = native.extract("fixed")
+    report = native.replay(definition, [{"property": "range", "bin": 1, "bin_count": 72}], tmp_path, "gcc", 10)
+    assert report["witnesses"][0]["status"] == "sandbox_error"
+
+
+def test_only_cbmcs_own_goals_at_a_pointer_call_leave_the_assumption_count():
+    inventory, coverage, checking, scope = sample()
+    location = {"file": "unit.i", "function": "f", "line": "3"}
+    pointer = {"name": "f.pointer_dereference.1", "description": "dereferenced function pointer must be one of [g, h]", "sourceLocation": location}
+    goals = [{"goal": f"f.coverage.{index}", "description": f"assert(false) {side} assume({text})", "sourceLocation": location, "status": status}
+             for index, (side, text, status) in enumerate((("before", "x != 5", "satisfied"), ("after", "x != 5", "satisfied"),
+                                                           ("before", "FALSE", "failed"), ("after", "FALSE", "failed")))]
+    edit(inventory, lambda d: d[0]["properties"].append(pointer))
+    edit(checking, lambda d: d[0]["result"].append({"property": pointer["name"], "description": pointer["description"], "status": "SUCCESS"}))
+    edit(coverage, lambda d: (d[0]["goals"].extend(goals), d[0].update(totalGoals=6, goalsCovered=4)))
+    # An assumption that is not the harness's, on the line of a pointer call, is an assumption all the same.
+    assert native.interpret(inventory, coverage, checking, scope)["verdict"] == "tool_error"
+    counted = native.interpret(inventory, coverage, checking, {**scope, "expected_assumptions": 2})
+    assert counted["verdict"] == "complete" and len(counted["function_pointer_assumption_goals"]) == 2

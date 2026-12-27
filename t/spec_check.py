@@ -540,6 +540,41 @@ def nested_string_positions(entry: dict) -> list[int]:
     return []
 
 
+def argument_shapes(points: list[dict]) -> list:
+    """For each argument, how the examples write it: (is it a tuple, the shape of what it holds), or None where it is
+    neither a list nor a tuple. A place written both ways is a list. The reader makes one sequence of both, so this is
+    what is left to say which the function was written for."""
+    def shape(values: list):
+        held = [v for v in values if isinstance(v, (list, tuple))]
+        return (all(isinstance(v, tuple) for v in held), shape([x for v in held for x in v])) if held else None
+    written = [p["raw"]["args"] for p in points if (p.get("raw") or {}).get("args") is not None]
+    return [shape(list(place)) for place in zip(*written)]
+
+
+def has_tuple(shape) -> bool:
+    return shape is not None and (shape[0] or has_tuple(shape[1]))
+
+
+def _fixed_lengths(draw_one):
+    """The drawer for a function whose annotation fixes the length of a tuple: `arity` is (the length of the value,
+    the length of each row), None where it is free. What was drawn is cut, or filled from the example's own places.
+    The random numbers are used as without it."""
+    def to_length(value, length, like):
+        if length is None or not isinstance(value, (list, tuple)):
+            return value
+        example = list(like) if isinstance(like, (list, tuple)) else []
+        out = (list(value) + example[len(value):] + [0] * length)[:length]
+        return sorted(out) if example and example == sorted(example) else out
+
+    def one(kind, rnd, like=None, strings=False, arity=(None, None)):
+        value, (length, inside) = draw_one(kind, rnd, like, strings=strings), arity
+        if inside is not None and isinstance(value, (list, tuple)):
+            rows = [r for r in like or [] if isinstance(r, (list, tuple))] or [[]]
+            value = [to_length(row, inside, rows[i % len(rows)]) for i, row in enumerate(value)]
+        return to_length(value, length, like)
+    return one
+
+
 def python_arguments(args: list, positions: list[int], nested: list[int] | tuple = (), typed: list[int] | tuple = ()) -> list:
     """The drawn arguments as the reference's own assertions pass them (2026-09-30, receipt
     ad806d032e1a): a str where the assertion passed a str literal, joined from the code points,
@@ -774,7 +809,7 @@ def exploit(task: dict, entry: dict) -> dict:
             except (TypeError, KeyError, IndexError, ValueError, typed_values.Unreadable):
                 satisfied = -1
                 break
-            st = interp.St()
+            st = interp.St(memo=True)
             try:
                 if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                     continue
@@ -837,7 +872,7 @@ def check_points(task: dict, entry: dict) -> dict:
         env[name] = se.expected_value(task, point)
         if len(env) != len(task["params"]) + 1:
             continue                       # duplicate parameter names collapsed the env
-        st = interp.St()
+        st = interp.St(memo=True)
         try:
             if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                 # NOT nothing: the problem supplied this input, and the
@@ -936,6 +971,9 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
         return {"status": "no reference"}
     if not entry.get("points"):
         return {"status": "no examples extracted"}
+    arity = entry.get("arity") or []        # t/verify_py.py `entry_for`, from the person's annotations; no other entry has it
+    if arity:
+        draw_one = _fixed_lengths(draw_one)
     if evidence is not None:
         draw_one = evidence.drawer(draw_one)
         fn = evidence.oracle(fn)
@@ -1005,6 +1043,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
     # instrument cannot evaluate at all, which is the false precision this
     # project refuses everywhere else. The probes are therefore only reported
     # when the reference is known to RUN on this problem.
+    unjudged_mutants = 0
     domain_probes = domain_admitted = 0
     reference_ran = 0                  # draws where the reference returned a value
     domain_witness = None
@@ -1012,7 +1051,8 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
         if skipped["reference did not finish"] >= MAX_REFERENCE_TIMEOUTS:
             break
         examples = seeds[0] if len(seeds) == 1 else rnd.choice(seeds)
-        args = [draw_one(k, rnd, ex, strings=i in nested) for i, (k, ex) in enumerate(zip(kinds, examples))]
+        args = [draw_one(k, rnd, ex, strings=i in nested, **({"arity": arity[i]} if arity else {}))
+                for i, (k, ex) in enumerate(zip(kinds, examples))]
         if any(a is None for i, a in enumerate(args) if i not in typed) or any(a is typed_values.NO_VALUE for a in args):
             return {"status": f"cannot draw {kinds}"}
         try:
@@ -1032,7 +1072,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             # it is incomplete on the input side. Timeouts are handled above and
             # deliberately do not reach here: not finishing is a different
             # failure from not being defined.
-            st_in = interp.St()
+            st_in = interp.St(memo=True)
             try:
                 admits = all(interp.ev(c, env, funs, st_in) is True
                              for c in task.get("requires", []))
@@ -1052,7 +1092,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
         except (TypeError, typed_values.Unreadable):
             skipped["reference result has no t value"] += 1
             continue
-        st = interp.St()
+        st = interp.St(memo=True)
         try:
             if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                 outside += 1                                    # outside the precondition, says nothing
@@ -1075,11 +1115,14 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                                    task["returns"][0]["type"]):
             probe = dict(env)
             probe[task["returns"][0]["name"]] = wrong
-            st2 = interp.St()
+            st2 = interp.St(memo=True)
             try:
                 holds = all(interp.ev(e, probe, funs, st2) is True
                             for e in task.get("ensures", []))
-            except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+            except (interp.Budget, RecursionError):
+                unjudged_mutants += 1    # it ran out of steps: that says nothing of what the contract accepts
+                continue
+            except (interp.Undef, ZeroDivisionError):
                 rejected += 1            # undefined on a wrong answer is a rejection by refusal, and counts as one
                 continue
             except Exception:            # noqa: BLE001
@@ -1096,7 +1139,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                 continue                   # the same answer is not a wrong one here
             probe = dict(env)
             probe[task["returns"][0]["name"]] = other
-            st3 = interp.St()
+            st3 = interp.St(memo=True)
             try:
                 holds = all(interp.ev(e, probe, funs, st3) is True for e in task.get("ensures", []))
             except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
@@ -1127,6 +1170,8 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                       weak=accepted > 0)
         if weak_witness is not None:
             result["weak_witness"] = weak_witness
+    if unjudged_mutants:
+        result["mutants_unjudged"] = unjudged_mutants
     if cross_rejected or cross_accepted:
         result.update(cross_rejected=cross_rejected, cross_accepted=cross_accepted,
                       cross_completeness=round(cross_rejected / (cross_rejected + cross_accepted), 3))

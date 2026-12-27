@@ -12,16 +12,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .bm25 import BM25Index
+from .bm25 import BM25Index, tokenize_any
 from .cache import load_fetched_cache
 from .sources import Passage, load_corpus, load_knowledge_folder
 
 DEFAULT_RRF_K = 60
 
 
+def _any_script() -> BM25Index:
+    """The knowledge folder and fetched pages are a person's and the web's, in any script; with the ASCII tokenizer a
+    note in Russian or Chinese held no words. For ASCII text tokenize_any gives tokenize's tokens exactly."""
+    return BM25Index(tokenizer=tokenize_any)
+
+
 @dataclass
 class KnowledgeIndex:
-    bm25: BM25Index = field(default_factory=BM25Index)
+    bm25: BM25Index = field(default_factory=_any_script)
     dense: object = None                    # a dense.DenseIndex, or None (off by default)
     rrf_k: int = DEFAULT_RRF_K
     problems: list = field(default_factory=list)

@@ -1,0 +1,637 @@
+{
+ "fn": "is_sum_subset",
+ "tests": [
+  "assert is_sum_subset([1, 2, 3], 2) == True",
+  "assert is_sum_subset([], 0) == True",
+  "assert is_sum_subset([1], 1) == True",
+  "assert is_sum_subset([3, 1, 2], 5) == True",
+  "assert is_sum_subset([], 7) == False",
+  "assert is_sum_subset([1], 12) == False"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '^' [Id])",
+  "answer 2: does not parse (unexpected character '^' [Id])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse ('var' does not start an expression [Expr])",
+  "answer 3: `r == (exists sub in [0, 2 * len(arr)) . sum_bits(sub, arr) == required_sum)` is false at your function's own answer `is_sum_subset([], 0) == True`",
+  "specification 1: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: `r == (required_sum == 0 or len(arr) > 0 and (exists k in [1, len(arr) + 1) . exists f in [0, k) . (seq(k, 0) + arr[0..len(arr)])[f] == 1 and sum_selected(f, k, arr) == required_sum))` is false at your function's own answer `is_sum_subset([1, 2, 3], 2) == True`",
+  "answer 1, asked again: does not parse (unexpected character '^' [Id])",
+  "answer 1, asked again 2 times: does not parse ('+' does not start an expression [Expr])",
+  "answer 2, asked again: the same task came back",
+  "answer 4, asked again: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 4, asked again 2 times: does not parse ('=>' does not start an expression [Expr])",
+  "answer 5, asked again: not well formed (len of a non-seq, non-map)",
+  "answer 5, asked again 2 times: the same task came back",
+  "specification 1, asked again, body 1: does not parse",
+  "specification 1, asked again, body 1, asked again: does not parse",
+  "specification 1, asked again, body 1, asked again 2 times: does not parse",
+  "specification 1, asked again, body 2: not well formed",
+  "specification 1, asked again, body 2, asked again: not well formed",
+  "specification 1, asked again, body 2, asked again 2 times: no prover proved it",
+  "specification 1, asked again, body 3: does not parse",
+  "specification 1, asked again, body 3, asked again: not well formed",
+  "specification 1, asked again, body 3, asked again 2 times: no prover proved it",
+  "specification 2, asked again, body 1: does not parse",
+  "specification 2, asked again, body 1, asked again: not well formed",
+  "specification 2, asked again, body 1, asked again 2 times: fails a test",
+  "specification 2, asked again, body 2: not well formed",
+  "specification 2, asked again, body 2, asked again: no prover proved it",
+  "specification 2, asked again, body 3: not well formed",
+  "specification 2, asked again, body 3, asked again: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "specification check",
+   "reason": "`r == (exists sub in [0, 2 * len(arr)) . sum_bits(sub, arr) == required_sum)` is false at your function's own answer `is_sum_subset([], 0) == True`",
+   "at": "is_sum_subset([], 0) == True",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      0
+     ],
+     "expected": true
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [],
+     0
+    ],
+    "reference_said": true,
+    "agreed_before": 5
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == (required_sum == 0 or len(arr) > 0 and (exists k in [1, len(arr) + 1) . exists f in [0, k) . (seq(k, 0) + arr[0..len(arr)])[f] == 1 and sum_selected(f, k, arr) == required_sum))` is false at your function's own answer `is_sum_subset([1, 2, 3], 2) == True`",
+   "at": "is_sum_subset([1, 2, 3], 2) == True",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.5,
+    "tests": 6,
+    "mutants": 6
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '^' [Id])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('+' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('=>' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (len of a non-seq, non-map)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 1",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 2",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 2, asked again 2 times",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / timeout",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "unproved / unproved",
+    "rocq": "abstain / abstain",
+    "fstar": "malformed / malformed"
+   },
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 3",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again, body 3, asked again 2 times",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / timeout",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "abstain / abstain",
+    "rocq": "abstain / abstain",
+    "fstar": "abstain / abstain"
+   },
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 1",
+   "stage": "parse",
+   "reason": "does not parse",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 1, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test",
+   "again": 3
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 2",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 2, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / timeout",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 3",
+   "stage": "well formed",
+   "reason": "not well formed",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again, body 3, asked again",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / unproved",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "timeout / timeout",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 0.5,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq, required_sum: int) returns (r: bool)\n  requires required_sum >= 0\n  requires forall i in [0, len(arr)) . arr[i] >= 0\n  ensures r == (required_sum == 0 or len(arr) > 0 and (exists k in [1, len(arr) + 1) . exists f in [0, k) . (seq(k, 0) + arr[0..len(arr)])[f] == 1 and sum_selected(f, k, arr) == required_sum))\nspec fun sum_selected(f: seq, k: int, arr: seq): int\n  decreases k\n= if k == 0 then 0 else if f[k - 1] == 1 then arr[k - 1] + sum_selected(f, k - 1, arr) else sum_selected(f, k - 1, arr)\n{\n}\n"
+  },
+  {
+   "source": "specification 1, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq, required_sum: int) returns (r: bool)\n  requires required_sum >= 0\n  ensures r == exists_subset(arr, required_sum)\nspec fun exists_subset(arr: seq, target: int): bool\n  decreases 0\n= target == 0 or (exists i in [0, len(arr)) . exists_subset(arr[i + 1..len(arr)], target - arr[i]))\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 76,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 76,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 113,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 24,
+     "domain_admitted": 24,
+     "reference_ran": 76,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -1,
+        0,
+        2,
+        3,
+        4
+       ],
+       3
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 20,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 20,
+      "mutants_accepted": 0,
+      "cross_rejected": 23,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 20,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 20,
+     "mutants_accepted": 0,
+     "cross_rejected": 23,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 6
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(arr: seq, required_sum: int) returns (r: bool)\n  requires required_sum >= 0\n  requires forall i in [0, len(arr)) . arr[i] >= 0\n  ensures r == ss_exists(arr, len(arr), required_sum)\n  ensures r == ss_dp(arr, len(arr), required_sum)\nspec fun ss_dp(arr: seq, i: int, j: int): bool\n  decreases i\n= if i == 0 then j == 0 else if arr[i - 1] > j then ss_dp(arr, i - 1, j) else ss_dp(arr, i - 1, j) or ss_dp(arr, i - 1, j - arr[i - 1])\nspec fun ss_exists(arr: seq, k: int, s: int): bool\n  decreases len(arr) - k\n= if k == 0 then s == 0 else ss_exists(arr, k - 1, s) or ss_exists(arr, k - 1, s - arr[k - 1]) and arr[k - 1] <= s\n{\n}\n",
+   "again": 1,
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 70,
+     "outside_requires": 6,
+     "unjudged_draws": 0,
+     "mutants_rejected": 70,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 97,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 24,
+     "domain_admitted": 0,
+     "reference_ran": 76,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false,
+     "larger": {
+      "status": "agrees",
+      "draws": 16,
+      "outside_requires": 3,
+      "unjudged_draws": 1,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 16,
+      "mutants_accepted": 0,
+      "cross_rejected": 10,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 16,
+     "outside_requires": 3,
+     "unjudged_draws": 1,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 16,
+     "mutants_accepted": 0,
+     "cross_rejected": 10,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`is_sum_subset([1, 2, 3], 2) == True`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 3",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       0
+      ],
+      "expected": true
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [],
+      0
+     ],
+     "reference_said": true,
+     "agreed_before": 5
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 19,
+  "bodies asked": 6,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, asked again, body 1",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 1, asked again, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 1, asked again, body 3",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2, asked again, body 1",
+    "kind": "body",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2, asked again, body 2",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2, asked again, body 3",
+    "kind": "body",
+    "first": "well formed",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

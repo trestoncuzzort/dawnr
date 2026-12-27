@@ -34,7 +34,7 @@ def user_files() -> list[Path]:
     if not DATA.is_dir():
         return []
     return [p for p in sorted(DATA.rglob("*"))
-            if is_trainable_file(p)[0] and p.name.lower() != "readme.txt"]
+            if is_trainable_file(p, root=DATA)[0] and p.name.lower() != "readme.txt"]
 
 
 def main() -> int:

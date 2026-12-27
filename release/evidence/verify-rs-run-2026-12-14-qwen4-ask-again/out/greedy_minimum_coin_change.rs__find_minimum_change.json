@@ -1,0 +1,360 @@
+{
+ "fn": "find_minimum_change",
+ "tests": [
+  "assert find_minimum_change([1, 2, 3], 2) == [2]",
+  "assert find_minimum_change([], 0) == []",
+  "assert find_minimum_change([1], 1) == [1]",
+  "assert find_minimum_change([3, 1, 2], 5) == [3, 2]",
+  "assert find_minimum_change([2, 2], -1) == []",
+  "assert find_minimum_change([1, 2, 3], -4) == []"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: does not parse ('var' does not start an expression [Expr])",
+  "answer 4: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 5: does not parse ('end of input' does not start an expression [Expr])",
+  "specification 2: it does not parse (expected '{', found 'remaining' [Stmt])",
+  "specification 1: `value <= 0 ==> r == []; len(denominations) == 0 ==> r == []; value > 0 and len(denominations) > 0 ==> len(r) > 0; value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r)) . r[i] > 0 and (exists j in [0, len(denominations)) . denominations[j] == r[i])); value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r) - 1) . r[i] >= r[i + 1]); value > 0 and len(denominations) > 0 ==> sum_result(r) == value; value > 0 and len(denominations) > 0 ==> (forall d in [0, len(denominations)) . count_in(denominations[d], r) * denominations[d] + (value - sum_used(denominations, r, 0, d + 1)) >= 0)` is false at your function's own answer `find_minimum_change([2, 2, 5], 3) == [2]`",
+  "specification 3: `value <= 0 or len(denominations) == 0 ==> r == []; value > 0 and len(denominations) > 0 ==> len(r) > 0; value > 0 and len(denominations) > 0 ==> (forall k in [0, len(r)) . exists j in [0, len(denominations)) . r[k] == denominations[j]); value > 0 and len(denominations) > 0 ==> sum_result(r) == value; value > 0 and len(denominations) > 0 ==> is_desc(r); value > 0 and len(denominations) > 0 ==> greedy_result(denominations, value) == r` is false at your function's own answer `find_minimum_change([2, 2, 5], 3) == [2]`",
+  "answer 1, asked again: fails a test (`assert find_minimum_change([1, 2, 3], 2) == [2]`: undefined)",
+  "answer 2, asked again: not well formed (assign to denominations, not a return or local)",
+  "answer 2, asked again 2 times: the same task came back",
+  "answer 3, asked again: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 3, asked again 2 times: does not parse (expected ':=', found '=' [Stmt])",
+  "answer 4, asked again: not well formed (call of unknown fun insert_one)",
+  "answer 4, asked again 2 times: the same task came back",
+  "answer 5, asked again: fails a test (`assert find_minimum_change([1, 2, 3], 2) == [2]`: it returns [1, 1])",
+  "specification 2, asked again: `value <= 0 or len(denominations) == 0 ==> len(r) == 0; value > 0 and len(denominations) > 0 ==> len(r) > 0; value > 0 and len(denominations) > 0 ==> sum_result(r) == value; value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r)) . exists j in [0, len(denominations)) . denominations[j] == r[i]); value > 0 and len(denominations) > 0 ==> is_descending(r); value > 0 and len(denominations) > 0 ==> is_greedy(denominations, r, value)` is false at your function's own answer `find_minimum_change([1, 2, 3], 2) == [2]`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'remaining' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`value <= 0 ==> r == []; len(denominations) == 0 ==> r == []; value > 0 and len(denominations) > 0 ==> len(r) > 0; value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r)) . r[i] > 0 and (exists j in [0, len(denominations)) . denominations[j] == r[i])); value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r) - 1) . r[i] >= r[i + 1]); value > 0 and len(denominations) > 0 ==> sum_result(r) == value; value > 0 and len(denominations) > 0 ==> (forall d in [0, len(denominations)) . count_in(denominations[d], r) * denominations[d] + (value - sum_used(denominations, r, 0, d + 1)) >= 0)` is false at your function's own answer `find_minimum_change([2, 2, 5], 3) == [2]`",
+   "at": "find_minimum_change([2, 2, 5], 3) == [2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 5,
+    "args": [
+     [
+      2,
+      2,
+      5
+     ],
+     3
+    ],
+    "reference_said": [
+     2
+    ],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`value <= 0 or len(denominations) == 0 ==> r == []; value > 0 and len(denominations) > 0 ==> len(r) > 0; value > 0 and len(denominations) > 0 ==> (forall k in [0, len(r)) . exists j in [0, len(denominations)) . r[k] == denominations[j]); value > 0 and len(denominations) > 0 ==> sum_result(r) == value; value > 0 and len(denominations) > 0 ==> is_desc(r); value > 0 and len(denominations) > 0 ==> greedy_result(denominations, value) == r` is false at your function's own answer `find_minimum_change([2, 2, 5], 3) == [2]`",
+   "at": "find_minimum_change([2, 2, 5], 3) == [2]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     [
+      2,
+      2,
+      5
+     ],
+     3
+    ],
+    "reference_said": [
+     2
+    ],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_minimum_change([1, 2, 3], 2) == [2]`: undefined)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (assign to denominations, not a return or local)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected ':=', found '=' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun insert_one)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert find_minimum_change([1, 2, 3], 2) == [2]`: it returns [1, 1])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`value <= 0 or len(denominations) == 0 ==> len(r) == 0; value > 0 and len(denominations) > 0 ==> len(r) > 0; value > 0 and len(denominations) > 0 ==> sum_result(r) == value; value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r)) . exists j in [0, len(denominations)) . denominations[j] == r[i]); value > 0 and len(denominations) > 0 ==> is_descending(r); value > 0 and len(denominations) > 0 ==> is_greedy(denominations, r, value)` is false at your function's own answer `find_minimum_change([1, 2, 3], 2) == [2]`",
+   "at": "find_minimum_change([1, 2, 3], 2) == [2]",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 17
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 19
+   },
+   "spec": "t 1\ntask f(denominations: seq, value: int) returns (r: seq)\n  requires forall i in [0, len(denominations)) . denominations[i] > 0\n  ensures value <= 0 ==> r == []\n  ensures len(denominations) == 0 ==> r == []\n  ensures value > 0 and len(denominations) > 0 ==> len(r) > 0\n  ensures value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r)) . r[i] > 0 and (exists j in [0, len(denominations)) . denominations[j] == r[i]))\n  ensures value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r) - 1) . r[i] >= r[i + 1])\n  ensures value > 0 and len(denominations) > 0 ==> sum_result(r) == value\n  ensures value > 0 and len(denominations) > 0 ==> (forall d in [0, len(denominations)) . count_in(denominations[d], r) * denominations[d] + (value - sum_used(denominations, r, 0, d + 1)) >= 0)\nspec fun sum_result(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else s[len(s) - 1] + sum_result(s[0..len(s) - 1])\nspec fun count_in(d: int, s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else (if s[len(s) - 1] == d then 1 else 0) + count_in(d, s[0..len(s) - 1])\nspec fun sum_used(denoms: seq, r: seq, start: int, end: int): int\n  decreases end - start\n= if start >= end then 0 else (if start < len(r) then r[start] else 0) + sum_used(denoms, r, start + 1, end)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 5,
+     "args": [
+      [
+       2,
+       2,
+       5
+      ],
+      3
+     ],
+     "reference_said": [
+      2
+     ],
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 19
+   },
+   "spec": "t 1\ntask f(denominations: seq, value: int) returns (r: seq)\n  requires forall i in [0, len(denominations)) . denominations[i] > 0\n  ensures value <= 0 or len(denominations) == 0 ==> r == []\n  ensures value > 0 and len(denominations) > 0 ==> len(r) > 0\n  ensures value > 0 and len(denominations) > 0 ==> (forall k in [0, len(r)) . exists j in [0, len(denominations)) . r[k] == denominations[j])\n  ensures value > 0 and len(denominations) > 0 ==> sum_result(r) == value\n  ensures value > 0 and len(denominations) > 0 ==> is_desc(r)\n  ensures value > 0 and len(denominations) > 0 ==> greedy_result(denominations, value) == r\nspec fun sum_result(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else s[len(s) - 1] + sum_result(s[0..len(s) - 1])\nspec fun is_desc(s: seq): bool\n  decreases len(s)\n= len(s) <= 1 or (forall k in [0, len(s) - 1) . s[k] >= s[k + 1])\nspec fun max_denom(d: seq): int\n  decreases len(d)\n= if len(d) == 0 then 0 else if len(d) == 1 then d[0] else if d[0] >= max_denom(d[1..len(d)]) then d[0] else max_denom(d[1..len(d)])\nspec fun remove_max(d: seq): seq\n= if len(d) == 0 then [] else if d[0] >= max_denom(d[1..len(d)]) then d[1..len(d)] else [d[0]] + remove_max(d[1..len(d)])\nspec fun greedy_result(d: seq, v: int): seq\n  decreases v\n= if v <= 0 or len(d) == 0 then [] else if v >= max_denom(d) then [max_denom(d)] + greedy_result(d, v - max_denom(d)) else greedy_result(remove_max(d), v)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      [
+       2,
+       2,
+       5
+      ],
+      3
+     ],
+     "reference_said": [
+      2
+     ],
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.5,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 17
+   },
+   "spec": "t 1\ngate loops\ntask f(denominations: seq, value: int) returns (r: seq)\n  requires value >= 0\n  requires forall i in [0, len(denominations)) . denominations[i] > 0\n  ensures value <= 0 or len(denominations) == 0 ==> len(r) == 0\n  ensures value > 0 and len(denominations) > 0 ==> len(r) > 0\n  ensures value > 0 and len(denominations) > 0 ==> sum_result(r) == value\n  ensures value > 0 and len(denominations) > 0 ==> (forall i in [0, len(r)) . exists j in [0, len(denominations)) . denominations[j] == r[i])\n  ensures value > 0 and len(denominations) > 0 ==> is_descending(r)\n  ensures value > 0 and len(denominations) > 0 ==> is_greedy(denominations, r, value)\nspec fun sum_result(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else s[len(s) - 1] + sum_result(s[0..len(s) - 1])\nspec fun is_descending(s: seq): bool\n= forall i in [0, len(s) - 1) . s[i] >= s[i + 1]\nspec fun is_greedy(d: seq, r: seq, v: int): bool\n= greedy_wf(d, 0, r, 0, v)\nspec fun greedy_wf(d: seq, di: int, r: seq, ri: int, v: int): bool\n  decreases di + (len(d) - di) + (len(r) - ri)\n= if di >= len(d) then ri >= len(r) else if ri >= len(r) then greedy_wf(d, di + 1, r, ri, v) else if v - sum_result(r[0..ri]) >= d[di] then r[ri] == d[di] and greedy_wf(d, di, r, ri + 1, v) else greedy_wf(d, di + 1, r, ri, v)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`find_minimum_change([2, 2, 5], 3) == [2]`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 9,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

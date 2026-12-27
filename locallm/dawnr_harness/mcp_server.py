@@ -114,7 +114,7 @@ class Server:
         if method == "tools/list":
             return result(rid, self._complete({"tools": self.tools(), "ttlMs": 3600000, "cacheScope": "public"}))
         if method == "tools/call":
-            if params.get("name") not in {t["name"] for t in self.tools()}:
+            if params.get("name") not in [t["name"] for t in self.tools()]:
                 return error(rid, INVALID_PARAMS, f"Unknown tool: {params.get('name')}")
             return result(rid, self._complete(self.call(params["name"], params.get("arguments"))))
         return error(rid, METHOD_NOT_FOUND, f"unknown method {method}")
@@ -153,7 +153,7 @@ class Server:
             else:
                 try:
                     reply = self.handle(json.loads(raw.decode("utf-8")))
-                except (UnicodeDecodeError, ValueError) as e:
+                except (ValueError, RecursionError) as e:       # json's parser recurses once a level: "[" * 100000
                     reply = error(None, PARSE_ERROR, f"not JSON: {e}")
             if reply is not None:
                 stdout.write(encode(reply))

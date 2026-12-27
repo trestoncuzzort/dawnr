@@ -13,13 +13,21 @@ and its reward is the furthest tier it reaches:
     tests        0.50   every one of the problem's own assertions passes in t's interpreter,
                         and no drawn input separates it from the problem's reference solution
     proved-weak  0.75   clean proof with insufficient reference, example, domain or mutant evidence
-    proved       1.00   clean proof and a specification admitted by spec_check.admission
+    proved       1.00   clean proof and a specification admitted by spec_check.admission, on the
+                        ordinary draws and on inputs larger than the examples
 
 Both proof tiers require the tests tier and a Dafny `verified / refuted` cell (real proved,
 twin refuted). A counterexample from the reference, the problem's examples, or the lazy-program
 check caps the reward at tests. The reference must pass the problem's own tests. The specification must hold at every
 example, agree on ten or more draws, admit at least half the answered draws and reject at
 least 60% of each measured mutant family. At least one family must be measured.
+
+A specification those draws admit is then held to the same demands on inputs larger than the
+examples (spec_check.larger_inputs, 2026-10-05; added to the reward on 2026-12-09). The draws
+stop at twice the example, so a specification that lists the answers for the small cases and
+says nothing after them was complete on every one of them and earned the top tier. The top
+tier now needs the larger measurement: a failure on larger inputs, or no usable measurement
+(the reference answers nothing larger), leaves a clean proof at proved-weak.
 
 The drawn-input tests and the proved-weak tier were added after reading 99
 answers by hand (the inspection gate, t/RL-DESIGN-2026-09-26.md): without them
@@ -81,8 +89,11 @@ PROOF_KERNEL = "dafny"
 CLEAN = "verified / refuted"
 SPEC_DRAWS = 50
 DRAWN_TESTS = 50
+# Inputs larger than the examples that an admitted specification is then held to; the gate asks the same number
+# (spec_gate.BEYOND_DRAWS), for its latency.
+LARGER_DRAWS = 60
 # Regrade cached signals when the measurements or the reward rules change.
-REWARD_VERSION = 7
+REWARD_VERSION = 8
 SPLIT = HERE / "out" / "loop" / "split-v5.json"
 
 
@@ -182,6 +193,11 @@ def local_signals(task_id: int, reply: str, entry: dict, spec_seed: int = 1, pro
     if out["tests"] == "pass":
         out["drawn"] = drawn_tests(task, entry, DRAWN_TESTS, random.Random(spec_seed))
         spec = spec_check.comparison(task, entry, SPEC_DRAWS, random.Random(spec_seed))
+        if spec_check.admission(spec) is None:
+            # The draws above stop at twice the example, where a specification that only lists the small cases is
+            # complete (t/LARGER-INPUTS-2026-10-05.md). One they admit is held to the same demands on larger inputs,
+            # as the gate and the scored verdicts are. The measurement has a generator of its own: no draw above moves.
+            spec["larger"] = spec_check.larger_inputs(task, entry, spec_seed, LARGER_DRAWS)
         out["spec"] = spec
         out["spec"]["weak"] = not spec_check.pins_down(spec)
         out["spec_points"] = {k: spec[k] for k in ("points_held", "points_failed", "points_excluded",
@@ -299,7 +315,7 @@ def tier(sig: dict, proof: str | None = None) -> str:
         drawn = sig.get("drawn", {})
         compared = drawn.get("passed")
         if (drawn.get("status") == "pass" and type(compared) is int and compared > 0
-                and drawn.get("failed") == 0 and spec_check.admission(spec) is None):
+                and drawn.get("failed") == 0 and spec_check.admission(spec, require_larger=True) is None):
             return "proved"
         return "proved-weak"
     return "tests"

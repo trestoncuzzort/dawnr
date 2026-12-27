@@ -1,0 +1,83 @@
+{
+ "fn": "generate",
+ "tests": [
+  "assert generate([1, 2, 3], [1, 2, 3], [True, False], [[1, 2], [3, 4]]) == ([1, 2, 3], [True, False], [[1, 2], [3, 4], [1, 2, 3]])",
+  "assert generate([], [], [], []) == ([], [], [[]])",
+  "assert generate([1], [1], [True], [[1]]) == ([1], [True], [[1], [1]])",
+  "assert generate([3, 1, 2], [3, 1, 2], [True, True, False], [[3], [], [1, 2]]) == ([3, 1, 2], [True, True, False], [[3], [], [1, 2], [3, 1, 2]])",
+  "assert generate([2, 2], [2, 2], [False, False], [[1, 2], [3, 4]]) == ([2, 2], [False, False], [[1, 2], [3, 4], [2, 2]])",
+  "assert generate([-1, 5, 0, 4], [-1, 5, 0, 4], [False, True, True, True], []) == ([-1, 5, 0, 4], [False, True, True, True], [[-1, 5, 0, 4]])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 2: does not parse (unexpected character '?' [Id])",
+  "answer 3: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 4: does not parse (expected 'task', found 'datatype' [Task])",
+  "answer 5: does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 1: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 2: it does not parse (expected 'task', found 'datatype' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'datatype' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '?' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'datatype' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the changed arguments `current`, `used` and `permutations` are returned as the answer"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

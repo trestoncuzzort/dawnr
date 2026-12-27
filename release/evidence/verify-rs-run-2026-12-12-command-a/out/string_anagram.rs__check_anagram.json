@@ -1,0 +1,83 @@
+{
+ "fn": "check_anagram",
+ "tests": [
+  "assert check_anagram('ab', 'ab') == True",
+  "assert check_anagram('', '') == True",
+  "assert check_anagram('na\u00efve', 'na\u00efve') == True",
+  "assert check_anagram('a', 'a') == True",
+  "assert check_anagram('hello', 'hello') == True",
+  "assert check_anagram('Hello World', 'Hello World') == True"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'id', found 't' [Task])",
+  "answer 2: does not parse (expected 'id', found 't' [Task])",
+  "answer 3: does not parse (expected 'id', found 't' [Task])",
+  "answer 4: does not parse (expected 'id', found 't' [Task])",
+  "answer 5: does not parse (expected 'id', found 't' [Task])",
+  "specification 1: it does not parse (expected 'id', found 't' [Task])",
+  "specification 2: it does not parse (bad escape \\u, expected \\u{HEX} [Strings as sequences of code points (v1)])",
+  "specification 3: it does not parse (expected 'id', found 't' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (bad escape \\u, expected \\u{HEX} [Strings as sequences of code points (v1)])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

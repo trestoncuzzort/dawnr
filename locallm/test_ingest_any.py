@@ -490,6 +490,18 @@ class CheapCheck(unittest.TestCase):
         self.assertTrue(ingest.can_train_on(_docx(self.tmp)))
         self.assertTrue(ingest.can_train_on(_epub(self.tmp)))
 
+    def test_an_ignored_directory_is_one_below_the_folder_that_was_chosen(self):
+        chosen = self.tmp / ".vscode" / "notes"
+        (chosen / ".git").mkdir(parents=True)
+        text = _write(chosen, "a.txt", "A note a person wrote.".encode())
+        inside = _write(chosen / ".git", "b.txt", "What git wrote.".encode())
+        got = ingest.read_corpus([chosen])
+        self.assertEqual(got.text, "A note a person wrote.", got.say.why)
+        self.assertTrue(ingest.can_train_on(text, chosen) and not ingest.can_train_on(inside, chosen))
+        self.assertTrue(make_corpus.is_trainable_file(text, root=chosen)[0])
+        self.assertEqual(make_corpus.is_trainable_file(inside, root=chosen), (False, "in an ignored directory"))
+        self.assertTrue(ingest.can_train_on(inside), "a file chosen by itself is read wherever it is")
+
     def test_a_missing_file_is_a_no_rather_than_a_crash(self):
         self.assertFalse(ingest.can_train_on(self.tmp / "nothing.txt"))
         self.assertFalse(ingest.can_train_on(self.tmp))
@@ -917,6 +929,29 @@ class TheContract(unittest.TestCase):
                     '"ignore"', "'ignore'"):
                 self.fail(f"ingest.py line {tok.start[0]} passes the \"ignore\" "
                           f"error handler: {tok.line.strip()}")
+
+
+class ALineEndingIsNotText(unittest.TestCase):
+    """A file saved on Windows ends its lines with "\\r\\n". Read as it stands, its blank lines are not the "\\n\\n"
+    that data.documents splits at: the whole file was one document, no document was held out, training stopped with
+    "val split holds 0 tokens ... Use a bigger corpus", and "\\r" was a letter of the model's vocabulary."""
+
+    def test_the_three_line_endings_read_as_the_same_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+                for end in ("\n", "\r\n", "\r"):
+                    got = ingest.read_any(_write(d, "letters.txt", end.join(["Dear all,", "", "the pump ran.", ""]).encode(encoding)))
+                    self.assertEqual(got.text, "Dear all,\n\nthe pump ran.\n", (encoding, end))
+
+    def test_a_windows_file_keeps_its_documents_apart(self):
+        try:
+            from data import documents
+        except ModuleNotFoundError as exc:
+            self.skipTest(f"{exc.name} is not installed")
+        with tempfile.TemporaryDirectory() as d:
+            got = ingest.read_any(_write(pathlib.Path(d), "diary.txt", b"\r\n\r\n".join(b"day %d, rain" % i for i in range(20))))
+        self.assertEqual(len(documents(got.text)), 20)
 
 
 if __name__ == "__main__":

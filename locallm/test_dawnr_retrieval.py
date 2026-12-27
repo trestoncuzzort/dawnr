@@ -289,3 +289,17 @@ def test_a_persons_documents_are_indexed_in_any_script():
         index.add(n, text)
     assert [n for n, _score in index.search("应付总额是多少", 1)] == [1]
     assert bm25.BM25Index().tokenizer is bm25.tokenize                                  # the default index is the corpus's
+
+
+def test_the_knowledge_index_finds_a_note_in_any_script():
+    # search_knowledge indexed everything with the ASCII tokenizer, so a note in Russian or Chinese held no words
+    # at all and no search found it (the locallm review of 2026-12-16, finding H-11)
+    index = KnowledgeIndex()
+    index.add_all([
+        Passage(id="k:ru", kind="knowledge", source="ru.md", locator="chunk0", text="Москва является столицей России."),
+        Passage(id="k:zh", kind="knowledge", source="zh.md", locator="chunk0", text="北京是中国的首都。"),
+        Passage(id="k:en", kind="knowledge", source="en.md", locator="chunk0", text="Paris is the capital of France.")])
+    index.build()
+    assert [p.id for p, _ in index.search("столицей России", 1)] == ["k:ru"]
+    assert [p.id for p, _ in index.search("首都", 1)] == ["k:zh"]
+    assert [p.id for p, _ in index.search("capital of France", 1)] == ["k:en"]

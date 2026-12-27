@@ -109,8 +109,29 @@ def digest(text: str) -> str:
 
 
 def spec_lines(program: str) -> list[str]:
-    """The lines a reader is shown as the specification: the program's own `requires` and `ensures`."""
-    return [l.strip() for l in program.splitlines() if l.strip().startswith(("requires ", "ensures "))]
+    """The lines a reader is shown as the specification: the program's own `requires` and `ensures`, each whole on one
+    line. They are printed from the program as it is read and not cut out of its text, where a clause may go on over
+    several lines: `ensures r > 100` was shown for a program that says `r > 100 or r == 3`. [] for a text that is no
+    program, which the check refuses by itself."""
+    try:
+        task = surface.parse(program)
+    except Exception:                                           # noqa: BLE001 -- `program` is its own step of the check
+        return []
+    return [f"{part} {surface.pexpr(e)}" for part in ("requires", "ensures") for e in task.get(part, [])]
+
+
+def _malformed(predicate: dict) -> str:
+    """The first part of a certificate that is not of the type the check reads, or ""."""
+    python = predicate.get("python")
+    tests = predicate.get("tests")
+    if tests is not None and not (isinstance(tests, list) and all(isinstance(t, str) for t in tests)):
+        return "its tests are not a list of text lines"
+    if python is not None and not isinstance(python, dict):
+        return "its Python part is not an object"
+    for name, text in (("python", (python or {}).get("source")), ("reference python", predicate.get("reference python"))):
+        if text is not None and not isinstance(text, str):
+            return f"its {name} is not text"
+    return ""
 
 
 def _artifacts(predicate: dict) -> list[tuple[str, str]]:
@@ -305,6 +326,10 @@ def check(certificate: dict, prover=None, jobs: int = 2, spec: dict | None = Non
             or predicate.get("version") != VERSION or not isinstance(predicate.get("program"), str)):
         step("certificate", BAD, f"not a dawnr certificate of version {VERSION}")
         return out
+    malformed_part = _malformed(predicate)
+    if malformed_part:
+        step("certificate", BAD, malformed_part)
+        return out
     out["function"], out["specification"] = predicate.get("function"), spec_lines(predicate["program"])
     # every subject entry is read: a malformed digest or two digests for one name fails the certificate, so a
     # wrong digest cannot hide behind a correct one listed after it
@@ -317,13 +342,16 @@ def check(certificate: dict, prover=None, jobs: int = 2, spec: dict | None = Non
         if s.get("name") in recorded and recorded[s.get("name")] != d["sha256"]:
             twice.append(str(s.get("name")))
         recorded[s.get("name")] = d["sha256"]
-    wrong = [name for name, text in _artifacts(predicate) if recorded.get(name) != digest(text)]
+    carried = _artifacts(predicate)
+    wrong = [name for name, text in carried if recorded.get(name) != digest(text)]
+    gone = sorted(str(name) for name in recorded if name not in {n for n, _ in carried} | {"comparisons.json"})
     if "comparisons.json" in recorded and "reference python probes" not in predicate:
         wrong.append("comparisons.json")
     detail = (f"malformed subject digest for {', '.join(malformed)}" if malformed
               else f"two digests recorded for {', '.join(twice)}" if twice
-              else f"{', '.join(wrong)} is not the text its digest was taken of" if wrong else "")
-    if not step("digests", BAD if (malformed or twice or wrong) else OK, detail):
+              else f"{', '.join(wrong)} is not the text its digest was taken of" if wrong
+              else f"{', '.join(gone)} is listed and is not in the certificate" if gone else "")
+    if not step("digests", BAD if (malformed or twice or wrong or gone) else OK, detail):
         return out
     task, why = _well_formed(predicate["program"])
     if not step("program", OK if task else BAD, why):
@@ -344,7 +372,7 @@ def check(certificate: dict, prover=None, jobs: int = 2, spec: dict | None = Non
         except ValueError as error:
             step("tests", BAD, f"the recorded tests cannot be read: {error}"[:200])
         else:
-            verdicts = [se.run_point(task, p)["verdict"] for p in entry["points"]]
+            verdicts = [se.run_point(task, p, memo=True)["verdict"] for p in entry["points"]]
             failed = [t for t, v in zip(tests, verdicts) if v != "pass"]
             step("tests", BAD if failed else OK, f"the program fails `{failed[0]}`" if failed else f"{len(tests)} pass")
     try:
@@ -472,6 +500,13 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
+def _not_checked(why: str) -> int:
+    """Nothing was found wrong with the certificate: the command could not be carried out. Exit 1 says the proof
+    failed, and a build reads it so."""
+    print(f"check: {why}", file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -485,19 +520,26 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.setdefault("T_MIN_KERNELS", "1")                 # one installed prover is enough to replay with
     unknown = [k for k in a.kernels.split(",") if k and k not in spec_check.KERNELS]
     if unknown:
-        raise SystemExit(f"check: no prover is called {unknown[0]}; the seven are {', '.join(spec_check.KERNELS)}")
+        return _not_checked(f"no prover is called {unknown[0]}; the seven are {', '.join(spec_check.KERNELS)}")
+    if a.json:                                                  # before the provers run, not after
+        try:
+            a.json.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            return _not_checked(f"the report cannot be written to {a.json} ({error})")
     try:
-        certificate = json.loads(a.file.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+        certificate = json.loads(a.file.read_text(encoding="utf-8-sig"))
+    except OSError as error:
+        return _not_checked(f"{a.file} cannot be read ({error})")
+    except ValueError as error:
         print(f"FAILED: {a.file} is not a readable certificate ({error}).")
         return 1
     spec = None
     if a.spec:
         import prove
         try:
-            spec = prove.read_spec(a.spec.read_text(encoding="utf-8"))
-        except (OSError, prove.Refused) as error:
-            raise SystemExit(f"check: {error}")
+            spec = prove.read_spec(a.spec.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError, prove.Refused) as error:
+            return _not_checked(f"{a.spec} is not a specification that can be read ({error})")
     if isinstance(certificate, dict) and certificate.get("predicateType") == "urn:dawnr:observation:v1":
         import obs_certificate                              # honour --spec, --kernels and --jobs explicitly
         sel = [k for k in a.kernels.split(",") if k] or None
@@ -507,7 +549,10 @@ def main(argv: list[str] | None = None) -> int:
         report = check(certificate, prover=functools.partial(gate.prove, kernels=a.kernels) if a.kernels else None, jobs=a.jobs, spec=spec)
         print(render(report))
     if a.json:
-        a.json.write_text(json.dumps(report, indent=1, default=str) + "\n", encoding="utf-8")
+        try:
+            a.json.write_text(json.dumps(report, indent=1, default=str) + "\n", encoding="utf-8")
+        except OSError as error:
+            return _not_checked(f"the report above cannot be written to {a.json} ({error})")
     return {REPRODUCED: 0, FAILED: 1}.get(report["verdict"], 2)
 
 

@@ -50,5 +50,4 @@ are the same runs `t/AGREEMENT.md` and each set's `kernels.md` record.
 
 ## Licence
 
-Research and education only, as the repository's [`LICENSE`](../../LICENSE) states; commercial use,
-and training a model on this artifact outside research, need written permission.
+MIT, as the repository's [`LICENSE`](../../LICENSE) states.

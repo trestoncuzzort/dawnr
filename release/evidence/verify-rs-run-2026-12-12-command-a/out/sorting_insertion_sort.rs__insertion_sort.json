@@ -1,0 +1,451 @@
+{
+ "fn": "insertion_sort",
+ "tests": [
+  "assert insertion_sort([1, 2, 3]) == [1, 2, 3]",
+  "assert insertion_sort([]) == []",
+  "assert insertion_sort([1]) == [1]",
+  "assert insertion_sort([3, 1, 2]) == [1, 2, 3]",
+  "assert insertion_sort([2, 2]) == [2, 2]",
+  "assert insertion_sort([-1, 5, 0, 4]) == [-1, 0, 4, 5]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+  "answer 2: fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+  "answer 3: fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+  "answer 4: fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+  "answer 5: fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)",
+  "specification 3: `len(r) == len(s); forall i in [0, len(s)) . s[i] == r[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `insertion_sort([3, 1, 2]) == [1, 2, 3]`",
+  "specification 2, body 1: fails a test",
+  "specification 2, body 2: fails a test",
+  "specification 2, body 3: fails a test",
+  "specification 1, body 1: fails a test",
+  "specification 1, body 2: fails a test",
+  "specification 1, body 3: fails a test"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert insertion_sort([1, 2, 3]) == [1, 2, 3]`: undefined)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(s)) . s[i] == r[i]; forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]` is false at your function's own answer `insertion_sort([3, 1, 2]) == [1, 2, 3]`",
+   "at": "insertion_sort([3, 1, 2]) == [1, 2, 3]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 1",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "examples",
+   "reason": "fails a test"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "examples",
+   "reason": "fails a test"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9032258064516129,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq) returns (r: seq)\n  requires true\n  ensures len(r) == len(arr)\n  ensures forall i in [0, len(r)) . exists j in [0, len(arr)) . r[i] == arr[j]\n  ensures forall i in [0, len(r) - 1) . r[i] <= r[i + 1]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 484,
+     "mutants_accepted": 22,
+     "completeness": 0.957,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        0,
+        1,
+        2,
+        4,
+        5
+       ]
+      ],
+      "reference_said": [
+       0,
+       1,
+       2,
+       4,
+       5
+      ],
+      "also_accepts": [
+       1,
+       1,
+       2,
+       4,
+       5
+      ]
+     },
+     "cross_rejected": 277,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.95,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 383,
+      "mutants_accepted": 20,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         -5,
+         -1,
+         5,
+         -1,
+         4,
+         -4,
+         0,
+         2,
+         5
+        ]
+       ],
+       "reference_said": [
+        -5,
+        -4,
+        -1,
+        -1,
+        0,
+        2,
+        4,
+        5,
+        5
+       ],
+       "also_accepts": [
+        -4,
+        -4,
+        -1,
+        -1,
+        0,
+        2,
+        4,
+        5,
+        5
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.95,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 383,
+     "mutants_accepted": 20,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        -5,
+        -1,
+        5,
+        -1,
+        4,
+        -4,
+        0,
+        2,
+        5
+       ]
+      ],
+      "reference_said": [
+       -5,
+       -4,
+       -1,
+       -1,
+       0,
+       2,
+       4,
+       5,
+       5
+      ],
+      "also_accepts": [
+       -4,
+       -4,
+       -1,
+       -1,
+       0,
+       2,
+       4,
+       5,
+       5
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9354838709677419,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate loops\ntask f(arr: seq) returns (r: seq)\n  requires true\n  ensures len(r) == len(arr)\n  ensures forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]\n  ensures forall i in [0, len(arr)) . exists j in [0, len(r)) . r[j] == arr[i]\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 497,
+     "mutants_accepted": 9,
+     "completeness": 0.982,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        2,
+        4,
+        2
+       ]
+      ],
+      "reference_said": [
+       2,
+       2,
+       4
+      ],
+      "also_accepts": [
+       1,
+       2,
+       4
+      ]
+     },
+     "cross_rejected": 277,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 0.913,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 368,
+      "mutants_accepted": 35,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "weak_witness": {
+       "args": [
+        [
+         -1,
+         -1,
+         0,
+         0,
+         1,
+         1,
+         2,
+         2,
+         2,
+         2
+        ]
+       ],
+       "reference_said": [
+        -1,
+        -1,
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2
+       ],
+       "also_accepts": [
+        -2,
+        -1,
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2
+       ]
+      },
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 0.913,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 368,
+     "mutants_accepted": 35,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "weak_witness": {
+      "args": [
+       [
+        -1,
+        -1,
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2
+       ]
+      ],
+      "reference_said": [
+       -1,
+       -1,
+       0,
+       0,
+       1,
+       1,
+       2,
+       2,
+       2,
+       2
+      ],
+      "also_accepts": [
+       -2,
+       -1,
+       0,
+       0,
+       1,
+       1,
+       2,
+       2,
+       2,
+       2
+      ]
+     },
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 31
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(s)) . s[i] == r[i]\n  ensures forall i in [0, len(r)) . forall j in [i + 1, len(r)) . r[i] <= r[j]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`",
+  "the changed argument `arr` is returned as the answer"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

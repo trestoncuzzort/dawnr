@@ -1,0 +1,81 @@
+{
+ "fn": "sieve_of_eratosthenes",
+ "tests": [
+  "assert sieve_of_eratosthenes(2) == [2]",
+  "assert sieve_of_eratosthenes(0) == []",
+  "assert sieve_of_eratosthenes(1) == []",
+  "assert sieve_of_eratosthenes(5) == [2, 3, 5]",
+  "assert sieve_of_eratosthenes(10) == [2, 3, 5, 7]",
+  "assert sieve_of_eratosthenes(3) == [2, 3]"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '!' [Id])",
+  "answer 2: does not parse (expected ')', found ']' [Expr])",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse (expected ')', found ']' [Expr])",
+  "answer 5: not well formed (local is_prime init type mismatch)",
+  "specification 1: it does not parse (expected ')', found ']' [Expr])",
+  "specification 2: it does not parse (expected ')', found ']' [Expr])",
+  "specification 3: it does not parse (expected ')', found ']' [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (local is_prime init type mismatch)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

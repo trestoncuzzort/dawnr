@@ -6,7 +6,11 @@
 **A local learning model: a small model that learns whatever your machine writes —
 trained from scratch, on your own hardware, from your own data.**
 
-No pretrained weights. No API. No account. Nothing leaves your computer.
+No pretrained weights. No API. No account. Nothing leaves your computer. That is the trainer: the files in
+[the table below](#what-this-actually-is). The folder also holds dawnr's own tools, and some of those send text to a
+hosted model when you run them with one (`model_gateway.py`, `bedrock_proxy.py`, `vision_pope.py`, `rag_rgb.py`, the
+`*_eval_native.py` files, `dawnr_teach.py`). The trainer uses none of them. The chat pane can fetch web pages only
+when its config has a `web` section, and it comes without one.
 
 The name is not short for "local language model." It is a **local learning model**:
 point it at the text-shaped data your life actually produces — notes, code, machine
@@ -32,8 +36,8 @@ Microsoft's Phi-4-mini, 41 times larger, on 232 held-out program-synthesis
 problems where every answer had to be proved by seven independent proof
 systems. The eight results with their settings and hashes are in
 [`ACHIEVEMENTS.md`](ACHIEVEMENTS.md); the scoreboard is
-[`../SCOREBOARD.md`](../SCOREBOARD.md) and what is not claimed is
-[`../LIMITS.md`](../LIMITS.md). That is one application of this trainer, not
+[`../SCOREBOARD.md`](../docs/SCOREBOARD.md) and what is not claimed is
+[`../LIMITS.md`](../docs/LIMITS.md). That is one application of this trainer, not
 what it is for; the rest of this page is the tool.
 
 ## Core training presets
@@ -99,12 +103,12 @@ A small, readable, from-scratch GPT and a GUI so you don't need a terminal to us
 
 | File | What it is |
 |---|---|
-| `model.py` | The transformer. Decoder-only GPT, written out in full: attention, MLP, blocks, weight tying, GPT-2 scaled init. ~460 lines. |
+| `model.py` | The transformer. Decoder-only GPT, written out in full: attention, MLP, blocks, weight tying, GPT-2 scaled init. ~650 lines. |
 | `data.py` | A character-level tokenizer built from *your* corpus, plus batching. No external tokenizer, nothing downloaded. |
 | `train.py` | The training loop. Random init → your weights. Cosine schedule, warmup, gradient clipping, bf16 autocast where it is measured to help (CUDA and Apple-silicon GPUs). |
 | `generate.py` | Sample from a model you trained. |
 | `checkpoint.py` | Loads a saved model back off disk and samples from it. One implementation, shared by `generate.py` and the GUI so they cannot drift apart. |
-| `make_corpus.py` | Point it at a folder; it builds `corpus.txt` from your files. Accepts any file whose **content** is text, refuses binaries by their bytes, and warns when your vocabulary gets expensive. The reading is not its own: every path a file of yours travels, the window, the drop target and the command line alike, goes through one checked reader in `ingest.py`, which either decodes your file and tells you which encoding worked (`utf-8`, `utf-16 (BOM)`, `cp1252`) or refuses it and says why in a sentence you can act on. A file saved in an older Cyrillic, Greek, Chinese or other non-Latin encoding, which used to arrive as `cp1252` mojibake, is refused with a sentence asking for UTF-8 (unless the optional `charset-normalizer` package is installed and names its encoding); Big5 and wrong Latin code pages such as Polish `cp1250` still get through. It never hands back half-decoded text, because `errors="ignore"` is specified to "ignore the malformed data and continue without further notice" (docs.python.org/3/library/codecs.html) and the notice is the part you needed. Three graphical call sites used to do exactly that; [`../CORRECTIONS.md`](../CORRECTIONS.md) has what it cost. |
+| `make_corpus.py` | Point it at a folder; it builds `corpus.txt` from your files. Accepts any file whose **content** is text, refuses binaries by their bytes, and warns when your vocabulary gets expensive. The reading is not its own: every path a file of yours travels, the window, the drop target and the command line alike, goes through one checked reader in `ingest.py`, which either decodes your file and tells you which encoding worked (`utf-8`, `utf-16 (BOM)`, `cp1252`) or refuses it and says why in a sentence you can act on. A file saved in an older Cyrillic, Greek, Chinese or other non-Latin encoding, which used to arrive as `cp1252` mojibake, is refused with a sentence asking for UTF-8 (unless the optional `charset-normalizer` package is installed and names its encoding); Big5 and wrong Latin code pages such as Polish `cp1250` still get through. It never hands back half-decoded text, because `errors="ignore"` is specified to "ignore the malformed data and continue without further notice" (docs.python.org/3/library/codecs.html) and the notice is the part you needed. Three graphical call sites used to do exactly that; [`../CORRECTIONS.md`](../docs/CORRECTIONS.md) has what it cost. |
 | `get_corpus.py` | Downloads text worth training a small model on: simple stories, or public-domain books. Text only; weights are never downloaded. Together with `setup_training.py`, one of the two files here that open a network connection of their own -- `install.py` also reaches the network, but only ever through `pip` as a subprocess. |
 | `home.py` | The front page: pick your text, pick a size, train, try it. Four numbered cards and one button, because the first screen has to make sense to someone who has never heard of a proof kernel. Every setting `studio.py` has is still here, behind *More settings*. Drag and drop works when `tkinterdnd2` happens to be installed and the Choose button works when it is not. |
 | `look.py` | One place for how the window looks: the two palettes, the spacing scale, the native-first font lists, the four verdict marks, and the plain sentences that go with a corpus check or a training step. Imported by both surfaces so they cannot drift. Needs no torch, so the window can size itself on a machine that has none. |
@@ -120,9 +124,20 @@ A small, readable, from-scratch GPT and a GUI so you don't need a terminal to us
 | `runlog.py` | Append only record of every run. `python runlog.py` to see them all. |
 | `start_studio.py` | Double click entry point: rebuilds the corpus from your files, opens the studio. |
 | `exp_lr_width.py` | A preregistered experiment harness (see below). |
+| `ingest.py` | The one reader of a file somebody else wrote: it decodes it and names the encoding, or refuses and says why. |
+| `fim.py` | Fill in the middle: cuts some documents in three, so the model also learns to write what belongs between two parts. Off unless asked for. |
+| `chat_pane.py` | The chat pane on the front page. |
+| `engine.py` | Generation in the chat format, with the model's tool calls answered as it writes. |
+| `chat.py` | The chat format: the special tokens and the loss mask. |
+| `chat_eval.py` | Scores a chat model on held-out questions. |
+| `heldout_gate.py` | Keeps held-out questions out of training text. |
+| `dawnr_persona.py` | What the chat pane has learned of how you like answers, in a file you can read and edit. |
+| `t_tool.py` | The chat model's tool for running a program in `t`. |
 | `verify_claims.py` | Checks this README's factual claims against the repo. `python verify_claims.py`, exits non-zero if any has drifted. |
 
-Dependencies: **PyTorch and Tk.** That's it. Tk ships with Python.
+Dependencies: **PyTorch and Tk.** Tk ships with Python. Three packages are optional, and each is loaded only by the
+step that wants it: `tokenizers` for the BPE tokenizer, `charset_normalizer` for text in an old encoding, and
+`tkinterdnd2` for dropping a file on the window.
 
 ## Install
 
@@ -239,9 +254,9 @@ months learning, at 8B scale, exactly how measurement lies:
   overwrites cannot show you a trend.
 - **This README is machine-checked.** `python verify_claims.py` re-derives every
   factual claim below from the repo itself and exits non-zero if one has drifted: that
-  the listed files exist, that `model.py` really is ~460 lines, that the dependency
+  the listed files exist, that `model.py` really is ~650 lines, that the dependency
   claim holds (against the interpreter's own stdlib list, not a hand-written one), that
-  nothing imports a network module, and that **every number in the worked result below
+  nothing in the trainer but the two downloaders imports a network module, and that **every number in the worked result below
   matches `exp_lr_width_result.json` to the digit**: means, ranges, gap, overlap and
   verdict. Its limits are stated in its own docstring: it cannot check the roadmap, it
   cannot check hardware timings on your machine, and it is a fixed list of checks rather
@@ -444,8 +459,8 @@ files. Point it at a folder of your own data and press train. See the
 ### Free for everyone
 
 There is no account, no telemetry, no usage limit, no paid version holding the good
-features, and nothing about it that stops working if this project goes quiet. ("Free"
-here is about those things, not about the licence: see License below.) It runs on hardware
+features, and nothing about it that stops working if this project goes quiet. The
+licence is free too: MIT, see License below. It runs on hardware
 people already have, including without a GPU.
 
 ## Why from scratch
@@ -458,10 +473,5 @@ It is small. It is yours. It is honest about what it is.
 
 ## License
 
-Research use only, see [LICENSE](LICENSE) and the repository root [LICENSE](../LICENSE). locallm was MIT until 2026-09-15; a copy obtained under MIT before then keeps it. Copyright (c) 2026 Treston Malachi Cuzzort.
-
-This section said "use it, change it, ship it, sell it" until 2026-09-20, two
-sentences after saying research use only. That line was true under MIT and was
-left behind when the licence changed on 2026-09-15. Research and education are
-covered; anything else needs written permission, which is what the root
-[`LICENSE`](../LICENSE) says.
+MIT License, see [LICENSE](LICENSE). Use it, change it, ship it, sell it; keep the
+copyright notice and the licence text with it. Copyright (c) 2026 Treston Malachi Cuzzort.

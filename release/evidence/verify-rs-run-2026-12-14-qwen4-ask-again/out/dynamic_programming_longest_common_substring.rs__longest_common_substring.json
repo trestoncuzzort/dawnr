@@ -1,0 +1,375 @@
+{
+ "fn": "longest_common_substring",
+ "tests": [
+  "assert longest_common_substring('ab', 'ab') == 2",
+  "assert longest_common_substring('', '') == 0",
+  "assert longest_common_substring('na\u00efve', 'na\u00efve') == 6",
+  "assert longest_common_substring('a', 'a') == 1",
+  "assert longest_common_substring('hello', 'hello') == 5",
+  "assert longest_common_substring('Hello World', 'Hello World') == 11"
+ ],
+ "refused": [
+  "answer 1: not well formed (call of unknown fun lcs_help)",
+  "answer 2: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 3: does not parse ('var' does not start an expression [Expr])",
+  "answer 4: does not parse (expected '.', found ',' [Expr])",
+  "answer 5: does not parse (expected '{', found ')' [Stmt])",
+  "specification 1: it does not parse (expected '{', found ')' [Stmt])",
+  "specification 3: it does not parse (expected '.', found ',' [Expr])",
+  "specification 2: `r >= 0; r <= len(s1); r <= len(s2); r == lcs(s1, s2)` is false at your function's own answer `longest_common_substring([95, 96, 98, 100], [95, 99, 100]) == 1`",
+  "answer 1, asked again: not well formed (call of unknown fun lcs_help)",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 2, asked again: not well formed (quantifier body is not bool)",
+  "answer 2, asked again 2 times: fails a test (`assert longest_common_substring('ab', 'ab') == 2`: undefined)",
+  "answer 3, asked again: not well formed (task decreases without a self-call)",
+  "answer 3, asked again 2 times: fails a test (`assert longest_common_substring('na\u00efve', 'na\u00efve') == 6`: it returns 5)",
+  "answer 4, asked again: does not parse (expected '.', found ',' [Expr])",
+  "answer 4, asked again 2 times: fails a test (`assert longest_common_substring('ab', 'ab') == 2`: it returns 1)",
+  "answer 5, asked again: not well formed (quantifier body is not bool)",
+  "answer 5, asked again 2 times: fails a test (`assert longest_common_substring('ab', 'ab') == 2`: undefined)",
+  "specification 1, asked again: it does not parse (expected '{', found ')' [Stmt])",
+  "specification 1, asked again 2 times: the same task came back",
+  "specification 3, asked again: it does not parse ('forall' does not start an expression [Expr])",
+  "specification 3, asked again 2 times: the same task came back"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun lcs_help)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '.', found ',' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found ')' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '.', found ',' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= len(s1); r <= len(s2); r == lcs(s1, s2)` is false at your function's own answer `longest_common_substring([95, 96, 98, 100], [95, 99, 100]) == 1`",
+   "at": "longest_common_substring([95, 96, 98, 100], [95, 99, 100]) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       110,
+       97,
+       239,
+       118,
+       101
+      ],
+      [
+       110,
+       97,
+       239,
+       118,
+       101
+      ]
+     ],
+     "expected": 6
+    },
+    "points_total": 6,
+    "exploited_by": "length of the first argument",
+    "lazy_programs_tried": 8,
+    "wrong_at_points": 1,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 3,
+    "args": [
+     [
+      95,
+      96,
+      98,
+      100
+     ],
+     [
+      95,
+      99,
+      100
+     ]
+    ],
+    "reference_said": 1,
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun lcs_help)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier body is not bool)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_common_substring('ab', 'ab') == 2`: undefined)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_common_substring('na\u00efve', 'na\u00efve') == 6`: it returns 5)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected '.', found ',' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_common_substring('ab', 'ab') == 2`: it returns 1)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (quantifier body is not bool)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert longest_common_substring('ab', 'ab') == 2`: undefined)",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found ')' [Stmt])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('forall' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 0.984375,
+    "tests": 6,
+    "mutants": 64
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s1: seq, s2: seq) returns (r: int)\n  ensures r >= 0\n  ensures r <= len(s1)\n  ensures r <= len(s2)\n  ensures r == lcs(s1, s2)\nspec fun lcs(s1: seq, s2: seq): int\n  decreases len(s1) + len(s2)\n= if len(s1) == 0 or len(s2) == 0 then 0 else lcs_max(s1, s2, 0, 0)\nspec fun lcs_max(s1: seq, s2: seq, i: int, j: int): int\n  decreases i + j\n= if i >= len(s1) or j >= len(s2) then 0 else if s1[i] == s2[j] then 1 + lcs_max(s1, s2, i + 1, j + 1) else if lcs_max(s1, s2, i + 1, j) >= lcs_max(s1, s2, i, j + 1) then lcs_max(s1, s2, i + 1, j) else lcs_max(s1, s2, i, j + 1)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        110,
+        97,
+        239,
+        118,
+        101
+       ],
+       [
+        110,
+        97,
+        239,
+        118,
+        101
+       ]
+      ],
+      "expected": 6
+     },
+     "points_total": 6,
+     "exploited_by": "length of the first argument",
+     "lazy_programs_tried": 8,
+     "wrong_at_points": 1,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 3,
+     "args": [
+      [
+       95,
+       96,
+       98,
+       100
+      ],
+      [
+       95,
+       99,
+       100
+      ]
+     ],
+     "reference_said": 1,
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`longest_common_substring([95, 96, 98, 100], [95, 99, 100]) == 1`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 14,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,81 @@
+{
+ "fn": "decrypt",
+ "tests": [
+  "assert decrypt('ab', [1, 2, 3]) == 'ab'",
+  "assert decrypt('a', [1]) == 'a'",
+  "assert decrypt('ab', [1]) == 'ab'",
+  "assert decrypt('racecar', [1]) == 'racecar'",
+  "assert decrypt('hello', [1]) == 'hello'",
+  "assert decrypt('racecar', [1, 2, 3]) == 'craearc'"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found ')' [Stmt])",
+  "answer 2: does not parse ('var' does not start an expression [Expr])",
+  "answer 3: does not parse ('if' does not start an expression [Expr])",
+  "answer 4: not well formed (call of unknown fun colperm)",
+  "answer 5: does not parse ('forall' does not start an expression [Expr])",
+  "specification 1: it does not parse (expected '{', found 'n' [Stmt])",
+  "specification 2: it does not parse (expected '{', found 'n' [Stmt])",
+  "specification 3: it does not parse ('end of input' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found ')' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun colperm)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'n' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

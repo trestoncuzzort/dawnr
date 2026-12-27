@@ -1,0 +1,244 @@
+{
+ "fn": "find_missing_number",
+ "tests": [
+  "assert find_missing_number([1, 2, 3]) == 3",
+  "assert find_missing_number([3, 1, 2]) == 2",
+  "assert find_missing_number([2, 2]) == 2"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ',', found '..' [Expr])",
+  "answer 3: does not parse ('exists' does not start an expression [Expr])",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: `exists k in [0, len(nums)) . nums[k] == r` is false at your function's own answer `find_missing_number([2, 4, 2]) == 3`",
+  "answer 4: `r >= 0 and r < len(nums); forall i in [0, len(nums)) . i != r ==> nums[i] == nums[r]` is false at your function's own answer `find_missing_number([0, 1, 2, 4, 5]) == 3`",
+  "specification 1: it does not parse (expected ')', found ']' [Expr])",
+  "specification 2: `r >= nums[0] and r <= nums[0] + len(nums); forall i in [0, len(nums)) . r != nums[i]; forall i in [nums[0], nums[0] + len(nums)) . (exists j in [0, len(nums)) . nums[j] == i) or i == r` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+  "specification 3: `r == sum_range(lo(nums), hi(nums)) - sum_range(lo(nums) + 1, hi(nums) + 1) + nums[hi(nums)] - sum_lo_hi(nums)` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ',', found '..' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('exists' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`exists k in [0, len(nums)) . nums[k] == r` is false at your function's own answer `find_missing_number([2, 4, 2]) == 3`",
+   "at": "find_missing_number([2, 4, 2]) == 3",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 3,
+    "exploited_by": "length of the first argument",
+    "lazy_programs_tried": 8,
+    "wrong_at_points": 1,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 0,
+    "args": [
+     [
+      2,
+      4,
+      2
+     ]
+    ],
+    "reference_said": 3,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`r >= 0 and r < len(nums); forall i in [0, len(nums)) . i != r ==> nums[i] == nums[r]` is false at your function's own answer `find_missing_number([0, 1, 2, 4, 5]) == 3`",
+   "at": "find_missing_number([0, 1, 2, 4, 5]) == 3",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 0,
+    "points_failed": 3,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "expected": 3
+    },
+    "points_total": 3,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      0,
+      1,
+      2,
+      4,
+      5
+     ]
+    ],
+    "reference_said": 3,
+    "agreed_before": 0
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r >= nums[0] and r <= nums[0] + len(nums); forall i in [0, len(nums)) . r != nums[i]; forall i in [nums[0], nums[0] + len(nums)) . (exists j in [0, len(nums)) . nums[j] == i) or i == r` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+   "at": "find_missing_number([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.92,
+    "tests": 3,
+    "mutants": 25
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == sum_range(lo(nums), hi(nums)) - sum_range(lo(nums) + 1, hi(nums) + 1) + nums[hi(nums)] - sum_lo_hi(nums)` is false at your function's own answer `find_missing_number([1, 2, 3]) == 3`",
+   "at": "find_missing_number([1, 2, 3]) == 3",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 0.92,
+    "tests": 3,
+    "mutants": 25
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 2\n  requires (exists i in [0, len(nums)) . forall j in [0, len(nums)) . nums[j] <= nums[i]) or (exists i in [0, len(nums)) . forall j in [0, len(nums)) . nums[j] >= nums[i])\n  ensures r >= nums[0] and r <= nums[0] + len(nums)\n  ensures forall i in [0, len(nums)) . r != nums[i]\n  ensures forall i in [nums[0], nums[0] + len(nums)) . (exists j in [0, len(nums)) . nums[j] == i) or i == r\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 25
+   },
+   "spec": "t 1\ngate loops\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 2\n  requires len(nums) >= 1\n  ensures r == sum_range(lo(nums), hi(nums)) - sum_range(lo(nums) + 1, hi(nums) + 1) + nums[hi(nums)] - sum_lo_hi(nums)\nspec fun lo(nums: seq): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else if nums[0] <= lo_rest(nums, 0) then nums[0] else lo_rest(nums, 0)\nspec fun lo_rest(nums: seq, i: int): int\n  decreases len(nums) - i\n= if i >= len(nums) then 0 else if nums[i] < lo(nums) then nums[i] else lo_rest(nums, i + 1)\nspec fun hi(nums: seq): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else if nums[0] >= hi_rest(nums, 0) then nums[0] else hi_rest(nums, 0)\nspec fun hi_rest(nums: seq, i: int): int\n  decreases len(nums) - i\n= if i >= len(nums) then 0 else if nums[i] > hi(nums) then nums[i] else hi_rest(nums, i + 1)\nspec fun sum_range(a: int, b: int): int\n  decreases b - a\n= if a >= b then 0 else a + sum_range(a + 1, b)\nspec fun sum_lo_hi(nums: seq): int\n  decreases len(nums)\n= if len(nums) == 0 then 0 else nums[0] + sum_lo_hi_rest(nums, 1)\nspec fun sum_lo_hi_rest(nums: seq, i: int): int\n  decreases len(nums) - i\n= if i >= len(nums) then 0 else nums[i] + sum_lo_hi_rest(nums, i + 1)\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "inputs where it returns an error are not covered"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`find_missing_number([1, 2, 3]) == 3`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": "length of the first argument",
+     "lazy_programs_tried": 8,
+     "wrong_at_points": 1,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 0,
+     "args": [
+      [
+       2,
+       4,
+       2
+      ]
+     ],
+     "reference_said": 3,
+     "agreed_before": 0
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 0,
+     "points_failed": 3,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ]
+      ],
+      "expected": 3
+     },
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       0,
+       1,
+       2,
+       4,
+       5
+      ]
+     ],
+     "reference_said": 3,
+     "agreed_before": 0
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

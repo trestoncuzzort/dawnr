@@ -1,0 +1,326 @@
+{
+ "fn": "minimum_palindrome_partitions",
+ "tests": [
+  "assert minimum_palindrome_partitions('aab') == 1",
+  "assert minimum_palindrome_partitions('aaa') == 0",
+  "assert minimum_palindrome_partitions('ababbbabbababa') == 3",
+  "assert minimum_palindrome_partitions('') == 0",
+  "assert minimum_palindrome_partitions('a') == 0",
+  "assert minimum_palindrome_partitions('ab') == 1",
+  "assert minimum_palindrome_partitions('racecar') == 0",
+  "assert minimum_palindrome_partitions('noon') == 0",
+  "assert minimum_palindrome_partitions('abba') == 0",
+  "assert minimum_palindrome_partitions('abcde') == 4",
+  "assert minimum_palindrome_partitions('aabb') == 1",
+  "assert minimum_palindrome_partitions('aaabaa') == 1",
+  "assert minimum_palindrome_partitions('na\u00efve') == 4"
+ ],
+ "refused": [
+  "answer 1: does not parse ('forall' does not start a statement [Stmt])",
+  "answer 2: does not parse (expected 'id', found 'seq' [SpecFun])",
+  "answer 3: not well formed (call of unknown fun is_palindrome)",
+  "answer 4: does not parse (expected ')', found ']' [Expr])",
+  "answer 5: does not parse ('forall' does not start a statement [Stmt])",
+  "specification 1: it does not parse ('|' does not start an expression [Expr])",
+  "specification 2: `r >= 0; r == min_cuts(s)` is false at your function's own answer `minimum_palindrome_partitions([98, 98, 99, 99]) == 1`",
+  "specification 3: `r >= 0; (forall i in [0, len(s)) . s[i] == s[len(s) - 1 - i]) ==> r == 0; len(s) == 2 and s[0] != s[1] ==> r == 1; len(s) == 3 and s[0] == s[2] and s[0] != s[1] ==> r == 1; len(s) == 14 and s == [97, 98, 97, 98, 98, 98, 97, 98, 98, 97, 98, 97, 98, 97] ==> r == 3`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 'seq' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun is_palindrome)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start a statement [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('|' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 0; r == min_cuts(s)` is false at your function's own answer `minimum_palindrome_partitions([98, 98, 99, 99]) == 1`",
+   "at": "minimum_palindrome_partitions([98, 98, 99, 99]) == 1",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 11,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       97,
+       97,
+       98,
+       98
+      ]
+     ],
+     "expected": 1
+    },
+    "points_total": 13,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      98,
+      98,
+      99,
+      99
+     ]
+    ],
+    "reference_said": 1,
+    "agreed_before": 14
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`r >= 0; (forall i in [0, len(s)) . s[i] == s[len(s) - 1 - i]) ==> r == 0; len(s) == 2 and s[0] != s[1] ==> r == 1; len(s) == 3 and s[0] == s[2] and s[0] != s[1] ==> r == 1; len(s) == 14 and s == [97, 98, 97, 98, 98, 98, 97, 98, 98, 97, 98, 97, 98, 97] ==> r == 3`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 13,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 13,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 93,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 462,
+    "mutants_accepted": 387,
+    "completeness": 0.544,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       98,
+       98,
+       100,
+       98,
+       96,
+       95
+      ]
+     ],
+     "reference_said": 3,
+     "also_accepts": 0
+    },
+    "cross_rejected": 86,
+    "cross_accepted": 142,
+    "cross_completeness": 0.377,
+    "cross_witness": {
+     "args": [
+      [
+       98,
+       98,
+       100,
+       98,
+       96,
+       95
+      ]
+     ],
+     "reference_said": 3,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      [
+       97,
+       95
+      ]
+     ]
+    },
+    "domain_probes": 7,
+    "domain_admitted": 7,
+    "reference_ran": 93,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [
+       1,
+       2,
+       -3
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8461538461538461,
+    "completeness": 0.991304347826087,
+    "tests": 13,
+    "mutants": 115
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: int)\n  requires forall i in [0, len(s)) . s[i] >= 0\n  ensures r >= 0\n  ensures r == min_cuts(s)\nspec fun is_palindrome(s: seq): bool\n  decreases len(s)\n= len(s) <= 1 or s[0] == s[len(s) - 1] and is_palindrome(s[1..len(s) - 1])\nspec fun min_cuts(s: seq): int\n  decreases len(s)\n= if len(s) <= 1 then 0 else if is_palindrome(s) then 0 else 1 + min(min_cuts(s[0..len(s) - 1]), min_cuts(s[1..len(s)]))\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 11,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        97,
+        97,
+        98,
+        98
+       ]
+      ],
+      "expected": 1
+     },
+     "points_total": 13,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       98,
+       98,
+       99,
+       99
+      ]
+     ],
+     "reference_said": 1,
+     "agreed_before": 14
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.7304347826086957,
+    "tests": 13,
+    "mutants": 115
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: int)\n  ensures r >= 0\n  ensures (forall i in [0, len(s)) . s[i] == s[len(s) - 1 - i]) ==> r == 0\n  ensures len(s) == 2 and s[0] != s[1] ==> r == 1\n  ensures len(s) == 3 and s[0] == s[2] and s[0] != s[1] ==> r == 1\n  ensures len(s) == 14 and s == [97, 98, 97, 98, 98, 98, 97, 98, 98, 97, 98, 97, 98, 97] ==> r == 3\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 13,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 13,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 93,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 462,
+     "mutants_accepted": 387,
+     "completeness": 0.544,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        98,
+        98,
+        100,
+        98,
+        96,
+        95
+       ]
+      ],
+      "reference_said": 3,
+      "also_accepts": 0
+     },
+     "cross_rejected": 86,
+     "cross_accepted": 142,
+     "cross_completeness": 0.377,
+     "cross_witness": {
+      "args": [
+       [
+        98,
+        98,
+        100,
+        98,
+        96,
+        95
+       ]
+      ],
+      "reference_said": 3,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       [
+        97,
+        95
+       ]
+      ]
+     },
+     "domain_probes": 7,
+     "domain_admitted": 7,
+     "reference_ran": 93,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        1,
+        2,
+        -3
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

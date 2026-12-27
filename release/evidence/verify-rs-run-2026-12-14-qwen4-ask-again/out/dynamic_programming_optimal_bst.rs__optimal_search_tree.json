@@ -1,0 +1,226 @@
+{
+ "fn": "optimal_search_tree",
+ "tests": [
+  "assert optimal_search_tree([1, 2, 3]) == 10",
+  "assert optimal_search_tree([]) == 0",
+  "assert optimal_search_tree([1]) == 1",
+  "assert optimal_search_tree([3, 1, 2]) == 10",
+  "assert optimal_search_tree([2, 2]) == 6",
+  "assert optimal_search_tree([-1, 5, 0, 4]) == 11"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert optimal_search_tree([1, 2, 3]) == 10`: it returns 22)",
+  "answer 2: does not parse ('var' does not start an expression [Expr])",
+  "answer 3: does not parse (expected ']', found 'end of input' [Expr])",
+  "answer 4: does not parse ('var' does not start an expression [Expr])",
+  "answer 5: not well formed (w[...] := writes w, not an array parameter named in modifies)",
+  "specification 1: `r == optimal_cost(freq, 0, len(freq))` is false at your function's own answer `optimal_search_tree([1, 2, 3]) == 10`",
+  "specification 2: `r == cost(0, len(freq))` is false at your function's own answer `optimal_search_tree([1, 2, 3]) == 10`",
+  "specification 3: `r == obst(freq, 0, len(freq))` is false at your function's own answer `optimal_search_tree([1, 2, 3]) == 10`",
+  "answer 2, asked again: does not parse ('var' does not start an expression [Expr])",
+  "answer 2, asked again 2 times: does not parse ('var' does not start an expression [Expr])",
+  "answer 3, asked again: the same task came back",
+  "answer 4, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4, asked again 2 times: does not parse ('var' does not start an expression [Expr])",
+  "answer 5, asked again: fails a test (`assert optimal_search_tree([1, 2, 3]) == 10`: it returns 0)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert optimal_search_tree([1, 2, 3]) == 10`: it returns 22)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected ']', found 'end of input' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (w[...] := writes w, not an array parameter named in modifies)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`r == optimal_cost(freq, 0, len(freq))` is false at your function's own answer `optimal_search_tree([1, 2, 3]) == 10`",
+   "at": "optimal_search_tree([1, 2, 3]) == 10",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 72
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == cost(0, len(freq))` is false at your function's own answer `optimal_search_tree([1, 2, 3]) == 10`",
+   "at": "optimal_search_tree([1, 2, 3]) == 10",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 72
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`r == obst(freq, 0, len(freq))` is false at your function's own answer `optimal_search_tree([1, 2, 3]) == 10`",
+   "at": "optimal_search_tree([1, 2, 3]) == 10",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 72
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse ('var' does not start an expression [Expr])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert optimal_search_tree([1, 2, 3]) == 10`: it returns 0)",
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 72
+   },
+   "spec": "t 1\ngate loops\ntask f(freq: seq) returns (r: int)\n  ensures r == optimal_cost(freq, 0, len(freq))\n  decreases len(freq)\nspec fun optimal_cost(freq: seq, i: int, n: int): int\n  decreases n - i\n= if i >= n then 0 else if i + 1 == n then freq[i] else min_over_roots(freq, i, n, i)\nspec fun min_over_roots(freq: seq, i: int, n: int, r: int): int\n  decreases n - i\n= if r >= n then 0 else if optimal_cost(freq, i, r) + optimal_cost(freq, r + 1, n) + sum_range(freq, i, n) < min_over_roots(freq, i, n, r + 1) then optimal_cost(freq, i, r) + optimal_cost(freq, r + 1, n) + sum_range(freq, i, n) else min_over_roots(freq, i, n, r + 1)\nspec fun sum_range(freq: seq, i: int, n: int): int\n  decreases n - i\n= if i >= n then 0 else freq[i] + sum_range(freq, i + 1, n)\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 72
+   },
+   "spec": "t 1\ngate loops\ntask f(freq: seq) returns (r: int)\n  ensures r == cost(0, len(freq))\n  decreases len(freq)\nspec fun cost(i: int, j: int): int\n  decreases j - i\n= if i >= j then 0 else min_root(i, j, cost(i, j))\nspec fun min_root(i: int, j: int, best: int): int\n  decreases j - i\n= if i >= j then best else min_root(i, j, min2(best, cost(i, j - 1) + cost(i + 1, j) + ps(j) - ps(i)))\nspec fun min2(a: int, b: int): int\n= if a <= b then a else b\nspec fun ps(k: int): int\n  decreases k\n= if k <= 0 then 0 else ps(k - 1) + freq[k - 1]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 0.9444444444444444,
+    "tests": 6,
+    "mutants": 72
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(freq: seq) returns (r: int)\n  ensures r == obst(freq, 0, len(freq))\nspec fun obst(freq: seq, i: int, n: int): int\n  decreases n - i\n= if i >= n then 0 else if i == n - 1 then freq[i] else min_cost(freq, i, n - 1)\nspec fun min_cost(freq: seq, i: int, j: int): int\n= if i >= j then 0 else min_over_roots(freq, i, j, i)\nspec fun min_over_roots(freq: seq, i: int, j: int, r: int): int\n  decreases j - r\n= if r > j then 999999999 else min2(cost_of_root(freq, i, j, r), min_over_roots(freq, i, j, r + 1))\nspec fun cost_of_root(freq: seq, i: int, j: int, r: int): int\n= obst(freq, i, r) + obst(freq, r + 1, j) + sum_range(freq, i, j + 1)\nspec fun sum_range(freq: seq, lo: int, hi: int): int\n  decreases hi - lo\n= if lo >= hi then 0 else freq[lo] + sum_range(freq, lo + 1, hi)\nspec fun min2(a: int, b: int): int\n= if a <= b then a else b\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`optimal_search_tree([1, 2, 3]) == 10`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 6,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "examples"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

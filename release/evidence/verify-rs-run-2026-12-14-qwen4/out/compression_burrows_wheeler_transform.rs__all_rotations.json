@@ -1,0 +1,104 @@
+{
+ "fn": "all_rotations",
+ "tests": [
+  "assert all_rotations('ab') == ['ab', 'ba']",
+  "assert all_rotations('') == []",
+  "assert all_rotations('a') == ['a']",
+  "assert all_rotations('hello') == ['hello', 'elloh', 'llohe', 'lohel', 'ohell']",
+  "assert all_rotations('Hello World') == ['Hello World', 'ello WorldH', 'llo WorldHe', 'lo WorldHel', 'o WorldHell', ' WorldHello', 'WorldHello ', 'orldHello W', 'rldHello Wo', 'ldHello Wor', 'dHello Worl']",
+  "assert all_rotations('a1b2') == ['a1b2', '1b2a', 'b2a1', '2a1b']"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert all_rotations('a') == ['a']`: type)",
+  "answer 2: fails a test (`assert all_rotations('a') == ['a']`: type)",
+  "answer 3: fails a test (`assert all_rotations('a') == ['a']`: type)",
+  "answer 4: fails a test (`assert all_rotations('a') == ['a']`: type)",
+  "answer 5: not well formed (ensures must be non-empty)",
+  "specification 2: it does not parse (expected '{', found 'end of input' [Stmt])",
+  "specification 1: `len(r) == len(s); forall i in [0, len(s)) . r[i] == s[i..len(s)] + s[0..i]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+  "specification 3: `len(r) == len(s); forall i in [0, len(r)) . len(r[i]) == len(s); forall i in [0, len(r)) . r[i] == s[i..len(s)] + s[0..i]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert all_rotations('a') == ['a']`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert all_rotations('a') == ['a']`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert all_rotations('a') == ['a']`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert all_rotations('a') == ['a']`: type)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (ensures must be non-empty)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(s)) . r[i] == s[i..len(s)] + s[0..i]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`len(r) == len(s); forall i in [0, len(r)) . len(r[i]) == len(s); forall i in [0, len(r)) . r[i] == s[i..len(s)] + s[0..i]` cannot be judged on your examples (the result is seq<seq>: int where a seq is declared)",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq<seq>)\n  requires len(s) > 0 ==> s[0] != 32\n  requires len(s) > 1 ==> s[len(s) - 1] != 32\n  requires forall i in [1, len(s)) . s[i] != 32 or s[i - 1] == 32\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(s)) . r[i] == s[i..len(s)] + s[0..i]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is seq<seq>: int where a seq is declared"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq) returns (r: seq<seq>)\n  requires len(s) <= 100\n  ensures len(r) == len(s)\n  ensures forall i in [0, len(r)) . len(r[i]) == len(s)\n  ensures forall i in [0, len(r)) . r[i] == s[i..len(s)] + s[0..i]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,200 @@
+{
+ "fn": "vigenere",
+ "tests": [
+  "assert vigenere('', 'test') == ''",
+  "assert vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'",
+  "assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == 'Ddrgq ahhuo hgddr uml sbev, ggfheexwljr chahxsemfy tlkx.'",
+  "assert vigenere('1 Lorem \u23f3 ipsum dolor sit amet \u0460', 'unicode') == '1 Fbzga \u23f3 ltmhu fcosl fqv opin \u0460'",
+  "assert vigenere('Lorem ipsum dolor sit amet', '\ud83d\ude09 key!') == 'Vspoq gzwsw hmvsp cmr kqcd'",
+  "assert vigenere('Lorem ipsum', '') == 'Lorem ipsum'"
+ ],
+ "refused": [
+  "answer 1: does not parse ('if' does not start an expression [Expr])",
+  "answer 2: does not parse (expected ')', found 'ensures' [Expr])",
+  "answer 3: fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)",
+  "answer 4: not well formed (unbound var key)",
+  "answer 5: does not parse (expected '{', found 'j' [Stmt])",
+  "specification 3: it does not parse (expected ')', found 'mod' [Expr])",
+  "specification 2: `r == plain_text or len(clean_key(key)) == 0; len(clean_key(key)) > 0 ==> len(r) == len(plain_text); len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . r[i] == plain_text[i] ==> plain_text[i] < 65 or plain_text[i] > 90 and (plain_text[i] < 97 or plain_text[i] > 122)); len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . plain_text[i] >= 65 and plain_text[i] <= 90 ==> r[i] >= 65 and r[i] <= 90 and (r[i] - 65 - (plain_text[i] - 65) - (lower_key_at(key, i, len(clean_key(key))) - 97)) % 26 == 0); len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 97 and r[i] <= 122 and (r[i] - 97 - (plain_text[i] - 97) - (lower_key_at(key, i, len(clean_key(key))) - 97)) % 26 == 0)` is false at your function's own answer `vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`",
+  "specification 1, body 1: not well formed",
+  "specification 1, body 2: not well formed",
+  "specification 1, body 3: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found 'ensures' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var key)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'j' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found 'mod' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == plain_text or len(clean_key(key)) == 0; len(clean_key(key)) > 0 ==> len(r) == len(plain_text); len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . r[i] == plain_text[i] ==> plain_text[i] < 65 or plain_text[i] > 90 and (plain_text[i] < 97 or plain_text[i] > 122)); len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . plain_text[i] >= 65 and plain_text[i] <= 90 ==> r[i] >= 65 and r[i] <= 90 and (r[i] - 65 - (plain_text[i] - 65) - (lower_key_at(key, i, len(clean_key(key))) - 97)) % 26 == 0); len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 97 and r[i] <= 122 and (r[i] - 97 - (plain_text[i] - 97) - (lower_key_at(key, i, len(clean_key(key))) - 97)) % 26 == 0)` is false at your function's own answer `vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`",
+   "at": "vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.7575757575757576,
+    "tests": 5,
+    "mutants": 33
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "spec": "t 1\ngate loops\ntask f(plain_text: seq, key: seq) returns (r: seq)\n  requires len(plain_text) >= 0\n  requires len(key) >= 0\n  ensures r == vig_result(plain_text, key)\nspec fun vig_key(key: seq): seq\n  decreases 0\n= vig_key2(key, 0)\nspec fun vig_key2(key: seq, i: int): seq\n  decreases len(key) - i\n= if i >= len(key) then [] else if key[i] >= 65 and key[i] <= 90 or key[i] >= 97 and key[i] <= 122 then [if key[i] >= 65 and key[i] <= 90 then key[i] + 32 else key[i]] + vig_key2(key, i + 1) else vig_key2(key, i + 1)\nspec fun vig_shift(key: seq, idx: int): int\n  decreases 0\n= if len(vig_key(key)) == 0 then 0 else vig_key(key)[idx % len(vig_key(key))] - 97\nspec fun vig_enc_char(c: int, key: seq, idx: int): int\n  decreases 0\n= if c >= 65 and c <= 90 then 65 + (c - 65 + vig_shift(key, idx)) % 26 else if c >= 97 and c <= 122 then 97 + (c - 97 + vig_shift(key, idx)) % 26 else c\nspec fun vig_result(plain_text: seq, key: seq): seq\n  decreases 0\n= if len(vig_key(key)) == 0 then plain_text else vig_enc(plain_text, key, 0, 0)\nspec fun vig_enc(plain_text: seq, key: seq, i: int, idx: int): seq\n  decreases len(plain_text) - i\n= if i >= len(plain_text) then [] else [vig_enc_char(plain_text[i], key, idx)] + vig_enc(plain_text, key, i + 1, if plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 then idx + 1 else idx)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 86,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 623,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 251,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 14,
+     "domain_admitted": 14,
+     "reference_ran": 86,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        31,
+        78,
+        117,
+        57,
+        84,
+        33,
+        97,
+        58
+       ],
+       [
+        1,
+        2,
+        -3
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 29,
+      "outside_requires": 0,
+      "unjudged_draws": 8,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 232,
+      "mutants_accepted": 0,
+      "cross_rejected": 81,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 29,
+     "outside_requires": 0,
+     "unjudged_draws": 8,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 232,
+     "mutants_accepted": 0,
+     "cross_rejected": 81,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 0.7575757575757576,
+    "tests": 5,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate loops\ntask f(plain_text: seq, key: seq) returns (r: seq)\n  requires forall i in [0, len(key)) . key[i] == 32 or key[i] == 33 or key[i] >= 97 and key[i] <= 122 or key[i] >= 65 and key[i] <= 90\n  ensures r == plain_text or len(clean_key(key)) == 0\n  ensures len(clean_key(key)) > 0 ==> len(r) == len(plain_text)\n  ensures len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . r[i] == plain_text[i] ==> plain_text[i] < 65 or plain_text[i] > 90 and (plain_text[i] < 97 or plain_text[i] > 122))\n  ensures len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . plain_text[i] >= 65 and plain_text[i] <= 90 ==> r[i] >= 65 and r[i] <= 90 and (r[i] - 65 - (plain_text[i] - 65) - (lower_key_at(key, i, len(clean_key(key))) - 97)) % 26 == 0)\n  ensures len(clean_key(key)) > 0 ==> (forall i in [0, len(plain_text)) . plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 97 and r[i] <= 122 and (r[i] - 97 - (plain_text[i] - 97) - (lower_key_at(key, i, len(clean_key(key))) - 97)) % 26 == 0)\nspec fun clean_key(k: seq): seq\n  decreases len(k)\n= if len(k) == 0 then [] else if k[0] >= 97 and k[0] <= 122 or k[0] >= 65 and k[0] <= 90 then [if k[0] >= 65 and k[0] <= 90 then k[0] + 32 else k[0]] + clean_key(k[1..len(k)]) else clean_key(k[1..len(k)])\nspec fun lower_key_at(k: seq, i: int, clen: int): int\n  decreases clen\n= if clen == 0 then 0 else clean_key(k)[i % clen]\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

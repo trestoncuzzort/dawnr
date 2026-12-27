@@ -382,7 +382,9 @@ for script in "${PAGES[@]}"; do
   # Both were hashed above, before the page could touch either. These keys are
   # ADDED, never renamed: a reader of the old five still parses.
   ov_json=null;  [ -n "$ov" ]  && ov_json=$(tup_json_str "$ov")
-  receipt="{\"ts\":$(tup_json_str "$(date -u +%FT%TZ)"),\"page\":$(tup_json_str "$id"),\"package\":$(tup_json_str "${pkg:-null}"),\"seconds\":$secs,\"exit\":$rc,\"page_exit\":$page_rc,\"log_sha256\":$(tup_json_str "$lhash"),\"override\":$ov_json,\"script_sha256\":$(tup_json_str "$shash"),\"tarball_sha256\":$tb_json,\"receipt_version\":2,\"book_sha256\":$(tup_json_str "$book_hash"),\"build_inputs_sha256\":$(tup_json_str "$BUILD_INPUTS_HASH"),\"context_sha256\":$(tup_json_str "$CONTEXT_HASH"),\"input_sha256\":$(tup_json_str "$input_hash") }"
+  # an action page has no package: null, as for the override, not the word "null", which a reader takes for a name
+  pkg_json=null; [ -n "$pkg" ] && pkg_json=$(tup_json_str "$pkg")
+  receipt="{\"ts\":$(tup_json_str "$(date -u +%FT%TZ)"),\"page\":$(tup_json_str "$id"),\"package\":$pkg_json,\"seconds\":$secs,\"exit\":$rc,\"page_exit\":$page_rc,\"log_sha256\":$(tup_json_str "$lhash"),\"override\":$ov_json,\"script_sha256\":$(tup_json_str "$shash"),\"tarball_sha256\":$tb_json,\"receipt_version\":2,\"book_sha256\":$(tup_json_str "$book_hash"),\"build_inputs_sha256\":$(tup_json_str "$BUILD_INPUTS_HASH"),\"context_sha256\":$(tup_json_str "$CONTEXT_HASH"),\"input_sha256\":$(tup_json_str "$input_hash") }"
   tup_finish_page "$receipt"
   if [ $rc -ne 0 ]; then
     echo "!!! $id FAILED (exit $rc, ${secs}s), last lines of $plog:"

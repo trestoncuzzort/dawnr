@@ -171,14 +171,14 @@ keys, fewer entries in the two solution lists.
 
 Considered on 2026-09-26 and not taken: `metareflection/dafny-disco` (HuggingFace, 81,342
 synthetic Dafny programs) is CC-BY-SA-4.0, whose share-alike term this repository's
-research-use licence cannot carry, so nothing from it enters the tree; ATLAS
+MIT licence cannot carry, so nothing from it enters the tree; ATLAS
 (arXiv:2512.10173) releases no data.
 
 Licences are as declared on HuggingFace and have **not** been independently reviewed. Note
 separately that problem *statements* from Codeforces, AtCoder, CodeChef and Aizu carry the
 original judges' copyright, which is not the dataset authors' to relicense.
 
-**This directory is not tup's to relicense, and tup's research-use licence does not reach it.**
+**This directory is not tup's to relicense, and the repository's MIT licence does not reach it.**
 `nl/` was imported on that basis. The five files whose statements are not the dataset
 authors' to relicense are excluded by `.gitignore` at the repository root, so they cannot
 reach a public mirror by omission, only by someone adding them on purpose. (Until

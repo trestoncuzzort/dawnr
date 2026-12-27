@@ -1,0 +1,140 @@
+{
+ "fn": "naive_levenshtein_distance",
+ "tests": [
+  "assert naive_levenshtein_distance('ab', 'ab') == 0",
+  "assert naive_levenshtein_distance('', '') == 0",
+  "assert naive_levenshtein_distance('na\u00efve', 'na\u00efve') == 0",
+  "assert naive_levenshtein_distance('a', 'a') == 0",
+  "assert naive_levenshtein_distance('hello', 'hello') == 0",
+  "assert naive_levenshtein_distance('Hello World', 'Hello World') == 0"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2: does not parse (expected 'id', found 't' [SpecFun])",
+  "answer 3: does not parse (expected '{', found 'if' [Stmt])",
+  "answer 4: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 5: `r >= 0; r <= len(string1) + len(string2); string1 == string2 ==> r == 0` is false at your function's own answer `naive_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`",
+  "specification 1: it does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 2: it does not parse (expected 'task', found 'spec' [Task])",
+  "specification 3: it does not parse (expected 'task', found 'spec' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [SpecFun])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'if' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`r >= 0; r <= len(string1) + len(string2); string1 == string2 ==> r == 0` is false at your function's own answer `naive_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11`",
+   "at": "naive_levenshtein_distance([183, 95, 232, 233, 179, 212], []) == 11",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      183,
+      95,
+      232,
+      233,
+      179,
+      212
+     ],
+     []
+    ],
+    "reference_said": 11,
+    "agreed_before": 9
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'task', found 'spec' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       183,
+       95,
+       232,
+       233,
+       179,
+       212
+      ],
+      []
+     ],
+     "reference_said": 11,
+     "agreed_before": 9
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

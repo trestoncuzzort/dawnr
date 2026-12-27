@@ -1,0 +1,541 @@
+{
+ "fn": "knuth_morris_pratt",
+ "tests": [
+  "assert knuth_morris_pratt('ab', 'ab') == [0]",
+  "assert knuth_morris_pratt('', '') == []",
+  "assert knuth_morris_pratt('na\u00efve', 'na\u00efve') == [0]",
+  "assert knuth_morris_pratt('a', 'a') == [0]",
+  "assert knuth_morris_pratt('hello', 'hello') == [0]",
+  "assert knuth_morris_pratt('Hello World', 'Hello World') == [0]"
+ ],
+ "refused": [
+  "answer 2: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 3: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4: fails a test (`assert knuth_morris_pratt('a', 'a') == [0]`: undefined)",
+  "answer 5: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 1: `forall i in [0, len(r)) . i < len(string) - len(pattern) + 1 and string[i..i + len(pattern)] == pattern; forall i in [0, len(string) - len(pattern) + 1) . string[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `knuth_morris_pratt([], []) == []`",
+  "specification 3: `len(pattern) == 0 or len(string) == 0 ==> len(r) == 0; forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(string) - len(pattern); forall i in [0, len(r)) . forall j in [0, len(pattern)) . string[r[i] + j] == pattern[j]; forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]; forall i in [0, len(string) - len(pattern) + 1) . (forall j in [0, len(pattern)) . string[i + j] == pattern[j]) ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `knuth_morris_pratt([], []) == []`",
+  "specification 1: `forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(string) - len(pattern); forall i in [0, len(r)) . forall j in [0, len(pattern)) . string[r[i] + j] == pattern[j]; forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]; forall i in [0, len(string) - len(pattern) + 1) . (exists j in [0, len(r)) . r[j] == i) ==> (forall j in [0, len(pattern)) . string[i + j] == pattern[j])`: weak specification",
+  "specification 2: `forall i in [0, len(r)) . 0 <= r[i] and r[i] <= len(s) - len(p); forall i in [0, len(r)) . forall j in [0, len(p)) . s[r[i] + j] == p[j]; forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]; forall i in [0, len(s) - len(p) + 1) . (exists j in [0, len(r)) . r[j] == i) ==> (forall k in [0, len(p)) . s[i + k] == p[k])`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "examples",
+   "reason": "fails a test (`assert knuth_morris_pratt('a', 'a') == [0]`: undefined)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . i < len(string) - len(pattern) + 1 and string[i..i + len(pattern)] == pattern; forall i in [0, len(string) - len(pattern) + 1) . string[i..i + len(pattern)] == pattern ==> (exists j in [0, len(r)) . r[j] == i)` is false at your function's own answer `knuth_morris_pratt([], []) == []`",
+   "at": "knuth_morris_pratt([], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "specification check",
+   "reason": "`len(pattern) == 0 or len(string) == 0 ==> len(r) == 0; forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(string) - len(pattern); forall i in [0, len(r)) . forall j in [0, len(pattern)) . string[r[i] + j] == pattern[j]; forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]; forall i in [0, len(string) - len(pattern) + 1) . (forall j in [0, len(pattern)) . string[i + j] == pattern[j]) ==> (exists k in [0, len(r)) . r[k] == i)` is false at your function's own answer `knuth_morris_pratt([], []) == []`",
+   "at": "knuth_morris_pratt([], []) == []",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 1,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [],
+      []
+     ],
+     "expected": []
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 4,
+    "args": [
+     [],
+     []
+    ],
+    "reference_said": [],
+    "agreed_before": 2
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(string) - len(pattern); forall i in [0, len(r)) . forall j in [0, len(pattern)) . string[r[i] + j] == pattern[j]; forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]; forall i in [0, len(string) - len(pattern) + 1) . (exists j in [0, len(r)) . r[j] == i) ==> (forall j in [0, len(pattern)) . string[i + j] == pattern[j])`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "empty sequence",
+    "lazy_programs_tried": 5,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 82,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 70,
+    "mutants_accepted": 15,
+    "completeness": 0.824,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "also_accepts": [
+      0
+     ]
+    },
+    "cross_rejected": 3,
+    "cross_accepted": 3,
+    "cross_completeness": 0.5,
+    "cross_witness": {
+     "args": [
+      [
+       95,
+       97,
+       99,
+       100
+      ],
+      [
+       95
+      ]
+     ],
+     "reference_said": [
+      0
+     ],
+     "also_accepts": [],
+     "which_is_the_answer_for": [
+      [
+       139,
+       167,
+       132
+      ],
+      [
+       164,
+       174,
+       159
+      ]
+     ]
+    },
+    "domain_probes": 18,
+    "domain_admitted": 18,
+    "reference_ran": 82,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [
+       -5,
+       1
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`forall i in [0, len(r)) . 0 <= r[i] and r[i] <= len(s) - len(p); forall i in [0, len(r)) . forall j in [0, len(p)) . s[r[i] + j] == p[j]; forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]; forall i in [0, len(s) - len(p) + 1) . (exists j in [0, len(r)) . r[j] == i) ==> (forall k in [0, len(p)) . s[i + k] == p[k])`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": "empty sequence",
+    "lazy_programs_tried": 5,
+    "wrong_at_points": 5,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 82,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 70,
+    "mutants_accepted": 15,
+    "completeness": 0.824,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "also_accepts": [
+      0
+     ]
+    },
+    "cross_rejected": 3,
+    "cross_accepted": 3,
+    "cross_completeness": 0.5,
+    "cross_witness": {
+     "args": [
+      [
+       95,
+       97,
+       99,
+       100
+      ],
+      [
+       95
+      ]
+     ],
+     "reference_said": [
+      0
+     ],
+     "also_accepts": [],
+     "which_is_the_answer_for": [
+      [
+       139,
+       167,
+       132
+      ],
+      [
+       164,
+       174,
+       159
+      ]
+     ]
+    },
+    "domain_probes": 18,
+    "domain_admitted": 18,
+    "reference_ran": 82,
+    "pre_completeness": 0.0,
+    "pre_incomplete": true,
+    "domain_witness": {
+     "args": [
+      [],
+      [
+       -5,
+       1
+      ]
+     ],
+     "reference_raised": true
+    }
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ntask f(string: seq, pattern: seq) returns (r: seq)\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(string) - len(pattern)\n  ensures forall i in [0, len(r)) . forall j in [0, len(pattern)) . string[r[i] + j] == pattern[j]\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]\n  ensures forall i in [0, len(string) - len(pattern) + 1) . (exists j in [0, len(r)) . r[j] == i) ==> (forall j in [0, len(pattern)) . string[i + j] == pattern[j])\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "empty sequence",
+     "lazy_programs_tried": 5,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 82,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 70,
+     "mutants_accepted": 15,
+     "completeness": 0.824,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [],
+       []
+      ],
+      "reference_said": [],
+      "also_accepts": [
+       0
+      ]
+     },
+     "cross_rejected": 3,
+     "cross_accepted": 3,
+     "cross_completeness": 0.5,
+     "cross_witness": {
+      "args": [
+       [
+        95,
+        97,
+        99,
+        100
+       ],
+       [
+        95
+       ]
+      ],
+      "reference_said": [
+       0
+      ],
+      "also_accepts": [],
+      "which_is_the_answer_for": [
+       [
+        139,
+        167,
+        132
+       ],
+       [
+        164,
+        174,
+        159
+       ]
+      ]
+     },
+     "domain_probes": 18,
+     "domain_admitted": 18,
+     "reference_ran": 82,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.7142857142857143,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(s: seq, p: seq) returns (r: seq)\n  ensures forall i in [0, len(r)) . 0 <= r[i] and r[i] <= len(s) - len(p)\n  ensures forall i in [0, len(r)) . forall j in [0, len(p)) . s[r[i] + j] == p[j]\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]\n  ensures forall i in [0, len(s) - len(p) + 1) . (exists j in [0, len(r)) . r[j] == i) ==> (forall k in [0, len(p)) . s[i + k] == p[k])\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": "empty sequence",
+     "lazy_programs_tried": 5,
+     "wrong_at_points": 5,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 82,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 70,
+     "mutants_accepted": 15,
+     "completeness": 0.824,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [],
+       []
+      ],
+      "reference_said": [],
+      "also_accepts": [
+       0
+      ]
+     },
+     "cross_rejected": 3,
+     "cross_accepted": 3,
+     "cross_completeness": 0.5,
+     "cross_witness": {
+      "args": [
+       [
+        95,
+        97,
+        99,
+        100
+       ],
+       [
+        95
+       ]
+      ],
+      "reference_said": [
+       0
+      ],
+      "also_accepts": [],
+      "which_is_the_answer_for": [
+       [
+        139,
+        167,
+        132
+       ],
+       [
+        164,
+        174,
+        159
+       ]
+      ]
+     },
+     "domain_probes": 18,
+     "domain_admitted": 18,
+     "reference_ran": 82,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_raised": true
+     }
+    }
+   }
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 0.8333333333333334,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 21
+   },
+   "spec": "t 1\ntask f(string: seq, pattern: seq) returns (r: seq)\n  ensures len(pattern) == 0 or len(string) == 0 ==> len(r) == 0\n  ensures forall i in [0, len(r)) . r[i] >= 0 and r[i] <= len(string) - len(pattern)\n  ensures forall i in [0, len(r)) . forall j in [0, len(pattern)) . string[r[i] + j] == pattern[j]\n  ensures forall i in [0, len(r)) . forall j in [0, i) . r[i] != r[j]\n  ensures forall i in [0, len(string) - len(pattern) + 1) . (forall j in [0, len(pattern)) . string[i + j] == pattern[j]) ==> (exists k in [0, len(r)) . r[k] == i)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 4,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 1,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [],
+       []
+      ],
+      "expected": []
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [],
+      []
+     ],
+     "reference_said": [],
+     "agreed_before": 2
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

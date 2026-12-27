@@ -502,7 +502,7 @@ def proposals_from_json(text: str, origin: str = "model") -> tuple[list[Proposal
     errors: list[str] = []
     try:
         data = json.loads(text)
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         return [], [f"not JSON: {e}"]
     items = data.get("memories") if isinstance(data, dict) else None
     if not isinstance(items, list):

@@ -36,7 +36,7 @@ the arm that ties Phi, and r9 seed 42), **1 of 2** (r9 seed 7) and **5 of 6**
 (r10, regraded 2026-09-21). The comparable rates are Phi 3 of 6, the untrained
 1.5B 3 of 13, the prompted 27B 12 of 81, DeepSeek-Prover-V2-7B 6 of 10. The
 earlier rates are columns of [`../t/out/score-r8.md`](../t/out/score-r8.md); r9
-and r10 are in [`../SCOREBOARD.md`](../SCOREBOARD.md). Until round 9 this
+and r10 are in [`../SCOREBOARD.md`](../docs/SCOREBOARD.md). Until round 9 this
 section read "every locallm answer", which r9 seed 7 and r10 ended.
 
 **Caveats.** The denominators are 1 and 2. This is not evidence of a high
@@ -180,5 +180,5 @@ No second party has reviewed them.
 No locallm model has beaten Phi-4-mini. The best is **3** clean answers of 232
 against Phi's 3 ([`../t/out/score-r8.md`](../t/out/score-r8.md)), which is a tie
 and not a win, and the plan to change that is WS-22 in
-[`ROADMAP.md`](../ROADMAP.md). This page said "the best is 2" until 2026-09-20,
+[`ROADMAP.md`](../docs/ROADMAP.md). This page said "the best is 2" until 2026-09-20,
 two rounds after it stopped being true.

@@ -16,6 +16,7 @@ statically valid contracts back to t for the same route. Raw provider replies an
 private cache even when conversion refuses them. JSON calls with missing billed units stop further API calls.
 
     python3 t/recipes/cohere_proxy.py --port 8863 --model command-a-reasoning-08-2025 --think 2048 --log out/r61/cohere-proxy.jsonl
+The key is COHERE_API_KEY when that is set, else the file ~/.config/cohere/api_key.
 Sources: docs.cohere.com/reference/chat (v2 request and response fields, thinking.token_budget, billed_units);
 t/recipes/bedrock_proxy.py (the reply fields the route checks, the failure policy).
 """
@@ -33,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API = "https://api.cohere.com/v2/chat"
 LEDGER = os.path.expanduser("~/.config/cohere/ledger.jsonl")
+KEY_FILE = "~/.config/cohere/api_key"
 # USD per million billed tokens on this API route (in, out), not Model Vault charges.
 # API evaluation of Reasoning and A+ is documented as free within rate limits on 2026-10-25:
 # https://docs.cohere.com/docs/command-a-reasoning and https://docs.cohere.com/docs/command-a-plus
@@ -122,7 +124,8 @@ def call(key: str, req: dict, attempts: int = 7, timeout: int = 600) -> dict:
     delay = 3.0
     for attempt in range(1, attempts + 1):
         r = urllib.request.Request(API, data=data, method="POST", headers={
-            "Authorization": "Bearer " + key, "Content-Type": "application/json", "Accept": "application/json"})
+            "Content-Type": "application/json", "Accept": "application/json"})
+        r.add_unredirected_header("Authorization", "Bearer " + key)         # a redirect does not carry the key on
         try:
             with urllib.request.urlopen(r, timeout=timeout) as resp:
                 return json.load(resp)
@@ -208,15 +211,31 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def api_key() -> str:
+    """Cohere's key: COHERE_API_KEY first (the name Cohere's own SDK also reads), so a machine can keep the key in
+    this process's environment and out of every file; the key file only when the environment has none. A key with a
+    space, a line break or a character outside plain ASCII inside it is refused here, by where it came from and
+    never by its value: http.client refuses a header with a line break in it and its error quotes the whole value,
+    which a failed call would then write to the log and send back."""
+    key, source = os.environ.get("COHERE_API_KEY", "").strip(), "COHERE_API_KEY"
+    if not key:
+        key, source = open(os.path.expanduser(KEY_FILE)).read().strip(), KEY_FILE
+    if not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
+        raise SystemExit(f"cohere proxy: the key from {source} has a space, a line break or a character outside plain "
+                         "ASCII inside it, so it was not used")
+    return key
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, addr, model, think, concurrency, log_path, ceiling, tag, representation="surface"):
+        key = api_key()                                         # before the port is taken: a refusal leaves nothing open
         super().__init__(addr, Handler)
         self.model, self.think, self.ceiling, self.tag = model, think, ceiling, tag
         self.representation = representation
         self.unaccounted_response = False
-        self.key = open(os.path.expanduser("~/.config/cohere/api_key")).read().strip()
+        self.key = key
         self.gate = threading.Semaphore(concurrency)
         self.lock = threading.Lock()
         self.log_path = log_path
@@ -227,6 +246,8 @@ class Server(ThreadingHTTPServer):
 
     def charge(self, usd: float, meta: dict):
         with self.lock:
+            # the folder may not exist yet on a new machine; it also holds the key file, so only its owner reads it
+            os.makedirs(os.path.dirname(LEDGER), mode=0o700, exist_ok=True)
             with open(LEDGER, "a") as f:
                 f.write(json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": "chat-proxy",
                                     "model": self.model, "usd": round(usd, 6), **meta}) + "\n")

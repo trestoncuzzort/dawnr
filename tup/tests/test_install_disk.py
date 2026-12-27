@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+# `tup` is a package of the repository root; make it importable when this module is run from tup/ as well
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tup.boot import assemble, inputs
 from tup.boot.inputs import Refusal
 from tup.install import disk
@@ -1661,7 +1664,10 @@ class CommandLineTests(Base):
         import io
         from unittest import mock
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(os, "geteuid", return_value=0), mock.patch.object(disk, "check_platform"), \
+        # main asks first whether it runs as root; what it asks later is whose files it wrote, and those are this
+        # user's (with 0 for every answer, the test passed only when root ran it)
+        answers = itertools.chain([0], itertools.repeat(os.geteuid()))
+        with mock.patch.object(os, "geteuid", side_effect=answers), mock.patch.object(disk, "check_platform"), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = disk.main(list(argv), host=self.host)
         return code, out.getvalue(), err.getvalue()

@@ -1,0 +1,115 @@
+{
+ "fn": "update_hash",
+ "tests": [
+  "assert update_hash('na\u00efve', 2, 2, 2, 2) == 49",
+  "assert update_hash('racecar', 3, 3, 3, 3) == 61",
+  "assert update_hash('a1b2', 1, 1, 2, 0) == 56",
+  "assert update_hash('Hello World', 5, 5, 12, 3) == 41"
+ ],
+ "refused": [
+  "answer 1: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 2: not well formed (v0 has int only)",
+  "answer 3: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 4: does not parse ('/' does not start a statement [Stmt])",
+  "answer 5: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 2: it does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "specification 1: `0 <= new_hash; new_hash == ((old_hash - s[old_idx] * radix_pow % 101) * 256 + s[new_idx]) % 101` is false at your function's own answer `update_hash('na\u00efve', 2, 2, 2, 2) == 49`",
+  "specification 3: `0 <= new_hash` says too little: it accepts 86% of the wrong results tried on your examples"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (v0 has int only)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('/' does not start a statement [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`0 <= new_hash; new_hash == ((old_hash - s[old_idx] * radix_pow % 101) * 256 + s[new_idx]) % 101` is false at your function's own answer `update_hash('na\u00efve', 2, 2, 2, 2) == 49`",
+   "at": "update_hash('na\u00efve', 2, 2, 2, 2) == 49",
+   "scores": {
+    "correctness": 0.75,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 56
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "examples",
+   "reason": "`0 <= new_hash` says too little: it accepts 86% of the wrong results tried on your examples",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.14285714285714285,
+    "tests": 4,
+    "mutants": 56
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.75,
+    "completeness": 1.0,
+    "tests": 4,
+    "mutants": 56
+   },
+   "spec": "t 1\ntask f(s: seq, old_idx: int, new_idx: int, old_hash: int, radix_pow: int) returns (new_hash: int)\n  requires len(s) > 0\n  requires 0 <= old_idx and old_idx < len(s)\n  requires 0 <= new_idx and new_idx < len(s)\n  requires 0 <= old_hash\n  requires 0 <= radix_pow\n  ensures 0 <= new_hash\n  ensures new_hash == ((old_hash - s[old_idx] * radix_pow % 101) * 256 + s[new_idx]) % 101\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.14285714285714285,
+    "tests": 4,
+    "mutants": 56
+   },
+   "spec": "t 1\ntask f(s: seq, old_idx: int, new_idx: int, old_hash: int, radix_pow: int) returns (new_hash: int)\n  requires 0 <= old_idx and old_idx < len(s)\n  requires 0 <= new_idx and new_idx < len(s)\n  requires 0 <= old_hash\n  requires 0 <= radix_pow\n  ensures 0 <= new_hash\n{\n}\n"
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

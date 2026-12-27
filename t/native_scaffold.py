@@ -40,7 +40,7 @@ END_NAMES = {"end", "endp", "end_ptr", "endptr", "eob", "pe", "limit", "lim", "s
 LARGEST_DECLARED_ARRAY = 1024
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # A scan runs each draft natively on arbitrary values, and a function that reaches these is not something to run that way: `kill(-1, 9)`, `close(1)` and `remove("a")` are all arbitrary values.
-# This is a list and not a sandbox. Run a scan as a user with nothing to lose, away from the network.
+# The scan skips operating-system calls when drafting. Replay and sampling confine each executable.
 SYSTEM_FUNCTIONS = {"system", "popen", "fork", "vfork", "clone", "daemon", "execl", "execlp", "execle", "execv", "execvp", "execve", "execvpe", "posix_spawn", "posix_spawnp", "kill", "killpg", "raise", "tgkill",
                     "open", "openat", "creat", "fopen", "freopen", "tmpfile", "mkstemp", "unlink", "unlinkat", "remove", "rename", "renameat", "rmdir", "mkdir", "mkdirat", "chmod", "fchmod", "chown", "fchown", "lchown",
                     "truncate", "ftruncate", "link", "linkat", "symlink", "symlinkat", "mknod", "mkfifo", "chdir", "fchdir", "chroot", "mount", "umount",
@@ -485,6 +485,21 @@ def closure(unit: dict, target: str) -> set[int]:
 def draft(unit: dict, target: str, root: Path, source_name: str, machine: str = "LP64", max_length: int = 4, unwind: int = 6,
           repository: str = "unknown", revision: str = "unpinned", allow_system: bool = False) -> dict:
     """Write a case directory for one function, or return why not. The source of the case is the preprocessed text."""
+    request = {"unit": {**unit, "types": unit["types"].typedefs, "own": sorted(unit.get("own", []))},
+               "target": target, "source_name": source_name, "machine": machine, "max_length": max_length,
+               "unwind": unwind, "repository": repository, "revision": revision, "allow_system": allow_system}
+    result = cases.native_run.adapter("draft", request, {})
+    if unit.get("jobs"):
+        result["jobs"] = unit["jobs"]
+    if "case" in result:
+        root.mkdir(parents=True, exist_ok=False)
+        for name in ("case.json", "original.c"):
+            (root / name).write_bytes(result.pop(name).encode())
+        result["case"] = str(root)
+    return result
+
+
+def draft_staged(unit, target, root, source_name, machine, max_length, unwind, repository, revision, allow_system):
     items, types = unit["items"], unit["types"]
     parts = function_parts(items[unit["functions"][target]])
     if parts is None:
@@ -529,7 +544,11 @@ MARKER = re.compile(r'^# (\d+) "([^"]*)"((?: \d+)*)\s*$')
 
 def search_directories(compiler: str, machine: str, timeout: float) -> list[str]:
     """Where the compiler looks for <...> headers, longest first, so that a path can be written back as an include."""
-    done = subprocess.run([compiler, "-E", "-v", "-x", "c", *(["-m32"] if machine == "ILP32" else []), "-"], input="", capture_output=True, text=True, timeout=timeout, errors="replace")
+    target = subprocess.run([compiler, "-dumpmachine"], capture_output=True, text=True, timeout=timeout, errors="replace")
+    if target.returncode != 0:
+        raise ValueError(f"the compiler target query failed: {target.stderr[:800]}")
+    options = cases.native_run.compiler_options(machine, target.stdout.strip())
+    done = subprocess.run([compiler, "-E", "-v", "-x", "c", *options, "-"], input="", capture_output=True, text=True, timeout=timeout, errors="replace")
     listed = re.search(r"#include <\.\.\.> search starts here:\n(.*?)End of search list", done.stderr, re.S)
     return sorted((line.strip() for line in listed.group(1).splitlines()) if listed else [], key=len, reverse=True)
 
@@ -569,16 +588,137 @@ def strip_system_headers(text: str, directories: list[str]) -> str:
     return "\n".join(out) + "\n"
 
 
-def expand(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
-    flags = ["-E", "-dD", "-std=gnu11", *(["-m32"] if machine == "ILP32" else []), *[f"-I{path}" for path in includes], *[f"-D{item}" for item in defines], str(source)]
+def make_dependencies(text: str, cwd: Path) -> list[Path]:
+    """Paths from GCC's make rule, with continuations and make escaping resolved."""
+    rule = text.replace("\\\n", " ")
+    if ":" not in rule:
+        raise ValueError("the preprocessor dependency output has no target")
+    found = []
+    for word in re.findall(r"(?:\\.|[^\s])+", rule.split(":", 1)[1]):
+        name = re.sub(r"\\([ #:\\])", r"\1", word)
+        path = Path(name)
+        found.append((path if path.is_absolute() else cwd / path).resolve())
+    return found
+
+
+def expand_staged(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> tuple[str, list[str]]:
+    target = subprocess.run([compiler, "-dumpmachine"], capture_output=True, text=True, timeout=timeout, errors="replace")
+    if target.returncode != 0:
+        raise ValueError(f"the compiler target query failed: {target.stderr[:800]}")
+    dependency = Path("dependencies.d")
+    flags = ["-E", "-dD", "-std=gnu11", *cases.native_run.compiler_options(machine, target.stdout.strip()),
+             "-MD", "-MF", str(dependency), "-MT", "unit.o",
+             *[f"-I{path}" for path in includes], *[f"-D{item}" for item in defines], str(source)]
     done = subprocess.run([compiler, *flags], capture_output=True, text=True, timeout=timeout, errors="replace")
     if done.returncode != 0:
         raise ValueError(f"the preprocessor failed: {done.stderr[:800]}")
-    return done.stdout
+    dependencies = []
+    for path in make_dependencies(dependency.read_text(), Path.cwd()):
+        dependencies.append(path.relative_to(Path.cwd()).as_posix() if path.is_relative_to(Path.cwd()) else path.as_posix())
+    return done.stdout, dependencies
+
+
+def discover_project(source: Path, includes: list[str], defines: list[str], compiler: str, machine: str,
+                     timeout: float) -> tuple[dict[str, Path], list[str], dict, str, list[str]]:
+    """Ask GCC which headers it reads, validate them, and stage only those regular inputs."""
+    executable = cases.native_run.resolve_program(compiler)
+    if executable is None or Path(executable).resolve().parent != Path("/usr/bin"):
+        raise ValueError("drafting requires the sandbox system compiler")
+    identity = cases.native_run.job(executable, ["-dumpmachine"], min(timeout, 30))
+    if identity["state"] != "finished" or identity["exit"] != 0:
+        raise ValueError("the compiler target query failed inside the native job")
+    options = cases.native_run.compiler_options(machine, identity["stdout"].strip())
+    include_roots = list(map(Path, includes))
+    roots = [source.parent, *include_roots]
+    try:
+        lexical_roots = [root.absolute() for root in roots]
+        resolved_roots = [root.resolve(strict=True) for root in roots]
+    except OSError as error:
+        raise ValueError(f"a staged project root is unavailable: {error}") from error
+    if any(not root.is_dir() for root in resolved_roots):
+        raise ValueError("every staged project root must be a directory")
+    for root in lexical_roots:
+        for path in root.rglob("*"):
+            if not path.is_symlink():
+                continue
+            try:
+                resolved = path.resolve(strict=True)
+            except OSError as error:
+                raise ValueError(f"staged link {path.relative_to(root)} is unavailable: {error}") from error
+            if not any(resolved.is_relative_to(allowed) for allowed in resolved_roots):
+                raise ValueError(f"staged link {path.relative_to(root)} resolves outside the staged roots")
+    resolved_source = source.resolve(strict=True)
+    containing = [root for root in resolved_roots[1:] if resolved_source.is_relative_to(root)]
+    project_root = min(containing, key=lambda path: len(path.parts)) if containing else resolved_roots[0]
+    mounts = {"project": project_root}
+    staged_includes = []
+    for index, root in enumerate(resolved_roots[1:], 1):
+        if root.is_relative_to(project_root):
+            staged = Path("project") / root.relative_to(project_root)
+        else:
+            name = f"include-{index}"
+            mounts[name] = root
+            staged = Path(name)
+        staged_includes.append(staged.as_posix())
+    staged_source = (Path("project") / resolved_source.relative_to(project_root)).as_posix()
+    args = ["-M", "-MT", "unit.o", "-std=gnu11", *options,
+            *[f"-I/tmp/{path}" for path in staged_includes],
+            *[f"-D{item}" for item in defines], "/tmp/" + staged_source]
+    discovery = cases.native_run.job(executable, args, timeout, read_only=mounts)
+    if discovery["state"] != "finished" or discovery["exit"] != 0:
+        raise ValueError(f"the preprocessor failed: {discovery['stderr'][:800] or discovery['state']}")
+    dependencies = make_dependencies(discovery["stdout"], Path("/tmp"))
+    inputs = {}
+    expected = []
+    for dependency in dependencies:
+        selected = next(((name, root) for name, root in mounts.items()
+                         if dependency.is_relative_to(Path("/tmp") / name)), None)
+        if selected is None:
+            if dependency.is_relative_to(Path("/usr")) or dependency.is_relative_to(Path("/lib")) or dependency.is_relative_to(Path("/bin")):
+                continue
+            raise ValueError(f"preprocessor dependency is outside the permitted roots: {dependency}")
+        name, root = selected
+        relative = dependency.relative_to(Path("/tmp") / name)
+        spelling = root / relative
+        try:
+            resolved = spelling.resolve(strict=True)
+        except OSError as error:
+            raise ValueError(f"preprocessor dependency is unavailable: {spelling}") from error
+        if not resolved.is_file():
+            raise ValueError(f"preprocessor dependency is not a regular file: {spelling}")
+        if not any(resolved.is_relative_to(root) for root in resolved_roots):
+            raise ValueError(f"preprocessor dependency resolves outside the staged roots: {spelling}")
+        logical = name + "/" + relative.as_posix()
+        inputs[logical] = resolved
+        expected.append(logical)
+    records = {"discover_target": cases.native_run.process_record(identity, ["-dumpmachine"]),
+               "discover": cases.native_run.process_record(discovery, args)}
+    return inputs, sorted(set(expected)), records, staged_source, staged_includes
+
+
+def scaffold_job(action: str, source: Path, includes: list[str], defines: list[str], compiler: str, machine: str, timeout: float):
+    """Stage the chosen source and exactly the regular headers GCC reports as dependencies."""
+    if Path(compiler).name != compiler and not str(Path(compiler).resolve()).startswith("/usr/bin/"):
+        raise ValueError("drafting requires an installed system compiler")
+    reason = cases.native_run.unavailable(compiler, machine)
+    if reason:
+        raise ValueError(reason)
+    inputs, expected, discovery, staged_source, staged_includes = discover_project(source, includes, defines, compiler, machine, timeout)
+    request = {"source": staged_source, "includes": staged_includes, "defines": defines,
+               "compiler": Path(compiler).name, "machine": machine, "timeout": timeout,
+               "expected_project_dependencies": expected}
+    value, preprocessing = cases.native_run.adapter(action, request, inputs, timeout, machine, return_record=True)
+    if isinstance(value, dict):
+        value.setdefault("jobs", {}).update(**discovery, preprocess=preprocessing)
+    return value
+
+
+def expand(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
+    return scaffold_job("expand", source, includes, defines, compiler, machine, timeout)
 
 
 def preprocess(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> str:
-    return strip_system_headers(expand(source, includes, defines, compiler, machine, timeout), search_directories(compiler, machine, timeout))
+    return scaffold_job("preprocess", source, includes, defines, compiler, machine, timeout)
 
 
 def own_functions(expanded: str) -> set[str]:
@@ -603,8 +743,11 @@ def own_functions(expanded: str) -> set[str]:
 
 def load_unit(source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120) -> dict:
     """The items come from the text with system headers as includes, and the types from the whole expansion: size_t is declared in a system header."""
-    expanded = expand(source, includes, defines, compiler, machine, timeout)
-    return {**analyse(strip_system_headers(expanded, search_directories(compiler, machine, timeout)), expanded), "own": own_functions(expanded)}
+    unit = scaffold_job("analyse", source, includes, defines, compiler, machine, timeout)
+    types = Types([])
+    types.typedefs = unit["types"]
+    unit.update(types=types, own=set(unit["own"]))
+    return unit
 
 
 ABORT_REPORT = "AddressSanitizer: ABRT"
@@ -641,8 +784,9 @@ def scan_one(entry: dict, args) -> dict:
     """The gate and the sampler on one draft. A candidate needs a witness confirmed natively, or a sanitizer report from the sampler."""
     root = Path(entry["case"])
     row = dict(entry)
+    checked = root.parent / (root.name + "-gate")
     try:
-        receipt = cases.check(root, "original", root.parent / (root.name + "-gate"), args.cbmc, None, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
+        receipt = cases.check(root, "original", checked, args.cbmc, None, args.timeout, args.compiler, args.memory_limit_mb, args.solver)
     except (OSError, ValueError, KeyError, TypeError) as error:
         return {**row, "verdict": "input_error", "reason": str(error)[:300], "candidate": False}
     witnesses = receipt.get("native_replay", {}).get("witnesses", [])
@@ -652,7 +796,7 @@ def scan_one(entry: dict, args) -> dict:
     row["witness"] = next((witness.get("arrays") or {key: value["hex"] for key, value in witness["inputs"].items()} for witness in witnesses if witness["status"] in ("memory_error", "undefined_behavior")), None)
     row["stops"] = sorted(text for text in failing if text.startswith("native.stop."))
     if args.sample:
-        result = sampler.sample(root, "original", root.parent / (root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout)
+        result = sampler.sample(root, "original", root.parent / (root.name + "-sample"), args.sample, compiler=args.compiler, timeout=args.timeout, checked=checked)
         row["sample"] = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs")}
     native_failure = bool({"memory_error", "undefined_behavior"} & set(row["witness_statuses"]))
     row["candidate"] = native_failure or sampler_failed(row)

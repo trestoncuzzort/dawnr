@@ -1,0 +1,81 @@
+{
+ "fn": "is_isomorphic",
+ "tests": [
+  "assert is_isomorphic('ab', 'ab') == True",
+  "assert is_isomorphic('', '') == True",
+  "assert is_isomorphic('na\u00efve', 'na\u00efve') == True",
+  "assert is_isomorphic('a', 'a') == True",
+  "assert is_isomorphic('hello', 'hello') == True",
+  "assert is_isomorphic('Hello World', 'Hello World') == True"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'id', found 't' [Task])",
+  "answer 2: does not parse (expected 'id', found 't' [Task])",
+  "answer 3: does not parse (expected 'id', found 't' [Task])",
+  "answer 4: does not parse (expected 'id', found 't' [Task])",
+  "answer 5: does not parse (expected 'id', found 't' [Task])",
+  "specification 1: it does not parse (expected 'id', found 't' [Task])",
+  "specification 2: it does not parse (unexpected character '!' [Id])",
+  "specification 3: it does not parse (expected 'id', found 't' [Task])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '!' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected 'id', found 't' [Task])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

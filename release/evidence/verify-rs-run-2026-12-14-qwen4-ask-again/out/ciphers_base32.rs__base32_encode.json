@@ -1,0 +1,195 @@
+{
+ "fn": "base32_encode",
+ "tests": [
+  "assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]",
+  "assert base32_encode([]) == []",
+  "assert base32_encode([1]) == [65, 69, 61, 61, 61, 61, 61, 61]",
+  "assert base32_encode([3, 1, 2]) == [65, 77, 65, 81, 69, 61, 61, 61]",
+  "assert base32_encode([2, 2]) == [65, 73, 66, 65, 61, 61, 61, 61]"
+ ],
+ "refused": [
+  "answer 1: fails a test (`assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`: it returns [65, 73, 73, 61, 61, 65, 65, 61])",
+  "answer 2: fails a test (`assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`: it returns [67, 65, 73, 65, 61, 61, 61, 61])",
+  "answer 3: does not parse (expected 'else', found 'b0' [Expr])",
+  "answer 4: does not parse ('if' does not start an expression [Expr])",
+  "answer 5: fails a test (`assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`: it returns [65, 73, 73, 61, 61, 61, 61, 61])",
+  "specification 1: it does not parse ('if' does not start an expression [Expr])",
+  "specification 2: it does not parse (expected '{', found ')' [Stmt])",
+  "specification 3: it does not parse (expected ']', found 'end of input' [Expr])",
+  "answer 3, asked again: does not parse (expected 'else', found 'end of input' [Expr])",
+  "answer 3, asked again 2 times: the same task came back",
+  "answer 4, asked again: does not parse ('end of input' does not start an expression [Expr])",
+  "answer 4, asked again 2 times: does not parse (expected 'decreases', found 'end of input' [Stmt])",
+  "specification 1, asked again: it does not parse ('end of input' does not start an expression [Expr])",
+  "specification 1, asked again 2 times: the same task came back",
+  "specification 2, asked again: the same task came back",
+  "specification 3, asked again: the same task came back"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "examples",
+   "reason": "fails a test (`assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`: it returns [65, 73, 73, 61, 61, 65, 65, 61])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`: it returns [67, 65, 73, 65, 61, 61, 61, 61])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'else', found 'b0' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "examples",
+   "reason": "fails a test (`assert base32_encode([1, 2, 3]) == [65, 69, 66, 65, 71, 61, 61, 61]`: it returns [65, 73, 73, 61, 61, 61, 61, 61])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found ')' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ']', found 'end of input' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'else', found 'end of input' [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse ('end of input' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found 'end of input' [Stmt])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('end of input' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 8,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

@@ -1,0 +1,277 @@
+{
+ "fn": "encode_ascii",
+ "tests": [
+  "assert encode_ascii('') == ''",
+  "assert encode_ascii('This is a test') == '4423244324431144154344'",
+  "assert encode_ascii('\ud83d\ude42') == ''"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected 'decreases', found 'end of input' [Stmt])",
+  "answer 2: not well formed (call of unknown fun polybius_digit)",
+  "answer 3: does not parse ('forall' does not start an expression [Expr])",
+  "answer 4: does not parse (expected ')', found ':' [Expr])",
+  "answer 5: not well formed (call of unknown fun encode_letter)",
+  "specification 2: `len(r) == 2 * polybius_count(s); polybius_count(s) == count_alpha(s); polybius_encode(s, 0) == r` is false at your function's own answer `encode_ascii('') == ''`",
+  "specification 1, body 1: does not parse",
+  "specification 1, body 2: does not parse",
+  "specification 1, body 3: does not parse",
+  "specification 3, body 1: not well formed",
+  "specification 3, body 2: not well formed",
+  "specification 3, body 3: not well formed"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected 'decreases', found 'end of input' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun polybius_digit)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('forall' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ':' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun encode_letter)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == 2 * polybius_count(s); polybius_count(s) == count_alpha(s); polybius_encode(s, 0) == r` is false at your function's own answer `encode_ascii('') == ''`",
+   "at": "encode_ascii('') == ''",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 1",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 2",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, body 3",
+   "stage": "parse",
+   "reason": "does not parse"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "well formed",
+   "reason": "not well formed"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "well formed",
+   "reason": "not well formed"
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == 2 * count_alpha(s)\n  ensures forall k in [0, len(r)) . r[k] >= 49 and r[k] <= 53\n  ensures r == encode_rec(s, 0)\nspec fun count_alpha(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else if s[0] >= 97 and s[0] <= 122 or s[0] >= 65 and s[0] <= 90 then 1 + count_alpha(s[1..len(s)]) else count_alpha(s[1..len(s)])\nspec fun polybius(c: int): seq\n= if c == 97 or c == 65 then [49, 49] else if c == 98 or c == 66 then [49, 50] else if c == 99 or c == 67 then [49, 51] else if c == 100 or c == 68 then [49, 52] else if c == 101 or c == 69 then [49, 53] else if c == 102 or c == 70 then [50, 49] else if c == 103 or c == 71 then [50, 50] else if c == 104 or c == 72 then [50, 51] else if c == 105 or c == 73 or c == 106 or c == 74 then [50, 52] else if c == 107 or c == 75 then [50, 53] else if c == 108 or c == 76 then [51, 49] else if c == 109 or c == 77 then [51, 50] else if c == 110 or c == 78 then [51, 51] else if c == 111 or c == 79 then [51, 52] else if c == 112 or c == 80 then [51, 53] else if c == 113 or c == 81 then [52, 49] else if c == 114 or c == 82 then [52, 50] else if c == 115 or c == 83 then [52, 51] else if c == 116 or c == 84 then [52, 52] else if c == 117 or c == 85 then [52, 53] else if c == 118 or c == 86 then [53, 49] else if c == 119 or c == 87 then [53, 50] else if c == 120 or c == 88 then [53, 51] else if c == 121 or c == 89 then [53, 52] else if c == 122 or c == 90 then [53, 53] else []\nspec fun encode_rec(s: seq, i: int): seq\n  decreases len(s) - i\n= if i >= len(s) then [] else if s[i] >= 97 and s[i] <= 122 or s[i] >= 65 and s[i] <= 90 then polybius(s[i]) + encode_rec(s, i + 1) else encode_rec(s, i + 1)\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 68,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 344,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 32,
+     "domain_admitted": 32,
+     "reference_ran": 68,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -2,
+        5,
+        6
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 35,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 267,
+      "mutants_accepted": 0,
+      "cross_rejected": 99,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 35,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 267,
+     "mutants_accepted": 0,
+     "cross_rejected": 99,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == 2 * polybius_count(s)\n  ensures polybius_count(s) == count_alpha(s)\n  ensures polybius_encode(s, 0) == r\nspec fun count_alpha(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else if is_alpha_char(s[len(s) - 1]) then 1 + count_alpha(s[0..len(s) - 1]) else count_alpha(s[0..len(s) - 1])\nspec fun is_alpha_char(c: int): bool\n= c >= 65 and c <= 90 or c >= 97 and c <= 122\nspec fun alpha_row(c: int): int\n= if c >= 65 and c <= 90 then (c - 65) / 5 else if c >= 97 and c <= 122 then (c - 97) / 5 else 0\nspec fun alpha_col(c: int): int\n= if c >= 65 and c <= 90 then (c - 65) % 5 + 1 else if c >= 97 and c <= 122 then (c - 97) % 5 + 1 else 0\nspec fun polybius_encode(s: seq, i: int): seq\n  decreases len(s) - i\n= if i >= len(s) then [] else if is_alpha_char(s[i]) then [48 + alpha_row(s[i]), 48 + alpha_col(s[i])] + polybius_encode(s, i + 1) else polybius_encode(s, i + 1)\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 3,
+    "mutants": 9
+   },
+   "spec": "t 1\ngate loops\ntask f(s: seq) returns (r: seq)\n  ensures len(r) == 2 * count_alpha(s.lower())\n  ensures r == encode_aux(s, 0)\nspec fun count_alpha(s: seq): int\n  decreases len(s)\n= if len(s) == 0 then 0 else if s[0] >= 97 and s[0] <= 122 or s[0] >= 65 and s[0] <= 90 then 1 + count_alpha(s[1..len(s)]) else count_alpha(s[1..len(s)])\nspec fun encode_aux(s: seq, i: int): seq\n  decreases len(s) - i\n= if i >= len(s) then [] else if s[i] >= 97 and s[i] <= 122 or s[i] >= 65 and s[i] <= 90 then code(s[i]) + encode_aux(s, i + 1) else encode_aux(s, i + 1)\nspec fun code(c: int): seq\n= if c == 97 or c == 65 then [49, 49] else if c == 98 or c == 66 then [49, 50] else if c == 99 or c == 67 then [49, 51] else if c == 100 or c == 68 then [49, 52] else if c == 101 or c == 69 then [49, 53] else if c == 102 or c == 70 then [50, 49] else if c == 103 or c == 71 then [50, 50] else if c == 104 or c == 72 then [50, 51] else if c == 105 or c == 73 or c == 106 or c == 74 then [50, 52] else if c == 107 or c == 75 then [50, 53] else if c == 108 or c == 76 then [51, 49] else if c == 109 or c == 77 then [51, 50] else if c == 110 or c == 78 then [51, 51] else if c == 111 or c == 79 then [51, 52] else if c == 112 or c == 80 then [51, 53] else if c == 113 or c == 81 then [52, 49] else if c == 114 or c == 82 then [52, 50] else if c == 115 or c == 83 then [52, 51] else if c == 116 or c == 84 then [52, 52] else if c == 117 or c == 85 then [52, 53] else if c == 118 or c == 86 then [53, 49] else if c == 119 or c == 87 then [53, 50] else if c == 120 or c == 88 then [53, 51] else if c == 121 or c == 89 then [53, 52] else if c == 122 or c == 90 then [53, 53] else []\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 3,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 68,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 344,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 170,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "domain_probes": 32,
+     "domain_admitted": 32,
+     "reference_ran": 68,
+     "pre_completeness": 0.0,
+     "pre_incomplete": true,
+     "domain_witness": {
+      "args": [
+       [
+        -2,
+        5,
+        6
+       ]
+      ],
+      "reference_raised": true
+     },
+     "larger": {
+      "status": "agrees",
+      "draws": 35,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 267,
+      "mutants_accepted": 0,
+      "cross_rejected": 99,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 35,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 267,
+     "mutants_accepted": 0,
+     "cross_rejected": 99,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 6,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

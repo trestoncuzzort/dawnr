@@ -1,0 +1,267 @@
+{
+ "fn": "calculate_grundy_number",
+ "tests": [
+  "assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])",
+  "assert calculate_grundy_number(3, [10, -3, 7, 7, 0], [10, -3, 7, 7, 0]) == (7, [10, -3, 7, 7, 0])",
+  "assert calculate_grundy_number(3, [10, -3, 7, 7, 0], [3, 1, 2]) == (7, [10, -3, 7, 7, 0])",
+  "assert calculate_grundy_number(0, [2, 2], [10, -3, 7, 7, 0]) == (2, [2, 2])",
+  "assert calculate_grundy_number(0, [-1, 5, 0, 4], [1, 2, 3]) == (0, [0, 5, 0, 4])",
+  "assert calculate_grundy_number(0, [1], [3, 1, 2]) == (1, [1])"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ',' [Task])",
+  "answer 2: fails a test (`assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])`: requires-excluded)",
+  "answer 3: does not parse (unexpected character '~' [Id])",
+  "answer 4: does not parse (expected ')', found ',' [Task])",
+  "answer 5: does not parse (expected ')', found ',' [Task])",
+  "specification 1: it does not parse (expected ')', found ',' [Task])",
+  "specification 2: it does not parse (expected ')', found ',' [Task])",
+  "specification 3: it does not parse (expected ')', found ',' [Task])",
+  "answer 1, asked again: not well formed (call of unknown fun mex)",
+  "answer 1, asked again 2 times: the same task came back",
+  "answer 3, asked again: not well formed (self-recursive body without a task decreases)",
+  "answer 3, asked again 2 times: not well formed (assign result: {'pair': ['int', 'int']} into {'pair': ['int', 'seq']})",
+  "answer 4, asked again: fails a test (`assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])`: type)",
+  "answer 5, asked again: not well formed (call of unknown fun mex_seq)",
+  "answer 5, asked again 2 times: the same task came back",
+  "specification 1, asked again: `r == grundy(position, possible_moves, grundy_numbers)` cannot be judged on your examples (the result is int, the test expects (int, seq) (tuple where an int is declared))",
+  "specification 2, asked again: `r == grundy(position, possible_moves); r >= 0; position == 0 ==> r == 0; position > 0 ==> (forall m in [0, len(possible_moves)) . possible_moves[m] <= position ==> r != grundy(position - possible_moves[m], possible_moves)); position > 0 ==> (forall m in [0, len(possible_moves)) . possible_moves[m] <= position ==> r > grundy(position - possible_moves[m], possible_moves)); position > 0 ==> (exists m in [0, len(possible_moves)) . possible_moves[m] <= position and grundy(position - possible_moves[m], possible_moves) == r - 1)` cannot be judged on your examples (the result is int, the test expects (int, seq) (tuple where an int is declared))",
+  "specification 3, asked again: `r >= 0; r == 0 ==> position == 0; position > 0 ==> (forall k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 ==> calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) != r); position > 0 ==> (exists k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 and calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) == r); position > 0 ==> (forall k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 ==> calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) < r ==> (exists j in [0, len(possible_moves)) . possible_moves[j] > 0 and position - possible_moves[j] >= 0 and calculate_grundy_number(position - possible_moves[j], grundy_numbers, possible_moves) == calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves))); position > 0 ==> (forall v in [0, r) . exists k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 and calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) == v)` cannot be judged on your examples (the result is int, the test expects (int, seq) (tuple where an int is declared))"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])`: requires-excluded)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '~' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ',' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun mex)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (self-recursive body without a task decreases)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "well formed",
+   "reason": "not well formed (assign result: {'pair': ['int', 'int']} into {'pair': ['int', 'seq']})",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert calculate_grundy_number(2, [1, 2, 3], [1, 2, 3]) == (3, [1, 2, 3])`: type)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun mex_seq)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "examples",
+   "reason": "`r == grundy(position, possible_moves, grundy_numbers)` cannot be judged on your examples (the result is int, the test expects (int, seq) (tuple where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq) (tuple where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 2, asked again",
+   "stage": "examples",
+   "reason": "`r == grundy(position, possible_moves); r >= 0; position == 0 ==> r == 0; position > 0 ==> (forall m in [0, len(possible_moves)) . possible_moves[m] <= position ==> r != grundy(position - possible_moves[m], possible_moves)); position > 0 ==> (forall m in [0, len(possible_moves)) . possible_moves[m] <= position ==> r > grundy(position - possible_moves[m], possible_moves)); position > 0 ==> (exists m in [0, len(possible_moves)) . possible_moves[m] <= position and grundy(position - possible_moves[m], possible_moves) == r - 1)` cannot be judged on your examples (the result is int, the test expects (int, seq) (tuple where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq) (tuple where an int is declared)"
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r >= 0; r == 0 ==> position == 0; position > 0 ==> (forall k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 ==> calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) != r); position > 0 ==> (exists k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 and calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) == r); position > 0 ==> (forall k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 ==> calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) < r ==> (exists j in [0, len(possible_moves)) . possible_moves[j] > 0 and position - possible_moves[j] >= 0 and calculate_grundy_number(position - possible_moves[j], grundy_numbers, possible_moves) == calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves))); position > 0 ==> (forall v in [0, r) . exists k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 and calculate_grundy_number(position - possible_moves[k], grundy_numbers, possible_moves) == v)` cannot be judged on your examples (the result is int, the test expects (int, seq) (tuple where an int is declared))",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq) (tuple where an int is declared)"
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq) (tuple where an int is declared)"
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(position: int, grundy_numbers: seq, possible_moves: seq) returns (r: int)\n  requires position >= 0\n  requires forall i in [0, len(grundy_numbers)) . grundy_numbers[i] == -1 or grundy_numbers[i] >= 0\n  ensures r == grundy(position, possible_moves, grundy_numbers)\nspec fun grundy(pos: int, moves: seq, g: seq): int\n  decreases pos\n= if pos == 0 then 0 else mex_of(grundy_values(pos, moves, g), 0)\nspec fun grundy_values(pos: int, moves: seq, g: seq): seq\n  decreases pos\n= if forall i in [0, len(moves)) . pos - moves[i] < 0 then [] else [grundy(pos - moves[0], moves, g)] + grundy_values(pos - moves[0], moves, g)\nspec fun mex_of(vals: seq, m: int): int\n  decreases len(vals)\n= if len(vals) == 0 then m else if vals[0] == m then mex_of(vals[1..len(vals)], m + 1) else m\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 2, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq) (tuple where an int is declared)"
+   },
+   "spec": "t 1\ngate recursion\ntask f(position: int, grundy_numbers: seq, possible_moves: seq) returns (r: int)\n  requires position >= 0\n  requires position < len(grundy_numbers)\n  requires forall i in [0, len(grundy_numbers)) . grundy_numbers[i] >= -1\n  requires forall i in [0, len(possible_moves)) . possible_moves[i] > 0\n  ensures r == grundy(position, possible_moves)\n  ensures r >= 0\n  ensures position == 0 ==> r == 0\n  ensures position > 0 ==> (forall m in [0, len(possible_moves)) . possible_moves[m] <= position ==> r != grundy(position - possible_moves[m], possible_moves))\n  ensures position > 0 ==> (forall m in [0, len(possible_moves)) . possible_moves[m] <= position ==> r > grundy(position - possible_moves[m], possible_moves))\n  ensures position > 0 ==> (exists m in [0, len(possible_moves)) . possible_moves[m] <= position and grundy(position - possible_moves[m], possible_moves) == r - 1)\n  decreases position\nspec fun grundy(position: int, possible_moves: seq): int\n  decreases position\n= if position == 0 then 0 else mex(grundy_values(position, 0, possible_moves), 0)\nspec fun grundy_values(position: int, idx: int, possible_moves: seq): seq\n  decreases position\n= if idx >= len(possible_moves) then [] else (if position - possible_moves[idx] >= 0 then [grundy(position - possible_moves[idx], possible_moves)] else []) + grundy_values(position, idx + 1, possible_moves)\nspec fun mex(s: seq, k: int): int\n  decreases position\n= if k >= len(s) then k else if s[k] == k then mex(s, k + 1) else k\n{\n}\n",
+   "again": 1
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "unscorable",
+   "scores": {
+    "unscorable": "the result is int, the test expects (int, seq) (tuple where an int is declared)"
+   },
+   "spec": "t 1\ngate loops\ntask f(position: int, grundy_numbers: seq, possible_moves: seq) returns (r: int)\n  requires position >= 0\n  requires len(grundy_numbers) > position\n  ensures r >= 0\n  ensures r == 0 ==> position == 0\n  ensures position > 0 ==> (forall k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 ==> f(position - possible_moves[k], grundy_numbers, possible_moves) != r)\n  ensures position > 0 ==> (exists k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 and f(position - possible_moves[k], grundy_numbers, possible_moves) == r)\n  ensures position > 0 ==> (forall k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 ==> f(position - possible_moves[k], grundy_numbers, possible_moves) < r ==> (exists j in [0, len(possible_moves)) . possible_moves[j] > 0 and position - possible_moves[j] >= 0 and f(position - possible_moves[j], grundy_numbers, possible_moves) == f(position - possible_moves[k], grundy_numbers, possible_moves)))\n  ensures position > 0 ==> (forall v in [0, r) . exists k in [0, len(possible_moves)) . possible_moves[k] > 0 and position - possible_moves[k] >= 0 and f(position - possible_moves[k], grundy_numbers, possible_moves) == v)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [
+  "the answer is the returned value with the changed argument `grundy_numbers`"
+ ],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 10,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "well formed"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "same"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 2",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

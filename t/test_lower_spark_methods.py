@@ -168,12 +168,21 @@ def test_tasks_without_methods_emit_no_method_machinery() -> None:
         assert "Hide_Info" not in src and "Unhide_Info" not in src, f
 
 
-def test_abstain_method_call_under_early_return() -> None:
-    t = _load("methods/max3.t")
-    call = {"call": {"fun": "max2", "args": [{"var": "a"}, {"var": "b"}]}}
-    t["body"] = [{"var": {"name": "m1", "type": "int", "init": call}},
-                 {"return": ["r", {"var": "m1"}]}]
-    _raises(t, "method call in a body with an early `return`")
+def test_a_call_behind_an_early_return_is_owed_where_nothing_returned() -> None:
+    t = surface.parse(
+        "t 1\n"
+        "task late_call(x: int) returns (r: int)\n"
+        "  ensures r == 0\n"
+        "method need_pos(a: int) returns (b: int)\n"
+        "  requires a > 0\n"
+        "  ensures b == a\n"
+        "{\n  b := a;\n}\n"
+        "{\n  if x < 1 {\n    return 0;\n  }\n"
+        "  var u: int := need_pos(x);\n  r := 0;\n}\n")
+    src = _real(t)
+    body = src[src.rindex("   function F ("):]
+    assert ("(if (not ((if (X < Big_Integer'(1)) then True else False)))"
+            " then Need_pos (X) = Need_pos (X) else True)") in body
 
 
 def test_abstain_pair_typed_method() -> None:

@@ -244,7 +244,8 @@ def openai_call(key: str, model: str, messages: list[dict], max_tokens: int, tem
     while True:
         attempt += 1
         req = urllib.request.Request(OPENAI_URL, data=json.dumps(body).encode(),
-                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json"})
+        req.add_unredirected_header("Authorization", f"Bearer {key}")       # a redirect does not carry the key on
         try:
             with urllib.request.urlopen(req, timeout=900) as r:
                 j = json.load(r)
@@ -295,8 +296,8 @@ def vertex_call(url: str, token: VertexToken, model: str, messages: list[dict], 
     while True:
         attempt += 1
         try:
-            req = urllib.request.Request(url, data=body, headers={"Authorization": f"Bearer {token.get()}",
-                                                                  "Content-Type": "application/json"})
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+            req.add_unredirected_header("Authorization", f"Bearer {token.get()}")
             with urllib.request.urlopen(req, timeout=600) as r:
                 j = json.load(r)
             choice = (j.get("choices") or [{}])[0]

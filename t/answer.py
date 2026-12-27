@@ -47,11 +47,13 @@ import mbpp_dfy                                                 # noqa: E402
 import proof_repair                                             # noqa: E402
 import proof_kind                                               # noqa: E402
 import python_beside                                            # noqa: E402
+import read_reply                                               # noqa: E402
 import score_levels                                             # noqa: E402
 import spec_check                                               # noqa: E402
 import spec_experiment as se                                    # noqa: E402
 import spec_first                                               # noqa: E402
 import spec_gate                                                # noqa: E402
+import spec_given                                               # noqa: E402
 import surface                                                  # noqa: E402
 import to_python                                                # noqa: E402
 import typed_values                                             # noqa: E402
@@ -98,21 +100,27 @@ def entry_of(text: str, tests: list[str], typed: bool = False) -> dict:
     return se.mark_characters({"rec": {"text": text, "test_list": list(tests), "code": ""}, "points": points, "fn": names.pop()})
 
 
+# what happened at a test where the program gave no answer, by spec_experiment.evaluate_point's verdict
+_NO_ANSWER = {"budget": "it ran out of steps before it answered", "undefined": "it has no value there",
+              "requires-excluded": "its requires leaves this test out", "type": "its result is of another type",
+              "arity": "it takes another number of arguments", "crash": "it cannot be run on these arguments"}
+
+
 def _detail(reply: str, entry: dict, why: str) -> str:
     """What exactly the cheap gate found, for the refusal line: the parser's message, the first rule the answer
     breaks, or the first of the question's tests it fails and what it returned there. "" when there is nothing more
     to say; never raises (the line is advice, the refusal already stands)."""
     try:
-        block = se.find_block(reply)
+        block = read_reply.block(reply)
         if block is None:
             return ""
         if why == "does not parse":
             try:
-                surface.parse(block)
+                read_reply.parse(block)
             except Exception as error:                          # noqa: BLE001 -- the parser's message is the detail
                 return f" ({str(error).split(': ', 1)[-1][:110]})"
             return ""
-        task = surface.parse(block)
+        task = spec_given.without_idle_measure(read_reply.parse(block))
         if why == "not well formed":
             import fuzz_lower
             errs = fuzz_lower.check_wf(task)
@@ -121,9 +129,10 @@ def _detail(reply: str, entry: dict, why: str) -> str:
             return f" ({errs[0].split(' [SPEC:')[0][:110]})" if errs else ""
         if why == "fails a test":
             for source, point in zip(entry["rec"]["test_list"], entry["points"]):
-                v = se.run_point(task, point)
+                v = se.run_point(task, point, memo=True)
                 if v["verdict"] != "pass":
-                    got = f"it returns {json.dumps(v['got'])[:60]}" if v.get("got") is not None else v["verdict"]
+                    got = (f"it returns {json.dumps(v['got'])[:60]}" if v.get("got") is not None
+                           else _NO_ANSWER.get(v["verdict"], v["verdict"]))
                     return f" (`{source.strip()[:90]}`: {got})"
     except Exception:                                           # noqa: BLE001
         return ""

@@ -759,7 +759,7 @@ class Planner(NativePlanner):
             args = fn.get("arguments", "{}")
             try:
                 args = json.loads(args) if isinstance(args, str) else args
-            except ValueError:
+            except (ValueError, RecursionError):
                 args = {"_unparsed": args}
             args = args if isinstance(args, dict) else {}
             for key in ("path", "cwd"):

@@ -1,0 +1,80 @@
+{
+ "fn": "reverse_bits",
+ "tests": [
+  "assert reverse_bits(43261596) == 964176192",
+  "assert reverse_bits(1) == 2147483648",
+  "assert reverse_bits(4294967293) == 3221225471",
+  "assert reverse_bits(0) == 0",
+  "assert reverse_bits(2863311530) == 1431655765"
+ ],
+ "refused": [
+  "answer 1: does not parse (unexpected character '&' [Id])",
+  "answer 2: does not parse ('*' does not start an expression [Expr])",
+  "answer 3: does not parse ('*' does not start an expression [Expr])",
+  "answer 4: does not parse ('*' does not start an expression [Expr])",
+  "answer 5: does not parse (unexpected character '&' [Id])",
+  "specification 1: it does not parse (unexpected character '^' [Id])",
+  "specification 2: it does not parse (unexpected character '&' [Id])",
+  "specification 3: it does not parse ('>' does not start an expression [Expr])"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse ('*' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '^' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "parse",
+   "reason": "it does not parse (unexpected character '&' [Id])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse ('>' does not start an expression [Expr])"
+  }
+ ],
+ "specifications": [],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

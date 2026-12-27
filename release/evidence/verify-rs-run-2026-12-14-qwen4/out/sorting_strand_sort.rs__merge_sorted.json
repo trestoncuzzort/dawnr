@@ -1,0 +1,602 @@
+{
+ "fn": "merge_sorted",
+ "tests": [
+  "assert merge_sorted([1, 2, 3], [1, 2, 3]) == [1, 1, 2, 2, 3, 3]",
+  "assert merge_sorted([], []) == []",
+  "assert merge_sorted([1], [1]) == [1, 1]",
+  "assert merge_sorted([3, 1, 2], [3, 1, 2]) == [3, 1, 2, 3, 1, 2]",
+  "assert merge_sorted([2, 2], [2, 2]) == [2, 2, 2, 2]",
+  "assert merge_sorted([-1, 5, 0, 4], [-1, 5, 0, 4]) == [-1, -1, 5, 0, 4, 5, 0, 4]"
+ ],
+ "refused": [
+  "answer 1: does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])",
+  "answer 3: does not parse (comparisons do not chain; parenthesise [What the notation refuses])",
+  "answer 2: `len(r) == len(a) + len(b); forall i in [0, len(r)) . i > 0 and i < len(r) ==> r[i - 1] <= r[i]; r == a + b` is false at your function's own answer `merge_sorted([4, 2, 5], [-1]) == [-1, 4, 2, 5]`",
+  "answer 4: `len(r) == len(a) + len(b); forall i in [0, len(r) - 1) . r[i] <= r[i + 1]` is false at your function's own answer `merge_sorted([4, 2, 5], [-1]) == [-1, 4, 2, 5]`",
+  "answer 5: `len(r) == len(a) + len(b)`: weak specification",
+  "specification 1: `len(r) == len(left) + len(right); forall i in [0, len(r)) . exists j in [0, len(left)) . exists k in [0, len(right)) . r[i] == left[j] or r[i] == right[k]; forall v in [0, len(r)) . forall w in [v + 1, len(r)) . r[v] <= r[w]` is false at your function's own answer `merge_sorted([3, 1, 2], [3, 1, 2]) == [3, 1, 2, 3, 1, 2]`",
+  "specification 2: `len(r) == len(left) + len(right); forall k in [0, len(r)) . exists i in [0, len(left)) . exists j in [0, len(right)) . k == i + j and r[k] == left[i] and r[k] == right[j]` is false at your function's own answer `merge_sorted([1, 2, 3], [1, 2, 3]) == [1, 1, 2, 2, 3, 3]`",
+  "specification 3, body 1: no prover proved it",
+  "specification 3, body 2: no prover proved it",
+  "specification 3, body 3: no prover proved it"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (a dot must be followed by a projection .0, .1, .2, ..., a string-library member or a field [Op])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (comparisons do not chain; parenthesise [What the notation refuses])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "specification check",
+   "reason": "`len(r) == len(a) + len(b); forall i in [0, len(r)) . i > 0 and i < len(r) ==> r[i - 1] <= r[i]; r == a + b` is false at your function's own answer `merge_sorted([4, 2, 5], [-1]) == [-1, 4, 2, 5]`",
+   "at": "merge_sorted([4, 2, 5], [-1]) == [-1, 4, 2, 5]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 3,
+    "points_failed": 3,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       1,
+       2,
+       3
+      ],
+      [
+       1,
+       2,
+       3
+      ]
+     ],
+     "expected": [
+      1,
+      1,
+      2,
+      2,
+      3,
+      3
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      4,
+      2,
+      5
+     ],
+     [
+      -1
+     ]
+    ],
+    "reference_said": [
+     -1,
+     4,
+     2,
+     5
+    ],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "specification check",
+   "reason": "`len(r) == len(a) + len(b); forall i in [0, len(r) - 1) . r[i] <= r[i + 1]` is false at your function's own answer `merge_sorted([4, 2, 5], [-1]) == [-1, 4, 2, 5]`",
+   "at": "merge_sorted([4, 2, 5], [-1]) == [-1, 4, 2, 5]",
+   "passes": false,
+   "why": "the specification is false at the Python's answer",
+   "agreement": {
+    "points_held": 4,
+    "points_failed": 2,
+    "points_excluded": 0,
+    "contradicts_example": {
+     "args": [
+      [
+       3,
+       1,
+       2
+      ],
+      [
+       3,
+       1,
+       2
+      ]
+     ],
+     "expected": [
+      3,
+      1,
+      2,
+      3,
+      1,
+      2
+     ]
+    },
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "disagrees",
+    "ensures": 1,
+    "args": [
+     [
+      4,
+      2,
+      5
+     ],
+     [
+      -1
+     ]
+    ],
+    "reference_said": [
+     -1,
+     4,
+     2,
+     5
+    ],
+    "agreed_before": 1
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "specification check",
+   "reason": "`len(r) == len(a) + len(b)`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 6,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 6,
+    "exploited_by": null,
+    "lazy_programs_tried": 10,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 100,
+    "outside_requires": 0,
+    "unjudged_draws": 0,
+    "mutants_rejected": 281,
+    "mutants_accepted": 377,
+    "completeness": 0.427,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [],
+      [
+       -5,
+       1
+      ]
+     ],
+     "reference_said": [
+      -5,
+      1
+     ],
+     "also_accepts": [
+      -4,
+      1
+     ]
+    },
+    "cross_rejected": 255,
+    "cross_accepted": 39,
+    "cross_completeness": 0.867,
+    "cross_witness": {
+     "args": [
+      [
+       1,
+       2,
+       4
+      ],
+      [
+       3,
+       4
+      ]
+     ],
+     "reference_said": [
+      1,
+      2,
+      3,
+      4,
+      4
+     ],
+     "also_accepts": [
+      -3,
+      1,
+      2,
+      -3,
+      4
+     ],
+     "which_is_the_answer_for": [
+      [
+       1,
+       2,
+       -3
+      ],
+      [
+       -3,
+       4
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(left) + len(right); forall i in [0, len(r)) . exists j in [0, len(left)) . exists k in [0, len(right)) . r[i] == left[j] or r[i] == right[k]; forall v in [0, len(r)) . forall w in [v + 1, len(r)) . r[v] <= r[w]` is false at your function's own answer `merge_sorted([3, 1, 2], [3, 1, 2]) == [3, 1, 2, 3, 1, 2]`",
+   "at": "merge_sorted([3, 1, 2], [3, 1, 2]) == [3, 1, 2, 3, 1, 2]",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`len(r) == len(left) + len(right); forall k in [0, len(r)) . exists i in [0, len(left)) . exists j in [0, len(right)) . k == i + j and r[k] == left[i] and r[k] == right[j]` is false at your function's own answer `merge_sorted([1, 2, 3], [1, 2, 3]) == [1, 1, 2, 2, 3, 3]`",
+   "at": "merge_sorted([1, 2, 3], [1, 2, 3]) == [1, 1, 2, 2, 3, 3]",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 1",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 2",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / unproved",
+    "fstar": "unproved / refuted"
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, body 3",
+   "stage": "prover",
+   "reason": "no prover proved it",
+   "cells": {
+    "dafny": "unproved / refuted",
+    "verus": "unproved / refuted",
+    "spark": "timeout / refuted",
+    "framac": "abstain / abstain",
+    "lean": "unproved / refuted",
+    "rocq": "unproved / unproved",
+    "fstar": "timeout / refuted"
+   }
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.6666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate loops\ntask f(left: seq, right: seq) returns (r: seq)\n  ensures len(r) == len(left) + len(right)\n  ensures forall i in [0, len(r)) . exists j in [0, len(left)) . exists k in [0, len(right)) . r[i] == left[j] or r[i] == right[k]\n  ensures forall v in [0, len(r)) . forall w in [v + 1, len(r)) . r[v] <= r[w]\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(left: seq, right: seq) returns (r: seq)\n  ensures len(r) == len(left) + len(right)\n  ensures forall k in [0, len(r)) . exists i in [0, len(left)) . exists j in [0, len(right)) . k == i + j and r[k] == left[i] and r[k] == right[j]\n{\n}\n"
+  },
+  {
+   "source": "specification 3",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 30
+   },
+   "spec": "t 1\ngate loops\ntask f(left: seq, right: seq) returns (result: seq)\n  ensures len(result) == len(left) + len(right)\n  ensures result == merge_impl(left, right)\nspec fun merge_impl(a: seq, b: seq): seq\n  decreases len(a) + len(b)\n= if len(a) == 0 then b else if len(b) == 0 then a else if a[0] <= b[0] then [a[0]] + merge_impl(a[1..len(a)], b) else [b[0]] + merge_impl(a, b[1..len(b)])\n{\n}\n",
+   "function": {
+    "passes": true,
+    "why": "passes",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 658,
+     "mutants_accepted": 0,
+     "completeness": 1.0,
+     "weak": false,
+     "cross_rejected": 294,
+     "cross_accepted": 0,
+     "cross_completeness": 1.0,
+     "larger": {
+      "status": "agrees",
+      "draws": 60,
+      "outside_requires": 0,
+      "unjudged_draws": 0,
+      "completeness": 1.0,
+      "cross_completeness": 1.0,
+      "mutants_rejected": 416,
+      "mutants_accepted": 0,
+      "cross_rejected": 174,
+      "cross_accepted": 0,
+      "requires_caps_size": false
+     }
+    },
+    "larger": {
+     "status": "agrees",
+     "draws": 60,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "completeness": 1.0,
+     "cross_completeness": 1.0,
+     "mutants_rejected": 416,
+     "mutants_accepted": 0,
+     "cross_rejected": 174,
+     "cross_accepted": 0,
+     "requires_caps_size": false
+    }
+   }
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 3,
+ "language": "Rust",
+ "adapters": [
+  "posed with `i64` for `T`"
+ ],
+ "why": "no body the model wrote answered as your function does and was proved",
+ "candidates": [
+  {
+   "source": "answer 2",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 3,
+     "points_failed": 3,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        1,
+        2,
+        3
+       ],
+       [
+        1,
+        2,
+        3
+       ]
+      ],
+      "expected": [
+       1,
+       1,
+       2,
+       2,
+       3,
+       3
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       4,
+       2,
+       5
+      ],
+      [
+       -1
+      ]
+     ],
+     "reference_said": [
+      -1,
+      4,
+      2,
+      5
+     ],
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "answer 4",
+   "function": {
+    "passes": false,
+    "why": "the specification is false at the Python's answer",
+    "agreement": {
+     "points_held": 4,
+     "points_failed": 2,
+     "points_excluded": 0,
+     "contradicts_example": {
+      "args": [
+       [
+        3,
+        1,
+        2
+       ],
+       [
+        3,
+        1,
+        2
+       ]
+      ],
+      "expected": [
+       3,
+       1,
+       2,
+       3,
+       1,
+       2
+      ]
+     },
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "disagrees",
+     "ensures": 1,
+     "args": [
+      [
+       4,
+       2,
+       5
+      ],
+      [
+       -1
+      ]
+     ],
+     "reference_said": [
+      -1,
+      4,
+      2,
+      5
+     ],
+     "agreed_before": 1
+    }
+   }
+  },
+  {
+   "source": "answer 5",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 6,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 6,
+     "exploited_by": null,
+     "lazy_programs_tried": 10,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 100,
+     "outside_requires": 0,
+     "unjudged_draws": 0,
+     "mutants_rejected": 281,
+     "mutants_accepted": 377,
+     "completeness": 0.427,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [],
+       [
+        -5,
+        1
+       ]
+      ],
+      "reference_said": [
+       -5,
+       1
+      ],
+      "also_accepts": [
+       -4,
+       1
+      ]
+     },
+     "cross_rejected": 255,
+     "cross_accepted": 39,
+     "cross_completeness": 0.867,
+     "cross_witness": {
+      "args": [
+       [
+        1,
+        2,
+        4
+       ],
+       [
+        3,
+        4
+       ]
+      ],
+      "reference_said": [
+       1,
+       2,
+       3,
+       4,
+       4
+      ],
+      "also_accepts": [
+       -3,
+       1,
+       2,
+       -3,
+       4
+      ],
+      "which_is_the_answer_for": [
+       [
+        1,
+        2,
+        -3
+       ],
+       [
+        -3,
+        4
+       ]
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "answers asked": 5,
+ "rustc": "1.97.1"
+}

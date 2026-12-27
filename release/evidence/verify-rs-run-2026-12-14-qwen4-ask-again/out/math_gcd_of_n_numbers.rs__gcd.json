@@ -1,0 +1,626 @@
+{
+ "fn": "gcd",
+ "tests": [
+  "assert gcd([1, 2, 3, 4, 5]) == 1",
+  "assert gcd([2, 4, 6, 8, 10]) == 2",
+  "assert gcd([3, 6, 9, 12, 15]) == 3",
+  "assert gcd([10]) == 10",
+  "assert gcd([21, 110]) == 1"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected ')', found ']' [Expr])",
+  "answer 2: does not parse (expected ')', found ']' [Expr])",
+  "answer 3: does not parse (expected 'eof', found 't' [Task])",
+  "answer 4: does not parse (expected '{', found 'divides' [Stmt])",
+  "answer 5: does not parse (expected ')', found ']' [Expr])",
+  "specification 1: it does not parse (expected '=', found 'requires' [SpecFun])",
+  "specification 3: it does not parse (expected '{', found 'divides' [Stmt])",
+  "specification 2: `r >= 1; forall i in [0, len(nums)) . r <= nums[i]; forall d in [1, r + 1) . (forall i in [0, len(nums)) . d <= nums[i] ==> nums[i] == d * div_exact(nums[i], d)) ==> d <= r`: weak specification",
+  "answer 1, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 1, asked again 2 times: `r > 0; forall i in [0, len(s)) . r <= s[i]; forall i in [0, len(s)) . s[i] % r == 0; forall d in [1, r) . (forall i in [0, len(s)) . d <= s[i] and s[i] % d == 0) ==> d <= r`: weak specification",
+  "answer 2, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 2, asked again 2 times: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 3, asked again: not well formed (call of unknown fun gcd2)",
+  "answer 3, asked again 2 times: fails a test (`assert gcd([21, 110]) == 1`: it returns 21)",
+  "answer 4, asked again: does not parse (expected 'eof', found 'spec' [Task])",
+  "answer 4, asked again 2 times: does not parse (expected 'task', found 'spec' [Task])",
+  "answer 5, asked again: not well formed (task decreases without a self-call)",
+  "answer 5, asked again 2 times: does not parse (expected 'eof', found 'spec' [Task])",
+  "specification 1, asked again: it does not parse ('exists' does not start an expression [Expr])",
+  "specification 3, asked again: `r > 0; forall i in [0, len(nums)) . r <= nums[i]; forall i in [0, len(nums)) . nums[i] != 0 ==> divides(r, nums[i]); forall d in [1, r + 1) . divides(d, r) ==> (exists i in [0, len(nums)) . nums[i] != 0 ==> not divides(d, nums[i]))` is false at your function's own answer `gcd([1, 2, 3, 4, 5]) == 1`",
+  "specification 1, asked again 2 times: `r >= 1; forall i in [0, len(nums)) . r <= nums[i]; forall i in [0, len(nums)) . divides(r, nums[i]); forall d in [1, r + 1) . (forall i in [0, len(nums)) . divides(d, nums[i])) ==> d <= r`: weak specification"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 't' [Task])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "parse",
+   "reason": "it does not parse (expected '=', found 'requires' [SpecFun])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected '{', found 'divides' [Stmt])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "specification check",
+   "reason": "`r >= 1; forall i in [0, len(nums)) . r <= nums[i]; forall d in [1, r + 1) . (forall i in [0, len(nums)) . d <= nums[i] ==> nums[i] == d * div_exact(nums[i], d)) ==> d <= r`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 65,
+    "outside_requires": 9,
+    "unjudged_draws": 0,
+    "mutants_rejected": 405,
+    "mutants_accepted": 207,
+    "completeness": 0.662,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       4
+      ]
+     ],
+     "reference_said": 4,
+     "also_accepts": 1
+    },
+    "cross_rejected": 42,
+    "cross_accepted": 63,
+    "cross_completeness": 0.4,
+    "cross_witness": {
+     "args": [
+      [
+       8,
+       11,
+       12
+      ]
+     ],
+     "reference_said": 1,
+     "also_accepts": 4,
+     "which_is_the_answer_for": [
+      [
+       4
+      ]
+     ]
+    },
+    "domain_probes": 26,
+    "domain_admitted": 0,
+    "reference_ran": 74,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r > 0; forall i in [0, len(s)) . r <= s[i]; forall i in [0, len(s)) . s[i] % r == 0; forall d in [1, r) . (forall i in [0, len(s)) . d <= s[i] and s[i] % d == 0) ==> d <= r`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 65,
+    "outside_requires": 9,
+    "unjudged_draws": 0,
+    "mutants_rejected": 584,
+    "mutants_accepted": 28,
+    "completeness": 0.954,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       4
+      ]
+     ],
+     "reference_said": 4,
+     "also_accepts": 1
+    },
+    "cross_rejected": 62,
+    "cross_accepted": 43,
+    "cross_completeness": 0.59,
+    "cross_witness": {
+     "args": [
+      [
+       11
+      ]
+     ],
+     "reference_said": 11,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      [
+       8,
+       11,
+       12
+      ]
+     ]
+    },
+    "domain_probes": 26,
+    "domain_admitted": 0,
+    "reference_ran": 74,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (call of unknown fun gcd2)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 3, asked again 2 times",
+   "stage": "examples",
+   "reason": "fails a test (`assert gcd([21, 110]) == 1`: it returns 21)",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'task', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "not well formed (task decreases without a self-call)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again 2 times",
+   "stage": "parse",
+   "reason": "does not parse (expected 'eof', found 'spec' [Task])",
+   "again": 2
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again",
+   "stage": "parse",
+   "reason": "it does not parse ('exists' does not start an expression [Expr])",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`r > 0; forall i in [0, len(nums)) . r <= nums[i]; forall i in [0, len(nums)) . nums[i] != 0 ==> divides(r, nums[i]); forall d in [1, r + 1) . divides(d, r) ==> (exists i in [0, len(nums)) . nums[i] != 0 ==> not divides(d, nums[i]))` is false at your function's own answer `gcd([1, 2, 3, 4, 5]) == 1`",
+   "at": "gcd([1, 2, 3, 4, 5]) == 1",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 47
+   },
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 1, asked again 2 times",
+   "stage": "specification check",
+   "reason": "`r >= 1; forall i in [0, len(nums)) . r <= nums[i]; forall i in [0, len(nums)) . divides(r, nums[i]); forall d in [1, r + 1) . (forall i in [0, len(nums)) . divides(d, nums[i])) ==> d <= r`: weak specification",
+   "passes": false,
+   "why": "weak specification",
+   "agreement": {
+    "points_held": 5,
+    "points_failed": 0,
+    "points_excluded": 0,
+    "points_total": 5,
+    "exploited_by": "constant one",
+    "lazy_programs_tried": 2,
+    "wrong_at_points": 3,
+    "reference_tests": "pass",
+    "status": "agrees",
+    "draws": 65,
+    "outside_requires": 9,
+    "unjudged_draws": 0,
+    "mutants_rejected": 584,
+    "mutants_accepted": 28,
+    "completeness": 0.954,
+    "weak": true,
+    "weak_witness": {
+     "args": [
+      [
+       4
+      ]
+     ],
+     "reference_said": 4,
+     "also_accepts": 1
+    },
+    "cross_rejected": 62,
+    "cross_accepted": 43,
+    "cross_completeness": 0.59,
+    "cross_witness": {
+     "args": [
+      [
+       11
+      ]
+     ],
+     "reference_said": 11,
+     "also_accepts": 1,
+     "which_is_the_answer_for": [
+      [
+       8,
+       11,
+       12
+      ]
+     ]
+    },
+    "domain_probes": 26,
+    "domain_admitted": 0,
+    "reference_ran": 74,
+    "pre_completeness": 1.0,
+    "pre_incomplete": false
+   },
+   "again": 2
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 2",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.723404255319149,
+    "tests": 5,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 1\n  requires forall i in [0, len(nums)) . nums[i] >= 1\n  ensures r >= 1\n  ensures forall i in [0, len(nums)) . r <= nums[i]\n  ensures forall d in [1, r + 1) . (forall i in [0, len(nums)) . d <= nums[i] ==> nums[i] == d * div_exact(nums[i], d)) ==> d <= r\nspec fun div_exact(n: int, d: int): int\n  decreases n\n= if n < d then 0 else 1 + div_exact(n - d, d)\n{\n}\n",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 65,
+     "outside_requires": 9,
+     "unjudged_draws": 0,
+     "mutants_rejected": 405,
+     "mutants_accepted": 207,
+     "completeness": 0.662,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        4
+       ]
+      ],
+      "reference_said": 4,
+      "also_accepts": 1
+     },
+     "cross_rejected": 42,
+     "cross_accepted": 63,
+     "cross_completeness": 0.4,
+     "cross_witness": {
+      "args": [
+       [
+        8,
+        11,
+        12
+       ]
+      ],
+      "reference_said": 1,
+      "also_accepts": 4,
+      "which_is_the_answer_for": [
+       [
+        4
+       ]
+      ]
+     },
+     "domain_probes": 26,
+     "domain_admitted": 0,
+     "reference_ran": 74,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 1, asked again 2 times",
+   "verdict": "kept",
+   "scores": {
+    "correctness": 1.0,
+    "completeness": 0.9148936170212766,
+    "tests": 5,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate quantifiers\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 1\n  requires forall i in [0, len(nums)) . nums[i] >= 1\n  ensures r >= 1\n  ensures forall i in [0, len(nums)) . r <= nums[i]\n  ensures forall i in [0, len(nums)) . divides(r, nums[i])\n  ensures forall d in [1, r + 1) . (forall i in [0, len(nums)) . divides(d, nums[i])) ==> d <= r\nspec fun divides(d: int, n: int): bool\n= d >= 1 and n >= 1 and (exists k in [1, n + 1) . d * k == n)\n{\n}\n",
+   "again": 2,
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 65,
+     "outside_requires": 9,
+     "unjudged_draws": 0,
+     "mutants_rejected": 584,
+     "mutants_accepted": 28,
+     "completeness": 0.954,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        4
+       ]
+      ],
+      "reference_said": 4,
+      "also_accepts": 1
+     },
+     "cross_rejected": 62,
+     "cross_accepted": 43,
+     "cross_completeness": 0.59,
+     "cross_witness": {
+      "args": [
+       [
+        11
+       ]
+      ],
+      "reference_said": 11,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       [
+        8,
+        11,
+        12
+       ]
+      ]
+     },
+     "domain_probes": 26,
+     "domain_admitted": 0,
+     "reference_ran": 74,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   }
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.0,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 47
+   },
+   "spec": "t 1\ngate recursion\ntask f(nums: seq) returns (r: int)\n  requires len(nums) >= 1\n  requires forall i in [0, len(nums)) . nums[i] >= 0\n  requires exists i in [0, len(nums)) . nums[i] > 0\n  ensures r > 0\n  ensures forall i in [0, len(nums)) . r <= nums[i]\n  ensures forall i in [0, len(nums)) . nums[i] != 0 ==> divides(r, nums[i])\n  ensures forall d in [1, r + 1) . divides(d, r) ==> (exists i in [0, len(nums)) . nums[i] != 0 ==> not divides(d, nums[i]))\nspec fun divides(d: int, n: int): bool\n= d > 0 and (exists q in [0, n + 1) . d * q == n)\nspec fun bmod(a: int, b: int): int\n  decreases b + a\n= if a < b then a else bmod(a - b, b)\nspec fun gcd2(a: int, b: int): int\n  decreases a + b\n= if b == 0 then a else gcd2(b, bmod(a, b))\nspec fun gcdrec(nums: seq): int\n  decreases len(nums)\n= if len(nums) == 1 then nums[0] else gcd2(nums[0], gcdrec(nums[1..len(nums)]))\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down",
+ "candidates": [
+  {
+   "source": "answer 1, asked again 2 times",
+   "function": {
+    "passes": false,
+    "why": "weak specification",
+    "agreement": {
+     "points_held": 5,
+     "points_failed": 0,
+     "points_excluded": 0,
+     "points_total": 5,
+     "exploited_by": "constant one",
+     "lazy_programs_tried": 2,
+     "wrong_at_points": 3,
+     "reference_tests": "pass",
+     "status": "agrees",
+     "draws": 65,
+     "outside_requires": 9,
+     "unjudged_draws": 0,
+     "mutants_rejected": 584,
+     "mutants_accepted": 28,
+     "completeness": 0.954,
+     "weak": true,
+     "weak_witness": {
+      "args": [
+       [
+        4
+       ]
+      ],
+      "reference_said": 4,
+      "also_accepts": 1
+     },
+     "cross_rejected": 62,
+     "cross_accepted": 43,
+     "cross_completeness": 0.59,
+     "cross_witness": {
+      "args": [
+       [
+        11
+       ]
+      ],
+      "reference_said": 11,
+      "also_accepts": 1,
+      "which_is_the_answer_for": [
+       [
+        8,
+        11,
+        12
+       ]
+      ]
+     },
+     "domain_probes": 26,
+     "domain_admitted": 0,
+     "reference_ran": 74,
+     "pre_completeness": 1.0,
+     "pre_incomplete": false
+    }
+   },
+   "again": 2
+  }
+ ],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 13,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 3",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "parse",
+     "parse"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "well formed",
+     "parse"
+    ]
+   },
+   {
+    "source": "specification 1",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "parse",
+     "taken"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}

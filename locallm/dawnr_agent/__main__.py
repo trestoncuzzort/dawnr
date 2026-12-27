@@ -28,6 +28,7 @@ if __name__ == "__main__" and __package__ in (None, ""):
 from dawnr_harness.__main__ import terminal_approver  # noqa: E402
 
 from .config import build_agent  # noqa: E402
+from .journal import JournalError  # noqa: E402
 from .paths import PathRefused  # noqa: E402
 from .plan import Plan, PlanError, execute, preview_plan  # noqa: E402
 
@@ -104,7 +105,7 @@ def main(argv=None) -> int:
                 return 1
             try:
                 print(agent.files.undo(a.change, session="person"))
-            except PathRefused as e:
+            except (PathRefused, JournalError) as e:
                 print(f"not undone: {e}", file=sys.stderr)
                 return 1
             return 0

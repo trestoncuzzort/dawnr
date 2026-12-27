@@ -1506,20 +1506,53 @@ TYPE = {"int": "Big_Integer", "bool": "Boolean", "seq": "Seq",
         # SPEC.md "Floats (v1)" (PREDICT T49): GNAT's Long_Float, IEEE binary64 with ties-to-even rounding, its
         # infinities and NaN invalid values that gnatprove's overflow checks rule out (the SPARK UG's "Semantics
         # of Floating Point Operations"), which is t's definedness for a float operation exactly
-        "float": "Long_Float"}
+        "float": "Long_Float",
+        # SPEC.md "Floats (v1): binary32": Ada's Float, the 32-bit IEEE type (IEEE 754 single on GNAT's targets, the
+        # same rounding, overflow and definedness rules as Long_Float at its own size). Float, not
+        # Interfaces.IEEE_Float_32, because it is in Standard and needs no with-clause, as Long_Float is not
+        "float32": "Float",
+        "table": "T_Table"}                  # SPEC.md "Memory (v1)", TABLE_PREAMBLE
 _RAT_TEXT = __import__("re").compile(r"^-?\d+/\d+$")   # interp._j's rendering of a real witness value
+# the two sizes' Ada types, by t's type name: one lowering path serves both
+_FLOAT_ADA = {"float": "Long_Float", "float32": "Float"}
 
 
-def _float_lit(v: float) -> str:
-    """SPEC.md "Floats (v1)": a double as an Ada real literal of its EXACT decimal value (every double has one), so
-    the literal names that double with no rounding left to the compiler; Ada wants a digit on both sides of the
-    point and takes an exponent."""
+# SPEC.md "Floats (v1): binary32": the identity functions that every float literal is written through. SPARK computes a
+# static expression exactly, with no overflow check, so a literal written bare would let the compiler fold an operation
+# on literals with no rounding. A call to one of these functions is not static, so the operation is proved as t
+# computes it. Each is declared only in a text that uses it (_with_float_helpers).
+FLOAT_HELPERS = {
+    "T_F32": "   function T_F32 (T_Arg : Float) return Float is (T_Arg);\n",
+    "T_F64": "   function T_F64 (T_Arg : Long_Float) return Long_Float is (T_Arg);\n",
+}
+
+
+def _float_lit(v: float, ty: str = "float") -> str:
+    """SPEC.md "Floats (v1)" and "Floats (v1): binary32": a float of the size `ty` as an Ada real literal of its
+    EXACT decimal value (every binary64 and binary32 value has one), so the literal names that value with no rounding
+    left to the compiler, written through the size's identity function; Ada wants a digit on both sides of the point
+    and takes an exponent. Every float literal in the output is written by this function."""
     from decimal import Decimal
     sign, digits, exp = Decimal(v).as_tuple()
     ds = "".join(str(d) for d in digits) or "0"
     mant = ds[0] + "." + (ds[1:] or "0")
     e10 = exp + len(ds) - 1
-    return f"Long_Float'({'-' if sign else ''}{mant}E{e10})"
+    helper = "T_F32" if ty == "float32" else "T_F64"
+    return f"{helper} ({_FLOAT_ADA[ty]}'({'-' if sign else ''}{mant}E{e10}))"
+
+
+def _with_float_helpers(text: str) -> str:
+    """The identity functions a text calls, declared right after its package header, before any use."""
+    decls = [decl for name, decl in FLOAT_HELPERS.items() if f"{name} (" in text]
+    if not decls:
+        return text
+    m = re.search(r"^package [^\n]*\n", text, re.M)
+    return text[:m.end()] + "".join(decls) + text[m.end():]
+
+
+def _is_float_ty(t) -> bool:
+    """Whether a static type is one of the two float sizes (a pair or seq type is a dict, never one)."""
+    return isinstance(t, str) and t in _FLOAT_ADA
 
 
 def _real_lit(n: int, d: int) -> str:
@@ -1571,7 +1604,25 @@ RESERVED = frozenset((
     "T_IsDigit", "T_IsAlpha", "T_IsUpper", "T_IsLower",
     "T_StartsWith", "T_EndsWith", "T_Digits", "T_ToStr",
     "T_Split_State", "T_Sc", "T_Split_C", "T_Sw", "T_Split", "T_Join",
-    "Last"))
+    "Last",
+    # SPEC.md "Floats (v1)" and "(v1): binary32": the two sizes' Ada types and their identity functions, so that a
+    # task's own name (a spec function named Float, say) is renamed rather than replacing the lowering's type.
+    "Float", "Long_Float", "T_F32", "T_F64", "T_Arg",
+    # the Ada library and the SPARK aspect names the lowering writes (its with-clauses, its pragmas and its types)
+    "Ada", "Numerics", "Big_Numbers", "Big_Integers", "Ada_2022", "SPARK_Mode",
+    "Containers", "Functional", "Iterable", "Element_Type", "Has_Element", "Infinite_Sequences", "Get",
+    "Big_Reals", "Big_Real", "To_Big_Real", "Long_Long_Long_Integer", "SPARK", "Decreases",
+    "Ce_Int", "Ce_Num", "F_Ce",
+    # The names the emitted text uses bare from Ada's big-number packages and from package Standard. A task's own
+    # function, parameter or type of one of these names would hide the library's entity or be hidden by a use clause.
+    "Big_Integer", "Valid_Big_Integer", "Big_Positive", "Big_Natural", "Is_Valid", "To_Big_Integer", "To_Integer",
+    "In_Range", "Signed_Conversions", "Unsigned_Conversions", "To_String", "From_String", "From_Universal_Image",
+    "Put_Image", "Min", "Max", "Greatest_Common_Divisor", "Big_Real", "Valid_Big_Real", "Numerator", "Denominator",
+    "To_Big_Real", "To_Real", "Float_Conversions", "Fixed_Conversions", "To_Quotient_String", "From_Quotient_String",
+    "Boolean", "True", "False", "Integer", "Natural", "Positive", "Float", "Long_Float", "Short_Float",
+    "Long_Long_Float", "Short_Integer", "Long_Integer", "Long_Long_Integer", "Long_Long_Long_Integer",
+    "Short_Short_Integer", "Character", "Wide_Character", "Wide_Wide_Character", "String", "Wide_String",
+    "Wide_Wide_String", "Duration", "ASCII", "Constraint_Error", "Program_Error", "Storage_Error", "Tasking_Error"))
 
 # The counterexample instance (header). The window is above 2^31 so that a
 # lowering which had silently kept a 32-bit model would be caught by the
@@ -2513,8 +2564,8 @@ def _pair_ada_name(ty: dict) -> str:
     component exactly the way TYPE's own values are spelled (Big_Integer,
     Boolean, Seq all start capitalized), giving T_Pair_Int_Int,
     T_Pair_Bool_Seq, and so on."""
-    t1, t2 = ty["pair"]
-    return f"T_Pair_{t1.capitalize()}_{t2.capitalize()}"
+    part = [t.capitalize() if isinstance(t, str) else _pair_ada_name(t).removeprefix("T_") for t in ty["pair"]]
+    return f"T_Pair_{part[0]}_{part[1]}"
 
 
 def _is_nested_seq(ty) -> bool:
@@ -2649,6 +2700,55 @@ def _dt_aggregate(e: dict) -> str:
     return f"{_adt(c['dtype'])}'({', '.join(assoc)})"
 
 
+# SPEC.md "Memory (v1)": a table is a total map. The library's maps are finite, so a table is one of them beside the
+# value of every address it does not hold. Keys are Big_Integer, so nothing bounds the number of refs, which a task
+# could reach through a sequence of distinct ones. A read or a write through null (0) fails its Pre wherever it stands;
+# T_Get, with no Pre, is for `unchanged`, which speaks of every address. T_Addresses is an iterable that has every
+# integer, so a quantifier over it ranges over all of them.
+TABLE_PREAMBLE = """   package T_Maps is new SPARK.Containers.Functional.Maps
+     (Key_Type => Big_Integer, Element_Type => Big_Integer);
+   type T_Table is record
+      Other : Big_Integer;
+      Cells : T_Maps.Map;
+   end record;
+   function T_Get (F : T_Table; P : Big_Integer) return Big_Integer is
+     (if T_Maps.Has_Key (F.Cells, P) then T_Maps.Get (F.Cells, P) else F.Other);
+   function T_Rd (F : T_Table; P : Big_Integer) return Big_Integer is
+     (T_Get (F, P))
+   with Pre => P /= Big_Integer'(0);
+
+   type T_Addresses is record Lo : Big_Integer; end record
+     with Iterable => (First => T_A_First, Has_Element => T_A_Has, Next => T_A_Next);
+   function T_A_First (V : T_Addresses) return Big_Integer is (V.Lo);
+   function T_A_Has (V : T_Addresses; C : Big_Integer) return Boolean is (True);
+   function T_A_Next (V : T_Addresses; C : Big_Integer) return Big_Integer is
+     (C + Big_Integer'(1));
+   T_Every : constant T_Addresses := (Lo => Big_Integer'(0));
+
+   function T_Wr (F : T_Table; P, V : Big_Integer) return T_Table is
+     (Other => F.Other,
+      Cells => (if T_Maps.Has_Key (F.Cells, P) then T_Maps.Set (F.Cells, P, V)
+                else T_Maps.Add (F.Cells, P, V)))
+   with Pre => P /= Big_Integer'(0),
+     Post => T_Get (T_Wr'Result, P) = V
+       and then (for all J in T_Every =>
+                   (if J /= P then T_Get (T_Wr'Result, J) = T_Get (F, J)));
+   function T_Same (F, G : T_Table) return Boolean is
+     (for all J in T_Every => T_Get (F, J) = T_Get (G, J));
+"""
+# the bounds of a slice an `unchanged` takes apart, owed also over an empty range
+TABLE_RANGE_PREAMBLE = """   function T_Rng (Lo, Hi, N : Big_Integer) return Boolean is (True)
+   with Pre => Big_Integer'(0) <= Lo and then Lo <= Hi and then Hi <= N;
+"""
+# a placeholder for a table not yet written, emitted only where one is used
+TABLE_NONE_PREAMBLE = """   T_No_Table : constant T_Table :=
+     (Other => Big_Integer'(0), Cells => T_Maps.Empty_Map);
+"""
+TABLE_NAMES = frozenset((
+    "T_Maps", "T_Table", "T_Get", "T_Rd", "T_Wr", "T_Same", "T_Rng", "T_No_Table", "T_Addresses", "T_A_First",
+    "T_A_Has", "T_A_Next", "T_Every"))
+
+
 def ada_type(ty) -> str:
     """The Ada type a t type maps to. TYPE[...] on its own only ever saw a
     base type; every call site that might now see a pair type ({"pair":
@@ -2686,6 +2786,8 @@ def _pair_types(task: dict, body: list) -> list:
         # also a dict and needs no record declaration of its own here, only
         # NESTED_SEQ_PREAMBLE's fixed Rows/Seq2 (_is_nested_seq).
         if isinstance(ty, dict) and "pair" in ty and ty not in out:
+            for part in ty["pair"]:
+                add(part)
             out.append(ty)
 
     for p in task["params"]:
@@ -2889,6 +2991,10 @@ def _has_seq_op(node) -> bool:
     if isinstance(node, dict):
         if node.get("op") in _SEQ_MAKING_OPS:     # a transient seq (`len(fill(n, 0))`) needs the package too
             return True
+        # a comprehension is lowered to a helper function that returns a Seq, so it needs the package even when
+        # no other sequence appears in the task (`len([j for j in [0, 4) if j > a])` alone)
+        if "comp" in node:
+            return True
         return any(_has_seq_op(v) for v in node.values())
     if isinstance(node, list):
         return any(_has_seq_op(v) for v in node)
@@ -2935,7 +3041,7 @@ def _pair_preamble(pair_types: list, needs_eq_for: set) -> str:
             f"      P_A : {ada_type(t1)};\n"
             f"      P_B : {ada_type(t2)};\n"
             f"   end record;\n")
-        if (t1, t2) in needs_eq_for:
+        if isinstance(t1, str) and isinstance(t2, str) and (t1, t2) in needs_eq_for:
             cmp_a = "T_Eq (P.P_A, Q.P_A)" if t1 == "seq" else "P.P_A = Q.P_A"
             cmp_b = "T_Eq (P.P_B, Q.P_B)" if t2 == "seq" else "P.P_B = Q.P_B"
             parts.append(
@@ -3636,6 +3742,8 @@ def bound_names(task: dict, body: list) -> set:
                     out.add(v)
                 elif k in ("forall", "exists") and isinstance(v, dict):
                     out.add(v.get("var"))
+                elif k == "frame" and isinstance(v, dict):
+                    out.add(v["addr"])
                 go(v)
         elif isinstance(x, list):
             for v in x:
@@ -3717,7 +3825,8 @@ def _dead_lit(t) -> str:
         return (f"{_pair_ada_name(t)}'(P_A => {_dead_lit(t1)}, "
                f"P_B => {_dead_lit(t2)})")
     return {"int": "Big_Integer'(0)", "bool": "False",
-           "seq": "Seqs.Empty_Sequence", "real": _real_lit(0, 1), "float": "Long_Float'(0.0)"}[t]
+           "seq": "Seqs.Empty_Sequence", "real": _real_lit(0, 1), "float": _float_lit(0.0, "float"),
+           "float32": _float_lit(0.0, "float32"), "table": "T_No_Table"}[t]
 
 
 def locals_seq(body: list) -> bool:
@@ -4180,6 +4289,10 @@ class Lower:
         # value-neutral `(if OBL then E else E)` wrapper (_with_obls).
         self.path: list[str] = []
         self.obls: list[str] = []
+        # _owe's obligations, text -> (guards, value), and what the texts built here evaluate, text -> ("if",
+        # cond, then, else) or ("all", parts): _pending reads both to leave out what the result computes anyway
+        self.owed: dict[str, tuple] = {}
+        self.nodes: dict[str, tuple] = {}
         # SPEC.md "Lemmas (v1)": each lemma's parameter types (expr()'s
         # expected type for its call arguments).
         self.lemma_ptys = {l["name"]: [p["type"] for p in l["params"]]
@@ -4206,23 +4319,92 @@ class Lower:
             e["call"]["fun"] in self.method_ret
             or (self.fname != "F" and e["call"]["fun"] == self.task["name"]))
 
-    def _owe_call(self, text: str, ty) -> None:
+    def _calls_method(self, text: str) -> bool:
+        """Whether the Ada `text` names a method, so that evaluating it may owe that method's Pre. A name that only
+        looks like one answers yes too, which costs a fact or a dead value and never an obligation."""
+        return any(re.search(rf"\b{re.escape(cap(m))}\b", text) for m in self.method_ret)
+
+    def _owe_call(self, text: str, ty, extra: tuple | list = ()) -> None:
         """Record the Pre obligation of one method call statement, guarded
-        by the current path condition (see `obls` in __init__). A seq's
+        by the current path condition (see `obls` in __init__) and by
+        `extra` (compile_r's "nothing has returned yet"). A seq's
         predefined "=" is not directly visible in the emitted package (the
         file compares seqs through T_Eq), so a seq-valued call is evaluated
         under Len instead; any Boolean that evaluates the call serves."""
-        guard = " and then ".join(f"({p})" for p in self.path)
-        if ty in ("int", "bool", "real"):
-            ev = f"{text} = {text}"
-        elif ty == "seq" or _is_nested_seq(ty):
-            ev = f"Len ({text}) = Len ({text})"
-        else:
+        self._owe(text, ty, extra, what="method call", always=True)
+
+    def _owe(self, text: str, ty, extra: tuple | list = (), what: str = "statement", value: str | None = None,
+             always: bool = False) -> None:
+        """Evaluate `text`, the Ada for a value of type `ty`, where the statement that computes it runs, guarded by
+        the path condition and by `extra` (compile_r's "nothing has returned yet"). The function is built by
+        substitution, so a value nothing later reads leaves no text, and with it went the checks t still makes
+        when the statement runs: an index, a division, a call's requires or variant, a loop's invariants on entry
+        (review of 2026-12-09, lower-spark-F1: a dead `q := 1 / (a * a + b * b - 1000001)` was VERIFIED). An
+        assignment's precondition is "dom.E and R[x:=E]", dom.E holding where E is well defined (D. Gries and F. B.
+        Schneider, "A Logical Approach to Discrete Math", 1993, Ch. 10), whether or not R reads x.
+
+        `value` is the text whose evaluation is owed when it is not `text` itself (a loop's call). _pending drops
+        the obligation where the result evaluates that text anyway, unless `always`."""
+        guards = [*self.path, *extra]
+        guard = " and then ".join(f"({p})" for p in guards)
+        ev = _carrier(text, ty)
+        if ev is None:
             raise NotImplementedError(
-                f"spark: method call of result type {ty!r} has no "
+                f"spark: {what} of result type {ty!r} has no "
                 f"obligation carrier")
-        self.obls.append(f"(if {guard} then {ev} else True)" if guard
-                         else f"({ev})")
+        ob = f"(if {guard} then {ev} else True)" if guard else f"({ev})"
+        self.obls.append(ob)
+        if not always:
+            self.owed[ob] = (guards, value or text)
+
+    def _if(self, cond: str, then: str, els: str) -> str:
+        """The Ada conditional a merge writes, remembered in `nodes`."""
+        text = f"(if {cond} then {then} else {els})"
+        self.nodes[text] = ("if", cond, then, els)
+        return text
+
+    def _evaluates(self, text: str, guards: list, value: str) -> bool:
+        """Whether evaluating `text` where every guard holds is certain to evaluate `value`. Only what `nodes`
+        recorded while the text was built is used, so an unknown text answers no and the obligation stays. A
+        conditional evaluates its condition and the arm the guards select, or either arm when they select none;
+        a call evaluates every argument (Ada RM 6.4)."""
+        if text == value:
+            return True
+        node = self.nodes.get(text)
+        if node is None:
+            return False
+        if node[0] == "all":
+            return any(self._evaluates(a, guards, value) for a in node[1])
+        _, cond, then, els = node
+        if self._evaluates(cond, guards, value):
+            return True
+        if cond in guards:
+            return self._evaluates(then, guards, value)
+        if f"not ({cond})" in guards:
+            return self._evaluates(els, guards, value)
+        return self._evaluates(then, guards, value) and self._evaluates(els, guards, value)
+
+    def _pending(self, obls: list, result: str) -> list:
+        """The obligations `result` does not discharge by itself, each once. A value the result computes is
+        checked there under the same path, and to compute it a second time costs the prover the same calls again:
+        factorial, gcd and px4_request_event_fixed, VERIFIED before _owe, ran out of budget with every obligation
+        kept (measured 2026-12-19, each proved alone)."""
+        return [ob for ob in dict.fromkeys(obls)
+                if ob not in self.owed or not self._evaluates(result, *self.owed[ob])]
+
+    def _owe_loop(self, extra: tuple | list = ()) -> None:
+        """The loop lower_while just lowered: its helper W_k is proved on its own, but its Pre (the task's requires
+        and the invariants where the loop starts) is checked only where W_k is called, and that call is in the
+        result only when a value the loop leaves is read later. A loop whose result nothing reads still runs in t,
+        so it still owes them (lower-spark-F1: `while j != 0 invariant j >= 0` entered with j below 0)."""
+        call, fields = self._last_loop
+        for v, ty in fields:
+            if _carrier(f"{call}.{cap(v)}", ty) is not None:
+                self._owe(f"{call}.{cap(v)}", ty, extra, what="loop", value=call)
+                return
+        raise NotImplementedError(
+            "spark: a loop that leaves no value with an obligation carrier, so the checks where it starts "
+            "cannot be owed")
 
     # --- expressions -------------------------------------------------------
 
@@ -4419,6 +4601,10 @@ class Lower:
         own params; certificate()/_undef_obligation read it off the
         witness's own ground values instead, since there is no AST-level
         `types` dict at a witness."""
+        if "frame" in e:
+            return "bool"                                    # SPEC.md "Memory (v1)"
+        if e.get("op") in ("t_rd", "t_wr"):
+            return "int" if e["op"] == "t_rd" else "table"
         if "ctor" in e:
             return {"datatype": e["ctor"]["dtype"]}          # PREDICT T36
         if "field" in e:
@@ -4504,8 +4690,10 @@ class Lower:
             if not (isinstance(pty, dict) and "pair" in pty):
                 raise ValueError(f"{op} of a non-pair expression")
             return pty["pair"][0 if op == "fst" else 1]
-        if op in ("float", "sqrt"):
-            return "float"  # SPEC.md "Floats (v1)"
+        if op in ("float", "float32"):
+            return op       # SPEC.md "Floats (v1)": binary64; "Floats (v1): binary32": binary32
+        if op == "sqrt":
+            return self._ty(e["args"][0], types)   # SPEC.md "Floats (v1)": the operand's size
         if op == "toreal":
             return "real"   # SPEC.md "Exact rationals (v1)": real(x)
         if op in ("floor", "ceil"):
@@ -4579,6 +4767,23 @@ class Lower:
             # SPEC.md "Exact rationals (v1)" (2026-10-06): a real literal, the quotient of two Big_Reals
             self.needs_reals = True
             return _real_lit(*e["rat"])
+        if e.get("op") == "float32":
+            # SPEC.md "Floats (v1): binary32": float32(literal), rounded here once as t rounds it, written as the exact
+            # binary32 value; a run-time conversion is not lowered yet, as float()'s is not
+            a0 = e["args"][0]
+            if "rat" in a0 or "int" in a0:
+                from fractions import Fraction
+                try:
+                    v = interp.round_fraction(Fraction(*a0["rat"]) if "rat" in a0 else a0["int"], "float32")
+                except OverflowError:
+                    raise NotImplementedError("spark: float32() of a literal past the largest finite binary32 "
+                                              "(SPEC.md 'Floats (v1)')") from None
+                return _float_lit(float(v), "float32")
+            if self._ty(a0, types) == "float":
+                # SPEC.md "Floats (v1): binary32": one rounding to Float; the range check of the conversion is the
+                # obligation that its result is finite
+                return f"Float ({self.expr(a0, sub, types)})"
+            raise NotImplementedError("spark: float32() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
         if e.get("op") == "float":
             # SPEC.md "Floats (v1)" (PREDICT T49): float(literal), rounded here as t rounds it, written as the exact
             # double; a run-time conversion of a Big_Integer is not lowered yet
@@ -4586,6 +4791,9 @@ class Lower:
             if "rat" in a0 or "int" in a0:
                 from fractions import Fraction
                 return _float_lit(float(Fraction(*a0["rat"]) if "rat" in a0 else a0["int"]))
+            if self._ty(a0, types) == "float32":
+                # SPEC.md "Floats (v1): binary32": every Float is a Long_Float exactly
+                return f"Long_Float ({self.expr(a0, sub, types)})"
             raise NotImplementedError("spark: float() of a non-literal is not lowered yet (SPEC.md 'Floats (v1)')")
         if "bool" in e:
             return "True" if e["bool"] else "False"
@@ -4594,7 +4802,10 @@ class Lower:
             if v not in sub:
                 raise ValueError(f"unbound variable {v!r}")
             if sub[v] is None:
-                raise ValueError(f"read of unassigned {v!r}")
+                # only reachable where the read is never evaluated, but SPARK text still has to name a value there
+                raise NotImplementedError(
+                    f"spark: unassigned return {v!r} read in a position that is rendered and never evaluated "
+                    "(SPEC.md 'Early exit (v1)' and 'The twins', WRONG-VAR)")
             return sub[v]
         if "comp" in e:
             return self._comp_call(e, sub, types)
@@ -4611,6 +4822,17 @@ class Lower:
                              {**types, q["var"]: "int"})
             kind = "for all" if "forall" in e else "for some"
             return f"({kind} {v} in T_Range'({lo}, {hi}) => {body})"
+        if "frame" in e:
+            # SPEC.md "Memory (v1)": every address the guard keeps holds what it held
+            f = e["frame"]
+            a = cap(f["addr"])
+            guard = self.expr(f["guard"], {**sub, f["addr"]: a}, {**types, f["addr"]: "int"})
+            cur, orig = (self.expr(f[k], sub, types) for k in ("cur", "orig"))
+            text = f"(for all {a} in T_Every => (if {guard} then T_Get ({cur}, {a}) = T_Get ({orig}, {a})))"
+            if "rng" in f:
+                bounds = ", ".join(self.expr(x, sub, types) for x in f["rng"])
+                text = f"(T_Rng ({bounds}) and then {text})"
+            return text
         if "ite" in e:
             c = e["ite"]
             return (f"(if {self.expr(c['cond'], sub, types)} "
@@ -4658,6 +4880,8 @@ class Lower:
             return f"{fun} ({', '.join(args)})" if args else fun
         op = e["op"]
         args = [self.expr(a, sub, types) for a in e.get("args", [])]
+        if op in ("t_rd", "t_wr"):
+            return f"T_{'Rd' if op == 't_rd' else 'Wr'} ({', '.join(args)})"
         if op == "len":
             return f"Len ({args[0]})"
         if op == "at":
@@ -4887,7 +5111,7 @@ class Lower:
             self.needs_lib.add("T_Maxs")
             self.needs_range = True
             return f"T_{'Maxs' if op == 'max' else 'Mins'} ({args[0]}, Len ({args[0]}))"
-        if op in ("min", "max") and self._ty(e["args"][0], types) != "float":
+        if op in ("min", "max") and not _is_float_ty(self._ty(e["args"][0], types)):
             # SPEC.md "The library (v1)" (2026-10-06): Big_Integers' and Big_Reals' own Min/Max (A.5.6, A.5.7);
             # a float pair takes Long_Float's own attributes below
             return f"{op.capitalize()} ({args[0]}, {args[1]})"
@@ -4920,7 +5144,7 @@ class Lower:
             self.needs_lib.add("T_Contains")
             self.needs_range = True
             return f"T_Contains ({args[1]}, {args[0]})"
-        if op == "toreal" and self._ty(e["args"][0], types) == "float":
+        if op == "toreal" and _is_float_ty(self._ty(e["args"][0], types)):
             raise NotImplementedError("spark: real(f) of a float is not lowered yet (SPEC.md 'Floats (v1)')")
         if op == "toreal":
             # SPEC.md "Exact rationals (v1)": real(x) is Big_Reals' own conversion from a Big_Integer
@@ -4928,14 +5152,15 @@ class Lower:
             return f"To_Big_Real ({args[0]})"
         if op == "sqrt":
             raise NotImplementedError("spark: sqrt is not lowered yet (SPEC.md 'Floats (v1)')")
-        if op in ("min", "max") and self._ty(e["args"][0], types) == "float":
-            return f"Long_Float'{op.capitalize()} ({args[0]}, {args[1]})"   # SPEC.md "Floats (v1)"
+        if op in ("min", "max") and _is_float_ty(self._ty(e["args"][0], types)):
+            # SPEC.md "Floats (v1)": the size's own attributes
+            return f"{_FLOAT_ADA[self._ty(e['args'][0], types)]}'{op.capitalize()} ({args[0]}, {args[1]})"
         if op in ("floor", "ceil"):
             # Big_Reals (A.5.7) has no floor or ceiling; lower() refuses the task by name before emission
             raise NotImplementedError(
                 f"spark: {op}: Ada.Numerics.Big_Numbers.Big_Reals has no floor or ceiling (SPEC.md 'Exact rationals (v1)')")
-        if op == "div" and self._ty(e["args"][0], types) == "float":
-            # SPEC.md "Floats (v1)": Long_Float's own "/", whose division and overflow checks are its definedness
+        if op == "div" and _is_float_ty(self._ty(e["args"][0], types)):
+            # SPEC.md "Floats (v1)": the size's own "/", whose division and overflow checks are its definedness
             return f"({args[0]} / {args[1]})"
         if op == "div" and self._ty(e["args"][0], types) == "real":
             # SPEC.md "Exact rationals (v1)": exact division, Big_Reals' own "/" whose Pre (Den /= 0) is the
@@ -5055,21 +5280,27 @@ class Lower:
                 env[v] = self.expr(e, {**psub, **env}, types, types.get(v))
                 if self._is_method_call(e):
                     self._owe_call(env[v], types.get(v))
+                elif _may_fail(e):
+                    self._owe(env[v], types.get(v), what="assignment")
             elif "var" in s:
                 d = s["var"]
                 env[d["name"]] = self.expr(
                     d["init"], {**psub, **env}, types, d["type"])
                 types[d["name"]] = d["type"]
-                if defined(d["init"]) != TRUE and d["type"] in ("int", "bool", "real"):
-                    # the expression function keeps only what the result reads; an initialiser that may be
-                    # undefined is evaluated here regardless (t runs it), so its obligation joins the value-neutral
-                    # wrapper where the lemma calls' Pre checks already live
-                    self.obls.append(f"({env[d['name']]} = {env[d['name']]})")
+                # the expression function keeps only what the result reads; an initialiser that may fail is
+                # evaluated here regardless (t runs it), under the path it runs on. Before 2026-12-16 this
+                # obligation had no path guard, so a division guarded by an `if` was owed on the other branch too
+                # and a correct program was refused (lower-spark-F3).
                 if self._is_method_call(d["init"]):
                     self._owe_call(env[d["name"]], d["type"])
+                elif _may_fail(d["init"]):
+                    self._owe(env[d["name"]], d["type"], what="variable")
             elif "if" in s:
                 c = s["if"]
                 cond = self.expr(c["cond"], {**psub, **env}, types)
+                if _may_fail(c["cond"]):
+                    # a condition whose two branches leave the same values is in the result nowhere
+                    self._owe(cond, "bool", what="condition")
                 self.path.append(cond)
                 et = self.compile(c["then"], env, types, psub)
                 self.path[-1] = f"not ({cond})"
@@ -5083,9 +5314,10 @@ class Lower:
                             f"spark: {v!r} assigned on only one branch of an "
                             f"`if` and read later; no join value")
                     else:
-                        env[v] = f"(if {cond} then {et[v]} else {ee[v]})"
+                        env[v] = self._if(cond, et[v], ee[v])
             elif "while" in s:
                 env = self.lower_while(s["while"], env, types, psub)
+                self._owe_loop()
             elif "return" in s:
                 # SPEC.md "Early exit" (2026-09-08). compile() is the
                 # ORIGINAL, non-return-aware statement compiler: `lower()`
@@ -5165,21 +5397,20 @@ class Lower:
             # unaffected.
 
         for s in stmts:
-            # SPEC.md "Methods (v1)": the escape threading here does not
-            # carry compile()'s path condition, so a call obligation could
-            # not be guarded by "nothing escaped yet"; refused by name.
+            # the statement runs only when no earlier one in this list returned; what it owes is guarded by the
+            # enclosing path and then by this
+            live = [f"not ({esc})"] if esc is not None else []
             if "lemma" in s:
-                # SPEC.md "Lemmas (v1)": the call's Pre is an obligation where the call executes, which here is
-                # every path that has not escaped yet: guarded by the running escape condition
-                call = self._lemma_call(s["lemma"], env, types, psub)
-                self.obls.append(f"(if {esc} then True else {call})" if esc is not None else call)
-                continue
-            if ("assign" in s and self._is_method_call(s["assign"][1])) \
-                    or ("var" in s and self._is_method_call(s["var"]["init"])):
-                raise NotImplementedError(
-                    "spark: method call in a body with an early `return`; "
-                    "its Pre obligation has no escape-aware path guard")
-            if "assign" in s:
+                # SPEC.md "Lemmas (v1)": the call's Pre is an obligation where the call executes
+                if esc is not None and self._calls_method(esc):
+                    # the calls in `esc` are defined only under the enclosing path, so that must be read first
+                    self.path.extend(live)
+                    self.obls.append(self._lemma_call(s["lemma"], env, types, psub))
+                    del self.path[len(self.path) - len(live):]
+                else:
+                    call = self._lemma_call(s["lemma"], env, types, psub)
+                    self.obls.append(f"(if {esc} then True else {call})" if esc is not None else call)
+            elif "assign" in s:
                 v, e = s["assign"]
                 if v not in env:
                     raise ValueError(f"assign to undeclared {v!r}")
@@ -5187,6 +5418,10 @@ class Lower:
                 # mirroring compile()'s own identical hint (expr()'s
                 # docstring).
                 env[v] = self.expr(e, {**psub, **env}, types, types.get(v))
+                if self._is_method_call(e):
+                    self._owe_call(env[v], types.get(v), live)
+                elif _may_fail(e):
+                    self._owe(env[v], types.get(v), live, what="assignment")
             elif "return" in s:
                 name, e = s["return"]
                 new_val = self.expr(
@@ -5198,14 +5433,24 @@ class Lower:
                 env[d["name"]] = self.expr(
                     d["init"], {**psub, **env}, types, d["type"])
                 types[d["name"]] = d["type"]
+                if self._is_method_call(d["init"]):
+                    self._owe_call(env[d["name"]], d["type"], live)
+                elif _may_fail(d["init"]):
+                    self._owe(env[d["name"]], d["type"], live, what="variable")
             elif "if" in s:
                 c = s["if"]
                 cond = self.expr(c["cond"], {**psub, **env}, types)
+                if _may_fail(c["cond"]):
+                    self._owe(cond, "bool", live, what="condition")
                 default = env.get(ret_name)
+                # each branch's obligations are owed under its own condition, as compile()'s are
+                self.path.extend([*live, cond])
                 et, esc_then, val_then = self.compile_r(
                     c["then"], env, types, psub, ret_name)
+                self.path[-1] = f"not ({cond})"
                 ee, esc_else, val_else = self.compile_r(
                     c["else"], env, types, psub, ret_name)
+                del self.path[len(self.path) - 1 - len(live):]
                 # SPARK-TAIL, 2026-09-15 (ROADMAP 16.2, allow42's abstain):
                 # a branch that escapes UNCONDITIONALLY (esc == the literal
                 # "True" combine() writes for a straight-line `return`, no
@@ -5272,7 +5517,7 @@ class Lower:
                                 f"spark: {v!r} assigned on only one branch of "
                                 f"an `if` and read later; no join value")
                         else:
-                            env[v] = f"(if {cond} then {et[v]} else {ee[v]})"
+                            env[v] = self._if(cond, et[v], ee[v])
                 if esc_then is None and esc_else is None:
                     local_esc, local_val = None, None
                 else:
@@ -5303,8 +5548,14 @@ class Lower:
                     local_val = f"(if {cond} then {then_v} else {else_v})"
                 combine(local_esc, local_val)
             elif "while" in s:
+                self.path.extend(live)    # lower_while reads the path to know whether the loop is reached always
                 env, wesc, wval = self.lower_while(
                     s["while"], env, types, psub, ret_name)
+                del self.path[len(self.path) - len(live):]
+                if wesc is None:
+                    # a loop that can return is read through its Esc in the final merge; one that cannot is
+                    # owed here, or its entry checks go when nothing reads what it leaves
+                    self._owe_loop(live)
                 combine(wesc, wval)
                 # DIVISOR-BOUND LEMMA (2026-09-12, ROADMAP 16.2, spark's
                 # own item, see the module note above `_quant_mod_relop`):
@@ -5532,6 +5783,10 @@ class Lower:
         for v in state:
             if v in hav or v in pnames or env[v] is None:
                 continue
+            # W_k's Pre is read without the caller's path, so it cannot restate a method's result where the loop
+            # is reached only on some runs: the method's own Pre would be owed on the others too
+            if ret_name is not None and self.path and self._calls_method(env[v]):
+                continue
             ids = set(_ADA_IDENT.findall(env[v]))
             if ids & mut_names:
                 continue
@@ -5540,7 +5795,9 @@ class Lower:
             # gnatprove refused the whole file (AlgoVeri's string_search_naive and solve_longest_common_subsequence,
             # PREDICT T13's read). The qualified spelling is the same function, already used for the Rows instance.
             vt = types.get(v)
-            if vt == "seq":
+            if vt == "table":
+                carried_pre.append(f"T_Same ({cap(v)}, ({env[v]}))")
+            elif vt == "seq":
                 carried_pre.append(f'Seqs."=" ({cap(v)}, ({env[v]}))')
             elif isinstance(vt, dict) and "seq" in vt:
                 carried_pre.append(f'Rows."=" ({cap(v)}, ({env[v]}))')
@@ -5629,22 +5886,31 @@ class Lower:
             fields = "\n".join(f"      {cap(v)} : {ada_type(types[v])};"
                                for v in mut)
             fields += f"\n      Esc : Boolean;\n      Ret : {ret_type};"
-            esc_fields = ", ".join(f"{cap(v)} => {benv[v]}" for v in mut)
+            # benv describes the runs that did not return. Where one did, the caller reads no state field, so a value
+            # holding a method call gives way to the entry one: the call's Pre need not hold there
+            left = {v: cap(v) if self._calls_method(benv[v]) else benv[v] for v in mut}
+            esc_fields = ", ".join(f"{cap(v)} => {left[v]}" for v in mut)
             base_case = (f"{tname}'({agg}, Esc => False, "
                         f"Ret => {cap(ret_name)})")
-            recurse_or_escape = (
+            # the body's obligations (lemma and method calls, and since 2026-12-16 every value that may fail)
+            # are owed here too: before, only the shape without a `return` kept them, so a lemma called in
+            # a loop that could return lost its requires (lower-spark-F2)
+            go_on = (
                 f"(if {besc}\n"
                 f"         then {tname}'({esc_fields}, Esc => True, "
                 f"Ret => {bval})\n"
                 f"         else {name} ({', '.join(rec_args)}))")
+            self.nodes[go_on] = ("all", [besc])
+            recurse_or_escape = _with_obls(self._pending(body_obls, go_on), go_on)
             body_expr = (f"(if {cond}\n"
                         f"        then {recurse_or_escape}\n"
                         f"        else {base_case})")
         else:
             fields = "\n".join(f"      {cap(v)} : {ada_type(types[v])};"
                                for v in mut)
-            rec_call = _with_obls(body_obls,
-                                  f"{name} ({', '.join(rec_args)})")
+            rec_call = f"{name} ({', '.join(rec_args)})"
+            self.nodes[rec_call] = ("all", rec_args)
+            rec_call = _with_obls(self._pending(body_obls, rec_call), rec_call)
             body_expr = (f"(if {cond}\n"
                         f"        then {rec_call}\n"
                         f"        else {tname}'({agg}))")
@@ -5676,7 +5942,7 @@ class Lower:
 
         def _cert_body(nm: str, tn: str) -> str:
             if body_has_return:
-                esc_fields_c = ", ".join(f"{cap(v)} => {_certify_calls(benv[v])}"
+                esc_fields_c = ", ".join(f"{cap(v)} => {_certify_calls(left[v])}"
                                          for v in mut)
                 base_case_c = (f"{tn}'({agg}, Esc => False, "
                               f"Ret => {cap(ret_name)})")
@@ -5713,6 +5979,11 @@ class Lower:
         call = f"{name} ({', '.join(out_args)})"
         out_env = {v: (f"{call}.{cap(v)}" if v in mut else env[v])
                   for v in state}
+        self.nodes[call] = ("all", out_args)
+        for field in [*(cap(v) for v in mut), *(("Esc", "Ret") if body_has_return else ())]:
+            self.nodes[f"{call}.{field}"] = ("all", [call])
+        # read by _owe_loop, which the caller runs right after this returns
+        self._last_loop = (call, [(v, types[v]) for v in mut])
         if ret_name is None:
             return out_env
         if body_has_return:
@@ -5732,10 +6003,13 @@ class Lower:
         if "decreases" in sf:               # a definition that never calls itself has no variant to state
             d = self.expr(sf["decreases"], sub, types)
             head += f"\n   with Subprogram_Variant => (Decreases => (if {d} >= 0 then {d} else 0))"
+        # The body is written at the declared result type: an empty seq literal in a branch has no element to read
+        # its nesting off, so `if i <= 0 then [] else rows(...)` for a seq<seq> result must take Rows, not Seqs.
+        # A flat result passes the same hint the literal already defaults to, so its text does not change.
         return (f"{head};\n"
                 f"\n"
                 f"   {sig} is\n"
-                f"     ({self.expr(sf['body'], sub, types)});\n")
+                f"     ({self.expr(sf['body'], sub, types, sf['result'])});\n")
 
 
 CERT_NAME = "T_Refutation_Certificate"
@@ -5767,7 +6041,8 @@ def _cert_lit(v) -> str:
     if isinstance(v, bool):
         return "True" if v else "False"
     if isinstance(v, float):
-        return _float_lit(v)                              # SPEC.md "Floats (v1)"
+        # SPEC.md "Floats (v1)": a binary64 witness; a binary32 one (an interp.F32) is a float32 literal
+        return _float_lit(v, "float32" if isinstance(v, interp.F32) else "float")
     if _is_real_value(v):
         # SPEC.md "Exact rationals (v1)" (2026-10-06): a Fraction from interp.exit_env, or a witness's "n/d"
         return _real_lit_of(v)
@@ -5820,8 +6095,10 @@ def _cert_lit_of_type(v, ty) -> str:
     second time; a seq component recurses into the same literal `_cert_lit`
     itself builds, since a seq witness value is unambiguous once `ty` says
     "seq" rather than "pair"."""
-    if ty == "float" and isinstance(v, (int, float)) and not isinstance(v, bool):
-        return _float_lit(float(v))                       # SPEC.md "Floats (v1)"
+    if _is_float_ty(ty) and isinstance(v, (int, float)) and not isinstance(v, bool):
+        # SPEC.md "Floats (v1)" and "(v1): binary32": the value rounded once to its declared size, then written exactly
+        from interp import round_fraction as _round   # a local name: this function imports interp further down
+        return _float_lit(float(_round(v, ty)), ty)
     if _is_nested_seq(ty):
         # SPEC.md "Nested sequences (v1)" (2026-09-10): a seq<seq>-typed
         # parameter's witness value, a list of row-lists, rendered as a
@@ -5882,6 +6159,42 @@ def _t_guard(p: dict, q: dict) -> dict:
     if q == TRUE:
         return TRUE
     return {"op": "implies", "args": [p, q]}
+
+
+def _carrier(text: str, ty) -> str | None:
+    """A Boolean that evaluates `text`, the Ada for a value of type `ty`, whatever its value (Lower._owe), or None
+    for a type with no carrier. A scalar is compared with itself. A seq has no "=" visible in this package (the
+    file compares seqs through T_Eq), so its length is. A pair or a datatype value is evaluated through its first
+    field or its tag, inside a qualified expression so that any expression, a conditional one too, can be
+    selected from (Ada 2012 made a qualified expression a name, RM 4.1)."""
+    if ty in ("int", "bool", "real", "float", "float32"):
+        return f"{text} = {text}"
+    if ty == "table":
+        return f"T_Get ({text}, Big_Integer'(0)) = T_Get ({text}, Big_Integer'(0))"
+    if ty == "seq" or _is_nested_seq(ty):
+        return f"Len ({text}) = Len ({text})"
+    if _dt_of(ty) is not None:
+        return f"{_adt(_dt_of(ty))}'({text}).Tag = {_adt(_dt_of(ty))}'({text}).Tag"
+    if isinstance(ty, dict) and "pair" in ty:
+        return _carrier(f"{_pair_ada_name(ty)}'({text}).P_A", ty["pair"][0])
+    return None
+
+
+def _may_fail(e: dict) -> bool:
+    """Whether evaluating `e` makes a check of its own: an operation SPEC.md's definedness rule constrains (an index,
+    a division and the rest, `defined()` below) or a call, whose requires and, in the task's own recursion, whose
+    variant are checked where it is made. `defined()` is TRUE for a call whose arguments are total, since this
+    file states a call's checks as Pre aspects at the call site, so calls are looked for separately. Lower._owe
+    evaluates every such value where its statement runs; a total one needs nothing (lower-spark-F1)."""
+    def has_call(x) -> bool:
+        if isinstance(x, dict):
+            # a table read or write and a frame carry Pre checks too (SPEC.md "Memory (v1)")
+            return ("call" in x or "frame" in x or x.get("op") in ("t_rd", "t_wr")
+                    or any(has_call(v) for v in x.values()))
+        if isinstance(x, list):
+            return any(has_call(v) for v in x)
+        return False
+    return has_call(e) or defined(e) != TRUE
 
 
 def defined(e: dict, is_real=None) -> dict:
@@ -6655,6 +6968,14 @@ def _methods_need(task: dict) -> tuple[bool, bool, bool]:
     return seq, nested, ret
 
 
+def _no_value(unit: str, ret: str):
+    """A path the symbolic run keeps although no run takes it can leave the return without a term; refuse
+    rather than invent one."""
+    raise NotImplementedError(
+        f"spark: unassigned return {ret!r} in {unit!r} on a path this lowering cannot rule out "
+        "(SPEC.md 'Early exit (v1)')")
+
+
 def _lower_method(task: dict, m: dict, L: "Lower") -> list[str]:
     """One t method as its own contracted, body-hidden SPARK function,
     preceded by its own loop helpers. `L` is the task's Lower: the loop
@@ -6686,15 +7007,15 @@ def _lower_method(task: dict, m: dict, L: "Lower") -> list[str]:
         env, esc, val = mL.compile_r(
             m["body"], {ret["name"]: None}, base_types, psub, ret["name"])
         if env[ret["name"]] is None:
-            raise ValueError(f"method body never assigns {ret['name']!r}")
+            _no_value(m["name"], ret["name"])
         final = env[ret["name"]] if esc is None \
-            else f"(if {esc} then {val} else {env[ret['name']]})"
+            else mL._if(esc, val, env[ret["name"]])
     else:
         env = mL.compile(m["body"], {ret["name"]: None}, base_types, psub)
         if env[ret["name"]] is None:
-            raise ValueError(f"method body never assigns {ret['name']!r}")
+            _no_value(m["name"], ret["name"])
         final = env[ret["name"]]
-    final = _with_obls(mL.obls, final)
+    final = _with_obls(mL._pending(mL.obls, final), final)
     aspects = []
     reqs = [mL.expr(e, psub, base_types) for e in m.get("requires", [])]
     # An explicit Pre even when the method requires nothing: a contract is
@@ -6835,9 +7156,11 @@ def _comp_refusal(task: dict, body: list) -> None:
         walk(task.get(k, []), False)
 
 
-def lower(task: dict, body: list, witness: dict | None = None) -> str:
-    # PREDICT T36: the task's datatype declarations, for the module-level helpers, for exactly this call
-    prev, prev_vt = dict(_DTS), dict(_DT_VARTYPES)
+def _register_datatypes(task: dict, body: list) -> None:
+    """Load the module-level datatype tables for one lowering: `_DTS` by
+    datatype name, and `_DT_VARTYPES` by the name of every parameter, return
+    and local whose type is a datatype. Both are keyed by the spelling of the
+    task they are read from, so they are loaded again after a rename."""
     _DTS.clear()
     _DTS.update({d["name"]: d for d in task.get("datatypes", [])})
     _DT_VARTYPES.clear()
@@ -6853,6 +7176,12 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
             elif isinstance(st, list):
                 stack += st
         _DT_VARTYPES.update({x["name"]: x["type"] for x in decl if _dt_of(x["type"]) is not None})
+
+
+def lower(task: dict, body: list, witness: dict | None = None) -> str:
+    # PREDICT T36: the task's datatype declarations, for the module-level helpers, for exactly this call
+    prev, prev_vt = dict(_DTS), dict(_DT_VARTYPES)
+    _register_datatypes(task, body)
     try:
         return _lower(task, body, witness)
     finally:
@@ -6866,9 +7195,16 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     task, body = tshape.desugar_par(task, body)          # PREDICT T47: a parallel loop as its sequential `for`
+    from return_flow import require_assigned_return
+    require_assigned_return(task, body, "spark")
     task, body = tshape.desugar_exits(task, body)        # PREDICT T44: break/continue rewritten; `while true` stays
+    memory = tshape.uses_memory(task, body)
+    task, body, witness = tshape.desugar_tables(task, body, witness, tuples=False)   # SPEC.md "Memory (v1)"
+    tables = tshape.uses_memory(task, body)              # after the rewrite: a table is left, not only refs
     task, body, witness = tshape.desugar_heap(task, body, witness)   # PREDICT T53: copy-in/copy-out
-    tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float"}), lib=SPARK_LIB)
+    tshape.refuse_float_elements(task, body, "spark")      # SPEC.md "Floats (v1): binary32": no float in a sequence
+    tshape.abstain_unless_carried(task, body, "spark", carried=frozenset({"real", "comp", "exit", "float", "float32",
+                                                                        "tables"}), lib=SPARK_LIB)
     _comp_refusal(task, body)                              # PREDICT T18: maps carried, the rest refused by name
     if tshape.uses_ops(body, task, {"floor", "ceil"}):
         # SPEC.md "Exact rationals (v1)" (2026-10-06): Big_Reals (Ada 2022 A.5.7) has no floor or ceiling
@@ -6910,6 +7246,11 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # the twin body renamed under the same mapping, kept a separate
     # object from task["body"] (2026-09-11, names.rename_body's note)
     body = t_names.rename_body(twin_body, renames) if twin_body is not None else task["body"]
+    if renames:
+        # lower() loaded the datatype tables under the task's spelling before
+        # the rename; a renamed datatype-typed parameter or local is read
+        # under its new spelling, so the tables are loaded again.
+        _register_datatypes(task, body)
     L = Lower(task)
     ret = task["returns"][0]
     psub = {p["name"]: cap(p["name"]) for p in task["params"]}
@@ -7114,9 +7455,17 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         pair_ada_names = {_pair_ada_name(pt) for pt in pair_types_used}
         reserved |= (pair_ada_names | {"P_A", "P_B"}
                     | {f"{n}_Eq" for n in pair_ada_names})
+    if tables:
+        reserved |= TABLE_NAMES
     reserved_lc = {r.lower() for r in reserved}
-    clash = sorted(n for n in bound_names(task, body)
+    # The task's own name is left out: the package is always `T_<cap(name)>`,
+    # so the bare name never reaches the emitted text (sanitize's
+    # check_task_name=False says the same). A method, spec function or lemma
+    # carrying that name is still checked, as before.
+    clash = sorted(n for n in bound_names({k: v for k, v in task.items() if k != "name"}, body)
                    if n.lower() in reserved_lc)
+    if tables:
+        clash += sorted(n for n in bound_names(task, body) if n.lower().startswith("t_measure_of_"))
     if clash:
         raise NotImplementedError(
             f"spark: t name(s) {clash} collide with the emitted package's own "
@@ -7170,17 +7519,17 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         env, esc, val = L.compile_r(
             body, {ret["name"]: None}, base_types, psub, ret["name"])
         if env[ret["name"]] is None:
-            raise ValueError(f"body never assigns {ret['name']!r}")
+            _no_value(task["name"], ret["name"])
         final = env[ret["name"]] if esc is None \
-            else f"(if {esc} then {val} else {env[ret['name']]})"
+            else L._if(esc, val, env[ret["name"]])
     else:
         env = L.compile(body, {ret["name"]: None}, base_types, psub)
         if env[ret["name"]] is None:
-            raise ValueError(f"body never assigns {ret['name']!r}")
+            _no_value(task["name"], ret["name"])
         final = env[ret["name"]]
     # SPEC.md "Methods (v1)": the task body's method-call Pre obligations
     # (Lower.obls); none, and `final` unchanged, for a task without methods.
-    final = _with_obls(L.obls, final)
+    final = _with_obls(L._pending(L.obls, final), final)
 
     # SPLIT_CONCAT_LEMMA (ROADMAP 16.2, 2026-09-11, see the preamble's own
     # note above): route F's return through Split_Concat_Lemma's own
@@ -7246,15 +7595,6 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         aspects.append(f"Subprogram_Variant => "
                        f"(Decreases => (if {d} >= 0 then {d} else 0))")
 
-    # `certificate` reads the witness `w` and needs param/local names
-    # matching `w`'s own keys -- computed by the harness against the
-    # PRISTINE task -- so, exactly like the other six lowerings, it runs
-    # on the ORIGINAL, un-renamed task/body/Lower here when a rename
-    # actually happened; `certificate`'s own broad `except` already turns
-    # a mismatched lookup into a safe `None` (twin-unproved), never a
-    # fake REFUTED, but there is no need to pay even that, or to build a
-    # second `Lower`, on a task that needs no rename at all.
-    cert_L = L if not renames else Lower(orig_task)
     # 2026-09-12 (spark: the four ensures-level probes): a witness needs
     # correcting BEFORE certificate() ever sees it, not after, for a
     # second, MEASURED reason beyond `witness is None` (harness.real_
@@ -7291,8 +7631,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # witness before/after, is how the witness=None half of that claim
     # is actually checked).
     w_use = witness
-    if witness is None or (witness.get("_kind") == "value"
-                           and witness.get("_ens") is True):
+    if not memory and (witness is None or (witness.get("_kind") == "value"
+                                           and witness.get("_ens") is True)):
         w2 = _ensures_undef_witness(orig_task, orig_body)
         if w2 is not None:
             w_use = w2
@@ -7301,13 +7641,24 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     # the contracted F, losing the execution replay precisely when a twin
     # breaks a loop invariant. Rename the witness with that same mapping;
     # other witness kinds retain their established original-AST path.
-    if renames and L.loop_certs and w_use and w_use.get("_kind") == "value":
-        cert = certificate(task, body, t_names.remap_witness(w_use, renames), L,
-                           final=final)
-    else:
-        cert = certificate(orig_task, orig_body, w_use, cert_L,
-                           final=(final if cert_L is L else None))
+    # The certificate is written with the names of the renamed task. Built
+    # from the original task, it spelled a renamed name by its original
+    # spelling, which is an Ada reserved word here (`body`).
+    cert = certificate(task, body, t_names.remap_witness(w_use, renames), L,
+                       final=final)
 
+    measures: list[str] = []
+    for u in [task, *(u for k in ("spec_funs", "lemmas", "methods") for u in task.get(k, []))] if tables else []:
+        if "decreases" not in u:
+            continue
+        sub = {p["name"]: cap(p["name"]) for p in u["params"]}
+        types = {p["name"]: p["type"] for p in u["params"]}
+        args = "; ".join(f"{cap(p['name'])} : {ada_type(p['type'])}" for p in u["params"])
+        pre = " and then ".join(L.expr(e, sub, types) for e in u.get("requires", []))
+        measures.append(f"   function T_Measure_Of_{cap(u['name'])}{f' ({args})' if args else ''} "
+                        f"return {ada_type(L._ty(u['decreases'], types))} is\n"
+                        f"     ({L.expr(u['decreases'], sub, types)})"
+                        + (f"\n   with Pre => {pre}" if pre else "") + ";\n")
     plist = "; ".join(f"{cap(p['name'])} : {ada_type(p['type'])}"
                       for p in task["params"])
     fsig = f"function F ({plist}) return {ada_type(ret['type'])}" if plist \
@@ -7324,6 +7675,8 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
                   "use  Ada.Numerics.Big_Numbers.Big_Reals;"]
     if needs_seq:
         parts += ["with SPARK.Containers.Functional.Infinite_Sequences;"]
+    if tables:
+        parts += ["with SPARK.Containers.Functional.Maps;"]
     parts += [f"package {pkg} with SPARK_Mode is", ""]
     if needs_seq:
         parts += [SEQ_PREAMBLE]
@@ -7405,6 +7758,10 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts += [STRSPLITW_PREAMBLE]
     if L.needs_str_join:
         parts += [STRJOIN_PREAMBLE]
+    if tables:
+        parts += [TABLE_PREAMBLE]
+    if tshape.has_ranged_frame(task, body):
+        parts += [TABLE_RANGE_PREAMBLE]
     if pair_types_used:
         parts += [_pair_preamble(pair_types_used, L.needs_pair_eq)]
     if task.get("datatypes"):
@@ -7413,6 +7770,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         parts += [sf]
     parts += lemma_parts
     parts += method_parts
+    parts += measures
     if any("T_Ix (" in txt for _k, txt in L.comps.values()):
         parts += ["   function T_Ix (K : Big_Integer) return Big_Integer is (K);\n"]
     for _k, txt in sorted(L.comps.values()):
@@ -7427,7 +7785,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
         f"     ({final});",
         "",
     ]
-    inst = ce_instance(task, body)
+    inst = "" if memory else ce_instance(task, body)     # no refutation instance over refs
     if inst:
         parts += [inst]
     if cert:
@@ -7444,8 +7802,10 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
                      f"\"Expression_Function_Body\", {cap(m['name'])});\n")
         parts += [cert]
     parts += [f"end {pkg};"]
+    if any("T_No_Table" in part for part in parts):
+        parts.insert(parts.index(TABLE_PREAMBLE) + 1, TABLE_NONE_PREAMBLE)
     rc = t_names.rename_comment(renames)
-    return "\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else "")
+    return _with_float_helpers("\n".join(parts) + "\n" + (f"-- {rc}\n" if rc else ""))
 
 
 def ce_instance(task: dict, body: list) -> str:

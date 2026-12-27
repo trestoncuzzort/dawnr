@@ -1,0 +1,225 @@
+{
+ "fn": "vigenere",
+ "tests": [
+  "assert vigenere('', 'test') == ''",
+  "assert vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'",
+  "assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == 'Ddrgq ahhuo hgddr uml sbev, ggfheexwljr chahxsemfy tlkx.'",
+  "assert vigenere('1 Lorem \u23f3 ipsum dolor sit amet \u0460', 'unicode') == '1 Fbzga \u23f3 ltmhu fcosl fqv opin \u0460'",
+  "assert vigenere('Lorem ipsum dolor sit amet', '\ud83d\ude09 key!') == 'Vspoq gzwsw hmvsp cmr kqcd'",
+  "assert vigenere('Lorem ipsum', '') == 'Lorem ipsum'"
+ ],
+ "refused": [
+  "answer 1: does not parse (expected '{', found 'p' [Stmt])",
+  "answer 2: does not parse ('if' does not start an expression [Expr])",
+  "answer 3: fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)",
+  "answer 4: does not parse (expected ')', found '{' [Expr])",
+  "answer 5: not well formed (unbound var r)",
+  "specification 3: it does not parse (expected ')', found ']' [Expr])",
+  "specification 1: `len(r) == len(plain_text); forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 65 and r[i] <= 90 or r[i] >= 97 and r[i] <= 122; forall i in [0, len(r)) . not (plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122) ==> r[i] == plain_text[i]; len(key) == 0 ==> r == plain_text; len(key) > 0 ==> (forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] - plain_text[i] == kshift(i, key)); len(key) > 0 ==> (forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] - 65 == (plain_text[i] - 65 + kshift(i, key)) % 26 or r[i] - 97 == (plain_text[i] - 97 + kshift(i, key)) % 26)` is false at your function's own answer `vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`",
+  "specification 2: `r == plain_text ==> len(key) == 0; len(r) == len(plain_text); forall i in [0, len(r)) . plain_text[i] >= 48 and plain_text[i] <= 57 ==> r[i] == plain_text[i]; forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 ==> r[i] >= 65 and r[i] <= 90; forall i in [0, len(r)) . plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 97 and r[i] <= 122; forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 65 and r[i] <= 90 or r[i] >= 97 and r[i] <= 122; forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> vigenere_shift(plain_text[i], key, count_alpha(plain_text, i)) == r[i]; forall i in [0, len(r)) . plain_text[i] < 65 or plain_text[i] > 90 ==> plain_text[i] < 97 or plain_text[i] > 122 ==> r[i] == plain_text[i]` is false at your function's own answer `vigenere('', 'test') == ''`",
+  "answer 1, asked again: fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)",
+  "answer 2, asked again: fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)",
+  "answer 4, asked again: the same task came back",
+  "answer 5, asked again: the same task came back",
+  "specification 3, asked again: `len(r) == len(plain_text); len(key) == 0 ==> r == plain_text; len(key) > 0 ==> r == vig_result(plain_text, lower_key(filter_key(key)), 0)` is false at your function's own answer `vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`"
+ ],
+ "stages": [
+  {
+   "route": "answers",
+   "source": "answer 1",
+   "stage": "parse",
+   "reason": "does not parse (expected '{', found 'p' [Stmt])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 2",
+   "stage": "parse",
+   "reason": "does not parse ('if' does not start an expression [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 3",
+   "stage": "examples",
+   "reason": "fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)"
+  },
+  {
+   "route": "answers",
+   "source": "answer 4",
+   "stage": "parse",
+   "reason": "does not parse (expected ')', found '{' [Expr])"
+  },
+  {
+   "route": "answers",
+   "source": "answer 5",
+   "stage": "well formed",
+   "reason": "not well formed (unbound var r)"
+  },
+  {
+   "route": "specification",
+   "source": "specification 3",
+   "stage": "parse",
+   "reason": "it does not parse (expected ')', found ']' [Expr])"
+  },
+  {
+   "route": "specification",
+   "source": "specification 1",
+   "stage": "examples",
+   "reason": "`len(r) == len(plain_text); forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 65 and r[i] <= 90 or r[i] >= 97 and r[i] <= 122; forall i in [0, len(r)) . not (plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122) ==> r[i] == plain_text[i]; len(key) == 0 ==> r == plain_text; len(key) > 0 ==> (forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] - plain_text[i] == kshift(i, key)); len(key) > 0 ==> (forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] - 65 == (plain_text[i] - 65 + kshift(i, key)) % 26 or r[i] - 97 == (plain_text[i] - 97 + kshift(i, key)) % 26)` is false at your function's own answer `vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`",
+   "at": "vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 33
+   }
+  },
+  {
+   "route": "specification",
+   "source": "specification 2",
+   "stage": "examples",
+   "reason": "`r == plain_text ==> len(key) == 0; len(r) == len(plain_text); forall i in [0, len(r)) . plain_text[i] >= 48 and plain_text[i] <= 57 ==> r[i] == plain_text[i]; forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 ==> r[i] >= 65 and r[i] <= 90; forall i in [0, len(r)) . plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 97 and r[i] <= 122; forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 65 and r[i] <= 90 or r[i] >= 97 and r[i] <= 122; forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> vigenere_shift(plain_text[i], key, count_alpha(plain_text, i)) == r[i]; forall i in [0, len(r)) . plain_text[i] < 65 or plain_text[i] > 90 ==> plain_text[i] < 97 or plain_text[i] > 122 ==> r[i] == plain_text[i]` is false at your function's own answer `vigenere('', 'test') == ''`",
+   "at": "vigenere('', 'test') == ''",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   }
+  },
+  {
+   "route": "answers",
+   "source": "answer 1, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 2, asked again",
+   "stage": "examples",
+   "reason": "fails a test (`assert vigenere('Lorem ipsum dolor sit amet, consectetur adipiscing elit.', 'spaces') == '`: it returns [68, 100, 114, 103, 113, 32, 97, 101, 115, 119, 113, 32, 118)",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 4, asked again",
+   "stage": "parse",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "answers",
+   "source": "answer 5, asked again",
+   "stage": "well formed",
+   "reason": "the same task came back",
+   "again": 1
+  },
+  {
+   "route": "specification",
+   "source": "specification 3, asked again",
+   "stage": "examples",
+   "reason": "`len(r) == len(plain_text); len(key) == 0 ==> r == plain_text; len(key) > 0 ==> r == vig_result(plain_text, lower_key(filter_key(key)), 0)` is false at your function's own answer `vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`",
+   "at": "vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "again": 1
+  }
+ ],
+ "specifications": [
+  {
+   "source": "specification 1",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.4,
+    "completeness": 1.0,
+    "tests": 5,
+    "mutants": 33
+   },
+   "spec": "t 1\ngate loops\ntask f(plain_text: seq, key: seq) returns (r: seq)\n  requires forall i in [0, len(key)) . key[i] >= 65 and key[i] <= 90 or key[i] >= 97 and key[i] <= 122\n  ensures len(r) == len(plain_text)\n  ensures forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 65 and r[i] <= 90 or r[i] >= 97 and r[i] <= 122\n  ensures forall i in [0, len(r)) . not (plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122) ==> r[i] == plain_text[i]\n  ensures len(key) == 0 ==> r == plain_text\n  ensures len(key) > 0 ==> (forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] - plain_text[i] == kshift(i, key))\n  ensures len(key) > 0 ==> (forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] - 65 == (plain_text[i] - 65 + kshift(i, key)) % 26 or r[i] - 97 == (plain_text[i] - 97 + kshift(i, key)) % 26)\nspec fun kshift(i: int, key: seq): int\n  decreases i\n= if len(key) == 0 then 0 else if i >= len(key) then kshift(i - len(key), key) else if key[i] >= 65 and key[i] <= 90 then key[i] - 65 else key[i] - 97\n{\n}\n"
+  },
+  {
+   "source": "specification 2",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.16666666666666666,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "spec": "t 1\ngate loops\ntask f(plain_text: seq, key: seq) returns (r: seq)\n  requires forall i in [0, len(key)) . key[i] >= 97 and key[i] <= 122 ==> key[i] < key[0] + 1 or key[i] < key[0] - 1 or key[i] > key[0] + 1\n  ensures r == plain_text ==> len(key) == 0\n  ensures len(r) == len(plain_text)\n  ensures forall i in [0, len(r)) . plain_text[i] >= 48 and plain_text[i] <= 57 ==> r[i] == plain_text[i]\n  ensures forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 ==> r[i] >= 65 and r[i] <= 90\n  ensures forall i in [0, len(r)) . plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 97 and r[i] <= 122\n  ensures forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> r[i] >= 65 and r[i] <= 90 or r[i] >= 97 and r[i] <= 122\n  ensures forall i in [0, len(r)) . plain_text[i] >= 65 and plain_text[i] <= 90 or plain_text[i] >= 97 and plain_text[i] <= 122 ==> vigenere_shift(plain_text[i], key, count_alpha(plain_text, i)) == r[i]\n  ensures forall i in [0, len(r)) . plain_text[i] < 65 or plain_text[i] > 90 ==> plain_text[i] < 97 or plain_text[i] > 122 ==> r[i] == plain_text[i]\nspec fun count_alpha(s: seq, pos: int): int\n  decreases len(s) - 1 - pos + 1\n= if pos >= len(s) then 0 else if s[pos] >= 65 and s[pos] <= 90 or s[pos] >= 97 and s[pos] <= 122 then 1 + count_alpha(s, pos + 1) else count_alpha(s, pos + 1)\nspec fun vigenere_shift(c: int, key: seq, idx: int): int\n  decreases 0\n= if len(key) == 0 then c else if c >= 65 and c <= 90 then 65 + (c - 65 + (key[idx % len(key)] - 97)) % 26 else if c >= 97 and c <= 122 then 97 + (c - 97 + (key[idx % len(key)] - 97)) % 26 else c\n{\n}\n"
+  },
+  {
+   "source": "specification 3, asked again",
+   "verdict": "dropped",
+   "scores": {
+    "correctness": 0.3333333333333333,
+    "completeness": 1.0,
+    "tests": 6,
+    "mutants": 41
+   },
+   "spec": "t 1\ngate loops\ntask f(plain_text: seq, key: seq) returns (r: seq)\n  requires forall i in [0, len(key)) . key[i] >= 48 and key[i] <= 122 ==> key[i] < 65 or key[i] > 90 or key[i] >= 97 and key[i] <= 122\n  ensures len(r) == len(plain_text)\n  ensures len(key) == 0 ==> r == plain_text\n  ensures len(key) > 0 ==> r == vig_result(plain_text, lower_key(filter_key(key)), 0)\nspec fun filter_key(k: seq): seq\n  decreases len(k)\n= if len(k) == 0 then [] else if k[0] >= 97 and k[0] <= 122 or k[0] >= 65 and k[0] <= 90 then [k[0]] + filter_key(k[1..len(k)]) else filter_key(k[1..len(k)])\nspec fun lower_key(k: seq): seq\n  decreases len(k)\n= if len(k) == 0 then [] else if k[0] >= 65 and k[0] <= 90 then [k[0] + 32] + lower_key(k[1..len(k)]) else [k[0]] + lower_key(k[1..len(k)])\nspec fun vig_char(c: int, shift: int): int\n= if c >= 97 and c <= 122 then 97 + (c - 97 + shift - (c - 97 + shift - 26 * ((c - 97 + shift) / 26))) else if c >= 65 and c <= 90 then 65 + (c - 65 + shift - (c - 65 + shift - 26 * ((c - 65 + shift) / 26))) else c\nspec fun vig_result(s: seq, key: seq, idx: int): seq\n  decreases len(s)\n= if len(s) == 0 then [] else if s[0] >= 97 and s[0] <= 122 or s[0] >= 65 and s[0] <= 90 then [vig_char(s[0], key[idx])] + vig_result(s[1..len(s)], key, idx + 1) else [s[0]] + vig_result(s[1..len(s)], key, idx)\n{\n}\n",
+   "again": 1
+  }
+ ],
+ "shown": null,
+ "specifications asked": 3,
+ "bodies asked": 0,
+ "language": "Rust",
+ "adapters": [],
+ "why": "no specification the model wrote holds at your function's answers and pins them down. Every one it wrote from your docstring is false at an answer your function gives (`vigenere('LoremIpsumDolorSitAmet', 'base') == 'MojinIhwvmVsmojWjtSqft'`): either the model misread the docstring, or the function does not do what it says",
+ "candidates": [],
+ "answers asked": 5,
+ "asked again": {
+  "rounds": 2,
+  "questions": 5,
+  "bodies asked": 0,
+  "shown": false,
+  "chains": [
+   {
+    "source": "answer 1",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 2",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "examples"
+    ]
+   },
+   {
+    "source": "answer 4",
+    "kind": "answer",
+    "first": "parse",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "answer 5",
+    "kind": "answer",
+    "first": "well formed",
+    "then": [
+     "same"
+    ]
+   },
+   {
+    "source": "specification 3",
+    "kind": "specification",
+    "first": "parse",
+    "then": [
+     "taken"
+    ]
+   }
+  ]
+ },
+ "rustc": "1.97.1"
+}
