@@ -155,3 +155,74 @@ def test_the_check_notices_an_int_rounded_to_binary32():
     assert to_python.check(task, text, name)["agrees"]
     wrong = text.replace("_t_f(a + 0)", "int(__import__('ctypes').c_float(a + 0).value)")
     assert wrong != text and not to_python.check(task, wrong, name)["agrees"]
+
+
+# to_python.check where the task's own `requires` keeps the usual inputs out: the inputs are drawn inside what it states.
+def _pair(source, monkeypatch):
+    """check's reports on the right hand-back and on the one with every float32 operation done in binary64."""
+    task = surface.parse(source)
+    assert check_wf.check_wf(task) == []
+    right = to_python.check(task, *to_python.translate(task))
+    with monkeypatch.context() as m:
+        m.setattr(to_python._Writer, "_is32", lambda self, e: False)
+        text, name = to_python.translate(task)
+    return right, to_python.check(task, text, name)
+
+
+BOUNDED = {
+    "between-round-numbers": ("x: float32", "float32(100) <= x and x <= float32(200)", "x * x"),
+    "below-zero": ("x: float32", "x <= float32(-50)", "x * x"),
+    "one-value": ("x: float32", "x == float32(4.1)", "x * x"),
+    "a-length": ("s: seq<float32>", "len(s) == 5", "s[3] * s[4]"),
+    "a-length-and-a-range": ("s: seq<float32>", "len(s) == 8 and (forall i in [0, len(s)) . float32(2) <= s[i] and "
+                             "s[i] <= float32(3))", "s[6] * s[7]"),
+    "a-range-each": ("x: float32, y: float32, z: float32", "float32(2) <= x and x <= float32(3) and float32(10) <= y and "
+                     "y <= float32(20) and float32(50) <= z and z <= float32(60)", "x * y + z"),
+}
+
+
+@pytest.mark.parametrize("case", BOUNDED.values(), ids=BOUNDED)
+def test_the_check_reads_the_rounding_inside_the_bounds_requires_states(case, monkeypatch):
+    params, requires, body = case
+    right, wrong = _pair(f"t 1\ntask q({params}) returns (r: float32)\n  requires {requires}\n  ensures true\n"
+                         f"{{\n  r := {body};\n}}\n", monkeypatch)
+    assert right["agrees"], right
+    assert not wrong["agrees"] and wrong.get("first", "").startswith("assert q("), wrong
+
+
+def test_the_check_says_when_no_input_told_the_sizes_apart(monkeypatch):
+    # x == 2 admits one input, whose square is exact at both sizes: nothing is known of the rounding, in either text
+    for report in _pair("t 1\ntask q(x: float32) returns (r: float32)\n  requires x == float32(2)\n  ensures true\n"
+                        "{\n  r := x * x;\n}\n", monkeypatch):
+        assert not report["agrees"] and report["abstained"] and "no input told the sizes apart" in report["why"], report
+
+
+@pytest.mark.parametrize("task_parts", [("  requires x + x <= float32(9)\n", "", "x"),
+                                        ("", "spec fun g(a: float32): float32 = a * a\n", "x")], ids=["requires", "ensures"])
+def test_a_float32_operation_the_body_never_does_does_not_withhold_the_hand_back(task_parts):
+    requires, spec, body = task_parts
+    task = surface.parse(f"t 1\ntask q(x: float32) returns (r: float32)\n{requires}  ensures true\n{spec}"
+                         f"{{\n  r := {body};\n}}\n")
+    assert to_python.check(task, *to_python.translate(task))["agrees"]
+
+
+def test_an_abstention_is_told_as_one_and_not_as_a_wrong_translation():
+    import answer
+    import prove
+    task = surface.parse("t 1\ntask q(x: float32) returns (r: float32)\n  requires x == float32(2)\n  ensures true\n"
+                         "{\n  r := x * x;\n}\n")
+    for told in (prove.python_of(task, "q"), answer.python_of(task, {"fn": "q", "rec": {"test_list": []}})):
+        assert told["source"] is None and "no input told the sizes apart" in told["why"], told
+
+
+# One constructor name in two datatypes, in a task with a float: a match arm reads the scrutinee's own.
+TWO = "datatype A = P(v: int) | N\ndatatype B = P(w: seq) | M\n"
+
+
+@pytest.mark.parametrize("body,want", [
+    ("case A.P(n) { P(k) => case B.P(s) { P(j) => k * k + j[0], M => k }, N => 0 }", 13),
+    ("(case A.P(n) { P(k) => k * k, N => 0 }) + (case B.P(s) { P(k) => k[0] + 1, M => 1 })", 14),
+    ("case (if n > 0 then B.P(s) else B.M) { P(k) => k[0] + 1, M => 0 }", 5)], ids=["nested", "one-binder-name", "ite"])
+def test_a_match_arm_reads_the_fields_of_the_scrutinees_own_datatype(body, want):
+    source = TWO + f"t 1\ntask q(n: int, s: seq, x: float) returns (r: int)\n  ensures true\n{{\n  r := {body};\n}}\n"
+    assert both(source, [3, [4], 0.5], [3, (4,), 0.5]) == (want, want)

@@ -167,7 +167,8 @@ def python_of(task: dict, name: str, tests: list[str] | None = None) -> dict:
         return {"source": None, "why": f"the translation could not be run beside the proved program ({type(error).__name__})"}
     if not report.get("agrees"):
         return {"source": None, "inputs": report.get("inputs", 0),
-                "why": "its Python translation did not answer every input as the proved program does"}
+                "why": report["why"] if report.get("abstained")
+                else "its Python translation did not answer every input as the proved program does"}
     return {"source": source, "function": fn, "inputs": report["inputs"], "refused": report.get("refused", 0)}
 
 

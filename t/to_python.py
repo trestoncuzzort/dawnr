@@ -97,8 +97,9 @@ def _ident(name: str) -> str:
 
 
 class _Writer:
-    def __init__(self, task: dict):
+    def __init__(self, task: dict, doubled: list | None = None):
         self.task = task
+        self.doubled = doubled                # with a list: every float32 operation is put in it and written in binary64
         self.helpers: list[str] = []          # interp function names to copy in
         self.need_divmod = False
         self.fun_names = {f["name"] for f in task.get("spec_funs", [])} | {m["name"] for m in task.get("methods", [])}
@@ -125,11 +126,14 @@ class _Writer:
 
     def _is32(self, e: dict) -> bool:
         """Whether the float expression e has type float32 (SPEC.md "Floats (v1): binary32")."""
-        return self._ty(e) == "float32"
+        return self.doubled is None and self._ty(e) == "float32"
 
     def _unreadable(self, e: dict) -> bool:
         """Whether e, an operation in a task with a float, has no readable type and so no known rounding: refused."""
-        return self._ty(e) is None
+        t = self._ty(e)
+        if self.doubled is not None and t == "float32":
+            self.doubled.append(e)
+        return t is None
 
     def _element(self, e: dict):
         """The type of the elements of the sequence or set e, which a variable that ranges over it has; None where not
@@ -892,16 +896,21 @@ def uncarried(ty, raws: list, dts: dict | None = None, result: bool = False) -> 
     return None
 
 
-def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None) -> tuple[str, str]:
-    """(Python source, the function's name). Raises Unsupported for what it does not write."""
+def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None,
+              doubled: list | None = None) -> tuple[str, str]:
+    """(Python source, the function's name). Raises Unsupported for what it does not write. With `doubled`, a list, the
+    source is wrong on purpose: each float32 operation is done in binary64, and those the body can reach are put in the
+    list (`_sizes_not_told_apart`)."""
     try:
         tshape.abstain_on_tables(task, task["body"], "python")   # SPEC.md "Memory (v1)"
     except NotImplementedError as e:
         raise Unsupported(str(e)) from None
-    w = _Writer(task)
+    w = _Writer(task, doubled)
     name = _ident(fn_name or task["name"])
     ret = task["returns"][0]
     core = w.function("_t_core", task["params"], task["body"], ret)
+    if doubled is not None and not any("_t_fn_" in l for l in core):
+        w.doubled = []                                          # the body calls no function: what follows is not its own
     funs: list[str] = []
     for f in task.get("spec_funs", []):
         ps = ", ".join(_ident(p["name"]) for p in f["params"])
@@ -924,6 +933,8 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
                         f"{INDENT}except TypeError:", f"{INDENT}{INDENT}raise TypeError({said!r}) from None"]
         elif kind in _IN:
             conv_in.append(f"{INDENT}{p} = " + _IN[kind].format(v=p))
+    if doubled is not None:
+        w.doubled = []                                          # nor is what `requires` computes
     with w._own_scope(task["params"]):
         requires = [w.expr(c) for c in task.get("requires", [])]
     if requires:                                                # then the `requires`, on the values the program will see
@@ -1197,19 +1208,81 @@ def _example_inputs(task: dict, tests: list[str], ins: list[str], limit: int = 1
     return out
 
 
-def _rounding_inputs(task: dict, names: list, limit: int = 60) -> list[dict]:
+def _rounding_inputs(task: dict, names: list, limit: int = 60):
     """Inputs on which an operation rounded at the wrong size gives another value: a few tenths at each float size, whose
     sums, products and roots differ between binary32 and binary64, and 2^24 + 1, the first int that binary32 does not
     hold. The interpreter's own domain puts 0, 1, -1 and the halves first, on which the two sizes agree, and a sequence
-    or a map of floats reaches nothing else. None for a task without a float."""
+    or a map of floats reaches nothing else. `limit` of them; then, for a task with a `requires`, which may exclude them
+    all, more drawn from the numbers it states (`_stated_ladders`). None for a task without a float."""
     if '"float' not in json.dumps(task):
-        return []
+        return
     tenths, big = (1, 2, 7, -3, 11), 2 ** 24 + 1
     lad = {**interp.ladders(task), "int": (1, big, 0, 2), "seq": interp._seq_ladder((big, 1, 0, 2)),
            "float": tuple(n / 10 for n in tenths),
            "float32": tuple(interp.round_fraction(Fraction(n, 10), "float32") for n in tenths)}
-    return [dict(zip((p for p, _t in names), combo))
-            for combo in interp._shell([interp._ladder(lad, t) for _p, t in names], limit)]
+    combos = [interp._shell([interp._ladder(lad, t) for _p, t in names], limit)]
+    if task.get("requires"):
+        more = _stated_ladders(task, lad)
+        combos += [interp._shell([_stated_column(lad, t, lengths) for _p, t in names],
+                                 interp.MAX_POINTS if i == 0 else interp.MAX_POINTS // len(more))
+                   for i, (lad, lengths) in enumerate(more)]
+    seen = set()
+    for combo in (c for shell in combos for c in shell):
+        if repr(combo) not in seen:
+            seen.add(repr(combo))
+            yield dict(zip((p for p, _t in names), combo))
+
+
+def _stated_ladders(task: dict, lad: dict) -> list[tuple[dict, list[int]]]:
+    """(ladders, sequence lengths) for inputs a `requires` may admit where it excludes the usual ones, from the numbers it
+    and the spec functions state: floats inside each gap between two of those numbers and past the last, at both signs
+    (`abs(x) <= k`), the ints beside each, and each as a length. First every gap in one ladder, for parameters with bounds
+    of their own; then each gap alone, for a sequence whose elements must all lie in one."""
+    stated = [task["requires"], task.get("spec_funs", [])]
+    ints = interp._dedup(interp.literals(stated))
+    marks = sorted({Fraction(0), *(abs(Fraction(v)) for v in ints + interp.rat_literals(stated))})
+    gaps = [(sign * a, sign * b) for sign in (1, -1) for a, b in zip(marks, marks[1:] + [marks[-1] + max(1, marks[-1])])]
+    # 97ths, since a tenth of a gap between round numbers is round itself (170 between 100 and 200) and exact at both sizes
+    inside = [[a + (b - a) * Fraction(n, 97) for n in (68, 29, 10, 87, 19)] for a, b in gaps]
+    out = []
+    half = len(inside) // 2                                     # those above zero, then those below
+    mixed = [p for side in (inside[:half], inside[half:]) for at in zip(*side) for p in at]
+    for points in [mixed + [sign * m for m in marks for sign in (1, -1)], *inside]:
+        sizes = {}
+        for fmt in ("float", "float32"):
+            rounded = []
+            for q in points:
+                with contextlib.suppress(OverflowError):        # a number stated past the largest finite value
+                    rounded.append(interp.round_fraction(q, fmt))
+            sizes[fmt] = tuple(interp._dedup(rounded)) or lad[fmt]
+        out.append(({**lad, **sizes, "int": tuple(interp._dedup([*lad["int"], *interp._around(ints)]))},
+                    sorted({n for v in ints for n in (v, v + 1) if 0 < n <= 128})))
+    return out
+
+
+def _stated_column(lad: dict, ty, lengths: list[int]) -> list:
+    """The ladder of one parameter: for a sequence, first those of the stated lengths, its elements' ladder repeated."""
+    col = list(interp._ladder(lad, ty))
+    if check_wf._is_seq(ty):
+        alpha = interp._ladder(lad, check_wf._elem(ty))[:5]
+        col = [tuple(alpha[(k + i) % len(alpha)] for i in range(n)) for k in range(2) for n in lengths] + col
+    return col
+
+
+def _sizes_not_told_apart(task: dict, fn: str, tests: list[str], asserts: list[str], per_test: int) -> bool:
+    """Whether the task's body has a float32 operation and `asserts`, which its translation passes, would pass as well
+    with every one of them done in binary64: then they say nothing of its rounding. A mutant that survives, which may be
+    an equivalent one: `x * float32(2)` is exact at both sizes. The two are not told apart here."""
+    if '"float32' not in json.dumps(task):
+        return False
+    import py_sandbox
+    done: list = []
+    wrong, _name = translate(task, tests, fn, doubled=done)
+    if not done:
+        return False
+    # one assertion for all of them, so a run without end costs one limit; it settles nothing, so it is no difference
+    r = py_sandbox.run_tests(wrong + _REFUSES, ["\n".join(asserts)], per_test=10 * per_test)
+    return (r.get("verdicts") or ["timeout"])[0] in ("pass", "timeout")
 
 
 def _t_same(a, b) -> bool:
@@ -1262,7 +1335,8 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
     """Run the translation beside the interpreter, in the sandbox (t/py_sandbox.py), on the question's own tests,
     on up to `n` inputs from the interpreter's own domain that the program's `requires` admits, for a task with a float
     also on inputs that tell its two sizes apart (`_rounding_inputs`), and on up to
-    `outside` that it excludes, which the Python must refuse with a ValueError.
+    `outside` that it excludes, which the Python must refuse with a ValueError. Where every input passes and none of
+    them would have shown a float32 operation done in binary64, that is said (`abstained`) and nothing is agreed.
     {"agrees": bool, "inputs": N, "refused": M, "why"?, "first"?: the first assertion that did not pass}."""
     import py_sandbox
     try:
@@ -1305,7 +1379,10 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
         if len(asserts) >= n:
             break
         one(env)
+    before = len(asserts)
     for env in _rounding_inputs(task, names):
+        if len(asserts) - before >= 60:
+            break
         one(env)
     if any(k.startswith("form:") for k in ins):
         # A tuple's, a map's or a datatype's own domain is a few dozen values of 0, 1 and -1 (interp._ladder caps a
@@ -1328,6 +1405,10 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
         return {"agrees": False, "inputs": 0, "why": "no input to check on"}
     r = py_sandbox.run_tests(src + _REFUSES, strict + refusals, per_test=per_test)
     ok = r.get("status") == "ran" and bool(r.get("all_pass"))
+    if ok and _sizes_not_told_apart(task, fn, tests or [], strict + refusals, per_test):
+        return {"agrees": False, "abstained": True, "inputs": len(asserts), "refused": len(refusals),
+                "why": f"no input told the sizes apart: the {len(asserts)} compared give the same answers with its float32 "
+                       "operations done in binary64"}
     if ok:
         return {"agrees": True, "inputs": len(asserts), "refused": len(refusals)}
     first = next((a for a, v in zip(asserts + refusals, r.get("verdicts") or []) if v != "pass"), None)

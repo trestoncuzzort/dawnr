@@ -137,7 +137,6 @@ def test_two_datatypes_may_share_a_constructor_name_in_a_task_with_a_float():
     assert space[name]([4, 5], 0.5) == 6
 
 
-@fails("_rounding_inputs are a few tenths, whatever the `requires` admits")
 def test_the_check_does_not_agree_with_the_wrong_rounding_where_requires_excludes_the_tenths(monkeypatch):
     task = surface.parse("t 1\ntask q(x: float32) returns (r: float32)\n  requires float32(2) <= x and x <= float32(3)\n"
                          "  ensures true\n{\n  r := x * x;\n}\n")
