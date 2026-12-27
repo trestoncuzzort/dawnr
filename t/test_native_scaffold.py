@@ -1370,3 +1370,16 @@ def test_the_enum_form_of_the_prelude_is_computed_as_gcc_computes_it(tmp_path):
     (root / "case.json").write_text(json.dumps({**case, "harness": case["harness"].replace("(x < 0)", "0")}))
     right = scaffold.scan_one({"function": "f", "case": str(root)}, scan_args(tmp_path / "out"))
     assert right["verdict"] == "complete" and right["sample"]["status"] == "no_failure"
+
+
+@real
+def test_an_enum_written_out_in_one_linked_file_is_written_out_in_the_other(tmp_path):
+    """Only util.c reads the sign. CBMC stops with a conversion error when `shared` holds an enum in one file and an unsigned int in the other."""
+    header = "enum level { LOW, MID, HIGH };\nstruct state { enum level at; int n; };\nextern struct state shared;\nint below(enum level v);\n"
+    files = {"util.h": header, "util.c": '#include "util.h"\nstruct state shared;\nint below(enum level v)\n{\n\tshared.at = v;\n\treturn v < HIGH;\n}\n',
+             "main.c": '#include "util.h"\nint pick(int a)\n{\n\tint r = below((enum level)a);\n\treturn r + (shared.at == MID);\n}\n'}
+    report, _ = scan_project(tmp_path, files, sample_length=0)
+    row = report["rows"][0]
+    assert row["verdict"] == "complete" and row["sample"]["status"] == "no_failure" and row["linked"][0]["path"] == "util.c", json.dumps(row)[:600]
+    gate = tmp_path / "scan" / "pick-gate"
+    assert "unsigned int at" in (gate / "unit.i").read_text() and "unsigned int at" in (gate / "linked_0.i").read_text() and "enum level at" in (gate / "linked_0.native.i").read_text()

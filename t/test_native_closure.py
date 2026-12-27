@@ -1339,7 +1339,7 @@ GCC_FLAGS = ["gcc", "-std=gnu11", "-O0", "-m64"]
 
 
 def settled(text, root):
-    return cases.settled_enums(text, GCC_FLAGS, root, {"PATH": os.environ["PATH"], "LC_ALL": "C"})
+    return cases.settled_enums(text, "LP64", root, {"target": "x86_64-linux-gnu"})
 
 
 @pytest.mark.parametrize("name", list(ENUMS))

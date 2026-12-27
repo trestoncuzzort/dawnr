@@ -99,7 +99,8 @@ An `enum` type is allowed, in the extracted text and in the prelude, and settled
 `unsigned int`; CBMC stores it so and then computes in `int`, so `<`, `/`, `%`, `>>`, `-` and an index can differ. The gate has GCC
 compile the unit again with every enum type signed. When the code is the same, no operation reads the sign and the unit stays as it
 is. Otherwise CBMC gets the unsigned type written out, after GCC has given the same code for that text; the native side
-keeps the `enum`, and the receipt's `transformations` say so. Refused: a unit that needs an enum with a constant that is no `int`, which CBMC cuts,
+keeps the `enum`, and the receipt's `transformations` say so. When one file of a linked case needs that, every file gets it, since CBMC
+stops at an object whose type differs between two files. Refused: a unit that needs an enum with a constant that is no `int`, which CBMC cuts,
 one the check cannot settle, and `--enum-range-check` with a type that was written out.
 
 This does not make the two tools agree. Both of these are ISO C and are still accepted: the order in
