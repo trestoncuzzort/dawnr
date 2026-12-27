@@ -484,6 +484,40 @@ def test_a_used_header_below_a_directory_link_is_staged_as_a_regular_input(tmp_p
     assert "return 16" in scaffold.preprocess(source, [], [])
 
 
+def _project_with_a_header_reached_by_two_spellings(root: Path) -> Path:
+    project = root / "project"
+    (project / "inc").mkdir(parents=True)
+    (project / "sub").mkdir()
+    (project / "inc" / "a.h").write_text("#ifndef A_H\n#define A_H\n#define A 1\n#endif\n")
+    (project / "sub" / "b.h").write_text('#include "../inc/a.h"\n#define B 2\n')
+    source = project / "unit.c"
+    source.write_text('#include "inc/a.h"\n#include "sub/b.h"\nint sum(void) { return A + B; }\n')
+    return source
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc is not installed")
+def test_a_header_the_preprocessor_names_twice_is_one_staged_dependency(tmp_path, monkeypatch):
+    """GCC writes one dependency per spelling it opened, so a guarded header reached as inc/a.h and as
+    sub/../inc/a.h is named twice. The staged set names it once, and a set that really differs is still refused."""
+    import native_adapter
+    _project_with_a_header_reached_by_two_spellings(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    request = {"source": "project/unit.c", "includes": [], "defines": [], "compiler": "gcc", "machine": "LP64",
+               "timeout": 60}
+    _, named = scaffold.expand_staged(**{**request, "source": Path("project/unit.c")})
+    assert named.count("project/inc/a.h") == 2, named
+    staged = ["project/inc/a.h", "project/sub/b.h", "project/unit.c"]
+    assert "return 1 + 2" in native_adapter.project("expand", {**request, "expected_project_dependencies": staged})
+    with pytest.raises(ValueError, match="staged dependency set changed"):
+        native_adapter.project("expand", {**request, "expected_project_dependencies": staged[1:]})
+
+
+@needs_native
+def test_a_guarded_header_reached_by_two_spellings_is_staged(tmp_path):
+    source = _project_with_a_header_reached_by_two_spellings(tmp_path)
+    assert "return 1 + 2" in scaffold.preprocess(source, [], [])
+
+
 @needs_native
 @pytest.mark.parametrize("form", ["quoted", "parent-relative", "overlapping", "angle", "include-next"])
 def test_staging_preserves_each_include_resolution(form, tmp_path):
