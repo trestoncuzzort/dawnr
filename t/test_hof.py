@@ -126,7 +126,6 @@ def test_twins_handback_and_kernel_text():
     exec(src, ns)                                           # noqa: S102
     ok("sorted(" in src and ns[fn]([(0, 2), (1, 1), (2, 1)]) == [(1, 1), (2, 1), (0, 2)],
        "sort_by hands back as Python's stable sorted with a key, a pair as a tuple: %s" % src)
-    ok(to_python.check(by_second, src, fn)["agrees"], "and answers as t does")
 
     def lowered(name, kernel):
         out = subprocess.run([sys.executable, str(HERE / "cli.py"), "lower", str(HERE / "tasks" / f"{name}.t"),
@@ -152,6 +151,12 @@ def test_twins_handback_and_kernel_text():
     # Lean carries fold, max_by and min_by since 2026-10-06; sort_by stays refused by name there
     out = lowered("longest_row", "lean")
     ok("def t_maxbyi1" in out and "theorem t_maxby1_bound" in out, "max_by in Lean: %s" % out[:160])
+
+
+def test_the_hand_back_of_by_second_answers_as_t_does():        # in the sandbox: conftest.py skips it where there is none
+    by_second = tasks_io.load_task(str(HERE / "tasks" / "by_second.t"))
+    src, fn = to_python.translate(by_second)
+    ok(to_python.check(by_second, src, fn)["agrees"], "by_second's hand-back answers as t does")
 
 
 def test_certificates():

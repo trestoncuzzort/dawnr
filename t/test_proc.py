@@ -19,6 +19,7 @@ Stdlib only, no corpus and no model: every process here is started by the test.
 from __future__ import annotations
 
 import ast
+import os
 import subprocess
 import sys
 import time
@@ -31,6 +32,7 @@ if str(HERE) not in sys.path:
 
 import proc  # noqa: E402
 
+HAS_PROC_STAT = Path("/proc/self/stat").exists()
 SLEEPER = "import time; time.sleep(60)"
 # A parent that starts one child, says which pid it got, and then sleeps: `stop_tree` has to take
 # both, and the grandchild is the half that a plain kill(pid) leaves holding the GPUs.
@@ -70,7 +72,7 @@ class Alive(unittest.TestCase):
         self.addCleanup(child.kill)
         self.assertTrue(proc.alive(child.pid), "a sleeping child of ours should read as alive")
         child.kill()
-        child.wait()     # without the wait it is a zombie, and a zombie is still in the table
+        child.wait()
         self.assertFalse(proc.alive(child.pid), "a killed and reaped child should read as dead")
 
     def test_probing_repeatedly_does_not_harm_the_process(self):
@@ -81,6 +83,29 @@ class Alive(unittest.TestCase):
         for _ in range(200):
             self.assertTrue(proc.alive(child.pid))
         self.assertIsNone(child.poll(), "the probe ended the process it was asked about")
+
+    @unittest.skipUnless(HAS_PROC_STAT, "only Linux's /proc tells an ended process from a running one")
+    def test_false_for_a_child_that_ended_and_was_not_waited_for(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        self.addCleanup(child.wait)
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)     # it has ended, and is left uncollected
+        os.kill(child.pid, 0)                                       # raises if the pid were free already
+        self.assertFalse(proc.alive(child.pid), "a process that has ended should not read as alive")
+
+    @unittest.skipUnless(HAS_PROC_STAT, "only Linux's /proc tells an ended process from a running one")
+    def test_true_while_any_thread_runs(self):
+        """The state in /proc is the first thread's, and that one may end before the others."""
+        child = subprocess.Popen([sys.executable, "-c",
+                                  "import ctypes, threading, time; "
+                                  "threading.Thread(target=time.sleep, args=(60,)).start(); "
+                                  "ctypes.CDLL(None).pthread_exit(None)"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        deadline = time.monotonic() + 10
+        while b") Z " not in Path(f"/proc/{child.pid}/stat").read_bytes() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIn(b") Z ", Path(f"/proc/{child.pid}/stat").read_bytes(), "the first thread did not end")
+        self.assertTrue(proc.alive(child.pid), "a thread of it still runs")
 
     def test_false_for_a_pid_that_cannot_exist(self):
         self.assertFalse(proc.alive(a_pid_that_is_gone()))
@@ -131,6 +156,17 @@ class StopTree(unittest.TestCase):
             time.sleep(0.02)
         self.assertFalse(proc.alive(grandchild),
                          f"pid {grandchild} outlived its parent; the tree was not stopped")
+
+    @unittest.skipUnless(HAS_PROC_STAT, "a child subreaper is Linux's")
+    def test_stops_the_children_too_where_nobody_collects_orphans(self):
+        """The test above, run by a process that inherits the orphans and never waits for them, as the
+        first process of a container does. PR_SET_CHILD_SUBREAPER is 36 in <linux/prctl.h>."""
+        code = ("import ctypes, sys, unittest; "
+                "assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0; "
+                "unittest.main(module='test_proc', argv=['test_proc', 'StopTree.test_stops_the_children_too'])")
+        done = subprocess.run([sys.executable, "-B", "-c", code], cwd=HERE, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Ran 1 test", done.stderr)
 
     def test_returns_without_raising_on_a_pid_that_is_already_gone(self):
         self.assertTrue(proc.stop_tree(a_pid_that_is_gone()))

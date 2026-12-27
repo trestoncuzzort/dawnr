@@ -9,10 +9,13 @@ import pytest
 import certificate
 import interp
 import prove
+import py_sandbox
 import rl_reward
 import spec_check
 import surface
 import to_python
+
+needs_sandbox = pytest.mark.skipif(not py_sandbox.available(), reason="no sandbox for translated Python here")
 
 
 def fails(reason):
@@ -125,6 +128,7 @@ def float_task(params, requires, body, ensures="true", spec=""):
                          + f"  ensures {ensures}\n{spec}{{\n  r := {body};\n}}\n")
 
 
+@needs_sandbox
 def test_the_rounding_of_requires_does_not_stand_for_the_bodys():
     # x == 2 alone is abstained on: 2 * 2 is exact at both sizes. The added clause is true at 2 and says nothing of the body
     alone, more = (float_task("x: float32", r, "x * x") for r in
@@ -134,12 +138,14 @@ def test_the_rounding_of_requires_does_not_stand_for_the_bodys():
     assert not to_python.check(more, *one_wide(more, 0))["agrees"]
 
 
+@needs_sandbox
 def test_a_function_only_ensures_calls_does_not_withhold_the_hand_back():
     task = float_task("x: float32", "", "h(x)", "g(r) == g(x)",
                       "spec fun h(a: float32): float32 = a\nspec fun g(a: float32): float32 = a * a\n")
     assert to_python.check(task, *to_python.translate(task))["agrees"]
 
 
+@needs_sandbox
 @pytest.mark.parametrize("params, requires, body, which, at", [
     ("x: float32", "abs(x) <= float32(0.5)", "x * x - x", 0, (-0.3656357526779175,)),
     ("x: float32, y: float32", "float32(2) <= x and x <= float32(3)", "(if y > float32(0) then x * x else y * y)", 1,
@@ -152,6 +158,7 @@ def test_the_check_does_not_agree_where_one_operation_of_several_is_rounded_wron
     assert not to_python.check(task, wrong, name)["agrees"]
 
 
+@needs_sandbox
 def test_a_pair_of_a_sequence_and_a_pair_is_handed_back_as_before():
     # 5615d35c: translated until then, and `check` agreed on 24 inputs
     task = surface.parse("t 1\ntask q(x: ((int, int), seq)) returns (r: (seq, (int, int)))\n  ensures true\n"
