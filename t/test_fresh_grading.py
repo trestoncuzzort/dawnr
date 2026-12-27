@@ -64,7 +64,96 @@ def test_a_right_program_is_relabelled_onto_a_problem_whose_input_is_sorted():
     assert said["status"] == "exec-ok", said
 
 
+SORTED_IN = "Write a function to find the largest element in a sorted array."
+ROTATED_IN = "Write a function to find the largest element in a sorted and rotated array."
+
+
+def shaped(text, *examples):
+    points = [{"args": [("seq", list(s))], "expected": ("int", 0)} for s in examples]
+    return [s[0] for s in spec_check.shapes({"rec": {"text": text}, "points": points})]
+
+
+def test_the_first_example_decides_whether_a_sorted_input_is_kept_sorted():
+    # the statement of MBPP 108 says "sorted" and its first example is not: the unsorted draws count there
+    assert shaped(SORTED_IN, [3, 1, 2], [1, 2, 3]) == [[3, 1, 2], [1, 2, 3]]
+    assert shaped(SORTED_IN, [1, 2, 3], [3, 1, 2]) == [[1, 2, 3], [1, 2, 3]]
+    assert shaped(SORTED_IN, [7], [3, 1, 2], [1, 2, 3]) == [[7], [3, 1, 2], [1, 2, 3]]       # [7] shows no order
+
+
+@pytest.mark.parametrize("examples, rotated", [
+    (([1, 2, 3], [4, 6, 8], [2, 3, 5]), [False, True, False]),       # all in order (MBPP 225): some draws of each kind
+    (([1, 2, 3],), [False, True]),                                  # one example: also drawn from as a rotation
+    (([3, 4, 1], [5, 1, 2]), [True, True]),                         # none in order, but each a rotation
+    (([3, 4, 1],), [True, True]),
+    (([1, 2, 3], [3, 4, 5, 2, 1]), [False, True]),                  # MBPP 550
+    (([3, 1, 2, 0], [5, 1, 4, 2]), [False, False])])                # not what the statement says: left as they are
+def test_which_examples_of_a_rotated_input_are_drawn_from_as_rotations(examples, rotated):
+    assert [isinstance(s, spec_check.Rotated) for s in shaped(ROTATED_IN, *examples)] == rotated
+
+
+def test_a_rotated_draw_is_as_long_as_it_was_drawn_and_its_elements_are_distinct():
+    # dropping equal elements left the drawn bounds outside the array, and right contracts short of evidence
+    like = spec_check.Rotated([1, 2, 3])
+    for seed in range(50):
+        v = spec_check._ordered([2, 2, 5, 1, 2, 5], like, random.Random(seed))
+        assert len(v) == 6 == len(set(v)) and spec_check._in_order(v, True)
+
+
 # --------------------------------------------------------------- a wrong answer nobody could judge --
+
+RUNS_OUT = "slow(100000) >= 0"
+
+
+def adds_one(*ensures):
+    return surface.parse("t 1\ntask inc(x: int) returns (r: int)\n" + "".join(f"  ensures {e}\n" for e in ensures)
+                         + "spec fun slow(n: int): int\n  decreases n\n= if n <= 0 then 0 else slow(n - 1)\n{\n  r := x + 1;\n}\n")
+
+
+def judged(task, r):
+    return spec_check.holds(task, {"x": 1, "r": r}, spec_check.interp.funs_of(task, task["body"]))
+
+
+@pytest.mark.parametrize("before, after", [(1, 0), (0, 1), (2, 0), (2, 2), (40, 0)])
+def test_a_false_clause_is_found_wherever_it_stands_among_clauses_that_run_out(before, after):
+    out = f"r == x + 1 or {RUNS_OUT}"
+    task = adds_one(*[out] * before, "r == x + 1", *[out] * after)
+    assert judged(task, 7) is False and judged(task, 2) is True
+
+
+def test_a_deep_recursion_in_every_clause_costs_less_than_twice_one(monkeypatch):
+    # it ends at Python's recursion limit after a few thousand steps, so a budget of steps alone bounds nothing here
+    steps, tick = [0], spec_check.interp.St.tick
+
+    def counting(self):
+        steps[0] += 1
+        tick(self)
+    monkeypatch.setattr(spec_check.interp.St, "tick", counting)
+    cost = {}
+    for n in (1, 2, 12):
+        steps[0] = 0
+        assert judged(adds_one(*[f"r == x + 1 or {RUNS_OUT}"] * n), 7) is None
+        cost[n] = steps[0]
+    assert cost[2] < 2 * cost[1] and cost[12] < 2 * cost[1], cost
+
+
+def test_a_clause_without_a_value_does_not_hide_a_false_one_from_another_inputs_answer():
+    for ensures in (("r == x + 1 or 1 / 0 == 1", "r == x + 1"), ("r == x + 1", "r == x + 1 or 1 / 0 == 1")):
+        assert spec_check.check_task(adds_one(*ensures), ENTRY, 20, random.Random(1))["cross_completeness"] == 1.0
+    alone = spec_check.check_task(adds_one("r == x + 1 or 1 / 0 == 1"), ENTRY, 20, random.Random(1))
+    assert "cross_completeness" not in alone and "cross_unjudged" not in alone            # not counted, as before
+
+
+@pytest.mark.parametrize("ensures, at", [((f"x != 7 or {RUNS_OUT}", "x != 7 and r == x + 1"), 1),
+                                         (("x != 7 and r == x + 1", f"x != 7 or {RUNS_OUT}"), 0)])
+def test_a_clause_that_runs_out_does_not_hide_one_false_of_the_solutions_own_answer(ensures, at):
+    r = spec_check.check_task(adds_one(*ensures), ENTRY, 50, random.Random(1))
+    assert (r["status"], r.get("ensures"), r.get("args")) == ("disagrees", at, [7])
+
+
+def test_an_answer_the_reference_gives_and_no_clause_can_judge_is_still_only_unjudged():
+    r = spec_check.check_task(adds_one(f"x != 7 or {RUNS_OUT}"), ENTRY, 50, random.Random(1))
+    assert r["status"] == "agrees" and r["unjudged_draws"] > 0
+
 
 def test_an_unjudged_lazy_program_does_not_hide_a_disagreement_on_larger_inputs():
     # the ordinary draws stop at 4; the larger measurement must still run, or 0.50 would become 0.75
