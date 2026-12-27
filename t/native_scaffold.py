@@ -28,7 +28,7 @@ object is one more object, and one inside that is NULL. C11 6.7.2.1 paragraph 13
 member not initialized is zero) and 7.22.3.2 (calloc gives all bits zero) are at port70.net/~nsz/c/c11/n1570.html. INVENTED: the draw budget, the
 pairing of a pointer member with a length member before it or after it, the one-element slot for a pointer to a pointer, reading what a `void *` is from the
 function body, and the heap object for a pointer parameter (the aws harness has a stack struct; here `free(p)` must be a call that can succeed).
-At most 256 input values: 96 left the benchmark at 65.5% drafted, and an input nothing reads costs the solver nothing. A pointer parameter's object is on the heap,
+At most 256 input values: an input nothing reads costs the solver nothing. A pointer parameter's object is on the heap,
 since `free(p)` on a stack object failed the gate every time.
 """
 from __future__ import annotations
