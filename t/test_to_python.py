@@ -372,6 +372,7 @@ def test_a_pair_comes_back_as_a_tuple_and_a_sequence_as_a_list_at_every_depth(pa
     assert wrong != source and not to_python.check(task, wrong, fn)["agrees"]
 
 
+@needs_sandbox
 @pytest.mark.parametrize("params,ret,body,args,want,handed", [
     ("s: seq", "(seq<(int, int)>, seq<seq>)", "([(x, 1) for x in s], [s])", [[4]], ([(4, 1)], [[4]]),
      "([*_t_result[0]], [[*_t_x1] for _t_x1 in _t_result[1]])"),
