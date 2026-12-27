@@ -52,6 +52,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import check_wf                                                 # noqa: E402
 import interp                                                   # noqa: E402
 import surface                                                  # noqa: E402
 import tshape                                                   # noqa: E402
@@ -101,80 +102,49 @@ class _Writer:
         self.need_divmod = False
         self.fun_names = {f["name"] for f in task.get("spec_funs", [])} | {m["name"] for m in task.get("methods", [])}
         self.floats = "float" in json.dumps(task)     # SPEC.md "Floats (v1)": a task naming the type or float()
-        # SPEC.md "Floats (v1): binary32": the names declared float32 (params, returns, locals). A float32 operation is
-        # emitted with its own rounding, and an operation whose size cannot be read refuses (_unreadable).
-        self.f32_names = _float32_names(task)
-        if self.f32_names:
-            self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction", "round_sqrt"])
-        # the types of the names in scope where an expression is being written, never another scope's: a spec
-        # function's parameter may share its name with a variable a comprehension binds (_scope, _own_scope)
+        # SPEC.md "Floats (v1): binary32": a float32 operation is emitted with its own rounding, so in a task with a
+        # float every operation's type is read, by check_wf's own rules, and one with no type is refused (_unreadable).
+        # `types` holds the declared types of the names in scope where an expression is being written, never another
+        # scope's: a spec function's parameter may share its name with a variable a comprehension binds (_scope)
         self.types: dict = {}
-        self.results = {f["name"]: _norm_type(f.get("result")) for f in task.get("spec_funs", [])}
+        self.dtypes = {d["name"]: d for d in task.get("datatypes", []) or []}
         self.self_name = task["name"]
-        if len(task["returns"]) == 1:                # a call of the task by itself has its result's type
-            self.results[self.self_name] = _norm_type(task["returns"][0]["type"])
+        self.sigs = {f["name"]: f for f in task.get("spec_funs", [])}
+        for m in [*task.get("methods", []), task]:
+            if len(m["returns"]) == 1:
+                self.sigs[m["name"]] = {"params": m["params"], "result": m["returns"][0]["type"]}
 
     def _ty(self, e: dict):
-        """The type of an expression, as check_wf types it: "int", "bool", "real", "float", "float32", ("seq", T),
-        ("tuple", [T...]), or None where the type cannot be read here (a name the task does not declare, a lambda's
-        parameter, a call whose result is not declared). An operation takes the size of its operands, which share it."""
-        if "int" in e:
-            return "int"
-        if "bool" in e:
-            return "bool"
-        if "rat" in e:
-            return "real"
-        if "var" in e:
-            return self.types.get(e["var"])
-        if "ite" in e:
-            return self._ty(e["ite"]["then"])
-        if "call" in e:
-            return self.results.get(e["call"]["fun"])
-        op = e.get("op")
-        a = e.get("args", [])
-        if op == "float32":
-            return "float32"
-        if op == "float":
-            return "float"
-        if op in ("+", "-", "*", "div", "neg", "abs", "min", "max", "sqrt"):
-            t0 = self._ty(a[0]) if a else None
-            if op in ("min", "max", "abs") and isinstance(t0, tuple) and t0[0] == "seq":
-                return t0[1]
-            return t0
-        if op == "at" and a:
-            t0 = self._ty(a[0])
-            return t0[1] if isinstance(t0, tuple) and t0[0] == "seq" else None
-        if op in ("update", "slice") and a:
-            return self._ty(a[0])
-        if op == "fill" and len(a) == 2:
-            return ("seq", self._ty(a[1]))
-        if op == "seq":
-            return ("seq", self._ty(a[0]) if a else None)
-        if op in ("tuple", "pair"):
-            return ("tuple", [self._ty(x) for x in a])
-        if op == "proj" and len(a) == 2 and "int" in a[1]:
-            t0 = self._ty(a[0])
-            return t0[1][a[1]["int"]] if isinstance(t0, tuple) and t0[0] == "tuple" and a[1]["int"] < len(t0[1]) else None
-        if op in ("fst", "snd") and a:
-            t0 = self._ty(a[0])
-            return t0[1][0 if op == "fst" else 1] if isinstance(t0, tuple) and t0[0] == "tuple" else None
-        if op in ("<", "<=", ">", ">=", "==", "!=", "and", "or", "not", "implies", "in"):
-            return "bool"
-        return None
+        """The type of the expression e where it stands, by check_wf's rules (`expression_type`), or None: e is not
+        well-typed, or the task has no float, whose size is all that is asked of a type here."""
+        if not self.floats:
+            return None
+        t, errors = check_wf.expression_type(e, self.types, self.sigs, datatypes=self.dtypes)
+        return None if errors else t
 
     def _is32(self, e: dict) -> bool:
         """Whether the float expression e has type float32 (SPEC.md "Floats (v1): binary32")."""
         return self._ty(e) == "float32"
 
     def _unreadable(self, e: dict) -> bool:
-        """Whether an operation that may be a float one has no readable type, with a float in it or in a task that has a
-        float32, whose rounding it could need: refused."""
-        return self._ty(e) is None and (bool(self.f32_names) or _mentions_float_name(e, self.types))
+        """Whether e, an operation in a task with a float, has no readable type and so no known rounding: refused."""
+        return self._ty(e) is None
 
     def _element(self, e: dict):
-        """The type of the elements of the sequence e, which a variable that ranges over it has; None where not read."""
+        """The type of the elements of the sequence or set e, which a variable that ranges over it has; None where not
+        read."""
         t = self._ty(e)
-        return t[1] if isinstance(t, tuple) and t[0] == "seq" else None
+        return check_wf._elem(t) if check_wf._is_seq(t) else check_wf._set_elem(t) if check_wf._is_set(t) else None
+
+    def _hof_args(self, op: str, a: list) -> list[str]:
+        """The arguments of a higher-order call, its lambda written with the types its position gives its parameters:
+        the accumulator's and the element's for `fold(f, init, s)`, the element's for the rest (`(s, key)`)."""
+        given = [self._ty(a[1]), self._element(a[2])] if op == "fold" else [self._element(a[0])]
+        out = []
+        for x in a:
+            with self._scope(dict(zip(x["lam"]["vars"], given)) if "lam" in x else None):
+                out.append(self.expr(x))
+        return out
 
     @contextlib.contextmanager
     def _scope(self, names: dict | None = None, own: bool = False):
@@ -210,7 +180,7 @@ class _Writer:
                 binders = ", ".join(_ident(b) for b in arm.get("binders", []))
                 fields = next((c.get("fields") or [] for d in declared.values() for c in d["ctors"]
                                if c["name"] == arm["ctor"]), [])
-                with self._scope({b: _norm_type(f["type"]) for b, f in zip(arm.get("binders", []), fields)}):
+                with self._scope({b: f["type"] for b, f in zip(arm.get("binders", []), fields)}):
                     body = self.expr(arm["body"])
                 arms.append((arm["ctor"], f"(lambda {binders}: {body})(*_t_s[1:{1 + len(arm.get('binders', []))}])"))
             chain = arms[-1][1]                                     # check_wf: one arm for every constructor
@@ -242,7 +212,6 @@ class _Writer:
                     return repr(float(interp.round_fraction(q, "float32")))
                 except OverflowError:
                     raise Unsupported("float32() of a literal past the largest finite binary32") from None
-            self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction"])
             return f"_t_r32({self.expr(a0)})"
         if e.get("op") == "float":
             # SPEC.md "Floats (v1)": a real literal rounded here, exactly as t rounds it (Python's float of a
@@ -257,7 +226,6 @@ class _Writer:
             if self._unreadable(e):
                 raise Unsupported("sqrt of a float whose size cannot be read here (SPEC.md 'Floats (v1): binary32')")
             if self._is32(e["args"][0]):
-                self._need(["round_sqrt", "F32", "_wrap", "_fmt_of", "_floor_log2", "round_fraction", "_largest"])
                 return f"_t_r32sqrt({self.expr(e['args'][0])})"
             return f"_t_sqrt({self.expr(e['args'][0])})"
         if "bool" in e:
@@ -271,8 +239,7 @@ class _Writer:
             return self.datatype_expr(e)
         if "lam" in e:
             # SPEC.md "Higher-order calls (v1)" (2026-10-06): Python's own lambda
-            with self._scope(dict.fromkeys(e["lam"]["vars"])):          # their types are not read here
-                return "(lambda %s: %s)" % (", ".join(_ident(v) for v in e["lam"]["vars"]), self.expr(e["lam"]["body"]))
+            return "(lambda %s: %s)" % (", ".join(_ident(v) for v in e["lam"]["vars"]), self.expr(e["lam"]["body"]))
         if "comp" in e:
             # SPEC.md "Comprehensions (v1)" (2026-10-06): Python's own, as a tuple
             c = e["comp"]
@@ -304,7 +271,7 @@ class _Writer:
             return f"_t_fn_{name}({args})"
         op = e.get("op")
         a = e.get("args", [])
-        x = [self.expr(v) for v in a]
+        x = self._hof_args(op, a) if op in check_wf.HOF_OPS else [self.expr(v) for v in a]
         if op == "and":
             return "(" + " and ".join(x) + ")"
         if op == "or":
@@ -381,7 +348,6 @@ class _Writer:
             # SPEC.md "Floats (v1): binary32": an operation whose size cannot be read, over a float, is refused
             raise Unsupported(f"{op} over a float whose size cannot be read here (SPEC.md 'Floats (v1): binary32')")
         if op == "div" and self.floats and self._is32(e):
-            self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction"])
             return f"_t_r32div({x[0]}, {x[1]})"    # SPEC.md "Floats (v1): binary32": one rounding, to binary32
         if op == "div" and self.floats:
             return f"_t_fdiv({x[0]}, {x[1]})"      # SPEC.md "Floats (v1)": a float's quotient, or an int's Euclidean one
@@ -409,7 +375,6 @@ class _Writer:
             return f"_str_{op}({', '.join(x)})"
         if op in _BINOP:
             if self.floats and op in ("+", "-", "*") and self._is32(e):
-                self._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction"])
                 return f"_t_r32(Fraction({x[0]}) {_BINOP[op]} Fraction({x[1]}))"   # SPEC.md "Floats (v1): binary32"
             if self.floats and op in ("+", "-", "*"):
                 return f"_t_f({x[0]} {_BINOP[op]} {x[1]})"   # SPEC.md "Floats (v1)": no value unless finite
@@ -432,7 +397,7 @@ class _Writer:
             elif "var" in s:
                 d = s["var"]
                 out.append(f"{pad}{_ident(d['name'])} = {self.expr(d['init'])}")
-                self.types[d["name"]] = _norm_type(d["type"])
+                self.types[d["name"]] = d["type"]
             elif "return" in s:
                 _name, e = s["return"]
                 out.append(f"{pad}return {self.expr(e)}")
@@ -486,7 +451,7 @@ class _Writer:
     def _own_scope(self, declared: list):
         """The scope of a definition that declares these names (each a {"name", "type"}): the task, a method, a spec
         function, the task's `requires`."""
-        return self._scope({p["name"]: _norm_type(p["type"]) for p in declared}, own=True)
+        return self._scope({p["name"]: "seq" if p["type"] == "array" else p["type"] for p in declared}, own=True)
 
 
 # ------------------------------------------------------------------ the boundary --
@@ -923,50 +888,6 @@ def uncarried(ty, raws: list, dts: dict | None = None, result: bool = False) -> 
     return None
 
 
-def _float32_names(node) -> set:
-    """SPEC.md "Floats (v1): binary32": every name the task declares float32, as a parameter, a return or a local."""
-    out: set = set()
-    if isinstance(node, dict):
-        if node.get("type") == "float32" and isinstance(node.get("name"), str):
-            out.add(node["name"])
-        for v in node.values():
-            out |= _float32_names(v)
-    elif isinstance(node, list):
-        for v in node:
-            out |= _float32_names(v)
-    return out
-
-
-def _norm_type(t):
-    """A declared type in the shape _ty reads: a scalar name, ("seq", T), ("tuple", [T...]), or None for a type this
-    reading does not give a size to (a set, a map, a datatype)."""
-    if t in ("int", "bool", "real", "float", "float32"):
-        return t
-    if t in ("seq", "array"):
-        return ("seq", "int")
-    if isinstance(t, dict):
-        if "seq" in t:
-            return ("seq", _norm_type(t["seq"]))
-        if "pair" in t:
-            return ("tuple", [_norm_type(x) for x in t["pair"]])
-        if "tuple" in t:
-            return ("tuple", [_norm_type(x) for x in t["tuple"]])
-    return None
-
-
-def _mentions_float_name(e, types: dict) -> bool:
-    """Whether an expression contains a float operation or a name the task declares as a float of either size."""
-    if isinstance(e, dict):
-        if e.get("op") in ("float", "float32", "sqrt"):
-            return True
-        if isinstance(e.get("var"), str) and types.get(e["var"]) in ("float", "float32"):
-            return True
-        return any(_mentions_float_name(v, types) for v in e.values())
-    if isinstance(e, list):
-        return any(_mentions_float_name(v, types) for v in e)
-    return False
-
-
 def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None) -> tuple[str, str]:
     """(Python source, the function's name). Raises Unsupported for what it does not write."""
     try:
@@ -1031,6 +952,7 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
     if any(h in l for l in lines for h in ("_t_r32(", "_t_r32div(", "_t_r32sqrt(", "_t_is32(")):
         # SPEC.md "Floats (v1): binary32": each operation rounds its exact result once to binary32 (round_fraction, copied
         # in above), and raises where t has no value
+        w._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction", "round_sqrt"])
         support += ["from fractions import Fraction", "",
                     "def _t_r32(q):", f"{INDENT}try:", f"{INDENT}{INDENT}return round_fraction(Fraction(q), 'float32')",
                     f"{INDENT}except OverflowError:",
