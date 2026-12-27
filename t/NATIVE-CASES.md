@@ -74,10 +74,11 @@ shown to mean the same to both, and may not reach the gate's own names. The prel
 trusted and are not held to this. The gate reads GCC's preprocessed tokens of the extracted text and
 refuses, by name:
 
-- any form that GCC's `-Wpedantic`, `-Wpointer-arith` or `-Wvla` reports in those lines: statement
-  expressions, nested functions, computed `goto`, case ranges, zero-length and variable-length arrays,
-  `?:` with no middle, `sizeof` of a function, and the other extensions of ISO C11;
-- assembler in any spelling, including an `asm` label; `__extension__`; `_Generic`, `_Noreturn`,
+- any form that GCC's `-Wpedantic`, `-Wpointer-arith` or `-Wvla` reports in those lines: nested functions,
+  computed `goto`, case ranges, zero-length and variable-length arrays, `?:` with no middle, `sizeof` of a
+  function, and the other extensions of ISO C11. A statement expression, as in a `MIN` macro, is the one exception,
+  and what stands in it is judged as any other text;
+- assembler in any spelling, including an `asm` label; `__extension__`, except before a statement expression; `_Generic`, `_Noreturn`,
   `_Complex`, `__int128`, the `_Float` types, `__auto_type`, `__label__` and `__thread`;
 - any attribute but `unused`, `maybe_unused`, `noinline`, `always_inline`, `fallthrough`, `cold`, `hot`,
   `warn_unused_result`, `nodiscard`, `deprecated` and `format`. `const`, `pure`, `noreturn` and `nonnull`

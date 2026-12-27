@@ -1129,8 +1129,11 @@ REFUSED_CANDIDATES = {
     "enum_wider_than_int": ('    enum e { A, B = 0x100000000 } v = B; return v == 0;', "not ISO C11"),
     "wide_bitfield": ('    struct { unsigned long a : 33; } s; s.a = 1; return 0;', "bit-field"),
     "huge_decimal": ('    return 18446744073709551615 > 0;', "too large"),
-    "statement_expression": ('    return ({ int a = 0; a; });', "not ISO C11"),
-    "extension_hides": ('    return __extension__ ({ int a = 0; a; });', "__extension__"),
+    "extension_hides": ('    return __extension__ 0;', "__extension__"),
+    "extension_hides_a_case_range": ('    return __extension__ ({ switch (x) { case 1 ... 5: break; } 0; });', "not ISO C11"),
+    "nested_function_in_a_statement_expression": ('    return ({ int g(void) { return 0; } g(); });', "not ISO C11"),
+    "statement_expression_of_a_conditional_type": ('    char c = 0; return sizeof(({ 1 ? c : c; })) != 4;', "conditional expression"),
+    "zero_length_in_a_statement_expression": ('    return ({ int a[0]; (int)sizeof a; });', "not ISO C11"),
     "nested_function": ('    int g(void) { return 0; }\n    return g();', "not ISO C11"),
     "computed_goto": ('    void *p = &&a; goto *p; a: return 0;', "not ISO C11"),
     "case_range": ('    switch (x) { case 1 ... 5: return 0; } return 0;', "not ISO C11"),
@@ -1189,6 +1192,7 @@ HONEST_BODIES = {
     "attributes": ('    int y __attribute__((unused)); [[maybe_unused]] int z; return 0;'),
     "builtins": ('    unsigned u = 8; return __builtin_popcount(u) + __builtin_ctz(u) - 4;'),
     "enum_type": ('    enum e { A, B } v = x;\n    return (enum e)-1 < A;'),
+    "statement_expression": ('    return ({ int a = 0; a; }) + __extension__ ({ int b = 0; b; });'),
     "enum_constants": ('    enum { LIMIT = 5 }; return x > LIMIT && x < LIMIT;'),
     "designated": ('    struct s { int a : 3; unsigned b : 5; } v = {.b = 1}; int t[] = {[2] = 0}; return v.a + t[2];'),
 }
@@ -1390,3 +1394,44 @@ def test_the_range_check_and_a_rewritten_enum_type_do_not_go_together(tmp_path):
     (root / "case.json").write_text(json.dumps({**case, "checks": ["--enum-range-check"]}))
     with pytest.raises(ValueError, match="enum-range-check"):
         cases.build_unit(cases.load(root), "original", root)
+
+
+# Every place a statement expression can stand and everything one can end in. Each body is that of `long long f(int x)`.
+STATEMENT_EXPRESSIONS = {
+    "min": "int a = x, b = 3; return ({ int _a = (a), _b = (b); _a < _b ? _a : _b; });",
+    "min_of_two_types": "unsigned char a = x; long b = -3; return ({ __typeof__(a) _a = (a); __typeof__(b) _b = (b); (void)(&_a == (void *)&_b); _a < _b ? _a : _b; });",
+    "argument_evaluated_once": "int i = x & 3, b = 2; int m = ({ int _a = (i++), _b = (b); _a > _b ? _a : _b; }); return m * 10 + i;",
+    "nested": "int a = x, b = 3, c = 7; return ({ int _a = ({ int _a = (a), _b = (b); _a < _b ? _a : _b; }), _b = (c); _a < _b ? _a : _b; });",
+    "shadowed": "int _a = x; return ({ int _b = (_a); int _a = 5; _b + _a; });",
+    "char_value": "unsigned char c = x; return ({ c; }) - 256 < 0;", "char_type": "unsigned char c = x; return sizeof(({ c; }));", "short_complement": "unsigned short c = x; return ~({ c; });",
+    "array_decays": "return sizeof(({ char t[7]; t; }));", "struct_value": "struct p { int a, b; } p = { x, 2 }; return ({ struct p q = p; q.a++; q; }).a + p.a;",
+    "bit_field": "struct { unsigned b : 3; } s; s.b = x; return ({ s.b; }) - 8 < 0;", "assignment": "unsigned char y; int z = ({ y = x; }); return z;",
+    "ends_in_if": "int y = 0; ({ if (x > 0) y = 1; else y = 2; }); return y;", "ends_in_loop": "int y = 0; ({ for (int i = 0; i < 3; i++) y += x & i; }); return y;", "empty": "int y = x; ({ }); ({ ; }); return y;",
+    "label": "return ({ int y = 0; if (x) goto out; y = 4; out: y; });", "return_out": "int y = ({ if (x == 5) return 9; x & 1; }); return y;",
+    "break_out": "int n = 0; while (1) { n += ({ if (n > 2) break; 1; }); } return n;", "continue_out": "int n = 0; for (int i = 0; i < 4; i++) { n += ({ if (i == 2) continue; i; }); } return n;",
+    "goto_out": "int y = 1; y += ({ if (x == 5) goto done; 2; }); done: return y;", "loop_condition": "int n = 0, i = 0; while (({ i++; i < 4; })) n += i; return n;",
+    "after_and": "int n = 0; if (x > 0 && ({ n = 1; x > 5; })) n += 2; return n;", "after_or": "int n = 0; if (x > 0 || ({ n = 1; x < -5; })) n += 2; return n;",
+    "one_arm_runs": "int n = 0; int r = x ? ({ n = 1; 5; }) : ({ n = 2; 6; }); return r * 10 + n;", "index": "int t[4] = { 1, 2, 3, 4 }; return t[({ int k = x & 3; k; })];",
+    "sizeof_runs_nothing": "int n = 0; int s = sizeof(({ n++; n; })); return s * 10 + n;", "initializer": "int t[2] = { ({ int k = x; k + 1; }), 3 }; return t[0] + t[1];",
+    "switch_value": "switch (({ int k = x & 1; k; })) { case 0: return 4; default: return 5; }", "for_step": "int n = 0; for (int i = 0; i < 6; i += ({ int k = 2; k; })) n++; return n;",
+    "do_condition": "int i = 0; do { i++; } while (({ int k = i; k < 3; })); return i;", "comma": "int n = x; return (({ n++; }), n);", "compound_assignment": "int n = 1; n += ({ int k = x & 7; k * 2; }); return n;",
+    "static_inside": "int n = 0; for (int i = 0; i < 3; i++) n += ({ static int s; s++; }); return n;", "pointer_out": "int a = x; int *p = ({ int *q = &a; q; }); *p += 1; return a;",
+    "cast_to_void": "int a = x; (void)({ a++; }); return a;", "to_bool": "_Bool b = ({ x & 6; }); return b;", "mixed_arms": "unsigned u = 1; long r = x > 0 ? ({ u; }) : -1; return r < 0;",
+    "floating": "double d = x; return ({ double e = d / 2; e; }) < 1.5;", "extension": "return __extension__ ({ int k = x; k; });",
+}
+STATEMENT_VALUES = ["0", "1", "2", "3", "5", "6", "255", "256", "-1", "-6", "300", "70000"]
+
+
+@needs_gate
+def test_cbmc_gives_a_statement_expression_the_value_gcc_gives_it(tmp_path):
+    unit = "".join(f"static long long f{index}(int x) {{ {body} }}\n" for index, body in enumerate(STATEMENT_EXPRESSIONS.values()))
+    calls = [(index, value) for value in STATEMENT_VALUES for index in range(len(STATEMENT_EXPRESSIONS))]
+    (tmp_path / "native.c").write_text("int printf(const char *, ...);\n" + unit + "int main(void) {" + "".join(f'printf("%lld\\n", f{index}({value}));' for index, value in calls) + "return 0; }\n")
+    built = cases.native_run.tool([*GCC_FLAGS, "-w", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "native.c", "-o", "native"], tmp_path, 60, output_names=("native",))
+    assert built["exit"] == 0, built["stderr"][:600]
+    said = cases.native_run.run(tmp_path / "native", [], 10)["stdout"].split()
+    assert len(said) == len(calls)
+    names = list(STATEMENT_EXPRESSIONS)
+    (tmp_path / "checked.c").write_text(unit + "int main(void) {" + "".join(f'__CPROVER_assert(f{index}({value}) == {answer}LL, "{names[index]} at {value}");' for (index, value), answer in zip(calls, said)) + " return 0; }\n")
+    run = cases.native_run.tool([NATIVE_CBMC, "checked.c", "--no-standard-checks", "--unwind", "9", "--object-bits", "12"], tmp_path, 60)
+    assert run["exit"] == 0, [line for line in run["stdout"].splitlines() if line.endswith("FAILURE")][:10] or run["stderr"][:600]

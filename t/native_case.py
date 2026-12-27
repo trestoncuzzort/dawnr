@@ -949,7 +949,8 @@ def check_candidate_tokens(tokens: list[tuple[str, str, bool]], trusted: set[str
                 index = end
                 continue
             if word == "__extension__":
-                if not system:
+                # Before a statement expression it only silences GCC, and `refuse_extensions` blanks it before GCC is asked.
+                if not system and words[index + 1:index + 3] != ["(", "{"]:
                     raise ValueError("candidate uses __extension__")
             elif word in REFUSED_KEYWORDS or EXTENDED_TYPE.fullmatch(word):
                 raise ValueError(f"candidate uses a keyword that is not allowed: {word}")
@@ -1064,9 +1065,10 @@ def refuse_extensions(native_unit: str, flags: list[str], root: Path, env: dict[
     except subprocess.TimeoutExpired as error:
         raise ValueError("candidate extension check timed out") from error
     for message in re.findall(r"(?m)^candidate\.c:\d+:\d+: warning: (.*)$", done.stderr):
-        # `[[...]]` attributes and a spare `;` change nothing; the attribute names are checked on the tokens.
+        # `[[...]]` attributes and a spare `;` change nothing; the attribute names are checked on the tokens. A statement expression has the value,
+        # the order and the scope GCC gives it in CBMC too (test_native_closure.py, STATEMENT_EXPRESSIONS), and what stands in it is judged as any other text.
         if ((re.search(r"\[-W(pedantic|pointer-arith|vla)[^\]]*\]$", message) or message.startswith("ISO C"))
-                and "extra ';' outside" not in message and "'[[]]' attributes" not in message):
+                and "extra ';' outside" not in message and "braced-groups within expressions" not in message and "'[[]]' attributes" not in message):
             raise ValueError(f"candidate uses a form that is not ISO C11: {message[:200]}")
     if done.returncode and whole_case:
         raise ValueError(f"GCC does not compile the unit: {done.stderr[:800]}")
