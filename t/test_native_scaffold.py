@@ -1319,7 +1319,7 @@ def split_case(root, form):
 
 
 @real
-@pytest.mark.parametrize("form, status", [("evaluation_order", "failed_assertions"), ("library_model", "failed_assertions"), ("prelude_enum", "failed_assertions"), ("never_returns", "timeout")])
+@pytest.mark.parametrize("form, status", [("evaluation_order", "failed_assertions"), ("library_model", "failed_assertions"), ("never_returns", "timeout")])
 def test_a_complete_that_the_native_run_contradicts_is_a_disagreement_and_no_verdict(tmp_path, form, status):
     row = scaffold.scan_one({"function": "f", "case": str(split_case(tmp_path / "case", form))}, scan_args(tmp_path / "out", timeout=8))
     assert row["checker_verdict"] == "complete" and row["sample"]["status"] == status, json.dumps(row)[:600]
@@ -1358,3 +1358,15 @@ def test_a_scan_counts_a_disagreement_apart_from_complete(tmp_path, monkeypatch,
     assert scaffold.main([str(tmp_path / "a.c"), "--scan", "--out", str(tmp_path / "out"), "--sample-length", "0"]) == 0
     report, said = json.loads((tmp_path / "out" / "scan.json").read_text()), json.loads(capsys.readouterr().out)
     assert report["verdicts"] == {"complete": 1, "disagreement": 1} == said["verdicts"] and report["disagreements"] == ["g"] == said["disagreements"]
+
+
+@real
+def test_the_enum_form_of_the_prelude_is_computed_as_gcc_computes_it(tmp_path):
+    """The fourth form no longer splits the tools: the claim CBMC used to prove is a counterexample, and what GCC computes is complete."""
+    wrong = scaffold.scan_one({"function": "f", "case": str(split_case(tmp_path / "wrong", "prelude_enum"))}, scan_args(tmp_path / "out"))
+    assert wrong["verdict"] == "counterexample" and wrong["sample"]["status"] == "failed_assertions" and "assertion_failed" in wrong["witness_statuses"]
+    root = split_case(tmp_path / "right", "prelude_enum")
+    case = json.loads((root / "case.json").read_text())
+    (root / "case.json").write_text(json.dumps({**case, "harness": case["harness"].replace("(x < 0)", "0")}))
+    right = scaffold.scan_one({"function": "f", "case": str(root)}, scan_args(tmp_path / "out"))
+    assert right["verdict"] == "complete" and right["sample"]["status"] == "no_failure"

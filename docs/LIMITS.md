@@ -133,6 +133,8 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   CBMC's own library models can also be wrong, as its `strtol` is on many inputs, and can narrow what they return. The
   assumptions in them are listed in each receipt, and only the models in `t/native_models/` are compared with the C library,
   over a bounded domain. `t/native_sample.py` runs the real code on a sample, and a sample proves nothing.
+- An `enum` type whose sign shows is given to CBMC as the unsigned integer GCC makes it, once GCC compiles both texts to the same code. One with a
+  constant that is no `int` stays refused: CBMC 6.11.0 cuts the value.
 - CBMC and GCC can differ inside ordinary C: the order an expression is evaluated in, what a library function does, whether a call returns.
   A `complete` that the sampler contradicts is reported as a `disagreement` and is no verdict. One that no drawn input contradicts still reads
   `complete`, and a run of the gate without the sampler has nothing to contradict it.

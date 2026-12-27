@@ -91,9 +91,15 @@ refuses, by name:
   one of the case's items;
 - a `u`, `U` or `u8` literal, a wide literal that is not plain ASCII, an escape that is not ISO C, and a
   decimal number too large for `long long`;
-- an `enum` type (GCC and CBMC give it different signedness; `enum { ... };` for constants is allowed), a
-  bit-field wider than 32, and `sizeof` or `typeof` of a conditional expression;
+- a bit-field wider than 32, and `sizeof` or `typeof` of a conditional expression;
 - text that does not end at the end of a declaration.
+
+An `enum` type is allowed, in the extracted text and in the prelude, and settled. GCC makes one with no negative constant
+`unsigned int`; CBMC stores it so and then computes in `int`, so `<`, `/`, `%`, `>>`, `-` and an index can differ. The gate has GCC
+compile the unit again with every enum type signed. When the code is the same, no operation reads the sign and the unit stays as it
+is. Otherwise CBMC gets the unsigned type written out, after GCC has given the same code for that text; the native side
+keeps the `enum`, and the receipt's `transformations` say so. Refused: a unit that needs an enum with a constant that is no `int`, which CBMC cuts,
+one the check cannot settle, and `--enum-range-check` with a type that was written out.
 
 This does not make the two tools agree. Both of these are ISO C and are still accepted: the order in
 which the parts of an expression are evaluated, which C leaves open and the two tools choose differently;

@@ -964,12 +964,6 @@ def check_candidate_tokens(tokens: list[tuple[str, str, bool]], trusted: set[str
                     raise ValueError(f"candidate uses a builtin that is not allowed: {word}")
             elif re.match(r"__|_[A-Z]", word) and word not in C_KEYWORDS | GNU_KEYWORDS | trusted | set(STOP_FUNCTIONS):
                 raise ValueError(f"candidate uses a reserved identifier the prelude does not declare: {word}")
-            if word == "enum":
-                # GCC gives an enum of non-negative constants an unsigned type and CBMC a signed one, so an enum may
-                # only introduce constants.
-                body = index + (1 if words[index + 1:index + 2] == ["{"] else 2)
-                if words[body:body + 1] != ["{"] or words[group_end(words, body):][:1] != [";"] or words[index - 1:index] == ["typedef"]:
-                    raise ValueError("candidate uses an enum type; only `enum { ... };` is allowed")
             if word in TYPE_OPERATORS and not system:
                 operand = index + 1
                 while words[operand:operand + 1] and words[operand] in ("-", "+", "*", "&", "!", "~", "sizeof"):
@@ -1076,6 +1070,118 @@ def refuse_extensions(native_unit: str, flags: list[str], root: Path, env: dict[
             raise ValueError(f"candidate uses a form that is not ISO C11: {message[:200]}")
     if done.returncode and whole_case:
         raise ValueError(f"GCC does not compile the unit: {done.stderr[:800]}")
+
+
+def enum_types(text: str) -> list[dict]:
+    """Each `enum` of a preprocessed text, in order: where it starts and ends with its attributes, its tag, its body's place if it has one, and
+    whether it only declares (`enum { A };`, `enum tag;`)."""
+    tokens = [(match.lastgroup, match.group(), match.start(), match.end()) for match in LEXEME.finditer(text) if match.lastgroup != "space"]
+    words, found = [token[1] for token in tokens], []
+    for index, (kind, word, start, _) in enumerate(tokens):
+        if kind != "name" or word != "enum":
+            continue
+        def past_attributes(at: int) -> int:
+            while words[at:at + 1] and words[at] in ("__attribute__", "__attribute"):
+                at = group_end(words, at + 1)
+            return at
+        at, tag, body = past_attributes(index + 1), None, None
+        if tokens[at][0] == "name":
+            tag, at = words[at], at + 1
+        if words[at:at + 1] == ["{"]:
+            close = group_end(words, at)
+            body, at = (tokens[at][2], tokens[close - 1][3]), past_attributes(close)
+        found.append({"start": start, "end": tokens[at - 1][3], "tag": tag, "body": body, "bare": words[at:at + 1] == [";"]})
+    return found
+
+
+def replaced(text: str, pieces: list[tuple[int, int, str]]) -> str:
+    """The text with each (start, end, new) written in, from left to right; one that lies inside another is dropped."""
+    out, position = [], 0
+    for start, end, new in sorted(pieces):
+        if start >= position:
+            out += [text[position:start], new]
+            position = end
+    return "".join(out) + text[position:]
+
+
+def with_a_negative_constant(text: str, only: int | None = None) -> str:
+    """The text with a constant of -1 before the first of each enum, or of the one asked for: GCC then makes the type signed, and every other constant
+    keeps its value."""
+    bodies = [item["body"][0] + 1 for item in enum_types(text) if item["body"]]
+    return replaced(text, [(at, at, f" dawnr_signed_{number} = -1, ") for number, at in enumerate(bodies) if only in (None, number)])
+
+
+def with_enums_as(text: str, types: dict[int, str]) -> str:
+    """The text with an integer type for each numbered enum and for every use of its tag. A definition stays in place inside a sizeof, so that its
+    constants stay in their scope."""
+    enums, pieces = enum_types(text), []
+    defined = [item for item in enums if item["body"]]
+    tags = {defined[number]["tag"]: kind for number, kind in types.items() if defined[number]["tag"]}
+    for item in enums:
+        number = next((index for index, other in enumerate(defined) if other is item), None)
+        kind = tags.get(item["tag"]) if number is None else types.get(number)
+        if kind and not item["bare"]:
+            whole = text[item["start"]:item["end"]]
+            pieces.append((item["start"], item["end"], f"__typeof__((sizeof({whole}), ({kind})0))" if item["body"] else kind))
+    return replaced(text, pieces)
+
+
+def settled_enums(text: str, flags: list[str], root: Path, env: dict[str, str]) -> str:
+    """The checker's text, with enum types written so that CBMC reads them as GCC does, or a refusal.
+
+    GCC makes an enum with no negative constant `unsigned int` (GCC manual, "Structures, unions, enumerations, and bit-fields implementation"), and
+    in arithmetic C11 6.3.1.1 keeps it unsigned. CBMC 6.11.0 stores it so and then computes in `int` (get_c_type in src/ansi-c/c_typecast.cpp), so
+    `<`, `/`, `%`, `>>`, `-` and an index can differ. GCC decides here whether that shows: it compiles the text again with a -1 in each enum, which makes the types
+    signed, and when the code is the same no operation reads the sign and the text stays as it is. Otherwise each enum whose own -1 shows is written as the
+    unsigned type it is, the one that gives the code of the first text byte for byte, and then no sign may show any more. The signed overflow check
+    is on, since CBMC has it, and only traps, since its report would hold the column numbers that an edit moves. A constant that is no `int` makes GCC choose a wider or unsigned type for all of them and CBMC cut it, so a unit that needs such an
+    enum is refused."""
+    enums = enum_types(text)
+    if not any(item["body"] for item in enums):
+        return text
+
+    def compiled(source: str, *options: str) -> subprocess.CompletedProcess:
+        (root / "enums.i").write_text(source)
+        try:
+            return subprocess.run([*flags, "-w", *options, "enums.i"], cwd=root, env=env, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired as error:
+            raise ValueError("the check of the enum types timed out") from error
+
+    def code_of(source: str, level: str = "-O0") -> str | None:
+        done = compiled(source, level, "-fsanitize=signed-integer-overflow", "-fsanitize-undefined-trap-on-error", "-S", "-o", "-")
+        return done.stdout if done.returncode == 0 else None
+
+    def same_program(other: str) -> bool:
+        """`i == v` comes out with its operands the other way round at -O0, and the same at -O1."""
+        return code_of(other) == original or code_of(other, "-O1") == code_of(text, "-O1")
+
+    # Without its line markers no line is a system header's, and GCC names each constant that is no int.
+    plain = "\n".join("" if line.startswith("#") else line for line in text.split("\n"))
+    said = subprocess.run([*[flag for flag in flags if flag != "-w"], "-Wpedantic", "-fsyntax-only", "-x", "cpp-output", "-"], input=plain, cwd=root, env=env,
+                          capture_output=True, text=True, timeout=30).stderr
+    wide_lines = {int(line) for line in re.findall(r"(?m)^<stdin>:(\d+):\d+: warning: ISO C restricts enumerator values to range of", said)}
+    typed = [item for item in enums if not item["bare"]]
+    if not wide_lines and not typed:
+        return text
+    original = code_of(text)
+    if original is None:
+        raise ValueError("GCC does not compile the checker's text, so its enum types cannot be judged")
+    if wide_lines:
+        line_of = lambda place: text.count("\n", 0, place) + 1
+        wide = [item for item in enums if item["body"] and any(line_of(item["body"][0]) <= line <= line_of(item["body"][1]) for line in wide_lines)]
+        without = replaced(text, [(item["start"], item["end"], "struct dawnr_absent") for item in wide])
+        if code_of(without) is None:
+            raise ValueError("the unit uses an enum with a constant that is no int, which CBMC gives another type and value: " + ", ".join(item["tag"] or "no tag" for item in wide)[:200])
+    if original == code_of(with_a_negative_constant(text)):
+        return text
+    types = {}
+    for number in range(sum(item["body"] is not None for item in enums)):
+        if code_of(with_a_negative_constant(text, number)) != original:
+            types[number] = next((kind for kind in ("unsigned int", "unsigned char", "unsigned short") if same_program(with_enums_as(text, {number: kind}))), None)
+    settled = with_enums_as(text, types)
+    if not types or None in types.values() or not same_program(settled) or code_of(with_a_negative_constant(settled)) != code_of(settled):
+        raise ValueError("the unit computes with an enum type whose sign CBMC and GCC were not shown to share")
+    return settled
 
 
 def harness_apart(output: str, apart: str) -> str:
@@ -1312,6 +1418,9 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
     judged = judged_text(result["native"])
     check_candidate_tokens(marked_lexemes(judged, lambda name: name == "candidate.c"), trusted, names)
     refuse_extensions(judged, compiler_common, root, env, names is not None)
+    settled = settled_enums(result["checker"], compiler_common, root, env)
+    if settled != result["checker"]:
+        result.update(checker=settled, enums=True)
     return result
 
 
@@ -1360,6 +1469,8 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
         macros = "".join(text for text, item in zip(texts, source["definitions"]) if item["kind"] == "macro")
         prepared = preprocess_pair(candidate, prelude, case["machine"], root, harness_source, preprocessor, stopped, macros,
                                    {item["name"] for item in source["definitions"]})
+        if prepared.get("enums") and "--enum-range-check" in case.get("checks", []):
+            raise ValueError("--enum-range-check needs the enum types that were written as unsigned integers for CBMC")
         if "linked" in case:
             prepared["linked"] = [prepared_linked(entry, (root / entry["file"]).read_bytes(), case["machine"], root / f"linked-{index}", preprocessor, stopped)
                                   for index, entry in enumerate(case["linked"])]
@@ -1376,6 +1487,8 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
                 or receipt["scope"]["variant"] != variant or receipt.get("candidate_file_sha256") != native.digest(material)):
             raise ValueError("the saved candidate does not match this case, variant and receipt")
         prepared = json.loads(material)
+    if prepared.get("enums"):
+        source["transformations"].append("write the enum types whose sign shows as the unsigned integers GCC makes them, for CBMC only")
     unit = prepared["checker"]
     parts = {"prelude": prelude, "definitions": candidate, "harness": case["harness"], "setup": generated,
              "preprocessor": preprocessor, "checker_unit": unit, "native_unit": prepared["native"],

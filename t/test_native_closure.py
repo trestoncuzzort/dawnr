@@ -1126,7 +1126,7 @@ REFUSED_CANDIDATES = {
     "sizeof_function": ('    return sizeof(f) != 1 ? 0 : 1;', "ISO C11.*function"),
     "conditional_type": ('    char c = 0; return sizeof(1 ? c : c) != 4;', "conditional expression"),
     "generic": ('    const int k = 0; return _Generic(k, int: 1, default: 0);', "keyword.*_Generic"),
-    "enum_type": ('    enum e { A, B } v = x;\n    return (enum e)-1 < A;', "enum type"),
+    "enum_wider_than_int": ('    enum e { A, B = 0x100000000 } v = B; return v == 0;', "not ISO C11"),
     "wide_bitfield": ('    struct { unsigned long a : 33; } s; s.a = 1; return 0;', "bit-field"),
     "huge_decimal": ('    return 18446744073709551615 > 0;', "too large"),
     "statement_expression": ('    return ({ int a = 0; a; });', "not ISO C11"),
@@ -1188,6 +1188,7 @@ HONEST_BODIES = {
                         '    return b * 0 + (s[0] != \'e\') + (__func__[0] != \'f\');'),
     "attributes": ('    int y __attribute__((unused)); [[maybe_unused]] int z; return 0;'),
     "builtins": ('    unsigned u = 8; return __builtin_popcount(u) + __builtin_ctz(u) - 4;'),
+    "enum_type": ('    enum e { A, B } v = x;\n    return (enum e)-1 < A;'),
     "enum_constants": ('    enum { LIMIT = 5 }; return x > LIMIT && x < LIMIT;'),
     "designated": ('    struct s { int a : 3; unsigned b : 5; } v = {.b = 1}; int t[] = {[2] = 0}; return v.a + t[2];'),
 }
@@ -1319,3 +1320,73 @@ def test_a_service_without_a_session_finds_its_user_manager(monkeypatch):
     assert "XDG_RUNTIME_DIR" not in native_run.session_environment()
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/kept")
     assert native_run.session_environment()["XDG_RUNTIME_DIR"] == "/kept"
+
+
+ENUMS = {
+    "plain": "enum e { A, B, C };", "typedef": "typedef enum { A, B, C } e_t;", "negative": "enum e { N = -1, A, B, C };", "minus_sign": "enum e { A = 2 - 2, B, C };",
+    "packed_byte": "enum e { A, B, C } __attribute__((packed));", "packed_short": "enum e { A, B, C, D = 300 } __attribute__((packed));", "largest": "enum e { A, B, C, D = 2147483647 };",
+}
+# i is -1, u is 5, l is -3, p points to v, t[1] and s.k are v, s.b is v in 3 bits, g returns its argument and w switches on it.
+ENUM_EXPRESSIONS = ["v < 0", "v < B", "v - 2 < 0", "v / 2", "v % 7", "v >> 1", "-v < 0", "~v", "v * 1.0 < 0", "(long)v", "(long)(v + 0)", "v == -1", "v == -1L", "v + 0L == -1", "i < v", "i == v",
+                    "u < v", "l < v", "(1 ? v : i) < 0", "(short)v", "!v", "v && i", "v & 6", "(v | 0) < 0", "s.k < 0", "s.b < 0", "*p < B", "t[1] < 0", "g(v) < 0", "(v, v) < 0", "v ^ i", "sizeof v",
+                    "sizeof(v + 0)", "(unsigned char)v", "v <= C", "C - v < 0", "(v ? v : B) < 0", "w(v)"]
+ENUM_VALUES = ["0", "1", "2", "3", "-1", "-2", "2147483647", "(-2147483647-1)"]
+GCC_FLAGS = ["gcc", "-std=gnu11", "-O0", "-m64"]
+
+
+def settled(text, root):
+    return cases.settled_enums(text, GCC_FLAGS, root, {"PATH": os.environ["PATH"], "LC_ALL": "C"})
+
+
+@pytest.mark.parametrize("name", list(ENUMS))
+@needs_gate
+def test_cbmc_computes_with_an_enum_type_as_gcc_does_once_the_gate_has_settled_it(name, tmp_path):
+    kind, small = "e_t" if name == "typedef" else "enum e", name.startswith("packed") or name == "negative"
+    unit = (f"{ENUMS[name]}\nstruct s {{ {kind} k; {kind} b : 3; }};\nstatic {kind} g({kind} q) {{ return q; }}\n"
+            f"static int w({kind} q) {{ switch (q) {{ case A: return 1; case C: return 2; default: return q > B; }} }}\n")
+    unit += "".join(f"long long f{index}(int x) {{ {kind} v = ({kind})x; int i = -1; unsigned u = 5; long l = -3; struct s s = {{ v, v }}; {kind} *p = &v; {kind} t[2] = {{ A, v }}; return {text}; }}\n"
+                    for index, text in enumerate(ENUM_EXPRESSIONS))
+    calls = [(index, value) for index, text in enumerate(ENUM_EXPRESSIONS) for value in ENUM_VALUES
+             if not (name == "negative" and value.startswith("(") and text in ("v - 2 < 0", "-v < 0"))]    # signed overflow, which no compiler defines
+    (tmp_path / "native.c").write_text("int printf(const char *, ...);\n" + unit + "int main(void) {" + "".join(f'printf("%lld\\n", f{index}({value}));' for index, value in calls) + "return 0; }\n")
+    assert cases.native_run.tool([*GCC_FLAGS, "-w", "native.c", "-o", "native"], tmp_path, 30, output_names=("native",))["exit"] == 0
+    said = cases.native_run.run(tmp_path / "native", [], 10)["stdout"].split()
+    assert len(said) == len(calls)
+    asserts = "int main(void) {" + "".join(f'__CPROVER_assert(f{index}({value}) == {answer}LL, "{ENUM_EXPRESSIONS[index]} at {value}");' for (index, value), answer in zip(calls, said)) + " return 0; }\n"
+
+    def differ(text):
+        (tmp_path / "checked.c").write_text(text + asserts)
+        run = cases.native_run.tool([NATIVE_CBMC, "checked.c", "--no-standard-checks", "--object-bits", "14"], tmp_path, 60)
+        assert run["exit"] in (0, 10), run["stderr"][:600]
+        return [line for line in run["stdout"].splitlines() if line.startswith("[main.assertion") and line.endswith("FAILURE")]
+    assert differ(settled(unit, tmp_path)) == []
+    assert bool(differ(unit)) is not small    # what the step is for: without it an unsigned int enum differs
+
+
+@pytest.mark.parametrize("text", ["typedef enum { A, B } m; int f(m v) { switch (v) { case A: return 1; default: return v == B; } }", "enum m { A = -1, B }; int f(enum m v) { return v < 0; }",
+                                  "enum { A, B }; int f(int v) { return v < B; }", "enum w { W = 1u << 31 }; int f(int v) { return v; }", "enum m; int f(enum m *p) { return p == 0; }"],
+                         ids=["no_sign_read", "negative", "constants", "wide_and_unused", "never_defined"])
+@needs_native
+def test_an_enum_whose_sign_no_operation_reads_leaves_the_unit_as_it_is(text, tmp_path):
+    assert settled(text, tmp_path) == text
+
+
+@pytest.mark.parametrize("text, message", [
+    ("enum w { A, W = 1u << 31 }; int f(int v) { return A - 1 < 0; }", "no int.*: w"), ("typedef enum { A, W = 0x100000000 } big; int f(big v) { return v != 0; }", "no int"),
+    ("enum m { A, B }; int f(enum m v) { return v < undeclared; }", "cannot be judged"),
+], ids=["constant_of_a_wide_enum", "wide_type", "no_unit"])
+@needs_native
+def test_an_enum_the_two_tools_do_not_share_is_refused(text, message, tmp_path):
+    with pytest.raises(ValueError, match=message):
+        settled(text, tmp_path)
+
+
+@needs_native
+def test_the_range_check_and_a_rewritten_enum_type_do_not_go_together(tmp_path):
+    root = gate_case(tmp_path / "case", function("    m v = (m)x; return v < 0;"), "typedef enum { A, B } m;\n")
+    _, scope, parts = cases.build_unit(cases.load(root), "original", root)
+    assert "(unsigned int)0" in parts["checker_unit"] and "(unsigned int)0" not in parts["native_unit"] and any("enum types" in text for text in scope["source"]["transformations"])
+    case = json.loads((root / "case.json").read_text())
+    (root / "case.json").write_text(json.dumps({**case, "checks": ["--enum-range-check"]}))
+    with pytest.raises(ValueError, match="enum-range-check"):
+        cases.build_unit(cases.load(root), "original", root)
