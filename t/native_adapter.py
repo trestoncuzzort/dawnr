@@ -22,7 +22,8 @@ def project(action: str, request: dict):
     request["source"] = Path(request["source"])
     expected = sorted(request.pop("expected_project_dependencies", []))
     expanded, dependencies = scaffold.expand_staged(**request)
-    actual = sorted(name for name in dependencies if not Path(name).is_absolute())
+    # GCC writes one dependency per spelling it opened, so one header can be named twice; the staged set names it once.
+    actual = sorted({name for name in dependencies if not Path(name).is_absolute()})
     if expected and actual != expected:
         raise ValueError(f"staged dependency set changed: expected {expected}, got {actual}")
     if action == "expand":
