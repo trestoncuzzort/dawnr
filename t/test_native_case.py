@@ -1769,3 +1769,29 @@ def test_a_linked_file_gcc_does_not_compile_is_refused(tmp_path):
 @real
 def test_a_case_with_a_linked_file_gcc_does_not_compile_is_never_complete(tmp_path):
     never_complete(outer_case(tmp_path / "case", *NOT_C), tmp_path / "out")
+
+
+OBJECTS = {"parentheses": ("int (dprintf);\n" + SOUND, 0), "function_pointer": ("int (*dprintf)(int, const char *, ...);\n" + SOUND, 0),
+           "trusted_function_pointer": ("int (*dprintf)(int, const char *, ...);\n" + SOUND, 1), "harness": ("int (harness);\n" + SOUND, 0)}
+
+
+@pytest.mark.parametrize("name", OBJECTS)
+def test_a_linked_file_declares_no_object_with_a_name_the_wrappers_call(tmp_path, name):
+    text, end = OBJECTS[name]
+    with pytest.raises(ValueError, match="linked file src/inner.c: it defines a name the gate relies on"):
+        prepare(outer_case(tmp_path / "case", DECLARED, text, end, RAN))
+
+
+@needs_native
+def test_a_sound_function_is_not_a_confirmed_memory_error(tmp_path):
+    """The replay called the linked file's object as its dprintf, and the crash read as a confirmed witness."""
+    root = outer_case(tmp_path / "case", DECLARED, *OBJECTS["function_pointer"], RAN)
+    case = cases.load(root)
+    try:
+        _, _, parts = cases.build_unit(case, "original", root)
+    except ValueError:
+        return   # refused, which is right
+    out = tmp_path / "replay"
+    out.mkdir()
+    report = cases.replay(case, parts, [{"property": "x", "inputs": {"a": {"width": 32, "hex": "0"}}}], out, "gcc", 60)
+    assert cases.confirmed({"native_replay": report}) == 0, report["witnesses"]

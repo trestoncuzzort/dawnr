@@ -1171,7 +1171,9 @@ def prepared_linked(entry: dict, data: bytes, machine: str, root: Path, compiler
         refuse_object_names(unit_words(result["native"]))
         if "harness" in defined_functions(unit_words(result["native"])):
             raise ValueError("it defines a function called harness, as the unit does")
-        compiled_names(result["native"], "whole", machine, root, compiler_identity)
+        compiled = compiled_names(result["native"], "whole", machine, root, compiler_identity)
+        for name in sorted(compiled["defined"] & {*WRAPPER_CALLS, *STOP_FUNCTIONS, "main", "harness"}):
+            raise ValueError(f"it defines a name the gate relies on: {name}")
     except ValueError as error:
         raise ValueError(f"linked file {entry['path']}: {error}") from error
     return {**{key: entry[key] for key in ("file", "sha256", "path")}, "source": text, "checker": result["checker"], "native": result["native"],
