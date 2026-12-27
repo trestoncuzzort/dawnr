@@ -378,6 +378,48 @@ def test_a_loop_the_compiler_may_replace_by_a_call_of_the_files_own_function():
     assert refusal(*pair(source)) == "builtin-name"
 
 
+# (a declaration at file scope, whether it gives strlen a symbol). gcc 13.3 -O2 was asked about each kind: 201, or a
+# crash for a variable, where the answer is True, and 3 where it is False; clang 18 gives 3 for all.
+SYMBOLS = [
+    ("static unsigned long ((strlen)(const char *s)) { return 1; }", True),
+    ("size_t (strlen(const char *s)) { return 1; }", True),
+    ("static unsigned long (__attribute__((noinline)) strlen)(const char *s) { return 1; }", True),
+    ("static unsigned long strlen(const char *s) <% return 1; %>", True),
+    ("static int g(a) int a; { return a; } static unsigned long strlen(s) const char *s; { return 1; }", True),
+    ("static int g(a) int a; { return a; } static unsigned long (strlen)(const char *s) { return 1; }", True),
+    ("void (*strlen(p))(int) void *p; { return 0; }", True),
+    ("struct S { int a; } strlen(void) { struct S s; return s; }", True),
+    ("extern __typeof__(own) strlen __attribute__((__alias__(\"own\")));", True),
+    ("unsigned long strlen(const char *) __attribute__((ifunc(\"pick\")));", True),
+    ("[[gnu::weakref(\"own\")]] static unsigned long strlen(const char *);", True),
+    ("static int a = 1, strlen[4];", True),
+    ("static unsigned long (*volatile strlen)(const char *) = own;", True),
+    ("struct { int a; } strlen;", True),
+    ("extern unsigned long (strlen)(const char *) __attribute__((nonnull(1), weak));", False),
+    ("unsigned long g(const char *s) { return strlen(s); }", False),
+    ("unsigned long (*tab[])(const char *) = { strlen, strlen }; int a = sizeof(strlen(\"abc\")), b;", False),
+    ("int g(int (*strlen)(int), int n) { return strlen(n); }", False),
+    ("struct strlen { unsigned long (*strlen)(const char *); }; struct strlen *h(struct strlen *p) { return p; }", False),
+    ("typedef unsigned long strlen(const char *);", False),
+    ("int g(void) { static int strlen; return ++strlen; }", False),
+    ("void g(void) { extern unsigned long strlen(const char *) __attribute__((alias(\"own\"))); }", False),
+    ("extern int strlen[];", False),
+    ("static unsigned long mine(const char *) __attribute__((alias(\"strlen\")));", False),
+]
+
+
+@pytest.mark.parametrize("text, mine", SYMBOLS)
+def test_which_declarations_give_a_library_name_a_symbol(text, mine):
+    assert c_machine.own_symbols(c_machine.c_scan(text), c_machine.IMPLIED_CALLS) == ({"strlen"} if mine else set())
+
+
+def test_a_variable_with_the_name_of_an_implied_call_is_refused():
+    """`static int strlen[4];` is valid C too, and gcc 13.3 -O2 calls into it: the program dies."""
+    assert refusal(*pair(COUNTS.replace("STRLEN", "static int strlen[4]; int *volatile keep = strlen;"))) == "builtin-name"
+    for harmless in ("unsigned long strlen(const char *s);", "int g(int strlen) { return strlen; }"):
+        assert run(translate(*pair(COUNTS.replace("STRLEN", harmless))), (97, 98, 99, 0), 4) == 3
+
+
 OWN_MEMSET = "static void *memset(void *p, int c, unsigned long n) { ((char *)p)[0] = 9; return p; }\n"
 
 

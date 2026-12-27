@@ -191,7 +191,6 @@ OWN = {
 }
 
 
-@fails("has_body knows only the definitions the reader read, and these are skipped")
 @pytest.mark.parametrize("spelling", OWN)
 def test_the_files_own_strlen_is_seen_in_each_spelling(spelling):
     # gcc 13.3 -O2: f("abc", 4) is 201 with the first, the second and the last; the translation says 3
