@@ -13,6 +13,12 @@ natively and reaches its end. github.com/janislley/LSVerifier verifies per funct
 The sampler runs a second draft of each function with strings and arrays of up to --sample-length (native_sample.py has the reasons and the sources); the gate keeps the short one.
 INVENTED: the mapping from a parameter to an input, the length and pointer-pair heuristics, the doubt on a candidate, and the list of system functions.
 
+With --project-root DIR, a function the target calls that its file declares and does not define is looked for in the project's other
+.c files, and the body found is linked as a unit of its own (t/native_case.py, `linked`). CBMC merges the definitions of several .c files
+as a linker does (doc/cprover-manual/cbmc-tutorial.md at tag cbmc-6.11.0), and a symbol defined twice is a fatal link error in GNU ld
+(sourceware.org/binutils/docs/ld/Options.html), which is how a file that clashes with the unit is found and left out.
+INVENTED: the text search that finds a definition before a file is preprocessed, the ranking of two files that define one name, the
+depth of 2 and the limit of 6 files, and telling a function from a data symbol by how the program's text uses its name.
 Objects. A parameter that is a struct, a union or a pointer to one is built in the harness from inputs of plain scalar types, so that the gate and the
 sampler stay as they were: the object is zeroed and each member assigned from fresh inputs.
 Sources: the aws-c-common proof harness for `aws_hash_table_put` (verification/cbmc/proofs/aws_hash_table_put/aws_hash_table_put_harness.c at c196c71),
@@ -30,10 +36,12 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_case as cases
@@ -1056,10 +1064,11 @@ def analyse(text: str, types_from: str | None = None) -> dict:
             "others": others, "types": types}
 
 
-def closure(unit: dict, target: str) -> set[int]:
+def closure(unit: dict, target: str | list[str]) -> set[int]:
     """The items the target reaches: functions, globals and typedefs by name, and tags after enum, struct or union,
-    through what those use in turn. It starts from the target and from what the items kept in every draft require."""
-    items, reached, queue = unit["items"], set(), [unit["functions"][target], *unit.get("required", [])]
+    through what those use in turn. It starts from the target (or each of several) and from what the items kept in every draft require."""
+    items, reached = unit["items"], set()
+    queue = [*(unit["functions"][name] for name in ([target] if isinstance(target, str) else target)), *unit.get("required", [])]
     named, tags = {**unit["functions"], **unit["globals"], **unit.get("typedefs", {})}, unit.get("tags", {})
     while queue:
         index = queue.pop()
@@ -1075,13 +1084,243 @@ def closure(unit: dict, target: str) -> set[int]:
     return reached
 
 
+# A callee defined in another file of the project: where to look, how deep, and what is left out and why.
+MAX_LINKED = 6
+LINK_DEPTH = 2
+LOOKED_AT = 8
+LEFT_OUT_DIRECTORIES = {"test", "tests", "testing", "example", "examples", "doc", "docs", "contrib", "fuzz", "fuzzers", "bench", "benchmark", "benchmarks", "build", "bld", "cmake", "node_modules"}
+NOT_A_NAME = BUILTIN_WORDS | {"void", "struct", "union", "enum", "typeof", "__typeof__", "sizeof", "_Alignas", "_Alignof", "__attribute__", "_Static_assert", "static_assert", "_Noreturn", "__extension__"}
+PROTOTYPE = re.compile(r"[^=;{}()]*?\b([A-Za-z_]\w*)\s*\(")
+ALL_MODEL_FUNCTIONS = set().union(*MODEL_FUNCTIONS.values())
+MULTIPLE_DEFINITION = re.compile(r"multiple definition of [`'\u2018]([^`'\u2019]+)['\u2019]")
+STATIC = re.compile(r"\bstatic\b")
+
+
+def prototypes(unit: dict) -> set[str]:
+    """The functions a unit declares and does not define, by their declarations: `int f(int);` and not `int (*f)(int);`."""
+    if "prototypes" not in unit:
+        found = set()
+        for index in unit["others"]:
+            item = unit["items"][index]
+            head = clean_head(item.rstrip(";"))
+            if item.startswith("#") or not item.endswith(";") or head.startswith("typedef") or "(" not in head:
+                continue
+            match = PROTOTYPE.match(head)
+            if match and match.group(1) not in NOT_A_NAME and not (head.startswith("(") or re.match(r"[^()]*\(\s*\*", head)):
+                found.add(match.group(1))
+        unit["prototypes"] = sorted(found - set(unit["functions"]))   # a list, as the unit goes to the confined job as JSON
+    return set(unit["prototypes"])
+
+
+def reached_words(unit: dict, reached: set[int]) -> set[str]:
+    return set(IDENTIFIER.findall(" ".join(unit["items"][index] for index in reached)))
+
+
+def callees(unit: dict, reached: set[int]) -> set[str]:
+    """What the items reach that the unit declares and does not define, and no tested model stands in for."""
+    return (reached_words(unit, reached) & prototypes(unit)) - ALL_MODEL_FUNCTIONS
+
+
+def file_text(unit: dict, names: set[str]) -> tuple[str, int, set[int]]:
+    """The text of a file's own closure of some of its functions, and how many of its lines are the trusted part: the includes, types and
+    declarations a draft's prelude holds too. The functions and the objects they use come after it, and the gate judges them as the text under
+    check. System headers are includes, as everywhere in a case."""
+    reached = closure(unit, sorted(names))
+    kept = sorted({*unit["others"], *reached})
+    judged = {*unit["functions"].values(), *unit["globals"].values()} - set(unit.get("required", []))
+    head = "".join(unit["items"][index] + "\n" for index in kept if index not in judged)
+    return head + "".join(unit["items"][index] + "\n" for index in kept if index in judged), head.count("\n"), reached
+
+
+def defined_in(unit: dict, reached: set[int]) -> set[str]:
+    return {name for name, index in unit["functions"].items() if index in reached}
+
+
+class Project:
+    """The .c files of a project, searched for the body of a function that another file declares.
+
+    A text search for something that looks like the definition comes first, and only a hit is preprocessed with the same -I and -D
+    (`load_unit`), once per file. A file that does not preprocess is skipped, as is a `static` function, which no other file can call."""
+
+    def __init__(self, root: Path, source: Path, includes: list[str], defines: list[str], compiler: str = "gcc", machine: str = "LP64", timeout: float = 120):
+        self.root, self.source = Path(root).resolve(), Path(source).resolve()
+        self.includes, self.defines, self.compiler, self.machine, self.timeout = includes, defines, compiler, machine, timeout
+        self._texts: dict[Path, str] | None = None
+        self._units: dict[Path, dict | None] = {}
+        self._found: dict[str, tuple[Path, dict] | None] = {}
+        self.linked: dict[tuple[str, bool], dict] = {}   # what link_callees found for a function, which the long twin of its draft shares
+        self._options: list[str] | None = None
+        self.also: dict[str, list[str]] = {}   # the other files that define a name the project gave a body from one file
+
+    def options(self) -> list[str]:
+        """The compiler's options for the machine of the case, as the gate's own compile has them."""
+        if self._options is None:
+            with tempfile.TemporaryDirectory(prefix="dawnr-target-") as scratch:
+                target = native.compiler_identity(self.compiler, Path(scratch), self.timeout).get("target", "")
+            self._options = cases.native_run.compiler_options(self.machine, target)
+        return self._options
+
+    def texts(self) -> dict[Path, str]:
+        if self._texts is None:
+            self._texts = {}
+            for directory, names, files in os.walk(self.root):
+                names[:] = sorted(name for name in names if not name.startswith(".") and name.lower() not in LEFT_OUT_DIRECTORIES)
+                for file in sorted(files):
+                    path = Path(directory) / file
+                    if file.endswith(".c") and path.is_file() and path.resolve() != self.source and path.resolve().is_relative_to(self.root):
+                        self._texts[path] = path.read_text(encoding="utf-8", errors="replace")
+        return self._texts
+
+    def candidates(self, name: str) -> list[Path]:
+        """The files whose text holds a definition of the name, the nearest to the source file first."""
+        looks_like = re.compile(rf"(?m)^[ \t]*(?:[A-Za-z_][\w \t*]*[ \t*])?{re.escape(name)}[ \t]*\([^;{{}}]*\{{")
+        near = lambda path: len(os.path.commonpath([self.source.parent, path.resolve().parent]).split(os.sep))
+        found = [path for path, text in self.texts().items() if name in text and looks_like.search(text)]
+        return sorted(found, key=lambda path: (-near(path), len(path.relative_to(self.root).parts), str(path)))
+
+    def unit(self, path: Path) -> dict | None:
+        if path not in self._units:
+            try:
+                self._units[path] = load_unit(path, self.includes, self.defines, self.compiler, self.machine, self.timeout)
+            except (ValueError, OSError, subprocess.SubprocessError):
+                self._units[path] = None
+        return self._units[path]
+
+    def definition(self, name: str) -> tuple[Path, dict] | None:
+        """The file that defines the function, and its preprocessed unit."""
+        if name not in self._found:
+            self._found[name] = None
+            for path in self.candidates(name)[:LOOKED_AT]:
+                unit = self.unit(path)
+                if unit and name in unit["own"] and name in unit["functions"]:
+                    item = unit["items"][unit["functions"][name]]
+                    if not STATIC.search(clean_head(item[:item.find("{")])) and name != "main":
+                        if self._found[name] is None:
+                            self._found[name] = (path, unit)
+                        else:
+                            self.also.setdefault(name, []).append(self.relative(path))
+        return self._found[name]
+
+    def relative(self, path: Path) -> str:
+        return path.relative_to(self.root).as_posix()
+
+
+def compile_trial(project: Project, text: str, name: str, directory: Path) -> dict:
+    """Whether the compiler takes a text, in a confined job. `name` is the file's, `.c` or, for the gate's preprocessed output, `.i`."""
+    (directory / name).write_text(text)
+    target = Path(name).stem + ".o"
+    done = cases.native_run.tool([project.compiler, *project.options(), "-std=gnu11", "-w", "-c", name, "-o", target], directory, project.timeout, output_names=(target,))
+    return {"ok": done["state"] == "finished" and done["exit"] == 0,
+            "error": (next((line for line in done["stderr"].splitlines() if "error" in line), done["stderr"].strip()[:200]) or done["state"])[:300]}
+
+
+def link_trial(project: Project, objects: list[str], directory: Path) -> dict:
+    """What the linker says of the objects, in a confined job. The program it writes is not taken out of the job, and never runs."""
+    done = cases.native_run.tool([project.compiler, *project.options(), *objects, "-o", "trial"], directory, project.timeout)
+    if done["state"] != "finished":
+        raise ValueError(f"the trial link did not finish: {done['state']}")
+    return {"undefined": cases.undefined_references(done["stderr"]), "multiple": sorted(set(MULTIPLE_DEFINITION.findall(done["stderr"])))}
+
+
+def judged_file(project: Project, text: str, prelude_end: int, relative: str) -> dict:
+    """The file as the gate will give it to the compiler, or the gate's own reason to refuse its text."""
+    entry = {"file": "linked_0.c", "sha256": native.digest(text), "path": relative, "prelude_end": prelude_end}
+    try:
+        return cases.native_run.adapter("linked", {"entry": entry, "text": text, "machine": project.machine}, {}, project.timeout)
+    except ValueError as error:
+        return {"refused": str(error)[:300]}
+
+
+def link_callees(unit: dict, target: str, project: Project, allow_system: bool = False) -> dict:
+    """The other files of the project that give the target's callees a body, by name, with each file left out and why.
+
+    Level by level to a depth of LINK_DEPTH, a callee the files so far leave without a body is looked for in the project, up to
+    MAX_LINKED files. Each file is then judged by the gate's rules and compiled and linked beside the unit in confined jobs, in the order
+    found; nothing is run. One the gate refuses, that does not compile, that defines a name another file defines, that needs a data
+    symbol nothing defines (a stub would be code where the program reads a value), or that reaches the operating system is left out, and the row says so. What no file defines stays undefined."""
+    prelude, definition, reached = case_text(unit, target)
+    main_defined = defined_in(unit, reached) | {target}
+    wanted: dict[Path, set[str]] = {}
+    units: dict[Path, dict] = {}
+    resolved: dict[str, Path] = {}
+    pending = sorted(callees(unit, reached) - main_defined)
+    for _ in range(LINK_DEPTH):
+        for name in pending:
+            found = project.definition(name)
+            if found is None or name in resolved or (found[0] not in wanted and len(wanted) >= MAX_LINKED):
+                continue
+            wanted.setdefault(found[0], set()).add(name)
+            units[found[0]] = found[1]
+            resolved[name] = found[0]
+        pending = sorted({name for path in wanted for name in callees(units[path], file_text(units[path], wanted[path])[2])} - main_defined - set(resolved))
+    if not wanted:   # nothing to look up: no trial compile
+        return {"files": [], "dropped": [], "undefined": sorted(callees(unit, reached) - main_defined), "ambiguous": {}}
+    texts = {path: file_text(units[path], wanted[path]) for path in wanted}
+    accepted: list[Path] = []
+    dropped: list[dict] = []
+    with tempfile.TemporaryDirectory(prefix="dawnr-link-") as scratch:
+        directory = Path(scratch)
+        main_text = prelude + definition + ("" if "main" in main_defined else "\nint main(void)\n{\n\treturn 0;\n}\n")
+        base = compile_trial(project, main_text, "unit.c", directory)
+        if not base["ok"]:
+            dropped = [{"path": project.relative(path), "why": "the unit itself does not compile natively: " + base["error"]} for path in wanted]
+            wanted = {}
+        objects, known, text_so_far = ["unit.o"], link_trial(project, ["unit.o"], directory) if wanted else {}, main_text
+        for number, path in enumerate(wanted):
+            text, prelude_end, reached_there = texts[path]
+            relative, there = project.relative(path), units[path]
+            system = sorted(set(SYSTEM_CALL.findall(" ".join(there["items"][index] for index in reached_there))) - main_defined - defined_in(there, reached_there))
+            if system and not allow_system:
+                dropped.append({"path": relative, "why": f"reaches the operating system ({', '.join(system[:4])})"})
+                continue
+            judged = judged_file(project, text, prelude_end, relative)
+            if "refused" in judged:
+                dropped.append({"path": relative, "why": "the gate refuses its text: " + judged["refused"]})
+                continue
+            built = compile_trial(project, judged["native"], f"linked{number}.i", directory)
+            if not built["ok"]:
+                dropped.append({"path": relative, "why": "does not compile natively: " + built["error"]})
+                continue
+            tried = link_trial(project, [*objects, f"linked{number}.o"], directory)
+            if tried["multiple"]:
+                dropped.append({"path": relative, "why": "multiple definition of " + ", ".join(tried["multiple"][:4]) + ", which the unit or a file linked before it defines too"})
+                continue
+            new = [name for name in tried["undefined"] if name not in known["undefined"]]
+            data = cases.split_undefined(new, text_so_far + text)[1]
+            if data:
+                dropped.append({"path": relative, "why": "needs the data symbol " + ", ".join(data[:4]) + ", which no file linked with it defines, and a stub cannot stand for data"})
+                continue
+            accepted.append(path)
+            objects.append(f"linked{number}.o")
+            known, text_so_far = tried, text_so_far + text
+    defined = set(main_defined)
+    for path in accepted:
+        defined |= defined_in(units[path], texts[path][2])
+    left = set(callees(unit, reached))
+    for path in accepted:
+        left |= callees(units[path], texts[path][2])
+    return {"files": [{"path": project.relative(path), "text": texts[path][0], "prelude_end": texts[path][1], "functions": sorted(wanted[path]),
+                       "words": sorted(reached_words(units[path], texts[path][2])), "defined": sorted(defined_in(units[path], texts[path][2]))} for path in accepted],
+            "dropped": dropped, "undefined": sorted(left - defined),
+            # A name two files define (a Windows and a POSIX variant) was given the body of the nearest; the real build may use the other.
+            "ambiguous": {name: project.also[name] for name in sorted(resolved) if name in project.also and resolved[name] in accepted}}
+
+
 def draft(unit: dict, target: str, root: Path, source_name: str, machine: str = "LP64", max_length: int = 4, unwind: int = 6,
-          repository: str = "unknown", revision: str = "unpinned", allow_system: bool = False) -> dict:
-    """Write a case directory for one function, or return why not. The source of the case is the preprocessed text."""
+          repository: str = "unknown", revision: str = "unpinned", allow_system: bool = False, project: Project | None = None) -> dict:
+    """Write a case directory for one function, or return why not. The source of the case is the preprocessed text.
+
+    With a project, a callee that the file declares and does not define is looked for in the project's other files, and the bodies
+    found are written beside the case as `linked_N.c`: the case then has a `linked` field, empty when nothing was found."""
     request = {"unit": {**unit, "types": unit["types"].state(), "own": sorted(unit.get("own", []))},
                "target": target, "source_name": source_name, "machine": machine, "max_length": max_length,
                "unwind": unwind, "repository": repository, "revision": revision, "allow_system": allow_system}
-    result = cases.native_run.adapter("draft", request, {})
+    found = project.linked.get((target, allow_system)) if project is not None else None
+    result = cases.native_run.adapter("draft", {**request, "linking": found}, {})
+    if project is not None and found is None and "refused" not in result:
+        # Only a function that can be drafted is worth the search, and the long twin of a draft links the same files.
+        found = project.linked[target, allow_system] = link_callees(unit, target, project, allow_system)
+        result = cases.native_run.adapter("draft", {**request, "linking": found}, {})
     if unit.get("jobs"):
         result["jobs"] = unit["jobs"]
     if "case" in result:
@@ -1099,8 +1338,8 @@ def case_text(unit: dict, target: str) -> tuple[str, str, set[int]]:
     return "\n".join(items[index] for index in others) + "\n", items[unit["functions"][target]] + "\n", reached
 
 
-def draft_staged(unit, target, root, source_name, machine, max_length, unwind, repository, revision, allow_system):
-    """The draft itself, inside the confined job."""
+def draft_staged(unit, target, root, source_name, machine, max_length, unwind, repository, revision, allow_system, linking=None):
+    """The draft itself, inside the confined job. `linking` is what link_callees found, or None without a project."""
     items, types = unit["items"], unit["types"]
     parts = function_parts(items[unit["functions"][target]])
     if parts is None:
@@ -1117,21 +1356,32 @@ def draft_staged(unit, target, root, source_name, machine, max_length, unwind, r
     if system and not allow_system:
         return {"function": target, "refused": f"reaches the operating system ({', '.join(system[:4])})"}
     source = prelude + definition
+    for file in linking["files"] if linking else []:
+        words |= set(file["words"])
+        defined |= set(file["defined"])
     models = [name for name, names in MODEL_FUNCTIONS.items() if names & words and not names & defined]
     returns_void = types.kind(re.sub(r"\b(?:static|inline|__inline|__inline__|extern|_Noreturn)\b", " ", parts[0])) == "void" and "*" not in parts[0]
     call = f"{target}({', '.join(plan['arguments'])});\n"
     harness = "".join(plan["assumptions"]) + plan["setup"] + "".join(f"    (void){name};\n" for name in plan["unused"]) + "    " + ("" if returns_void else "(void)") + call + '    __CPROVER_assert(1 == 1, "scaffold.ran");\n'
     root.mkdir(parents=True, exist_ok=False)
     (root / "original.c").write_bytes(source.encode())
+    linked = []
+    for number, file in enumerate(linking["files"] if linking else []):
+        (root / f"linked_{number}.c").write_bytes(file["text"].encode())
+        linked.append({"file": f"linked_{number}.c", "sha256": native.digest(file["text"]), "path": file["path"], "prelude_end": file["prelude_end"]})
     first = prelude.count("\n") + 1
     last = first + definition.count("\n") - 1
     entry = {"file": "original.c", "sha256": native.digest(source), "revision": revision, "definitions": [{"name": target, "line": first, "end_line": last}]}
     case = {"format": cases.FORMAT, "id": f"scaffold-{target}", "repository": repository, "path": source_name, "machine": machine, "sources": {"original": entry},
             "prelude": prelude, "inputs": plan["inputs"], "harness": harness, "assertions": ["scaffold.ran"], "assumptions": len(re.findall(r"__CPROVER_assume\s*\(", harness)), "loops": 0, "unwind": unwind,
             "input_domain": f"drafted from the signature: {'; '.join(plan['guesses']) or 'scalars only'}; arrays and strings of at most {max_length} elements",
-            "limitations": "a draft from a signature: safety properties only, no caller contract, and every guess above may be wrong", **({"models": models} if models else {})}
+            "limitations": "a draft from a signature: safety properties only, no caller contract, and every guess above may be wrong", **({"models": models} if models else {}),
+            **({"linked": linked} if linking is not None else {})}
     (root / "case.json").write_text(json.dumps(case, indent=1) + "\n", encoding="utf-8")
-    return {"function": target, "case": str(root), "guesses": plan["guesses"], "models": models, "unsized_strings": plan.get("unsized_strings", []), "single_elements": plan.get("single_elements", []), "built": plan["built"]}
+    result = {"function": target, "case": str(root), "guesses": plan["guesses"], "models": models, "unsized_strings": plan.get("unsized_strings", []), "single_elements": plan.get("single_elements", []), "built": plan["built"]}
+    if linking is not None:
+        result.update(linked=[{"path": file["path"], "functions": file["functions"]} for file in linking["files"]], link_dropped=linking["dropped"], undefined=linking["undefined"], link_ambiguous=linking["ambiguous"])
+    return result
 
 
 # Macros that change what a system header declares, so they have to stay before the headers it includes. Everything else is already expanded.
@@ -1356,6 +1606,8 @@ def doubt(row: dict, witnesses: list[dict]) -> str | None:
     if sampler_failed(row):
         report = sample.get("report") or ""
         failures.append({"report": report, "memory": "AddressSanitizer" in report, "access": sample.get("access")})
+    if row.get("link_ambiguous"):
+        return "a body linked from one file, though " + "; ".join(f"{name} is also defined in {', '.join(files)}" for name, files in row["link_ambiguous"].items()) + ": the real build may use another"
     if sampler_failed(row) and not witnesses and sample.get("reset_bytes") == 0:
         return "the sampler could not write the program's state back between draws, so the failure may rest on state an earlier draw left"
     # A draft allocates every pointer it passes, so a null comes from somewhere it did not reach, or from a member of an object it built
@@ -1396,6 +1648,8 @@ def scan_one(entry: dict, args) -> dict:
     row["sanitizer"] = next((witness["detail"]["sanitizer"][:170] for witness in witnesses if witness["detail"].get("sanitizer")), None)
     row["witness"] = next((witness.get("arrays") or {key: value["hex"] for key, value in witness["inputs"].items()} for witness in witnesses if witness["status"] in ("memory_error", "undefined_behavior")), None)
     row["stops"] = sorted(text for text in failing if text.startswith("native.stop."))
+    # What the native side could not run, so that a row that stays `incomplete` says where: stubs are not findings.
+    row.update({key: value for key, value in receipt.get("native_replay", {}).items() if key in ("stubbed", "undefined_data")})
     if args.sample:
         # The gate checks the short draft, which is all it can afford; the sampler runs the long twin of the same function, when there is one.
         # The twin is a case of its own, prepared by the same confined job: only the short draft can reuse the bytes the gate froze.
@@ -1405,7 +1659,7 @@ def scan_one(entry: dict, args) -> dict:
         if result.get("candidate_sha256") != receipt["scope"]["candidate_sha256"]:
             result = {"status": "sampler_error", "reason": "the long draft holds another text of the function than the gate checked"}
         row["sample"] = {key: result.get(key) for key in ("status", "reached_the_end", "rejected", "report", "access", "first_inputs", "reset_bytes", "memory_stop")}
-        row["sample"].update({key: result[key] for key in ("reason",) if key in result})
+        row["sample"].update({key: result[key] for key in ("no_body_draws", "no_body", "stubbed", "undefined_data", "reason") if key in result})
     native_failure = bool({"memory_error", "undefined_behavior"} & set(row["witness_statuses"]))
     row["candidate"] = native_failure or sampler_failed(row)
     row["doubt"] = doubt(row, witnesses) if row["candidate"] else None
@@ -1418,11 +1672,11 @@ def scan_one(entry: dict, args) -> dict:
     return row
 
 
-def long_twin(unit: dict, name: str, root: Path, source_name: str, length: int, args) -> dict:
+def long_twin(unit: dict, name: str, root: Path, source_name: str, length: int, args, project=None) -> dict:
     """The same function drafted again with strings and arrays of up to `length`, for the sampler: the model checker cannot afford that length, and the real code can.
     A twin the draft refuses leaves the sampler on the short draft, and says so."""
     try:
-        twin = draft(unit, name, root, source_name, args.machine, length, args.unwind, args.repository, args.revision)
+        twin = draft(unit, name, root, source_name, args.machine, length, args.unwind, args.repository, args.revision, project=project)
     except (ValueError, KeyError, IndexError, StopIteration) as error:
         twin = {"refused": f"{type(error).__name__}: {error}"}
     if "refused" in twin:
@@ -1430,21 +1684,28 @@ def long_twin(unit: dict, name: str, root: Path, source_name: str, length: int, 
     return {"sample_case": twin["case"], "sample_length": length}
 
 
+def project_of(source: Path, args) -> Project | None:
+    """The project to look in for a callee's body, when --project-root is given."""
+    root = getattr(args, "project_root", None)
+    return Project(root, source, args.include, args.define, args.compiler, args.machine) if root else None
+
+
 def scan(source: Path, args) -> dict:
     unit = load_unit(source, args.include, args.define, args.compiler, args.machine)
     args.out.mkdir(parents=True, exist_ok=False)
     targets = [name for name in unit["functions"] if name in unit["own"]]
     drafted, refused = [], []
+    project = project_of(source, args)
     for name in targets:
         try:
-            result = draft(unit, name, args.out / name, source.name, args.machine, args.max_length, args.unwind, args.repository, args.revision)
+            result = draft(unit, name, args.out / name, source.name, args.machine, args.max_length, args.unwind, args.repository, args.revision, project=project)
         except (ValueError, KeyError, IndexError, StopIteration, subprocess.SubprocessError, OSError) as error:
             result = {"function": name, "refused": f"could not draft: {type(error).__name__}: {error}"[:200]}
         if "refused" not in result:
             result.update(gate_length=args.max_length, sample_length=args.max_length)
             wanted = min(getattr(args, "sample_length", 0), cases.MAX_ELEMENTS)   # a caller from before this option samples the short draft
             if args.sample and wanted > args.max_length:
-                result.update(long_twin(unit, name, args.out / f"{name}-long", source.name, wanted, args))
+                result.update(long_twin(unit, name, args.out / f"{name}-long", source.name, wanted, args, project))
         (refused if "refused" in result else drafted).append(result)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(lambda entry: scan_one(entry, args), drafted))
@@ -1481,6 +1742,7 @@ def main(argv=None) -> int:
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--sample", type=int, default=20000, help="native draws for each function; 0 for none")
     parser.add_argument("--sample-length", type=int, default=200, help="longest array or string the native draws use, from a second draft of each function (at most %d); 0 samples the draft the model checker sees" % cases.MAX_ELEMENTS)
+    parser.add_argument("--project-root", type=Path, help="the project's directory: a function the target calls that its file does not define is looked for in the other .c files here, and its body linked")
     parser.add_argument("--allow-system", action="store_true", help="draft a function that calls the operating system; --scan runs it natively on arbitrary values, so this is refused there")
     args = parser.parse_args(argv)
     if args.allow_system and args.scan:
@@ -1489,13 +1751,16 @@ def main(argv=None) -> int:
         parser.error(f"--sample-length is from 0 to {cases.MAX_ELEMENTS}, the longest input a case can hold")
     if bool(args.function) == args.scan:
         parser.error("give exactly one of --function and --scan")
+    if args.project_root is not None and not args.project_root.is_dir():
+        parser.error("--project-root is not a directory")
     try:
         if args.function:
             unit = load_unit(args.source, args.include, args.define, args.compiler, args.machine)
             if args.function not in unit["functions"]:
                 print(json.dumps({"refused": f"{args.function} is not defined in this file"}))
                 return 2
-            result = draft(unit, args.function, args.out, args.source.name, args.machine, args.max_length, args.unwind, args.repository, args.revision, args.allow_system)
+            result = draft(unit, args.function, args.out, args.source.name, args.machine, args.max_length, args.unwind, args.repository, args.revision, args.allow_system,
+                           project_of(args.source, args))
             print(json.dumps(result))
             return 0 if "refused" not in result else 1
         report = scan(args.source, args)

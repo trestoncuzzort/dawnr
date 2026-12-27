@@ -8,6 +8,13 @@ import native_case
 import native_scaffold as scaffold
 
 
+def linked(request: dict) -> dict:
+    """One project file under the gate's rules, before a draft links it."""
+    root = Path("linked")
+    compiler = native_case.local_compiler_identity("gcc", Path("."))
+    return native_case.prepared_linked(request["entry"], request["text"].encode(), request["machine"], root, compiler)
+
+
 def project(action: str, request: dict):
     if action == "draft":
         unit = request.pop("unit")
@@ -39,6 +46,8 @@ def main(action: str) -> None:
         if action == "prepare":
             value = native_case.prepared_unit(request["case"], request["variant"], Path("case"),
                                               Path("checked") if request["checked"] else None)
+        elif action == "linked":
+            value = linked(request)
         else:
             value = project(action, request)
         result = {"value": value}

@@ -28,6 +28,7 @@ that writes `case.json` from the files beside it. See `native_fixtures/` for exa
 | `unwind`, `unwindset`, `under_unwind` | the global bound (default 4), per-loop bounds, and the bound of the short control (default 1) |
 | `checks` | optional CBMC checks, from the list in `OPTIONAL_CHECKS` |
 | `models` | tested C library models to link: `string`, `stdlib`, and one of `ctype` and `ctype_strict`. See below |
+| `linked` | optional: other files of the project that give the code's callees a body: a list of `file` (`linked_N.c`, beside `case.json`), `sha256`, `path` in the project and optionally `prelude_end`. See "Callees in other files" below. `[]` is allowed, and turns on the stubs for a callee with no body anywhere |
 | `object_bits` | optional: CBMC's `--object-bits`, the bits of a pointer that number its object, from 1 to 31 on `ILP32` and to 63 on `LP64`. CBMC's default is 8, so 256 addressed objects. Every CBMC command of the case gets it |
 | `allowed_stops` | stops this case means to allow. See below |
 | `input_domain`, `limitations` | what is covered and what is not, in words. They go in every receipt |
@@ -366,6 +367,41 @@ CBMC has no usable `snprintf` or `sscanf`, and reading `va_arg` in a stand-in fa
 the prelude inside `#ifdef __CPROVER__`, so the native replay uses the real C library, and make it refuse what it does
 not cover. State it in `limitations`, and add a `cross_check.py` that compares it with the C library over every argument it can get,
 and runs the harness natively over the input domain or a stated large sample of it.
+
+## Callees in other files
+
+```json
+{"linked": [{"file": "linked_0.c", "sha256": "...", "path": "lib/curlx/strparse.c"}]}
+```
+
+A function the target calls that another file of the project defines has no body in the case, and CBMC says `no body for callee`: the
+verdict is `incomplete`. A linked file is that other file's own closure of the callee, with its static helpers, globals and types, written
+with system headers as includes. It is a translation unit of its own: statics do not meet the case's names. It is pinned by hash like a
+source and staged into the job that prepares the unit, where GCC preprocesses it once for the checker and once for the sanitizers. CBMC reads
+that checker output (`linked_N.i`) after `unit.i` in every stage (inventory, coverage, checking, the bounds search, the certificate's formula
+export), and the replay and the sampler are linked with the native output (`linked_N.native.i`) under the same sanitizer flags. The receipt
+records the file under `linked` and the hashes of both outputs under `scope.linked_preprocessed`. A case with no `linked` field runs every
+command it always ran.
+
+**A linked file is held to the rules of the extracted text**: the same directives, builtins, attributes and types, both outputs the same, no
+name of the gate's, the checker's or the wrappers', and no function that the unit or another linked file defines too. Lines 1 to `prelude_end`,
+0 when unset, are its trusted part, as a case's prelude is: includes, types and declarations. That part may not define a function, use an
+`asm` label, name anything of the gate's, or carry an attribute or pragma that gives a symbol another name or a time to run. A file that breaks a
+rule makes the case an `input_error`, with the file and the reason.
+
+`native_scaffold.py --project-root DIR` finds and writes linked files: to a depth of 2, at most 6
+files, and the row of a scan names what it linked, what it left out and why (a text the gate refuses, a file that does not compile, a name defined twice, a
+data symbol defined elsewhere, a call into the operating system), and what stays undefined. The trial compile and link run in confined jobs, and nothing they build is run.
+
+A callee that stays undefined natively gets a stub, so that the program links and every path that does not reach one still runs. The names
+come from the linker's own `undefined reference` lines. A stub calls the wrapper, which prints `native: no body: NAME` after the run's marker. The replay then ends with exit code 87: the witness is
+`no_body`, not confirmed and not a finding. The sampler ends only that draw, counts it (`no_body_draws`) and goes on; its status is
+`reached_no_body` when nothing else failed. An undefined data symbol is not stubbed, since its type and value are unknown: the link fails as it did, and the
+replay says `undefined_data`. The gate does not change: a callee with no body is still `incomplete`, and a linked file only adds real code.
+
+The gate calls a callee with no body `incomplete` before any replay runs, so the replay's `no_body` status is a safeguard that a gated case does not
+reach. In a scan the sampler's `reached_no_body` is the status that shows. The names the linker reports are read from GNU ld's
+`undefined reference to`, and from `undefined symbol:` as lld and mold word it.
 
 ## What makes a case worth anything
 

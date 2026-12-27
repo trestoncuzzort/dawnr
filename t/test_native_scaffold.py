@@ -384,7 +384,7 @@ def test_a_model_is_linked_when_the_code_calls_it_and_not_when_the_file_defines_
 
 def scan_args(out, **changes):
     values = dict(include=[], define=[], compiler="gcc", machine="LP64", out=out, max_length=4, unwind=6, repository="example/synthetic", revision="synthetic", cbmc=CBMC,
-                  timeout=60, memory_limit_mb=2048, solver="cadical", jobs=2, sample=2000, sample_length=200)
+                  timeout=60, memory_limit_mb=2048, solver="cadical", jobs=2, sample=2000, sample_length=200, project_root=None)
     values.update(changes)
     return argparse.Namespace(**values)
 
@@ -570,6 +570,25 @@ int second(int a)
 }
 """
 
+# A callee defined in another file of the project: --project-root finds its body, and the case links it.
+def project(tmp_path, files: dict) -> Path:
+    root = tmp_path / "proj"
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    return root
+
+
+HEADER = "int clamp(int a);\nint missing(int a);\n"
+UTIL = '#include "util.h"\nstatic int limit(void)\n{\n\treturn 100;\n}\nint clamp(int a)\n{\n\treturn a < 0 ? 0 : a > limit() ? limit() : a;\n}\n'
+MAIN = '#include "util.h"\nint pick(int a)\n{\n\treturn clamp(a) + 1;\n}\n'
+
+
+def scan_project(tmp_path, files: dict, main: str = "main.c", **changes):
+    root = project(tmp_path, files)
+    return scaffold.scan(root / main, scan_args(tmp_path / "scan", include=[str(root)], project_root=root, **changes)), root
+
+
 @real
 @needs_gcc
 def test_a_scan_with_default_options_reports_what_only_a_long_string_or_a_known_word_or_a_fresh_state_decides(tmp_path):
@@ -586,6 +605,23 @@ def test_a_scan_with_default_options_reports_what_only_a_long_string_or_a_known_
     assert json.loads((tmp_path / "scan" / "fill" / "case.json").read_text())["inputs"][0]["string"]["max"] == 4
     assert json.loads((tmp_path / "scan" / "fill-long" / "case.json").read_text())["inputs"][0]["string"]["max"] == 200
 
+
+@real
+@needs_gcc
+def test_a_callee_defined_in_another_file_gets_its_body_and_the_verdict_is_complete(tmp_path):
+    files = {"util.h": HEADER, "util.c": UTIL, "main.c": MAIN}
+    root = project(tmp_path, files)
+    plain = scaffold.scan(root / "main.c", scan_args(tmp_path / "plain", include=[str(root)]))
+    assert plain["rows"][0]["verdict"] == "incomplete" and "clamp" in plain["rows"][0]["reason"] and "linked" not in plain["rows"][0]
+    assert "linked" not in json.loads((tmp_path / "plain" / "pick" / "case.json").read_text())
+    report = scaffold.scan(root / "main.c", scan_args(tmp_path / "scan", include=[str(root)], project_root=root))
+    row = report["rows"][0]
+    assert row["verdict"] == "complete", row["reason"]
+    assert row["linked"] == [{"path": "util.c", "functions": ["clamp"]}]
+    assert row["link_dropped"] == [] and row["undefined"] == [] and row["sample"]["status"] == "no_failure"
+    case = cases.load(tmp_path / "scan" / "pick")
+    assert [item["path"] for item in case["linked"]] == ["util.c"] and "static int limit(void)" in (tmp_path / "scan" / "pick" / "linked_0.c").read_text()
+    assert "int clamp(int a)" in (tmp_path / "scan" / "pick" / "linked_0.c").read_text() and "unused" not in (tmp_path / "scan" / "pick" / "linked_0.c").read_text()
 
 # --- a function that takes a struct, a union or a pointer to one: the harness builds the object from scalars ---
 
@@ -890,6 +926,16 @@ def test_a_sample_length_beyond_what_a_case_can_hold_is_refused(tmp_path, capsys
 
 @real
 @needs_gcc
+def test_a_real_fault_in_a_linked_callee_is_confirmed_natively_through_the_linked_file(tmp_path):
+    util = '#include "util.h"\nint clamp(int a)\n{\n\tint table[4] = {0, 1, 2, 3};\n\treturn table[a & 7];\n}\n'
+    report, _ = scan_project(tmp_path, {"util.h": HEADER, "util.c": util, "main.c": MAIN})
+    row = report["rows"][0]
+    assert row["verdict"] == "counterexample" and row["witness_statuses"] == ["undefined_behavior"] and row["candidate"], row
+    assert [item["path"] for item in row["linked"]] == ["util.c"]
+
+
+@real
+@needs_gcc
 def test_the_correct_twin_and_a_list_walk_over_built_objects_end_complete(tmp_path):
     source = tmp_path / "vec.c"
     source.write_text(SEGMENTS)
@@ -899,10 +945,133 @@ def test_the_correct_twin_and_a_list_walk_over_built_objects_end_complete(tmp_pa
     assert rows["total"]["verdict"] == "complete" and not rows["total"]["candidate"], json.dumps(rows["total"])[:600]
 
 
+@real
+@needs_gcc
+def test_a_callee_that_stays_undefined_is_incomplete_and_the_other_paths_still_run(tmp_path):
+    main = '#include "util.h"\nint pick(int a)\n{\n\treturn a % 4 == 1 ? missing(a) : a;\n}\n'
+    report, _ = scan_project(tmp_path, {"util.h": HEADER, "util.c": UTIL, "main.c": main})
+    row = report["rows"][0]
+    assert row["verdict"] == "incomplete" and "missing" in row["reason"] and row["linked"] == [] and row["undefined"] == ["missing"]
+    assert row["sample"]["status"] == "reached_no_body" and row["sample"]["reached_the_end"] > 0 and not row["candidate"]
+    assert cases.load(tmp_path / "scan" / "pick")["linked"] == []
+
+
+@real
+@needs_gcc
+def test_two_definitions_of_one_name_drop_the_linked_file_and_the_row_says_why(tmp_path):
+    util = '#include "util.h"\nint shared(void)\n{\n\treturn 1;\n}\nint clamp(int a)\n{\n\treturn (a & 3) + shared();\n}\n'
+    main = '#include "util.h"\nint shared(void)\n{\n\treturn 7;\n}\nint pick(int a)\n{\n\treturn clamp(a) + shared();\n}\n'
+    report, _ = scan_project(tmp_path, {"util.h": HEADER + "int shared(void);\n", "util.c": util, "main.c": main})
+    row = next(item for item in report["rows"] if item["function"] == "pick")
+    assert row["linked"] == [] and row["undefined"] == ["clamp"] and row["verdict"] == "incomplete"
+    assert len(row["link_dropped"]) == 1 and row["link_dropped"][0]["path"] == "util.c" and "shared" in row["link_dropped"][0]["why"]
+    assert "multiple definition" in row["link_dropped"][0]["why"]
+
+
+@real
+@needs_gcc
+def test_a_linked_file_that_needs_a_data_symbol_defined_elsewhere_is_left_out(tmp_path):
+    util = '#include "util.h"\nextern int level;\nint clamp(int a)\n{\n\treturn a & level;\n}\n'
+    report, _ = scan_project(tmp_path, {"util.h": HEADER, "util.c": util, "other.c": "int level = 3;\n", "main.c": MAIN})
+    row = report["rows"][0]
+    assert row["linked"] == [] and row["verdict"] == "incomplete"
+    assert row["link_dropped"][0]["path"] == "util.c" and "level" in row["link_dropped"][0]["why"] and "data" in row["link_dropped"][0]["why"]
+
+
+@needs_gcc
+def test_a_linked_file_that_reaches_the_operating_system_is_left_out(tmp_path):
+    util = '#include <unistd.h>\n#include "util.h"\nint clamp(int a)\n{\n\tunlink("x");\n\treturn a & 3;\n}\n'
+    root = project(tmp_path, {"util.h": HEADER, "util.c": util, "main.c": MAIN})
+    unit = scaffold.load_unit(root / "main.c", [str(root)], [])
+    found = scaffold.draft(unit, "pick", tmp_path / "case", "main.c", project=scaffold.Project(root, root / "main.c", [str(root)], []))
+    assert found["linked"] == [] and "operating system" in found["link_dropped"][0]["why"] and "unlink" in found["link_dropped"][0]["why"]
+
+
+@needs_gcc
+def test_a_linked_file_that_does_not_compile_is_left_out_and_so_is_one_that_does_not_preprocess(tmp_path):
+    root = project(tmp_path, {"util.h": HEADER, "util.c": '#include "util.h"\nint clamp(int a)\n{\n\treturn a & unknown_name;\n}\n',
+                              "alt.c": '#include "no_such_header.h"\nint clamp(int a)\n{\n\treturn a;\n}\n', "main.c": MAIN})
+    unit = scaffold.load_unit(root / "main.c", [str(root)], [])
+    found = scaffold.draft(unit, "pick", tmp_path / "case", "main.c", project=scaffold.Project(root, root / "main.c", [str(root)], []))
+    assert found["linked"] == [] and found["undefined"] == ["clamp"]
+    assert [item["path"] for item in found["link_dropped"]] == ["util.c"] and "does not compile" in found["link_dropped"][0]["why"]
+
+
+@real
+@needs_gcc
+def test_a_callee_of_a_linked_callee_is_linked_to_depth_two_and_no_further(tmp_path):
+    files = {"h.h": "int one(int);\nint two(int);\nint three(int);\n", "one.c": '#include "h.h"\nint one(int a)\n{\n\treturn two(a & 15);\n}\n',
+             "two.c": '#include "h.h"\nint two(int a)\n{\n\treturn three(a) + 1;\n}\n', "three.c": '#include "h.h"\nint three(int a)\n{\n\treturn a;\n}\n',
+             "main.c": '#include "h.h"\nint pick(int a)\n{\n\treturn one(a);\n}\n'}
+    report, _ = scan_project(tmp_path, files)
+    row = report["rows"][0]
+    assert [item["path"] for item in row["linked"]] == ["one.c", "two.c"] and row["undefined"] == ["three"] and row["verdict"] == "incomplete"
+
+
+@real
+@needs_gcc
+def test_a_callee_whose_own_callee_is_in_the_same_file_links_that_file_once(tmp_path):
+    files = {"h.h": "int one(int);\nint two(int);\n", "one.c": '#include "h.h"\nint one(int a)\n{\n\treturn two(a & 15);\n}\nint two(int a)\n{\n\treturn a + 1;\n}\n',
+             "main.c": '#include "h.h"\nint pick(int a)\n{\n\treturn one(a) + two(a & 3);\n}\n'}
+    report, _ = scan_project(tmp_path, files)
+    row = report["rows"][0]
+    assert row["linked"] == [{"path": "one.c", "functions": ["one", "two"]}] and row["verdict"] == "complete", row["reason"]
+
+
+@needs_gcc
+def test_at_most_six_files_are_linked_and_the_rest_stay_undefined(tmp_path, monkeypatch):
+    names = [f"f{index}" for index in range(8)]
+    files = {"h.h": "".join(f"int {name}(int);\n" for name in names), "main.c": '#include "h.h"\nint pick(int a)\n{\n\treturn ' + " + ".join(f"{name}(a)" for name in names) + ';\n}\n'}
+    files.update({f"{name}.c": f'#include "h.h"\nint {name}(int a)\n{{\n\treturn a;\n}}\n' for name in names})
+    root = project(tmp_path, files)
+    unit = scaffold.load_unit(root / "main.c", [str(root)], [])
+    found = scaffold.draft(unit, "pick", tmp_path / "case", "main.c", project=scaffold.Project(root, root / "main.c", [str(root)], []))
+    assert len(found["linked"]) == scaffold.MAX_LINKED == 6 and found["undefined"] == names[6:]
+
+
+@needs_gcc
+def test_the_files_searched_are_only_those_that_define_the_name_and_not_the_same_file_or_a_static(tmp_path, monkeypatch):
+    files = {"h.h": HEADER, "main.c": MAIN, "caller.c": '#include "util.h"\nint other(int a)\n{\n\treturn clamp(a);\n}\n'.replace("util.h", "h.h"),
+             "static.c": '#include "h.h"\nstatic int clamp(int a)\n{\n\treturn a;\n}\n', "tests/clamp_test.c": '#include "h.h"\nint clamp(int a)\n{\n\treturn 5;\n}\n',
+             "real/util.c": UTIL.replace("util.h", "h.h")}
+    root = project(tmp_path, files)
+    loaded = []
+    original = scaffold.load_unit
+    monkeypatch.setattr(scaffold, "load_unit", lambda path, *rest, **more: loaded.append(Path(path).name) or original(path, *rest, **more))
+    found = scaffold.Project(root, root / "main.c", [str(root)], [])
+    assert found.candidates("clamp") == [root / "static.c", root / "real" / "util.c"]
+    path, _ = found.definition("clamp")
+    assert path == root / "real" / "util.c" and loaded == ["static.c", "util.c"]
+    assert found.definition("no_such_function") is None
+
+
+@needs_gcc
+def test_a_linked_file_the_gate_refuses_is_left_out_with_the_gates_reason(tmp_path):
+    """Its types stand in the trusted part, as in a draft's prelude; the text of its functions is judged as the function under test is."""
+    util = '#include "util.h"\ntypedef enum { LOW, HIGH } level_t;\nstatic level_t level(int a)\n{\n\treturn a > 9 ? HIGH : LOW;\n}\nint clamp(int a)\n{\n\treturn level(a) == HIGH ? 9 : a;\n}\n'
+    for index, (text, reason) in enumerate([(util, None), (util.replace("static level_t level", "__attribute__((constructor)) static level_t level"), "constructor"),
+                                            (util.replace("typedef", 'int say(void) __asm__("dprintf");\ntypedef'), "asm")]):
+        root = project(tmp_path / str(index), {"util.h": HEADER, "util.c": text, "main.c": MAIN})
+        unit = scaffold.load_unit(root / "main.c", [str(root)], [])
+        found = scaffold.draft(unit, "pick", tmp_path / f"case{index}", "main.c", project=scaffold.Project(root, root / "main.c", [str(root)], []))
+        if reason is None:
+            assert [item["path"] for item in found["linked"]] == ["util.c"], found
+        else:
+            assert found["linked"] == [] and "the gate refuses its text" in found["link_dropped"][0]["why"] and reason in found["link_dropped"][0]["why"], found
+
+
 def test_the_types_of_a_file_come_back_from_the_confined_job_as_they_went():
     state = json.loads(json.dumps(AGG_TYPES.state()))
     back = scaffold.Types.restored(state)
     assert vars(back) == vars(AGG_TYPES)
+
+
+def test_a_linked_file_puts_its_functions_and_objects_after_its_types():
+    unit = scaffold.analyse(UNIT)
+    text, prelude_end, _ = scaffold.file_text(unit, {"top"})
+    head, body = "".join(text.splitlines(keepends=True)[:prelude_end]), "".join(text.splitlines(keepends=True)[prelude_end:])
+    assert "struct node {" in head and "enum color" in head and "static int helper" not in head and "counter;" not in head
+    assert body.startswith("static const int table[3]") and "int top(int a)" in body and "unused_helper" not in body
 
 
 def test_a_type_with_no_plain_name_never_puts_its_text_in_the_harness():
@@ -910,6 +1079,11 @@ def test_a_type_with_no_plain_name_never_puts_its_text_in_the_harness():
     for parameters in ("one_p p", "one_p *p", "struct holder *h"):
         plan = scaffold.plan_inputs(parameters, types, 4)
         assert "refused" in plan or "ONE" not in plan["setup"] + "".join(plan["arguments"]) + json.dumps(plan["inputs"]), plan
+
+
+def test_a_project_root_that_is_not_a_directory_is_refused(tmp_path):
+    with pytest.raises(SystemExit):
+        scaffold.main([str(tmp_path / "x.c"), "--function", "f", "--project-root", str(tmp_path / "nowhere"), "--out", str(tmp_path / "out")])
 
 
 @real
@@ -999,6 +1173,38 @@ def test_a_sampler_failure_with_no_reset_carries_a_doubt():
     assert scaffold.doubt(row, []) is None
 
 
+def test_a_body_linked_from_one_of_two_files_that_define_the_name_carries_a_doubt():
+    row = {"link_ambiguous": {"uv__strdup": ["src/win/util.c"]}, "sample": {"status": "sanitizer_report", "report": "AddressSanitizer: heap-buffer-overflow", "access": "READ", "reset_bytes": 4096}}
+    text = scaffold.doubt(row, [])
+    assert text and "uv__strdup is also defined in src/win/util.c" in text
+
+
+@needs_gcc
+def test_a_project_names_the_other_files_that_define_a_linked_function(tmp_path):
+    files = {"util.h": "int clamp(int a);\n", "a/util.c": '#include "util.h"\nint clamp(int a)\n{\n\treturn a < 0 ? 0 : a;\n}\n', "b/util.c": '#include "util.h"\nint clamp(int a)\n{\n\treturn a;\n}\n',
+             "main.c": '#include "util.h"\nint pick(int a)\n{\n\treturn clamp(a) + 1;\n}\n'}
+    root = project(tmp_path, files)
+    proj = scaffold.Project(root, root / "main.c", [str(root)], [], "gcc", "LP64")
+    found = proj.definition("clamp")
+    assert found is not None
+    chosen = proj.relative(found[0])
+    assert chosen in ("a/util.c", "b/util.c")
+    assert proj.also == {"clamp": [({"a/util.c", "b/util.c"} - {chosen}).pop()]}
+
+
+@real
+@needs_gcc
+def test_a_scan_row_names_the_other_file_that_defines_a_linked_callee(tmp_path):
+    files = {"plat.h": "int plat_len(const char *s);\n",
+             "main.c": '#include "plat.h"\nint use(const char *s)\n{\n\tchar buf[8];\n\tint n = plat_len(s);\n\tbuf[n] = 0;\n\treturn buf[0];\n}\n',
+             "win/p.c": '#include <string.h>\n#include "../plat.h"\nint plat_len(const char *s)\n{\n\treturn (int)strlen(s);\n}\n',
+             "posix/p.c": '#include "../plat.h"\nint plat_len(const char *s)\n{\n\t(void)s;\n\treturn 3;\n}\n'}
+    root = project(tmp_path, files)
+    report = scaffold.scan(root / "main.c", scan_args(tmp_path / "out", include=[str(root)], project_root=root))
+    row = next(row for row in report["rows"] if row["function"] == "use")
+    assert list(row["link_ambiguous"]) == ["plat_len"] and len(row["link_ambiguous"]["plat_len"]) == 1
+
+
 @real
 @needs_gcc
 def test_a_word_inside_the_function_under_test_is_kept_when_the_file_has_more_than_64_literals(tmp_path):
@@ -1018,6 +1224,16 @@ def test_a_compile_that_times_out_refuses_one_function_and_not_the_scan(tmp_path
     monkeypatch.setattr(scaffold, "draft", hang)
     report = scaffold.scan(source, scan_args(tmp_path / "out"))
     assert report["drafted"] == 0 and "could not draft: TimeoutExpired" in report["refused"][0]["refused"]
+
+
+@needs_gcc
+def test_a_function_that_calls_nothing_costs_no_trial_compile(tmp_path, monkeypatch):
+    root = project(tmp_path, {"main.c": "int one(int a)\n{\n\treturn a + 1;\n}\n"})
+    def never(*args, **kwargs):
+        raise AssertionError("compiled")
+    monkeypatch.setattr(scaffold, "compile_trial", never)
+    report = scaffold.scan(root / "main.c", scan_args(tmp_path / "out", include=[str(root)], project_root=root, sample=0))
+    assert report["drafted"] == 1
 
 
 def test_a_memory_failure_with_an_empty_array_in_the_witness_carries_a_doubt():

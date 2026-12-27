@@ -574,6 +574,65 @@ def test_a_word_with_escapes_is_what_the_compiler_decodes_and_one_with_a_nul_is_
     assert "s_len=4 s_e0=61 s_e1=9 s_e2=62 s_e3=41" in report["first_inputs"][0]   # a, tab, b, A
 
 
+# A callee in a linked file is compiled with the sample, and one with no body anywhere stops only the draws that reach it.
+def linked_sample_case(root, callee, **fields):
+    source = "int outer(int a)\n{\n\treturn inner(a) + 1;\n}\n"
+    case = make_case(root, source, function="outer", prelude="int inner(int);\n", assertions=["outer.ran"], harness='    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n', **fields)
+    entries = []
+    if callee is not None:
+        (case / "linked_0.c").write_bytes(callee.encode())
+        entries = [{"file": "linked_0.c", "sha256": native.digest(callee), "path": "src/inner.c"}]
+    data = json.loads((case / "case.json").read_text())
+    data["linked"] = entries
+    (case / "case.json").write_text(json.dumps(data))
+    return case
+
+
+@needs_compiler
+def test_a_linked_callee_runs_natively_in_the_sample(tmp_path):
+    sound = linked_sample_case(tmp_path / "sound", "int inner(int a)\n{\n\treturn a & 255;\n}\n")
+    report = sampler.sample(sound, "original", tmp_path / "sound-out", count=2000)
+    assert report["status"] == "no_failure" and report["reached_the_end"] == 2000 and report["no_body_draws"] == 0
+    broken = linked_sample_case(tmp_path / "broken", "int inner(int a)\n{\n\tint table[4] = {0, 1, 2, 3};\n\treturn table[a & 7];\n}\n")
+    report = sampler.sample(broken, "original", tmp_path / "broken-out", count=2000)
+    assert report["status"] == "sanitizer_report" and "out of bounds" in report["report"]
+
+
+@needs_compiler
+def test_a_draw_that_reaches_a_function_with_no_body_is_counted_and_the_run_goes_on(tmp_path):
+    root = make_case(tmp_path / "case", "int outer(int a)\n{\n\treturn a % 4 == 1 ? missing(a) : a;\n}\n", function="outer", prelude="int missing(int);\n",
+                     assertions=["outer.ran"], harness='    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n')
+    data = json.loads((root / "case.json").read_text())
+    data["linked"] = []
+    (root / "case.json").write_text(json.dumps(data))
+    report = sampler.sample(root, "original", tmp_path / "out", count=4000)
+    assert report["status"] == "reached_no_body" and report["no_body"] == "missing"
+    assert report["no_body_draws"] > 0 and report["reached_the_end"] > 0 and report["reached_the_end"] + report["no_body_draws"] == 4000 and report["failed_assertions"] == 0
+    assert (tmp_path / "out" / "nobody.c").exists() and report["stubs_sha256"] == native.digest((tmp_path / "out" / "nobody.c").read_text())
+    assert sampler.sample(root, "original", tmp_path / "again", count=4000)["no_body_draws"] == report["no_body_draws"]
+
+
+@needs_compiler
+def test_a_failure_on_the_other_paths_still_outranks_a_no_body_draw(tmp_path):
+    source = "int outer(int a)\n{\n\tint table[4] = {0, 1, 2, 3};\n\treturn a % 4 == 1 ? missing(a) : table[a & 7];\n}\n"
+    root = make_case(tmp_path / "case", source, function="outer", prelude="int missing(int);\n", assertions=["outer.ran"], harness='    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n')
+    data = json.loads((root / "case.json").read_text())
+    data["linked"] = []
+    (root / "case.json").write_text(json.dumps(data))
+    assert sampler.sample(root, "original", tmp_path / "out", count=4000)["status"] == "sanitizer_report"
+
+
+@needs_compiler
+def test_a_case_with_no_linked_field_is_sampled_with_the_text_it_always_had(tmp_path):
+    root = make_case(tmp_path / "case", SUM, function="add", inputs=BOTH, assertions=["add.ran"], harness='    __CPROVER_assume(a > 0 && a < 100 && b > 0 && b < 100);\n    (void)add(a, b);\n    __CPROVER_assert(1 == 1, "add.ran");\n', assumptions=1)
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "original", root)
+    text = sampler.sample_unit(case, parts)
+    assert "no_body" not in text and "++dawnr_k.rejected;" in text and '\\"reset_bytes\\": %zu}' in text
+    report = sampler.sample(root, "original", tmp_path / "out", count=100)
+    assert "no_body_draws" not in report and report["status"] == "no_failure"
+
+
 @needs_compiler
 def test_a_program_state_over_one_mebibyte_is_not_written_back(tmp_path):
     body = "int touch(int a)\n{\n\tbig[a & 4095] = (char)a;\n\treturn big[0];\n}\n"

@@ -22,6 +22,17 @@ LP64 architecture follows sv-comp.sosy-lab.org/2025/rules.php. Pinned files and 
 expected verdict per control are local precedent: native_check.py. The syntax and the
 counting rule of --unwindset: diffblue.github.io/cbmc/cprover-manual/md_cbmc-unwinding.html.
 __asan_default_options: github.com/google/sanitizers/wiki/AddressSanitizerFlags.
+
+A case may also name `linked` project files: other translation units of the same project, each the closure of a callee the target
+reaches. They are pinned by hash like the sources, preprocessed by the same GCC in the same confined job, held to the rules of the
+extracted text, and never read by CBMC or the compiler in any other form: CBMC gets the checker output after unit.i in every stage,
+and the replay and the sampler are linked with the native output. A function still without a body natively gets a stub that stops
+the program, found from the linker's own "undefined reference" lines. CBMC "takes the names of .c files as command line arguments
+... and merges the function definitions from the various .c files, just like a linker" (doc/cprover-manual/cbmc-tutorial.md at tag
+cbmc-6.11.0); the "no body" result for a callee none of them defines is the one native_check.body_missing already reads. The GNU ld
+manual says a symbol defined more than once is a fatal error unless --allow-multiple-definition is given
+(sourceware.org/binutils/docs/ld/Options.html); the wording parsed here, "undefined reference to `name'", is what ld 2.42 printed.
+Every confined job runs with LC_ALL=C, so no translation hides it.
 """
 from __future__ import annotations
 
@@ -69,6 +80,13 @@ STOP_FUNCTIONS = {"abort": "void", "exit": "int status", "_Exit": "int status", 
 STOP_BUILTINS = ("__builtin_unreachable", "__builtin_trap", "__builtin_abort")
 STOPS = (*STOP_FUNCTIONS, *STOP_BUILTINS)
 STOP_FILE = "stops.c"
+# A project file a case links, written beside unit.c; the name cannot meet any other file of a run.
+LINKED_FILE = re.compile(r"linked_[0-9]+\.c\Z")
+# A stub of a function with no body ends the native program with this exit code, after the line `native: no body: NAME`.
+NO_BODY_EXIT = 87
+NO_BODY_FILE = "nobody.c"
+NO_BODY_LINE = "native: no body: "  # printed after the run's marker, so that the code under check cannot say it
+UNDEFINED_REFERENCE = re.compile(r"undefined reference to [`'\u2018]([^`'\u2019]+)['\u2019]|undefined symbol: (?:\S+: )?([\w.$@]+)")
 # The two solvers in the pinned release build. CBMC answers any other name with a message and uses its default,
 # so a name is checked here. CaDiCaL: github.com/arminbiere/cadical; MiniSat is CBMC's default.
 SOLVERS = ("minisat2", "cadical")
@@ -90,6 +108,104 @@ def link_models(case: dict, out: Path) -> tuple[list[str], dict]:
         names.append(target)
         identities[name] = native.digest(data)
     return names, identities
+
+
+def check_linked(case: dict, root: Path) -> None:
+    """The `linked` field: files of other translation units of the project, each pinned by its hash like a source. The optional
+    `prelude_end` is the last line of a file's trusted part, its includes and types; the rest is judged as extracted text is."""
+    if "linked" not in case:
+        return
+    linked = case["linked"]
+    if (not isinstance(linked, list) or any(not isinstance(entry, dict) or set(entry) - {"prelude_end"} != {"file", "sha256", "path"}
+                                            or not LINKED_FILE.match(str(entry["file"])) or not isinstance(entry["sha256"], str) or not isinstance(entry["path"], str)
+                                            or type(entry.get("prelude_end", 0)) is not int or entry.get("prelude_end", 0) < 0 for entry in linked)
+            or len({entry["file"] for entry in linked}) != len(linked)):
+        raise ValueError("linked is a list of file, sha256, path and optionally prelude_end, each file named linked_N.c beside case.json, once")
+    for entry in linked:
+        if native.digest((root / entry["file"]).read_bytes()) != entry["sha256"]:
+            raise ValueError(f"source mismatch: {entry['file']} is not the pinned file")
+
+
+def link_project(parts: dict, out: Path) -> tuple[list[str], list[dict]]:
+    """Write the project files a case links beside the unit: the pinned text, the checker output CBMC reads and the native output
+    the replay and the sampler are linked with, all from the job that preprocessed the unit.
+    Returns the checker outputs' names, which come after unit.i on every command line, and the identities for the receipt."""
+    names, identities = [], []
+    for entry in parts.get("linked", []):
+        stem = entry["file"][:-len(".c")]
+        for name, text in ((entry["file"], entry["source"]), (f"{stem}.i", entry["checker"]), (f"{stem}.native.i", entry["native"])):
+            (out / name).write_bytes(text.encode())
+        names.append(f"{stem}.i")
+        identities.append({key: entry[key] for key in ("file", "sha256", "path")})
+    return names, identities
+
+
+def undefined_references(stderr: str) -> list[str]:
+    """The names a link reports as undefined, from the linker's own lines, once each. GNU ld words each as
+    "undefined reference to `name'"; run the link with LC_ALL=C so that a translation does not hide them. lld and mold word it
+    "undefined symbol: name" (mold puts the object file before the name)."""
+    return sorted({first or second for first, second in UNDEFINED_REFERENCE.findall(stderr)})
+
+
+def split_undefined(names: list[str], text: str) -> tuple[list[str], list[str]]:
+    """The undefined names that are functions, and those that are data. The linker does not say which, so the program's own
+    text does: a function is a name the text declares as one, `int name(int);`, and calls. A name declared `extern int name;` or
+    through a pointer, `(*name)`, is data, a function pointer through a typedef included. A name that nothing declares as a function
+    is left as data: a stub is code, and one where the program reads a value would be wrong, where a link that fails is not."""
+    functions, data = [], []
+    for name in names:
+        escaped = re.escape(name)
+        pointer = re.search(rf"\(\s*\*+\s*(?:(?:const|volatile)\s+)*{escaped}\b", text)
+        variable = re.search(rf"\bextern\b[^;{{}}()]*?[\s*]{escaped}\s*(?:\[[^\]]*\]\s*)*[;,=]", text)
+        called = re.search(rf"(?<![\w.>]){escaped}\s*\(", text)
+        prototype = re.search(rf"(?m)^[ \t]*(?!return\b|else\b|case\b|goto\b|sizeof\b)(?:extern\s+|static\s+)?[A-Za-z_][\w\s*]*?\b{escaped}\s*\([^;{{}}]*\)[^;{{}}]*;", text)
+        (functions if called and prototype and not pointer and not variable else data).append(name)
+    return functions, data
+
+
+def nobody_unit(names: list[str]) -> str:
+    """One more translation unit: a stub for each function that no file of the project is given. A path that reaches a stub
+    calls `dawnr_no_body`, which the replay or the sampler defines, and which does not return."""
+    text = "/* Written by native_case.py: these functions have no body here, and a path that reaches one stops. */\n"
+    text += "extern void dawnr_no_body(const char *name) __attribute__((noreturn));\n"
+    return text + "".join(f'void {name}() {{ dawnr_no_body("{name}"); }}\n' for name in names)
+
+
+NO_BODY_HOOK = '''void dawnr_no_body(const char *name) {
+    dprintf(1, "\\n%s native: no body: %s\\n", dawnr_mark, name);
+    exit(EXIT_CODE);
+}
+'''.replace("EXIT_CODE", str(NO_BODY_EXIT))
+
+
+def compile_native(parts: dict, compiler: str, flags: list[str], program: str, out: Path, timeout: float) -> tuple[dict, list[str], dict]:
+    """Compile `program`.i in a confined job and link it with the case's linked files; returns the build, the flags it ran with
+    and what else to report.
+
+    A case with no `linked` field runs the one command it always ran. A case with one links the native output of its files, and when
+    that link fails on undefined references to functions, the link is made again with a stub for each: the program then runs every
+    path that does not reach one. An undefined data symbol is not stubbed, since its type and value are unknown, so a link
+    that needs one fails as it would have. A name that is no plain identifier, or is reserved for the compiler and the gate, gets no stub."""
+    if "linked" not in parts:
+        arguments = [*flags, f"{program}.i", "-o", program]
+        return native_run.tool([compiler, *arguments], out, timeout, output_names=(program,)), arguments, {}
+    names = [name[:-len(".i")] + ".native.i" for name in link_project(parts, out)[0]]
+    arguments = [*flags, f"{program}.i", *names, "-o", program]
+    build = native_run.tool([compiler, *arguments], out, timeout, output_names=(program,))
+    if build["state"] != "finished" or build["exit"] == 0:
+        return build, arguments, {}
+    text = parts["prelude"] + parts["definitions"] + "".join(entry["source"] for entry in parts["linked"])
+    functions, data = split_undefined(undefined_references(build["stderr"]), text)
+    data += [name for name in functions if not NAME.match(name) or name.startswith(("__", "dawnr_"))]
+    if data:
+        return build, arguments, {"undefined_data": data}
+    if not functions:
+        return build, arguments, {}
+    stubs = nobody_unit(functions)
+    (out / NO_BODY_FILE).write_text(stubs)
+    again = [*flags, f"{program}.i", *names, NO_BODY_FILE, "-o", program]
+    second = native_run.tool([compiler, *again], out, timeout, output_names=(program,))
+    return second, again, {"stubbed": functions, "stubs_sha256": native.digest(stubs), "first_link": native.process_record(build, arguments)}
 
 
 def stops_unit(allowed: list[str], unit: str) -> tuple[str, list[str]]:
@@ -384,7 +500,7 @@ def assigned_to(name: str, harness: str) -> bool:
 def load(root: Path) -> dict:
     case = json.loads((root / "case.json").read_text(encoding="utf-8"))
     required = {"format", "id", "repository", "path", "machine", "sources", "inputs", "harness", "assertions", "assumptions", "loops"}
-    optional = {"prelude", "unwind", "unwindset", "under_unwind", "checks", "input_domain", "limitations", "allowed_stops", "models", "object_bits"}
+    optional = {"prelude", "unwind", "unwindset", "under_unwind", "checks", "input_domain", "limitations", "allowed_stops", "models", "object_bits", "linked"}
     if not isinstance(case, dict) or case.get("format") != FORMAT or not required <= set(case) or set(case) - required - optional:
         raise ValueError(f"case.json is not a complete {FORMAT} description")
     if case["machine"] not in MACHINES or not set(case.get("checks", [])) <= set(OPTIONAL_CHECKS):
@@ -406,6 +522,7 @@ def load(root: Path) -> dict:
     models = case.get("models", [])
     if not isinstance(models, list) or not set(models) <= set(MODELS) or len(set(models)) != len(models) or {"ctype", "ctype_strict"} <= set(models):
         raise ValueError(f"models may name each of {', '.join(MODELS)} once, and only one of ctype and ctype_strict")
+    check_linked(case, root)
     bounds = case.get("unwindset", {})
     if not isinstance(bounds, dict) or any(not LOOP.match(str(key)) or not isinstance(value, int) or value < 1 for key, value in bounds.items()):
         raise ValueError("unwindset maps a loop such as f.0, or a recursive function f, to a positive bound")
@@ -727,8 +844,8 @@ def declarator_name(head: list[str]) -> str | None:
     return None
 
 
-def defined_functions(words: list[str]) -> set[str]:
-    """Names of the functions defined at file scope in a token stream."""
+def defined_functions(words: list[str], external: bool = False) -> set[str]:
+    """Names of the functions defined at file scope in a token stream, or only of those another file can call."""
     plain, index = [], 0
     while index < len(words):
         word = words[index]
@@ -741,6 +858,9 @@ def defined_functions(words: list[str]) -> set[str]:
             if word != "__extension__":
                 plain.append(word)
             index += 1
+    def named(head: list[str]) -> str | None:
+        return None if external and {"static", "inline", "__inline", "__inline__"} & set(head) else declarator_name(head)
+
     found, head, depth, index = set(), [], 0, 0
     while index < len(plain):
         word = plain[index]
@@ -748,14 +868,14 @@ def defined_functions(words: list[str]) -> set[str]:
         if depth == 0 and word == "{":
             index = group_end(plain, index)
             if header:
-                found.add(declarator_name(head))
+                found.add(named(head))
                 head = []
             else:
                 head.append("{}")
             continue
         depth += {"(": 1, ")": -1}.get(word, 0)
         if header and (word[:1].isalpha() or word[:1] == "_"):
-            found.add(declarator_name(head))  # an old-style definition: parameter declarations follow the list
+            found.add(named(head))  # an old-style definition: parameter declarations follow the list
         head = [] if depth == 0 and word == ";" else head + [word]
         index += 1
     return found - {None}
@@ -773,7 +893,7 @@ def check_literal(text: str) -> None:
         raise ValueError(f"candidate uses a wide literal that is not plain ASCII: {text[:40]}")
 
 
-def check_attributes(group: list[str], scoped: bool) -> None:
+def check_attributes(group: list[str], scoped: bool, allowed: frozenset = ATTRIBUTES) -> None:
     """Each attribute of `((a, b(x)))`, or of `[[a, gnu::b]]`, is one that changes nothing a run does."""
     words, index = group[2:-2], 0
     while index < len(words):
@@ -783,7 +903,7 @@ def check_attributes(group: list[str], scoped: bool) -> None:
         if scoped and words[index + 1:index + 3] == [":", ":"]:
             index += 3
         name = words[index].strip("_")
-        if name not in ATTRIBUTES:
+        if name not in allowed:
             raise ValueError(f"candidate uses an attribute that is not allowed: {name}")
         index += 1
         if words[index:index + 1] == ["("]:
@@ -965,11 +1085,92 @@ def harness_apart(output: str, apart: str) -> str:
     return "".join(f"{line}\n" for line in [*split(output)[0], *harness])
 
 
+# What a declaration in a linked file's trusted part may carry besides: none of these names, places or runs anything.
+DECLARATION_ATTRIBUTES = ATTRIBUTES | frozenset("""packed aligned may_alias transparent_union noreturn const pure nonnull nothrow leaf
+    malloc alloc_size alloc_align returns_nonnull sentinel format_arg""".split())
+LINKED_PRAGMA = re.compile(r"\s*#\s*pragma\s+(?:pack|GCC\s+diagnostic|STDC)\b")
+
+
+def check_linked_prelude(output: str) -> None:
+    """The trusted part of a linked file holds its includes and types. It may not define a function, name anything of the gate's or the
+    checker's, or give a symbol another name (an `asm` label, an alias, a pragma) or a time to run (a constructor)."""
+    lines, current = [], False
+    for line in source_lines(output):
+        marker = LINE_MARKER.fullmatch(line)
+        if marker:
+            current = Path(marker_name(marker)).name == "prelude.h" and "3" not in marker.group(3).split()
+        elif current and line.lstrip().startswith("#"):
+            if not LINKED_PRAGMA.match(line):
+                raise ValueError(f"its trusted part uses a pragma that is not allowed: {line.strip()[:60]}")
+        elif current:
+            lines.append(line)
+    words = [text for line in lines for _, text in lexemes(line)]
+    for index, word in enumerate(words):
+        if word.strip("_") == "asm" or word.startswith(("__CPROVER", *WRAPPER_PREFIXES)):
+            raise ValueError(f"its trusted part uses a name that is not allowed: {word}")
+        if word in ("__attribute__", "__attribute") and words[index + 1:index + 3] == ["(", "("]:
+            check_attributes(words[index + 1:group_end(words, index + 1)], False, DECLARATION_ATTRIBUTES)
+        elif word == "[" and words[index + 1:index + 2] == ["["]:
+            check_attributes(words[index:group_end(words, index)], True, DECLARATION_ATTRIBUTES)
+    for name in sorted(defined_functions(words)):
+        raise ValueError(f"its trusted part defines a function: {name}")
+
+
+def prepared_linked(entry: dict, data: bytes, machine: str, root: Path, compiler_identity: dict, stop_builtins: tuple[str, ...] = STOP_BUILTINS) -> dict:
+    """One linked project file as CBMC and the compiler get it. Only GCC reads its text, once for each configuration, in the job that reads
+    the unit, and what stands after its `prelude_end` lines is held to every rule of the extracted text."""
+    if native.digest(data) != entry["sha256"]:
+        raise ValueError(f"source mismatch: {entry['file']} is not the pinned file")
+    text, end = data.decode(), entry.get("prelude_end", 0)
+    lines = [line + "\n" for line in source_lines(text)]
+    if end > len(lines):
+        raise ValueError(f"linked file {entry['path']}: prelude_end is past its last line")
+    root.mkdir(parents=True, exist_ok=True)
+    try:
+        result = preprocess_pair("".join(lines[end:]), "".join(lines[:end]), machine, root, "", compiler_identity, stop_builtins, allocator=False)
+        check_linked_prelude(result["native"])
+        refuse_object_names(unit_words(result["native"]))
+        if "harness" in defined_functions(unit_words(result["native"])):
+            raise ValueError("it defines a function called harness, as the unit does")
+    except ValueError as error:
+        raise ValueError(f"linked file {entry['path']}: {error}") from error
+    return {**{key: entry[key] for key in ("file", "sha256", "path")}, "source": text, "checker": result["checker"], "native": result["native"],
+            "dependencies": result["dependencies"], "defines": sorted(defined_functions(unit_words(result["native"]), external=True))}
+
+
+def unit_words(output: str) -> list[str]:
+    """The tokens of a preprocessed unit, without its line markers and pragmas."""
+    return [word for line in source_lines(output) if not line.startswith("#") for _, word in lexemes(line)]
+
+
+def refuse_object_names(words: list[str]) -> None:
+    """In a file of its own `int dprintf;` compiles, and the replay would then call an integer. A name the wrappers call, or a stop,
+    may be declared at file scope as a function only."""
+    depth, initializer = 0, False
+    for index, word in enumerate(words):
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(word, 0)
+        if depth == 0:
+            initializer = word == "=" or (initializer and word not in (",", ";"))
+            if word in (*WRAPPER_CALLS, *STOP_FUNCTIONS) and not initializer and words[index + 1:index + 2] != ["("]:
+                raise ValueError(f"it declares an object with a name the gate relies on: {word}")
+
+
+def refuse_shared_definitions(unit: str, linked: list[dict]) -> None:
+    """A function defined in two of a case's files is a link error natively, where CBMC keeps one of the two bodies."""
+    owners = dict.fromkeys(defined_functions(unit_words(unit), external=True), "the unit")
+    for entry in linked:
+        for name in entry["defines"]:
+            if name in owners:
+                raise ValueError(f"linked file {entry['path']} defines {name}, which {owners[name]} defines too")
+            owners[name] = entry["path"]
+
+
 def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_source: str,
                     compiler_identity: dict, stop_builtins: tuple[str, ...] = STOP_BUILTINS, macros: str = "",
-                    names: set[str] | None = None) -> dict:
+                    names: set[str] | None = None, allocator: bool = True) -> dict:
     """Preprocess the trusted-prelude, candidate and harness unit in both configurations. The harness is preprocessed
-    in a run of its own that reads the prelude and the case's `macros` items and nothing else of the candidate."""
+    in a run of its own that reads the prelude and the case's `macros` items and nothing else of the candidate.
+    `allocator` is off for a linked file, since the unit already defines the checker's allocator."""
     plain = skeleton(text)
     reserved = sorted({token for token in re.findall(r"[A-Za-z_$][\w$]*", plain)
                        if token.startswith(("CPROVER", "__CPROVER"))})
@@ -983,9 +1184,9 @@ def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_s
               "void __CPROVER_assume(_Bool);\n"
               "void __CPROVER_assert(_Bool, const char *);\n"
               + builtin_prototypes
-              + "#ifdef __CPROVER__\n"
-                "void *dawnr_allocate(__SIZE_TYPE__ size) { return __CPROVER_allocate(size, 0); }\n"
-                "#endif\n")
+              + ("#ifdef __CPROVER__\n"
+                 "void *dawnr_allocate(__SIZE_TYPE__ size) { return __CPROVER_allocate(size, 0); }\n"
+                 "#endif\n" if allocator else ""))
     unit_text = prefix + '#include "prelude.h"\n#include "candidate.c"\n#include "harness.h"\n'
     (root / "unit.c").write_text(unit_text)
     apart = root / "apart"
@@ -1075,6 +1276,7 @@ def build_unit(case: dict, variant: str, root: Path, checked: Path | None = None
     if not name or Path(name).name != name or name in (".", ".."):
         raise ValueError("source files live beside case.json")
     inputs = {"case/source": root / name, "case/case.json": root / "case.json"}
+    inputs.update({f"case/{entry['file']}": root / entry["file"] for entry in case.get("linked", [])})
     if checked is not None:
         inputs.update({f"checked/{key}": checked / key for key in ("receipt.json", "candidate.json")})
     value, record = native_run.adapter("prepare", {"case": case, "variant": variant, "checked": checked is not None},
@@ -1099,11 +1301,15 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
     harness_source = (f"void harness({parameters}) {{\n"
                       + f"    __CPROVER_assert({MACHINES[case['machine']][1]}, \"native.machine\");\n"
                       + drawn + contradiction + generated + case["harness"] + END + "}\n")
+    stopped = tuple(name for name in STOP_BUILTINS if name not in case.get("allowed_stops", []))
     if checked is None:
-        stopped = tuple(name for name in STOP_BUILTINS if name not in case.get("allowed_stops", []))
         macros = "".join(text for text, item in zip(texts, source["definitions"]) if item["kind"] == "macro")
         prepared = preprocess_pair(candidate, prelude, case["machine"], root, harness_source, preprocessor, stopped, macros,
                                    {item["name"] for item in source["definitions"]})
+        if "linked" in case:
+            prepared["linked"] = [prepared_linked(entry, (root / entry["file"]).read_bytes(), case["machine"], root / f"linked-{index}", preprocessor, stopped)
+                                  for index, entry in enumerate(case["linked"])]
+            refuse_shared_definitions(prepared["checker"], prepared["linked"])
     else:
         receipt = json.loads((checked / "receipt.json").read_bytes())
         material = (checked / "candidate.json").read_bytes()
@@ -1117,7 +1323,7 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
              "candidate_tokens": prepared["candidate_tokens"], "candidate_effect": prepared["candidate_effect"],
              "dependencies": prepared["dependencies"],
              "input_parameters": parameters, "inputs": inputs,
-             "stop_builtins": [name for name in STOP_BUILTINS if name not in case.get("allowed_stops", [])]}
+             "stop_builtins": list(stopped), **({"linked": prepared["linked"]} if "linked" in case else {})}
     scope = {"case": case["id"], "variant": variant, "source": source, "unit_sha256": native.digest(unit),
              "checker_preprocessed_sha256": native.digest(unit),
              "native_preprocessed_sha256": native.digest(prepared["native"]),
@@ -1130,7 +1336,10 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
              "input_types": case["inputs"], "expected_assertions": ["native.machine", *case["assertions"]],
              "expected_loops": case["loops"], "expected_assumptions": case["assumptions"] + generated_assumptions + 1 + (variant == "vacuous"),
              "limitations": case.get("limitations", "extracted definitions and stated harness only; no callers, concurrency, hardware or timing")}
-    if checked is not None and scope["unit_sha256"] != receipt["scope"]["unit_sha256"]:
+    if "linked" in case:
+        scope["linked_preprocessed"] = [{"file": entry["file"], "checker_sha256": native.digest(entry["checker"]), "native_sha256": native.digest(entry["native"])}
+                                        for entry in prepared["linked"]]
+    if checked is not None and any(scope.get(key) != receipt["scope"].get(key) for key in ("unit_sha256", "linked_preprocessed")):
         raise ValueError("the saved candidate does not reconstruct the checked unit")
     import native_sample
     parts.update(stops=stops_unit(case.get("allowed_stops", []), unit),
@@ -1222,7 +1431,7 @@ extern void harness(''' + parts["input_parameters"] + ''');
 ''' + EXACT_MALLOC + native_stop_wrappers(parts) + MARKER + '''static int dawnr_failed;
 void __CPROVER_assume(_Bool condition) { if (!condition) { dprintf(1, "\\n%s native-replay: assumption rejected\\n", dawnr_mark); exit(3); } }
 void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) { dprintf(1, "\\n%s native-replay: assertion failed: %s\\n", dawnr_mark, name); dawnr_failed = 1; } }
-static int dawnr_input(const char *width, const char *hex, void *target, dawnr_size_t size) {
+''' + (NO_BODY_HOOK if "linked" in case else "") + '''static int dawnr_input(const char *width, const char *hex, void *target, dawnr_size_t size) {
     unsigned long long bits = strtoull(hex, 0, 16);
     if (strtoul(width, 0, 10) != size * 8 || size > sizeof bits) return 0;
     memcpy(target, &bits, size); /* little-endian host, as in the model */
@@ -1249,13 +1458,13 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
     report = {"source_sha256": native.digest(unit), "native_preprocessed_sha256": native.digest(parts["native_unit"]),
               "compiler": identity, "witnesses": [],
               "jobs": {"prepare": parts.get("jobs", {}).get("prepare")}}
-    flags = [*options, "-std=gnu11", "-O0", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all",
-             "replay.i", "-o", "replay"]
-    build = native_run.tool([compiler, *flags], out, timeout, output_names=("replay",))
+    flags = [*options, "-std=gnu11", "-O0", "-fsanitize=undefined", "-fsanitize=address", "-fno-sanitize-recover=all"]
+    build, arguments, linking = compile_native(parts, compiler, flags, "replay", out, timeout)
+    report.update(linking)
     for stream in ("stdout", "stderr"):
         (out / ("replay-compile." + stream)).write_text(build[stream])
-    report["compile"] = native.process_record(build, flags)
-    report["jobs"]["compile"] = native.process_record(build, flags)
+    report["compile"] = native.process_record(build, arguments)
+    report["jobs"]["compile"] = native.process_record(build, arguments)
     if build["state"] != "finished" or build["exit"] != 0:
         return report
     inputs = scalars(case)
@@ -1287,6 +1496,9 @@ def replay(case: dict, parts: dict, found: list[dict], out: Path, compiler: str,
         elif "LeakSanitizer has encountered a fatal error." in run["stderr"]:
             status = "sandbox_error"
             detail["reason"] = "LeakSanitizer could not inspect the process inside the sandbox"
+        elif run["exit"] == NO_BODY_EXIT and said and said[-1].startswith(NO_BODY_LINE):
+            status = "no_body"  # a function no linked file defines: neither confirmed nor a finding
+            detail["no_body"] = said[-1][len(NO_BODY_LINE):]
         elif "native-replay: assumption rejected" in said:
             status = "assumption_rejected"
         elif run["exit"] == 0 and said[-1:] == ["native-replay: passed"]:
@@ -1430,7 +1642,7 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
                                   "dependencies": parts["dependencies"]}}
     material = json.dumps({"checker": parts["checker_unit"], "native": parts["native_unit"],
                            "candidate_tokens": parts["candidate_tokens"], "candidate_effect": parts["candidate_effect"],
-                           "dependencies": parts["dependencies"]},
+                           "dependencies": parts["dependencies"], **({"linked": parts["linked"]} if "linked" in parts else {})},
                           sort_keys=True).encode()
     (out / "candidate.json").write_bytes(material)
     receipt["candidate_file_sha256"] = native.digest(material)
@@ -1444,9 +1656,13 @@ def check(root: Path, variant: str, out: Path, cbmc: str = "cbmc", unwind: int |
         stops, defines = parts["stops"]
         (out / STOP_FILE).write_text(stops)
         receipt["stops_sha256"] = native.digest(stops)
+        project, project_identities = link_project(parts, out)
+        if "linked" in case:
+            receipt["linked"] = project_identities
         linked, identities = link_models(case, out)
         if identities:
             receipt["models"] = identities
+        linked = [*project, *linked]
         model = model_options(case, unwind, bounds)
         common = [*model[:5], "--sat-solver", solver, *model[5:], "--json-ui"]
         # Coverage reads the unit without the stops: its goals have to be the harness's own and the end marker reachable.
@@ -1552,7 +1768,7 @@ def find_bounds(root: Path, out: Path, cbmc: str = "cbmc", timeout: float = 120,
     (out / "unit.c").write_text(unit)
     stops, defines = parts["stops"]
     (out / STOP_FILE).write_text(stops)
-    linked, _ = link_models(case, out)
+    linked = [*link_project(parts, out)[0], *link_models(case, out)[0]]
     summary = {"format": FORMAT + "-bounds", "case": case["id"], "variant": variant, "unit_sha256": scope["unit_sha256"], "ceiling": ceiling,
                "memory_limit_mb": memory_limit_mb, "solver": solver, "found": False, "attempts": []}
     executable, tool, verdict, reason = tool_identity(cbmc, out, timeout)

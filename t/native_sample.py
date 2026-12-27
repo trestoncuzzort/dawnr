@@ -24,6 +24,10 @@ AddressSanitizer neither checks it nor reports the red zones between globals. _e
 script (`ld --verbose`), __data_start from glibc's crt1.o; the block copy is x86's rep movsb with the register constraints D, S and c
 (gcc.gnu.org/onlinedocs/gcc-13.3.0/gcc/Machine-Constraints.html).
 INVENTED: the heap limit and how often it is read, the mix of values drawn, the tiers' shares, the share of draws that use words and how a word is padded; t/PREDICT-2026-11-05-native-sample.md measures the mix.
+
+A case that links project files (native_case.py) is compiled with them. A function that none of them defines gets a stub, and a
+draw that reaches one is ended there and counted: the other draws run on, and the status is `reached_no_body` when no failure
+was found. A stub is not a finding.
 """
 from __future__ import annotations
 
@@ -69,6 +73,7 @@ static struct {
     unsigned long long values[COUNT + 1];
     unsigned char *snapshot;
     dawnr_size_t data_bytes, bss_bytes, reset_bytes;
+NO_BODY_FIELDS
     struct { INPUTS } in;
 } dawnr_k;
 static const char *const dawnr_names[] = {NAMES};
@@ -315,7 +320,7 @@ DRAWS
         if (__builtin_setjmp(dawnr_k.jump) == 0) {
             dawnr_body(ARGUMENTS);
             ++dawnr_k.ran;
-        } else {
+        } else REJECTION{
             ++dawnr_k.rejected;
         }
         dawnr_k.inside = 0;
@@ -433,6 +438,20 @@ def word_statement(item: dict, index: int, number: int) -> str:
             f"                memcpy(dawnr_targets{number}[element], &dawnr_k.values[{index + 1} + element], sizeof({kind}));\n            }}\n        }}\n")
 
 
+# For a case that links files: the stub of a function with no body calls this, which ends the draw as a rejection does, and counts it.
+# The counters live in the sampler's own object, which the write-back of the program's data leaves alone.
+NO_BODY = r'''
+void dawnr_no_body(const char *name)
+{
+    if (dawnr_k.no_body_draws++ == 0) {
+        dprintf(1, "\n%s native: no body: %s\n", dawnr_mark, name);
+    }
+    dawnr_k.has_no_body = 1;
+    __builtin_longjmp(dawnr_k.jump, 1);
+}
+'''
+
+
 def sample_unit(case: dict, parts: dict) -> str:
     """The sampler as text that follows the native preprocessor output of the case's unit."""
     inputs = cases.scalars(case)
@@ -462,17 +481,22 @@ def sample_unit(case: dict, parts: dict) -> str:
             draws += word_statement(item, first, number)
             number += 1
         first += 1 + shape["max"]
-    loop = (LOOP.replace("NAMES", names).replace("COUNT", str(len(inputs))).replace("INPUTS", fields).replace("OWNERS", ", ".join(owners)).replace("POSITIONS", ", ".join(positions)))
+    loop = (LOOP.replace("NO_BODY_FIELDS", "    unsigned long long no_body_draws;\n    int has_no_body;\n" if "linked" in case else "").replace("NAMES", names).replace("COUNT", str(len(inputs))).replace("INPUTS", fields).replace("OWNERS", ", ".join(owners)).replace("POSITIONS", ", ".join(positions)))
+    linked = "linked" in case
     word_text = "\n".join(f"static const unsigned char dawnr_word_{index}[] = {{{', '.join(map(str, word))}}};" for index, word in enumerate(words))
     table = ", ".join(f"{{dawnr_word_{index}, {len(word)}}}" for index, word in enumerate(words))
-    main = (MAIN.replace("PROFILES", "5" if use_words else "4").replace("DRAWS", draws).replace("ARGUMENTS", arguments))
+    main = (MAIN.replace("PROFILES", "5" if use_words else "4").replace("DRAWS", draws).replace("ARGUMENTS", arguments)
+            .replace("REJECTION", "if (dawnr_k.has_no_body) {\n            dawnr_k.has_no_body = 0;\n        } else " if linked else ""))
+    if linked:
+        main = main.replace('\\"reset_bytes\\": %zu}', '\\"reset_bytes\\": %zu, \\"no_body_draws\\": %llu}').replace("memory_stop, dawnr_k.reset_bytes)", "memory_stop, dawnr_k.reset_bytes, dawnr_k.no_body_draws)")
     x86 = parts["preprocessor"]["target"].startswith(("x86_64", "i386", "i486", "i586", "i686"))
     loop = loop.replace("COPY_BODY", BLOCK_COPY if x86 else LOOP_COPY).replace("RESET_LIMIT", str(RESET_LIMIT))
     body = (f"extern void harness({parts['input_parameters']});\n"
             f"static void dawnr_body({parameters})\n{{\n    harness({', '.join(item['name'] for item in inputs)});\n}}\n")
     support = (cases.EXACT_MALLOC + cases.native_stop_wrappers(parts)
                + "void __CPROVER_assume(_Bool condition) { if (!condition) __builtin_longjmp(dawnr_k.jump, 1); }\n"
-               + "void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) dawnr_failure(name); }\n")
+               + "void __CPROVER_assert(_Bool condition, const char *name) { if (!condition) dawnr_failure(name); }\n"
+               + (NO_BODY if linked else ""))
     return (OPTIONS + cases.NATIVE_TYPES + RUNTIME + cases.MARKER + loop
             + (WORDS.replace("WORD_BYTES", word_text).replace("WORD_TABLE", table) if use_words else "") + support + body + main)
 
@@ -499,8 +523,8 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
               "candidate_sha256": scope["candidate_sha256"], "count": count, "seed": seed, "reset": reset,
               "native_preprocessed_sha256": native.digest(parts["native_unit"]), "compiler": identity,
               "jobs": {"prepare": parts.get("jobs", {}).get("prepare")}}
-    compile_arguments = [*flags, "sample.i", "-o", "sample"]
-    build = native_run.tool([compiler, *compile_arguments], out, timeout, output_names=("sample",))
+    build, compile_arguments, linking = cases.compile_native(parts, compiler, flags, "sample", out, timeout)
+    report.update(linking)
     report["jobs"]["compile"] = native.process_record(build, compile_arguments)
     (out / "compile.stderr").write_text(build["stderr"])
     if build["state"] != "finished" or build["exit"] != 0:
@@ -534,6 +558,10 @@ def sample(root: Path, variant: str, out: Path, count: int = 1_000_000, seed: in
                 report.update(status="failed_assertions")
             elif not counts or run["exit"] != 0:
                 report.update(status="stopped_early", reason="the program ended before its last line, or with a failing status")
+            elif counts.get("no_body_draws"):
+                # Some draw reached a function that no file of the project defines. Nothing else failed, and what the rest ran is in the counts.
+                report.update(status="reached_no_body",
+                              no_body=next((line[len(cases.NO_BODY_LINE):] for line in said if line.startswith(cases.NO_BODY_LINE)), None))
             elif counts["reached_the_end"] == 0:
                 report.update(status="nothing_reached_the_end")
             else:
