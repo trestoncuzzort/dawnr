@@ -15,7 +15,7 @@ successful measurements is not measuring anything.
   `static inline` one and an `extern inline` one with `gnu_inline` give 3 in all eight builds and are refused.
   *Published numbers.* None moved. Of 3,220 lowered texts of this repository's tasks and probes, 4 changed, by one respelled name each, and 3,763 of 3,915
   recorded tasks are well-formed before and after. Of the 99 names that a scan had found to break a right answer, all are respelled now.
-  Tests: `t/test_review_names.py`, `t/test_vocabulary.py`.
+  Tests: `t/test_review_names.py`, `t/test_vocabulary.py` ([#122](https://github.com/trestoncuzzort/dawnr/pull/122)).
 
 - **Frama-C could read `verified` where a specification function's `decreases` does not go down (2026-12-27).** The lowering withholds the definition of such a
   function and writes a certificate that shows the broken measure. From 13 October 2026 it wrote the certificate only when the task or a loop had a `decreases` of its own.
