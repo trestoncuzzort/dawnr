@@ -33,17 +33,14 @@ on:
         description: "plans to run, separated by spaces; empty for all"
         required: false
         default: ""
-  # While this is developed only, and not on main: each push runs it with the values after `||` below.
-  push:
-    branches: [w/bench-gh]
 
 permissions:
   contents: read
 
 env:
-  ENGINE: ${{ inputs.engine || '777b9424a50141dc0386612c1da573eed026a73d' }}
-  LABEL: ${{ inputs.label || 'after2' }}
-  PROJECT_ROOT: ${{ github.event_name == 'push' && 'true' || inputs.project_root }}
+  ENGINE: ${{ inputs.engine }}
+  LABEL: ${{ inputs.label }}
+  PROJECT_ROOT: ${{ inputs.project_root }}
   PLANS: ${{ inputs.plans }}
 
 jobs:

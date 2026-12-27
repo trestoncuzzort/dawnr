@@ -158,6 +158,14 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   alarms, 6 of those by reading alone, and one first read as a false alarm turned out real. No maintainer has seen them. A scan has no
   recall figure: 115 of 199 functions were refused for taking a struct pointer before anything looked at them, and a defect behind the
   project's own `assert` is not listed. A scan runs what it drafts, and its list of refused system calls is not a sandbox.
+- The scan figures are measured by [a workflow](../.github/workflows/scan-bench.yml) started by hand, on GitHub's machines (4 processors), for
+  one engine commit at a time: 111 files of nine C projects at [pinned commits](../t/scan_bench/plans), with the settings in
+  [`scan_bench.py`](../t/scan_bench/scan_bench.py). On 27 December 2026 commit `68fc20b9` scanned 65 files and decided 110 of 866 functions
+  (`complete` or `counterexample`); it stopped at the other 46 for links in the projects that lead nowhere it may read. Commit `777b9424`
+  scanned 106 and decided 594 of 2,105, 283 of them among the same 866. It listed 293 candidates, 206 with a doubt noted beside them, and
+  none has been read. 313 of its 1,547 drafts got no verdict because the files linked with them filled the confined job's 64 MiB folder. A
+  candidate may be a defect nobody has reported, so the public log has counts only and the records are encrypted: a reader
+  can repeat the measurement with a key of their own, and cannot check these figures from ours.
 
 ## On the training side
 
