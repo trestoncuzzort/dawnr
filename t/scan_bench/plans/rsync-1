@@ -1,0 +1,7 @@
+REPO="RsyncProject/rsync"
+REF="b76f249cdeb47e8914129b0209d7c38836cadf0e"
+FILES="generator.c"
+INCLUDES=". zlib popt"
+DEFINES="HAVE_CONFIG_H=1"
+PREPARE="./configure --disable-md2man --disable-openssl --disable-xxhash --disable-zstd --disable-lz4 --disable-iconv --disable-acl-support --disable-xattr-support --disable-idn && make proto.h git-version.h default-cvsignore.h default-dont-compress.h daemon-parm.h"
+PARTS=1

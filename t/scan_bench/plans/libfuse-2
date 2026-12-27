@@ -1,0 +1,7 @@
+REPO="libfuse/libfuse"
+REF="12de0f60f9ab7eb2a9f8d84e1d1effcb52da954b"
+FILES="lib/fuse.c"
+INCLUDES="include lib build build/lib ."
+DEFINES="_REENTRANT HAVE_LIBFUSE_PRIVATE_CONFIG_H _FILE_OFFSET_BITS=64 HAVE_SYMVER_ATTRIBUTE FUSE_USE_VERSION=319"
+PREPARE="uvx meson setup build -Dexamples=false -Dutils=false -Dtests=false"
+PARTS=1

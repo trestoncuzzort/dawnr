@@ -1,0 +1,7 @@
+REPO="cronie-crond/cronie"
+REF="eac3e3dddab58a3ac1fbb95c1db265091e38c1a2"
+FILES="src/entry.c src/env.c src/misc.c src/database.c src/user.c src/job.c src/do_command.c src/popen.c src/crontab.c src/cronnext.c anacron/readtab.c anacron/gregor.c anacron/lock.c anacron/matchrx.c anacron/runjob.c anacron/main.c anacron/log.c"
+INCLUDES=". src anacron"
+DEFINES="HAVE_CONFIG_H=1"
+PREPARE="./autogen.sh && ./configure --enable-syscrontab --with-inotify --enable-anacron && make cron-paths.h"
+PARTS=2

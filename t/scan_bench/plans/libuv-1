@@ -1,0 +1,5 @@
+REPO="libuv/libuv"
+REF="770cd042402a3eab2a5da1d340748909ce71f5ee"
+FILES="src/inet.c src/strscpy.c src/strtok.c src/idna.c src/uv-common.c src/timer.c src/random.c"
+INCLUDES="include src"
+PARTS=1

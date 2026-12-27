@@ -1,0 +1,6 @@
+REPO="linux-nvme/nvme-cli"
+REF="fdbd7dc9de32ab241f8e63e795da2d45d1842496"
+FILES="shared/suffix-util.c shared/parse-util.c shared/string-util.c shared/hex-util.c shared/base64-util.c shared/int-util.c shared/ini-util.c shared/nqn-util.c shared/time-util.c shared/uint128-util.c shared/uuid-util.c shared/wrap-util.c shared/table-util.c shared/array-util.c shared/crc32-util.c shared/progress-util.c"
+INCLUDES=". ccan shared"
+DEFINES="HAVE_LITTLE_ENDIAN=1"
+PARTS=2

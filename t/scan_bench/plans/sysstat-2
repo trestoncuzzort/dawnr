@@ -1,0 +1,6 @@
+REPO="sysstat/sysstat"
+REF="ed2b48c9dee8054e4fab5abf3a0f88133ca26eb0"
+FILES="rd_stats.c rd_sensors.c count.c format.c pr_stats.c sa_common.c sa_conv.c svg_stats.c raw_stats.c json_stats.c xml_stats.c rndr_stats.c iostat.c mpstat.c pidstat.c pcp_stats.c systest.c ioconf.c activity.c tapestat.c cifsiostat.c sadf_misc.c sadf.c sar.c sadc.c sa_wrap.c"
+INCLUDES="."
+PREPARE="./configure"
+PARTS=5
