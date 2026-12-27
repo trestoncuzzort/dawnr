@@ -124,3 +124,34 @@ def test_a_type_read_through_another_construct_gives_the_value(case):
     got, want = both(*case)
     plain = lambda v: (v.a, v.b) if isinstance(v, interp.Pair) else tuple(map(plain, v)) if isinstance(v, (tuple, list)) else v
     assert got is not None and plain(got) == plain(want)
+
+
+# to_python.check, the hand-back's own comparison with t, on the same tasks.
+CHECKED = {**{k: ELEMENTS[k][0] for k in ELEMENTS}, "nested-sequence": TYPED["nested-sequence"][0],
+           "root-of-a-map-value": TYPED["root-of-a-map-value"][0],
+           "float32-result": "t 1\ntask q(x: float32) returns (r: float32)\n  ensures true\n{\n  r := -x * abs(-x);\n}\n"}
+
+
+@pytest.mark.parametrize("source", CHECKED.values(), ids=CHECKED)
+def test_the_check_agrees_with_a_right_float32_hand_back(source):
+    task = surface.parse(source)
+    report = to_python.check(task, *to_python.translate(task))
+    assert report["agrees"] and report["inputs"] > 0, report
+
+
+@pytest.mark.parametrize("source", CHECKED.values(), ids=CHECKED)
+def test_the_check_notices_float32_operations_done_in_binary64(source, monkeypatch):
+    monkeypatch.setattr(to_python._Writer, "_is32", lambda self, e: False)
+    task = surface.parse(source)
+    text, name = to_python.translate(task)
+    assert "round_fraction(Fraction(" not in text.split("def _t_core")[1].split("def _t_r32")[0]
+    report = to_python.check(task, text, name)
+    assert not report["agrees"] and report.get("first", "").startswith("assert q("), report
+
+
+def test_the_check_notices_an_int_rounded_to_binary32():
+    task = surface.parse("t 1\ntask q(s: seq, y: float32) returns (r: seq)\n  ensures true\n{\n  r := [a + 0 for a in s];\n}\n")
+    text, name = to_python.translate(task)
+    assert to_python.check(task, text, name)["agrees"]
+    wrong = text.replace("_t_f(a + 0)", "int(__import__('ctypes').c_float(a + 0).value)")
+    assert wrong != text and not to_python.check(task, wrong, name)["agrees"]

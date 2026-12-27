@@ -47,6 +47,7 @@ import inspect
 import json
 import keyword
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -951,10 +952,11 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
     support: list[str] = []
     if any(h in l for l in lines for h in ("_t_r32(", "_t_r32div(", "_t_r32sqrt(", "_t_is32(")):
         # SPEC.md "Floats (v1): binary32": each operation rounds its exact result once to binary32 (round_fraction, copied
-        # in above), and raises where t has no value
+        # in above), and raises where t has no value. The value is given as Python's own float, not the interpreter's
+        # F32: what the function returns is the caller's, and the sizes were settled when the operations were written
         w._need(["F32", "_wrap", "_fmt_of", "_floor_log2", "_largest", "round_fraction", "round_sqrt"])
         support += ["from fractions import Fraction", "",
-                    "def _t_r32(q):", f"{INDENT}try:", f"{INDENT}{INDENT}return round_fraction(Fraction(q), 'float32')",
+                    "def _t_r32(q):", f"{INDENT}try:", f"{INDENT}{INDENT}return float(round_fraction(Fraction(q), 'float32'))",
                     f"{INDENT}except OverflowError:",
                     f"{INDENT}{INDENT}raise ArithmeticError('no finite binary32 result, undefined in t')", "",
                     "def _t_r32div(x, y):", f"{INDENT}if y == 0:",
@@ -962,7 +964,7 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
                     f"{INDENT}return _t_r32(Fraction(x) / Fraction(y))", "",
                     "def _t_r32sqrt(x):", f"{INDENT}if x < 0.0:",
                     f"{INDENT}{INDENT}raise ArithmeticError('sqrt of a negative, undefined in t')",
-                    f"{INDENT}return round_sqrt(x, 'float32')", "",
+                    f"{INDENT}return float(round_sqrt(x, 'float32'))", "",
                     "def _t_is32(v):", f"{INDENT}try:", f"{INDENT}{INDENT}return _t_r32(v) == v",
                     f"{INDENT}except ArithmeticError:", f"{INDENT}{INDENT}return False", ""]
     if any(h in l for l in lines for h in ("_t_f(", "_t_fdiv(", "_t_sqrt(", "_t_tofloat(")):
@@ -1075,6 +1077,8 @@ def _t_value_to_py(v, kind: str):
         return (_t_value_to_py(v.a, "value"), _t_value_to_py(v.b, "value"))
     if isinstance(v, tuple):
         return [_t_value_to_py(x, "value") for x in v]     # an "array" too: the caller's list
+    if isinstance(v, (interp.MapV, interp.Tup)):
+        return _native(v)                                  # a dict or a tuple, of a type no form carries (a float in it)
     return v
 
 
@@ -1187,6 +1191,21 @@ def _example_inputs(task: dict, tests: list[str], ins: list[str], limit: int = 1
     return out
 
 
+def _rounding_inputs(task: dict, names: list, limit: int = 60) -> list[dict]:
+    """Inputs on which an operation rounded at the wrong size gives another value: a few tenths at each float size, whose
+    sums, products and roots differ between binary32 and binary64, and 2^24 + 1, the first int that binary32 does not
+    hold. The interpreter's own domain puts 0, 1, -1 and the halves first, on which the two sizes agree, and a sequence
+    or a map of floats reaches nothing else. None for a task without a float."""
+    if '"float' not in json.dumps(task):
+        return []
+    tenths, big = (1, 2, 7, -3, 11), 2 ** 24 + 1
+    lad = {**interp.ladders(task), "int": (1, big, 0, 2), "seq": interp._seq_ladder((big, 1, 0, 2)),
+           "float": tuple(n / 10 for n in tenths),
+           "float32": tuple(interp.round_fraction(Fraction(n, 10), "float32") for n in tenths)}
+    return [dict(zip((p for p, _t in names), combo))
+            for combo in interp._shell([interp._ladder(lad, t) for _p, t in names], limit)]
+
+
 def _t_same(a, b) -> bool:
     """`a == b` and the same type at every level: Python's `==` calls 1, True and 1.0 equal, a set and a frozenset, a dict
     and an OrderedDict or defaultdict, a str and a subclass of it, a tuple and a namedtuple, and a function that answers
@@ -1235,7 +1254,8 @@ def _t_refuses(f, *args):
 def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int = 200,
           per_test: int = 3, outside: int = 50) -> dict:
     """Run the translation beside the interpreter, in the sandbox (t/py_sandbox.py), on the question's own tests,
-    on up to `n` inputs from the interpreter's own domain that the program's `requires` admits, and on up to
+    on up to `n` inputs from the interpreter's own domain that the program's `requires` admits, for a task with a float
+    also on inputs that tell its two sizes apart (`_rounding_inputs`), and on up to
     `outside` that it excludes, which the Python must refuse with a ValueError.
     {"agrees": bool, "inputs": N, "refused": M, "why"?, "first"?: the first assertion that did not pass}."""
     import py_sandbox
@@ -1278,6 +1298,8 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
     for env in interp.domain(task, names, interp.MAX_POINTS):
         if len(asserts) >= n:
             break
+        one(env)
+    for env in _rounding_inputs(task, names):
         one(env)
     if any(k.startswith("form:") for k in ins):
         # A tuple's, a map's or a datatype's own domain is a few dozen values of 0, 1 and -1 (interp._ladder caps a
