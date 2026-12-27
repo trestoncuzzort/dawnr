@@ -472,6 +472,115 @@ def test_a_project_header_link_outside_the_staged_roots_is_refused(tmp_path):
         scaffold.preprocess(source, [], [])
 
 
+LIMITS_UNIT = '#include "limits.h"\nint width(void) { return CHAR_BIT; }\n'   # the system limits.h defines CHAR_BIT as 8
+
+
+def _linked_tree(root: Path) -> tuple[Path, Path, Path]:
+    project, include, outside = root / "project", root / "include", root / "outside"
+    for folder in (project, include, outside):
+        folder.mkdir()
+    (outside / "limits.h").write_text("#define CHAR_BIT 16\n")
+    return project, include, outside
+
+
+@needs_native
+def test_links_no_compile_reads_do_not_stop_a_scan(tmp_path):
+    """automake links its helper scripts from its own folder, and a test tree can hold links to nothing."""
+    project, _, outside = _linked_tree(tmp_path)
+    (project / "test-driver").symlink_to("/usr/bin/true")
+    (project / "compile").symlink_to(outside / "limits.h")
+    (project / "helpers").symlink_to(outside, target_is_directory=True)
+    (project / "libx.so").symlink_to("libx.so.1")
+    (project / "tests").mkdir()
+    (project / "tests" / "limits.h").symlink_to(outside / "limits.h")   # a name the unit includes, in a folder GCC never searches
+    source = project / "unit.c"
+    source.write_text("#include <limits.h>\nint width(void) { return CHAR_BIT; }\n")
+    unit = scaffold.load_unit(source, [str(project)], [])
+    assert unit["own"] == {"width"}
+
+
+@needs_native
+@pytest.mark.parametrize("target", ["hidden", "system", "dangling"])
+@pytest.mark.parametrize("directive", ['#include "limits.h"', "#include <limits.h>", "#define NAME limits\n#define HEADER <NAME.h>\n#include HEADER"])
+def test_an_include_that_lands_on_a_link_out_of_the_tree_is_refused_by_name(tmp_path, target, directive):
+    """The job does not have the file, so GCC would go on and quietly take the system's limits.h."""
+    project, include, outside = _linked_tree(tmp_path)
+    (include / "limits.h").symlink_to({"hidden": outside / "limits.h", "system": "/usr/include/errno.h", "dangling": "gen/limits.h"}[target])
+    source = project / "unit.c"
+    source.write_text(directive + "\nint width(void) { return CHAR_BIT; }\n")
+    with pytest.raises(ValueError, match="staged link limits.h " + ("is unavailable" if target == "dangling" else "resolves outside the staged roots")):
+        scaffold.preprocess(source, [str(include)], [])
+
+
+@needs_native
+def test_an_include_below_a_directory_link_out_of_the_tree_is_refused_by_name(tmp_path):
+    """Without the refusal GCC would take the file of the same name from the next directory."""
+    project, include, outside = _linked_tree(tmp_path)
+    (project / "sub").symlink_to(outside, target_is_directory=True)
+    (include / "sub").mkdir()
+    (include / "sub" / "limits.h").write_text("#define CHAR_BIT 99\n")
+    source = project / "unit.c"
+    source.write_text('#include "sub/limits.h"\nint width(void) { return CHAR_BIT; }\n')
+    with pytest.raises(ValueError, match="staged link sub resolves outside the staged roots"):
+        scaffold.preprocess(source, [str(include)], [])
+
+
+@needs_native
+@pytest.mark.parametrize("line", ["", '#line 7 "../grammar.y"\n'])
+def test_a_link_beside_the_header_that_includes_it_is_refused_by_name(tmp_path, line):
+    """A generated file names its grammar with #line, and GCC still looks beside the file itself."""
+    project, _, outside = _linked_tree(tmp_path)
+    (project / "sub").mkdir()
+    (project / "sub" / "first.h").write_text("#include <stddef.h>\n" + line + '#include "limits.h"\n')
+    (project / "sub" / "limits.h").symlink_to(outside / "limits.h")
+    source = project / "unit.c"
+    source.write_text('#include "sub/first.h"\nint width(void) { return CHAR_BIT; }\n')
+    with pytest.raises(ValueError, match="staged link sub/limits.h resolves outside the staged roots"):
+        scaffold.preprocess(source, [], [])
+
+
+@needs_native
+def test_a_link_into_another_staged_root_gives_that_file_or_a_refusal(tmp_path):
+    """The job has each root at its own path too, so an absolute link works; a relative one would miss and GCC would go on."""
+    project, include, _ = _linked_tree(tmp_path)
+    (include / "real.h").write_text("#define CHAR_BIT 16\n")
+    (project / "unit.c").write_text(LIMITS_UNIT)
+    (project / "limits.h").symlink_to(include / "real.h")
+    assert "return 16" in scaffold.preprocess(project / "unit.c", [str(include)], [])
+    (project / "limits.h").unlink()
+    (project / "limits.h").symlink_to("../include/real.h")
+    with pytest.raises(ValueError, match="staged link limits.h resolves outside the staged roots: it leaves its own"):
+        scaffold.preprocess(project / "unit.c", [str(include)], [])
+
+
+@needs_native
+def test_a_source_that_is_a_link_out_of_the_tree_is_refused_by_name(tmp_path):
+    project, _, outside = _linked_tree(tmp_path)
+    (outside / "unit.c").write_text("int width(void) { return 1; }\n")
+    (project / "unit.c").symlink_to(outside / "unit.c")
+    with pytest.raises(ValueError, match="staged link unit.c resolves outside the staged roots"):
+        scaffold.preprocess(project / "unit.c", [], [])
+
+
+def test_a_path_is_followed_as_the_job_would_follow_it(tmp_path):
+    project, include, outside = _linked_tree(tmp_path)
+    (project / "real").mkdir()
+    (project / "real" / "a.h").write_text("\n")
+    for name, target in {"inside.h": "real/a.h", "twice.h": "inside.h", "folder": "real", "absolute.h": project / "real" / "a.h",
+                         "out.h": outside / "limits.h", "through.h": "out.h", "loop.h": "loop.h", "gone.h": "nothing.h",
+                         "back.h": "../project/real/a.h"}.items():
+        (project / name).symlink_to(target)
+    (outside / "back").symlink_to(project / "real")
+    (project / "round").symlink_to(outside / "back")   # ends inside, by way of a link the job does not have
+    follow = lambda name: scaffold.unfollowed_link(project, Path(name), [project, include])
+    for name in ("real/a.h", "inside.h", "twice.h", "folder/a.h", "folder/../inside.h", "absolute.h", "missing.h", "../outside/limits.h"):
+        assert follow(name) is None, name
+    for name in ("out.h", "through.h", "round/a.h", "back.h"):
+        assert "resolves outside the staged roots" in follow(name), name
+    for name in ("loop.h", "gone.h"):
+        assert "is unavailable" in follow(name), name
+
+
 @needs_native
 def test_a_used_header_below_a_directory_link_is_staged_as_a_regular_input(tmp_path):
     project = tmp_path / "project"
