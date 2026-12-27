@@ -1404,6 +1404,21 @@ class CProgram(Program):
         elif not array:
             self.data[name] = ty
 
+    def weakened(self, name: str) -> bool:
+        """Whether some declaration in the file may make `name` a weak symbol, one the reader skips or one inside a
+        function's body too. The head of a function definition is a declaration of its own: a weak function that only
+        reads `name` in its body says nothing about it."""
+        for item in self.items:
+            if isinstance(item, Tok) or not any(t.text in WEAK for t in item):
+                continue
+            code = [t for t in item if t.kind != "annot"]
+            body = next((i for i, t in enumerate(code) if i and t.text == "{" and code[i - 1].text == ")"), len(code))
+            if not any(t.text in WEAK for t in code[body:]):
+                code = code[:body]
+            if any(t.kind == "id" and t.text == name for t in code):
+                return True
+        return False
+
     def has_body(self, name: str) -> bool:
         return any(d.parts[4] is not None for d in self.found.get(name, []))
 
@@ -2246,6 +2261,8 @@ BANNED_IN_NAMES = ("assume", "admit", "axiom", "magic", "external")
 OPERATION_METHODS = re.compile(r"[iu](32|64)_(add|sub|mul|div|rem|neg|shl)|unreachable|mem_(read|write)")
 # Attributes that give one object a second name.
 ALIASES = {"alias", "__alias__", "weakref", "__weakref__"}
+# The attribute that lets another file's definition replace this one.
+WEAK = {"weak", "__weak__"}
 # Where today's form stops at one of these, the memory form's refusal says more. valid-shape is the one for a
 # pointer to a struct named in \valid, \valid_read or \separated: today's form has no table for it.
 POINTER_REASONS = {"pointer", "pointer-field-deref", "pointer-comparison", "pointer-value", "pointer-type", "struct",
@@ -2975,6 +2992,8 @@ class Machine:
             self.refuse(entry, name)
         if entry is None:
             self.refuse("global" if name in self.prog.globals else "unknown-name", name)
+        if self.prog.weakened(name):
+            self.refuse("attribute", f"weak: another definition of {name} may be the one linked")
         ctype, array, size, init = entry
         t = self.itype(ctype, name)
         if isinstance(t, FT):

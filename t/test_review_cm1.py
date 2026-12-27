@@ -62,7 +62,6 @@ def test_restrict_on_a_typedef_name_of_a_pointer_is_refused(source):
         translate(*pair(NODE + source))
 
 
-@pytest.mark.xfail(strict=True, reason="weak in a declaration the reader skips is lost, so a replaceable constant is fixed")
 @pytest.mark.parametrize("source", [
     # linked with a file that defines K as 4, f returns 4 (clang-18 at -O0 and -O2, gcc-13 at -O0)
     "extern const int (K) __attribute__((weak));\nconst int K = 3;\n",
@@ -71,3 +70,12 @@ def test_restrict_on_a_typedef_name_of_a_pointer_is_refused(source):
 def test_a_weak_constant_has_no_known_value(source):
     source += r"/*@ ensures \result == 3; */ int f(void) { return K; }"
     assert refused_or(source, lambda out: run(out) != 3)
+
+
+@pytest.mark.parametrize("source", [
+    # the weak symbol is the function, not the constant it reads
+    "const int K = 3;\n__attribute__((weak)) int g(void) { return K; }\n",
+    "__attribute__((weak)) int g(void);\nconst int K = 3;\n",
+])
+def test_a_weak_function_beside_a_constant_leaves_its_value(source):
+    assert run(translate(*pair(source + r"/*@ ensures \result == 3; */ int f(void) { return K; }"))) == 3
