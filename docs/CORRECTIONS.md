@@ -4,6 +4,19 @@ Published claims that turned out to be wrong, and what they are now. They are
 kept here rather than quietly fixed, because a project that only reports its
 successful measurements is not measuring anything.
 
+- **A specification function named `fst` had a false contract proved, after the pass that was to rule that out (2026-12-27).**
+  [#111](https://github.com/trestoncuzzort/dawnr/pull/111) gave the lowerings a list of the names they write, taken from their source. A review
+  found names that are in the text and not in that list: F\* writes a pair's first part as `(fst p)`, and a task's own `fst` took its place there, so a wrong
+  `ensures` was proved. The same with `snd`. In Lean and Rocq such names lost right answers instead (`hpre`, `O`). The words are now read from the
+  lowered texts of 1,117 tasks, with the task's names taken out, and a test reads them again. A renamed function or array also lost the certificate that refutes its
+  broken twin in F\* and Dafny, and for a function whose measure breaks in Frama-C; how deep a task could nest depended on the Python that checked it; and
+  the build check could hand two parameters each other's values, depending on the hash seed.
+  That pull request also said that no spelling of `strlen` for which every build gives 3 is refused. A `static` one that nothing else uses, a
+  `static inline` one and an `extern inline` one with `gnu_inline` give 3 in all eight builds and are refused.
+  *Published numbers.* None moved. Of 3,220 lowered texts of this repository's tasks and probes, 4 changed, by one respelled name each, and 3,763 of 3,915
+  recorded tasks are well-formed before and after. Of the 99 names that a scan had found to break a right answer, all are respelled now.
+  Tests: `t/test_review_names.py`, `t/test_vocabulary.py` ([#122](https://github.com/trestoncuzzort/dawnr/pull/122)).
+
 - **Frama-C could read `verified` where a specification function's `decreases` does not go down (2026-12-27).** The lowering withholds the definition of such a
   function and writes a certificate that shows the broken measure. From 13 October 2026 it wrote the certificate only when the task or a loop had a `decreases` of its own.
   Without it, a contract that calls the function and is true whatever the function is, such as `g(n) == g(n)`, read `verified`, which was a false pass. A contract that depends on the function

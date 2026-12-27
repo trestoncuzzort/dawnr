@@ -2171,12 +2171,17 @@ def parse(src: str, positions=None) -> dict:
 
 
 def _parsed(parser: "Parser") -> dict:
-    """The task, or a SurfaceError at the token where the text was nested deeper than Python's stack lets a
-    recursive-descent parser follow (a sum of 500 terms is: each `+` nests the ones before it)."""
+    """The task, or a SurfaceError at the token where the text was nested deeper than a recursive-descent parser can
+    follow. It gets 5,000 frames of its own, some eleven for each parenthesis, so that it reads every text that
+    `check_wf.DEPTH` allows whatever the caller's stack holds; what it reads beyond that, check_wf refuses."""
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(limit + 5000)
     try:
         return parser.program()
     except RecursionError:
         tok = parser.toks[min(parser.i, len(parser.toks) - 1)]      # past the last one when the text was read whole
+    finally:
+        sys.setrecursionlimit(limit)
     raise SurfaceError("nested too deeply for this parser", file=parser.file, line=tok.line, col=tok.col,
                        production="Expr")
 

@@ -13636,6 +13636,7 @@ def lower(task: dict, body: list, witness: dict | None = None) -> str:
 
 def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     import tshape
+    own = t_names.clashes(task, "rocq", body)
     from return_flow import require_assigned_return
     task, body = tshape.desugar_seq_quants(task, body)   # SPEC.md "Quantifiers over a collection": seq ranges as indices
     import rocq_lib
@@ -13724,7 +13725,7 @@ def _lower(task: dict, body: list, witness: dict | None = None) -> str:
     twin_body = body if body is not task.get("body") else None
     task, renames = t_names.sanitize(
         task, t_names.KEYWORDS["rocq"] | prefix_bad,
-        uppercase_ok=True, prefix="tn_", kernel="rocq")
+        uppercase_ok=True, prefix="tn_", kernel="rocq", clash=own)
     # PREDICT T69: `buf_len` renamed is `tn_buf_len`, which still ends in `_len`. It can only capture the length
     # binder of a seq named `tn_buf`, so that one case is refused by name (hygiene: a shadowing binder would change
     # the proof's meaning silently).

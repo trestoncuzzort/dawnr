@@ -174,18 +174,19 @@ a reader reaching a particular paragraph. The headline is in
     name, 2 timed out and 6 ended in `tool_error` ("the solver could not read
     N checks"). The cause of the six was not looked for. A quantified float
     `requires` is used only when the `ensures` repeats it word for word.
-- **A name in a task can still cost a right answer.** The lowerings rename a
-  task's names that meet the ones they write themselves. A scan that renamed
-  variables in `t/tasks` found 99 names this does not reach: Rocq 37, SPARK 17,
-  F\* 14, Frama-C 12, Lean 10, Dafny 8, Verus 1. They are mostly names of
-  datatypes, of proof hypotheses and of the task's own definitions
-  (`dt_Point`, `Hreq3`, `abs_t`). A datatype or constructor whose name holds a
-  word a prover's adapter bans (`magic` in F\*, `admit` in Verus, Lean and F\*)
-  makes a right answer read `vacuous`. Neither can make a wrong answer pass.
-- An expression nested too deep is refused, but the place named is not where
-  the nesting starts: a sum of 4,000 terms on line 5 is reported at the end of
-  the text, or at line 1. A specification function may have the task's own name;
-  only an `ensures` that calls it directly is refused.
+- **A name in a task is respelled when the prover's text would read it as something else, or the task is refused by
+  name.** The lowerings' own words are read out of the texts they write
+  ([`t/vocabulary.py`](../t/vocabulary.py)), and a task's name spelled like one, or like a word made of another of its
+  names (`s_len` beside `s`), gets a `t_` in front in that prover's text. What this leaves open:
+  - The words come from the tasks in this repository and the conformance probes. A word that only another task brings
+    out is known if the lowering's source declares it. Otherwise it is found when a task that uses it is added, by
+    `t/test_vocabulary.py`.
+  - A name of a prover's library that no lowered text writes is not in the list, except for Lean, which refuses a file
+    that declares one of its names again (`Seq`). In the others the task's own declaration stands, and nothing else in
+    the text means the library's.
+  - In Frama-C a task with refs or tables is refused, not respelled, when one of its names is a word of the C text.
+- A task whose expressions and statements nest more than 120 levels is refused (`too-deep`), whatever machine it is
+  checked on. The deepest recorded answer has 109. The refusal does not say where the nesting starts.
 - Seven recorded answers under `t/runs` declare one parameter twice and are
   ill-formed since that is refused. The records and their tables are not
   changed: counted again, the well-formed and novel counts of two rounds in

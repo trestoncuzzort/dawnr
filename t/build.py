@@ -34,6 +34,7 @@ sys.path.insert(0, str(HERE))
 
 import harness  # noqa: E402
 import interp  # noqa: E402
+import lower_framac  # noqa: E402
 import names  # noqa: E402
 import tasks_io  # noqa: E402
 import tlib  # noqa: E402
@@ -109,23 +110,18 @@ def c_program(task: dict, ref, pts, wide: bool = False) -> tuple[str, list]:
     t's data parameters and their lengths, the result's buffer, and a scratch buffer for each sequence local
     (SPEC.md T31: the caller provides it), each sized by its own `requires`. With `wide`, C's `int` is 64 bits."""
     _supported(task, ("int", "bool", "seq", "array", "float"))
-    src = tlib.lower(task, "framac")
+    # the names pass respells a C keyword (`char` -> `t_char`) and says which: C names are read back as t's by that map
+    tlib._require_wf(task)
+    renamed: dict = {}
+    src = lower_framac.lower(task, task["body"], renamed=renamed)
     fn = re.search(r"^(?:int|double|_Bool)\s+(\w+_t)\(([^)]*)\)\s*\{", src, re.M)
     if not fn:
         raise Unsupported("no C function in the lowering")
     name = fn.group(1)
     cparams = [x.strip().rsplit(None, 1)[-1].lstrip("*") for x in fn.group(2).split(",") if x.strip()]
-    # the names pass renames a C keyword (`char` -> `t_char`) and says so in a comment: read C names back as t's. A word
-    # Frama-C's ban matches is respelled in that comment (`axiom` as `a_xiom`)
-    back, said = {}, {names.respelled(n, "framac"): n for n in names._declared_names(task, task["body"])}
-    m = re.search(r"t renames:\s*([^\n*]*)", src)
-    if m:
-        for pair in m.group(1).split(","):
-            if "->" in pair:
-                old_n, new_n = (x.strip() for x in pair.split("->"))
-                old_n = said.get(old_n, old_n)
-                back[new_n] = old_n
-                back[new_n + "_n"] = old_n + "_n"
+    variables = {p["name"] for p in task["params"] + task["returns"]}
+    spelled = {n + end: names._of(renamed, "v", n) + end for n in variables for end in ("", "_n")}
+    back = {c: n for n, c in spelled.items()}
     rt, rname = task["returns"][0]["type"], task["returns"][0]["name"]
     ptypes = {p["name"]: p["type"] for p in task["params"]}
     lines, expect = [], []
@@ -153,7 +149,7 @@ def c_program(task: dict, ref, pts, wide: bool = False) -> tuple[str, list]:
             elif cp == "void":
                 continue                               # `f(void)`: no parameter at all
             else:
-                cap = _capacity(src, cp, lens)
+                cap = _capacity(src, cp0, {spelled.get(n, n): v for n, v in lens.items()})
                 if cap is None:
                     # a guessed capacity could break the lowering's own precondition and write past the buffer
                     raise Unsupported(f"the size of buffer {cp!r} is not stated by an evaluable `requires`")
