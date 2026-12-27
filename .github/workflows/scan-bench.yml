@@ -44,7 +44,7 @@ env:
   ENGINE: ${{ inputs.engine || '68fc20b95716294fa5608dc289384b791dd06af3' }}
   LABEL: ${{ inputs.label || 'base2' }}
   PROJECT_ROOT: ${{ github.event_name == 'push' && 'false' || inputs.project_root }}
-  PLANS: ${{ github.event_name == 'push' && 'libuv-1' || inputs.plans }}
+  PLANS: ${{ inputs.plans }}
 
 jobs:
   plan:
