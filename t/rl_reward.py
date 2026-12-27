@@ -96,7 +96,7 @@ DRAWN_TESTS = 50
 # (spec_gate.BEYOND_DRAWS), for its latency.
 LARGER_DRAWS = 60
 # Regrade cached signals when the measurements or the reward rules change.
-REWARD_VERSION = 9
+REWARD_VERSION = 10
 SPLIT = HERE / "out" / "loop" / "split-v5.json"
 
 
@@ -196,7 +196,7 @@ def local_signals(task_id: int, reply: str, entry: dict, spec_seed: int = 1, pro
     if out["tests"] == "pass":
         out["drawn"] = drawn_tests(task, entry, DRAWN_TESTS, random.Random(spec_seed))
         spec = spec_check.comparison(task, entry, SPEC_DRAWS, random.Random(spec_seed))
-        if spec_check.admission(spec) is None:
+        if spec_check.admission(spec) in (None, spec_check.EXPLOIT_UNJUDGED):
             # The draws above stop at twice the example, where a specification that only lists the small cases is
             # complete (t/LARGER-INPUTS-2026-10-05.md). One they admit is held to the same demands on larger inputs,
             # as the gate and the scored verdicts are. The measurement has a generator of its own: no draw above moves.
@@ -229,7 +229,10 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
     tests of EvalPlus (arXiv:2305.01210), which found MBPP/HumanEval's own tests
     admit wrong programs at the same kind of rate. Inputs are drawn with
     spec_check.draw, shaped like the problem's own examples, so they carry the
-    same unstated preconditions (a sorted example stays sorted).
+    same unstated preconditions (a sorted example stays sorted). Where the
+    problem's statement says its input is sorted, the draws shaped like an
+    unsorted example are put in order too (spec_check.shapes): the reference is
+    wrong on the others, and 21 right answers of 704 stored ones were failed there.
 
     The reference is trusted only after it reproduces every one of the problem's
     own assertions when called the way the draws will call it. Since 2026-09-30
@@ -254,11 +257,14 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
     if tested != "pass":
         return {"status": tested}
     kinds = [k for k, _v in points[0]["args"]]
-    examples = [v for _k, v in points[0]["args"]]
+    examples, *others = spec_check.shapes(entry, unstated=True)
     # After the n draws shaped like the first example, as many shaped like the others (spec_check.check_task draws from
     # them all): with tests at 2, 10 and 56 every draw was in 0..4, and a program wrong everywhere between passed.
-    # The first n stay the draws they were, so no wrong program they caught is let through.
-    others = [[v for _k, v in p["args"]] for p in points[1:] if [k for k, _v in p["args"]] == kinds]
+    # The first n stay the draws they were, so no wrong program they caught is let through (but for a first example not
+    # in the order its statement gives, MBPP 382, where they failed right programs).
+    # A rotated array comes with its bounds (MBPP 550), drawn apart from it, so few of its draws are in range: of 50 the
+    # reference answered 13, and programs wrong on a rotated array passed. Those problems get five times as many.
+    later = 0 if not others else 5 * n if any(isinstance(v, spec_check.Rotated) for ex in others for v in ex) else n
     ekind = points[0]["expected"][0]
     positions = spec_check.string_positions(entry)
     nested = spec_check.nested_string_positions(entry)
@@ -267,7 +273,7 @@ def drawn_tests(task: dict, entry: dict, n: int, rnd: random.Random) -> dict:
     passed = failed = other = 0
     skipped = Counter()
     witness = None
-    for i in range(2 * n if others else n):
+    for i in range(n + later):
         if i >= n:
             examples = rnd.choice(others)
         args = [spec_check.draw(k, rnd, ex, strings=i in nested) for i, (k, ex) in enumerate(zip(kinds, examples))]

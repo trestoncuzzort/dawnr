@@ -313,7 +313,8 @@ maintainers did: merged is useful, and closed by a maintainer saying the change 
 ones are labelled by a person reading the thread (`threads` writes it), never by the script. It keeps a finding only when
 the function is a candidate at the base and the head scan ran clean: not a candidate, a verdict of complete or incomplete,
 and a sampler that found no failure. A head scan that timed out, ran out of memory or could not read the file proves nothing
-about the fix, so that pair is dropped as `head_not_clean`. Then it runs `dawnr triage` on the kept findings and scores it.
+about the fix, so that pair is dropped as `head_not_clean`. A base whose failure the native replay could not carry
+is dropped as `base_failure_not_replayed`: nothing confirmed it and nothing ruled it out. Then it runs `dawnr triage` on the kept findings and scores it.
 
 The steps are `collect`, `sample`, `threads`, `fetch`, `rebuild`, `table`, `triage-all` and `score`. The three that ask
 GitHub (`collect`, `sample`, `threads`) run where `gh` is signed in. `fetch` runs git in WSL and runs no project code.

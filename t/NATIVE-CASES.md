@@ -28,6 +28,7 @@ that writes `case.json` from the files beside it. See `native_fixtures/` for exa
 | `unwind`, `unwindset`, `under_unwind` | the global bound (default 4), per-loop bounds, and the bound of the short control (default 1) |
 | `checks` | optional CBMC checks, from the list in `OPTIONAL_CHECKS` |
 | `models` | tested C library models to link: `string`, `stdlib`, and one of `ctype` and `ctype_strict`. See below |
+| `linked` | optional: other files of the project that give the code's callees a body: a list of `file` (`linked_N.c`, beside `case.json`), `sha256`, `path` in the project and optionally `prelude_end`. See "Callees in other files" below. `[]` is allowed, and turns on the stubs for a callee with no body anywhere |
 | `object_bits` | optional: CBMC's `--object-bits`, the bits of a pointer that number its object, from 1 to 31 on `ILP32` and to 63 on `LP64`. CBMC's default is 8, so 256 addressed objects. Every CBMC command of the case gets it |
 | `allowed_stops` | stops this case means to allow. See below |
 | `input_domain`, `limitations` | what is covered and what is not, in words. They go in every receipt |
@@ -126,7 +127,9 @@ python3 t/native_sample.py CASE --variant fixed --out NEW_DIR            # the r
 python3 t/native_fixture_check.py --cbmc CBMC --out NEW_DIR              # have the published cases moved?
 ```
 
-`native_sample.py` runs the same harness natively under ASan and UBSan over generated inputs, 1,000,000 by default. It uses no model, so it is the one
+`native_sample.py` runs the same harness natively under ASan and UBSan over generated inputs, 1,000,000 by default. Every draw starts from the data the program had before the first one: its writable data, up to 1 MiB, is written
+back, and `reset_bytes` says how much (`--keep-state` leaves it as each draw left it). Lengths come small about half the time and at the maximum now and then, and a string is sometimes filled with a
+literal of the code. Drawing stops, with `memory_stop` set, when the heap passes 384 MiB, which leaves the job's own 512 MiB ceiling some room. It uses no model, so it is the one
 check of `complete` that does not go through CBMC. A failure on a variant the gate calls `complete` is a disagreement between the model and the real code: find out why.
 It is a sample and proves nothing. Read `reached_the_end` first. A harness that rejects most draws has barely been run: one published case
 reaches its end on 79 draws of 1,000,000. Typed inputs help, since an `array` or `string` draws its length in range and needs no rejection.
@@ -198,7 +201,10 @@ python3 t/native_scaffold.py SOURCE.c --scan --out NEW_DIR -I include/ --cbmc CB
 A draft gives each parameter an input from its type: a `char *` with no length beside it is a `string`, a pointer with a length after it is an `array`, an array parameter has the size it declares, and any other
 pointer to a scalar is one element. Pointers side by side share the length after them, unless the length is named after one of them (`dst, src, dst_size`), or one is a `const char *` beside a writable pointer, which is then a string.
 A pointer named as the end of the one before it makes one array (`s, se`). Every such guess is written into the case's `input_domain`, because **any of them can be wrong**. A
-function taking a struct, a function pointer or a pointer to a pointer is refused by name, as yet. The text is the file preprocessed, with project headers expanded
+struct, a union or a pointer to one is an object the harness builds, zeroed and then filled member by member from scalar inputs: a pointer member takes the length member beside it, a struct pointer
+member is one more object and one inside that is NULL, a union is filled through its first member, and a pointer to a pointer is one slot. A
+function taking a function pointer, variable arguments or a type with no definition in the file is refused by name, and so is a definition whose shape the draft cannot read (the old
+style `int f(a, b) int a; int b; {`, or a function returning a function pointer). The text is the file preprocessed, with project headers expanded
 and system headers kept as includes, so a case needs no project header, but the tree does need its generated headers: pass a configured build's directories with `-I`. It holds the functions the target reaches in that file, and links the C library models it needs.
 
 Staging preserves source-directory and `-I` order and keeps quote and angle lookup distinct. GCC
@@ -217,6 +223,10 @@ operating system by name. `--allow-system` drafts one such case for inspection. 
 also confine every binary as described below.
 
 A scan lists a **candidate** when a witness is confirmed natively as `memory_error` or `undefined_behavior`, or when the native sampler gets a sanitizer report other than an abort. The project's own `assert` firing is counted in `project_asserts` and not listed, since it is more likely the contract than a defect, so a defect behind an assert is missed.
+A failure whose trace has no input the replay can carry, such as a `long double`, is neither confirmed nor ruled out: it is named in `not_replayed`.
+The gate checks strings and arrays of at most `--max-length`; the sampler runs a second draft of the same function with up to `--sample-length` (200). An error in the sampler is the result of that one function (`sampler_error`).
+
+Plain `char` is signed, as it is on x86. Code for a machine where it is unsigned, such as Arm, is checked as x86 would read it, and an index by a plain `char` can fail here and not there.
 
 **A candidate is not a bug.** The harness knows nothing of what a caller promises, so `strcpy` looks broken to it whenever it draws a destination shorter than the source. A candidate's `doubt` says when a failure can be explained by what the draft guessed, or by state it did not set up: that is the first thing to look at, and it does not remove the row.
 Read the function and its callers. Read the project's own contract, then **assume it in the harness and run the gate and the sampler again**: a reading can be wrong, and this is what shows it. Search upstream. The next step for a real one is a
@@ -357,6 +367,42 @@ CBMC has no usable `snprintf` or `sscanf`, and reading `va_arg` in a stand-in fa
 the prelude inside `#ifdef __CPROVER__`, so the native replay uses the real C library, and make it refuse what it does
 not cover. State it in `limitations`, and add a `cross_check.py` that compares it with the C library over every argument it can get,
 and runs the harness natively over the input domain or a stated large sample of it.
+
+## Callees in other files
+
+```json
+{"linked": [{"file": "linked_0.c", "sha256": "...", "path": "lib/curlx/strparse.c"}]}
+```
+
+A function the target calls that another file of the project defines has no body in the case, and CBMC says `no body for callee`: the
+verdict is `incomplete`. A linked file is that other file's own closure of the callee, with its static helpers, globals and types, written
+with system headers as includes. It is a translation unit of its own: statics do not meet the case's names. It is pinned by hash like a
+source and staged into the job that prepares the unit, where GCC preprocesses it once for the checker and once for the sanitizers. CBMC reads
+that checker output (`linked_N.i`) after `unit.i` in every stage (inventory, coverage, checking, the bounds search, the certificate's formula
+export), and the replay and the sampler are linked with the native output (`linked_N.native.i`) under the same sanitizer flags. The receipt
+records the file under `linked` and the hashes of both outputs under `scope.linked_preprocessed`. A case with no `linked` field runs every
+command it always ran.
+
+**A linked file is held to the rules of the extracted text**: the same directives, builtins, attributes and types, both outputs the same, no
+name of the gate's, the checker's or the wrappers', and no name, of a function or an object, that the unit or another linked file defines too, and
+no call to a function that another file has only an inline body of. GCC has to compile it. Lines 1 to `prelude_end`,
+0 when unset, are its trusted part, as a case's prelude is: includes, types and declarations. That part may not define a function, use an
+`asm` label, name anything of the gate's, or carry an attribute or pragma that gives a symbol another name or a time to run. A file that breaks a
+rule makes the case an `input_error`, with the file and the reason.
+
+`native_scaffold.py --project-root DIR` finds and writes linked files: to a depth of 2, at most 6
+files, and the row of a scan names what it linked, what it left out and why (a text the gate refuses, a file that does not compile, a name defined twice, a
+data symbol defined elsewhere, a call into the operating system), and what stays undefined. The trial compile and link run in confined jobs, and nothing they build is run.
+
+A callee that stays undefined natively gets a stub, so that the program links and every path that does not reach one still runs. The names
+come from the linker's own `undefined reference` lines. A stub calls the wrapper, which prints `native: no body: NAME` after the run's marker. The replay then ends with exit code 87: the witness is
+`no_body`, not confirmed and not a finding. The sampler ends only that draw, counts it (`no_body_draws`) and goes on; its status is
+`reached_no_body` when nothing else failed. An undefined data symbol is not stubbed, since its type and value are unknown: the link fails as it did, and the
+replay says `undefined_data`. The gate does not change: a callee with no body is still `incomplete`, and a linked file only adds real code.
+
+The gate calls a callee with no body `incomplete` before any replay runs, so the replay's `no_body` status is a safeguard that a gated case does not
+reach. In a scan the sampler's `reached_no_body` is the status that shows. The names the linker reports are read from GNU ld's
+`undefined reference to`, and from `undefined symbol:` as lld and mold word it.
 
 ## What makes a case worth anything
 

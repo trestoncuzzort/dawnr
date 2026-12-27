@@ -152,7 +152,7 @@ LABELLED = (USEFUL, NOT_USEFUL)
 CELLS = ("merged_useful", "unmerged_useful", "unmerged_not_useful")
 SHOWN = ("show", "unknown")
 FAILED_ROW = ("triage failed on this row", "triage stopped on this row")
-SCAN_KEYS = ("candidates", "drafted", "format", "functions", "project_asserts", "reminder", "refused", "repository", "revision", "rows", "source", "verdicts")
+SCAN_KEYS = ("candidates", "drafted", "format", "functions", "not_replayed", "project_asserts", "reminder", "refused", "repository", "revision", "rows", "source", "verdicts")
 
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 PULL_URL = re.compile(r"github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)")
@@ -1429,7 +1429,7 @@ def scan_report(row: dict, file: str, repo: str, revision: str) -> dict:
     """What native_scaffold.scan writes, for one function, so that triage reads it."""
     return {"format": "dawnr-native-scan", "source": Path(file).name, "repository": repo, "revision": revision, "functions": 1, "drafted": 1, "refused": [],
             "verdicts": {row["verdict"]: 1}, "candidates": [row] if row["candidate"] else [], "project_asserts": [row["function"]] if row.get("project_assert") else [],
-            "rows": [row], "reminder": "a candidate is not a bug until someone has read it"}
+            "not_replayed": [row["function"]] if row.get("not_replayed") else [], "rows": [row], "reminder": "a candidate is not a bug until someone has read it"}
 
 
 def scan_side(tree: Path, meta: dict, revision: str, runner, log: list, seconds: dict, label: str) -> tuple[dict, str, list[str], list[str]]:
@@ -1464,7 +1464,8 @@ def head_clean(row: dict) -> tuple[bool, str]:
     input error, out of memory, a sampler that did not run) proves nothing about the fix, and the pair is not kept."""
     verdict, status = row.get("verdict"), (row.get("sample") or {}).get("status")
     clean = not row.get("candidate") and verdict in CLEAN_VERDICTS and status == "no_failure"
-    return clean, f"head verdict {verdict}, sample status {status}"
+    unread = f", not replayed: {row['not_replayed']}" if row.get("not_replayed") else ""
+    return clean, f"head verdict {verdict}, sample status {status}{unread}"
 
 
 def side_result(tree: Path, meta: dict, side: str, runner=run_command) -> dict:
@@ -1500,6 +1501,8 @@ def join_pair(meta: dict, base: dict, head: dict | None) -> dict:
     if base.get("status") != "scanned":
         return done("dropped", base.get("reason") or "scan_pair_error", base.get("detail", ""))
     if not base["row"]["candidate"]:
+        if base["row"].get("not_replayed"):   # the gate has a failure that nothing confirmed or ruled out, which is not the same as none
+            return done("dropped", "base_failure_not_replayed", str(base["row"]["not_replayed"]))
         return done("dropped", "no_finding_at_base")
     if head is None:
         return done("partial", "head_scan_unfinished")

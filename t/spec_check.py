@@ -149,6 +149,31 @@ def reference_input(entry: dict) -> str:
     return hashlib.sha256(pprint.pformat(reference_inputs(entry)).encode()).hexdigest()
 
 
+NOT_REPLAYED = "an earlier counterexample cannot be replayed"
+
+
+def save_arguments(result: dict, saved: dict) -> dict:
+    """`saved` (spec_gate.export_result of `result`) with each counterexample's arguments also as the text of a literal
+    where JSON gives them back as other values: a tuple comes back as a list, which a reference may refuse."""
+    for of, to in ((result, saved), (result.get("larger") or {}, saved.get("larger") or {})):
+        if of.get("status") == "disagrees" and "args" in to and repr(json.loads(json.dumps(to["args"]))) != repr(of["args"]):
+            to["args_literal"], = typed_values.encode(of["args"])
+    return saved
+
+
+def saved_arguments(sample: dict, entry: dict) -> list | None:
+    """The arguments of a saved counterexample as they were drawn, or None when the record does not hold them."""
+    if "args_literal" in sample:
+        return list(typed_values.decode(sample["args_literal"]))
+    args = sample.get("args")
+    if not isinstance(args, list) or len(args) != len(entry["points"][0]["args"]):
+        return None
+    # saved before the literal was: a typed place written with a tuple may have been one
+    lost = any(typed_values.is_typed(k) and has_tuple(s) for (k, _v), s in
+               zip(entry["points"][0]["args"], argument_shapes(entry["points"])))
+    return None if lost else args
+
+
 def keep_witnesses(old: dict, new: dict) -> dict:
     """Verdicts after a re-check, where a disagreement found earlier is not forgotten.
 
@@ -167,6 +192,10 @@ def keep_witnesses(old: dict, new: dict) -> dict:
         if (n.get("status") == "disagrees" or o.get("reference_tests") != "pass"
                 or not o.get("reference_input") or not same_reference
                 or not o.get("task_sha256") or o["task_sha256"] != n.get("task_sha256")):
+            continue
+        if o.get("status") == NOT_REPLAYED:
+            # it holds no input, so nothing in `new` shows that the counterexample is gone
+            out[key] = dict(n if checked else o, status=NOT_REPLAYED, kept_from_an_earlier_check=True)
             continue
         larger = (o.get("larger") or {}).get("status") == "disagrees"
         if o.get("status") == "disagrees" or (larger and not checked):
@@ -211,8 +240,27 @@ def pins_down(result: dict, floor: float = MIN_COMPLETENESS) -> bool:
 
 
 def no_wrong_answer_judged(result: dict) -> bool:
-    """No mutant of either family was judged for this result (`complete` says None)."""
-    return complete(result) is None
+    """No mutant of either family was judged for this result. `complete` says None for that, and also where some were
+    judged and too many were not, so the measurements themselves are asked."""
+    return (complete(result) is None and not any(result.get(f"{family}_{k}") for family in ("mutants", "cross")
+                                                 for k in ("rejected", "accepted"))
+            and all(result.get(k) is None for k in ("completeness", "cross_completeness")))
+
+
+def holds(task: dict, env: dict, funs: dict) -> bool | None:
+    """Do the `ensures` accept the result bound in `env`? None where the interpreter could not judge it: it ran out of
+    steps, which says nothing of what the contract accepts. A clause that is false, or has no value there, rejects the
+    result whatever the others would have said, so after a clause that ran out the rest are still asked."""
+    st, unjudged = interp.St(memo=True), False
+    for clause in task.get("ensures", []):
+        try:
+            if interp.ev(clause, env, funs, st) is not True:
+                return False
+        except (interp.Undef, ZeroDivisionError):
+            return False
+        except Exception:                                       # noqa: BLE001  (Budget, RecursionError, a crash)
+            st, unjudged = interp.St(memo=True), True
+    return None if unjudged else True
 
 
 # Ten draws and half the answered domain allow real preconditions while excluding example lookups.
@@ -258,6 +306,9 @@ def draw_assessment(result: dict, minimum: int, floor: float) -> tuple[bool | No
     return True, None
 
 
+EXPLOIT_UNJUDGED = "spec-exploit-unjudged"      # a lazy wrong program the interpreter had no steps to judge
+
+
 def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: bool = False) -> str | None:
     """Require ordinary agreement, tested reference, example and domain coverage, an exploit check
     and measured mutant rejection. A larger-input failure vetoes admission. Only require_larger
@@ -293,11 +344,71 @@ def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: 
     supported, refusal = larger_assessment(result.get("larger"), floor, result)
     if supported is False:
         return refusal
+    if result.get("exploit_unjudged"):
+        return EXPLOIT_UNJUDGED
     # Recorded by spec_gate.judge, where the oracle is a model's program. It says how little was compared, so whatever
     # the comparison did find, an input above all, is said first.
     if result.get("oracle_refuses_domain"):
         return "spec-oracle-refuses-domain"
     return refusal if require_larger else None
+
+
+# "in a sorted array", "from the given two sorted arrays", "multiple sorted inputs": the input is sorted. "Return a sorted
+# list", "generate a sorted array" and "whether a list is sorted" say nothing of the input and do not match.
+STATES_SORTED = re.compile(r"\b(?:in|of|from|for|given|two|three|multiple|input)\s+(?:(?!return|generate|into)\w+\s+){0,2}?"
+                           r"sorted\s+(?:and\s+\w+\s+)?(?:arrays?|lists?|sequences?|inputs?|tuples?)\b", re.IGNORECASE)
+STATES_ROTATED = re.compile(r"\b(?:rotated|circularly)\b", re.IGNORECASE)
+
+
+class Rotated(list):
+    """An example of a problem whose input is a sorted and rotated sequence, held in order (`shapes`)."""
+
+
+def shapes(entry: dict, unstated: bool = False) -> list[list]:
+    """The arguments of the examples a draw is shaped like, the first example first: those whose kinds match its kinds.
+
+    A draw may be held against a program or a specification only where the reference's answer is the problem's, and the
+    reference may rely on what the problem's inputs satisfy. EvalPlus filters out "any invalid inputs which violate the
+    input precondition required by the ground-truth implementation" (arXiv:2305.01210), with contracts written by hand.
+    Here the statement is what states one. MBPP 550 asks for the maximum of "a sorted and rotated array", its second
+    example is [3, 4, 5, 2, 1], and on the unsorted draws shaped like it the reference's binary search is wrong. So where
+    the statement says its input is sorted, and an example at that place is, every example there is put in order, and
+    `draw` keeps the order. Where it says the input is also rotated, what is drawn like an example that is not in order
+    is a rotation (`Rotated`): sorted draws alone let through programs wrong only on a rotated array. No other
+    problem's draws change.
+
+    An unsorted example is not enough to go by without the statement: whether an array is a min heap (MBPP 751) is also
+    shown on a sorted example first, and there the unsorted draws catch wrong programs. `unstated` says what to do for an
+    entry with no statement at all (no pool has one): keep the first example's order."""
+    points = entry["points"]
+    kinds = [k for k, _v in points[0]["args"]]
+    seeds = [[v for _k, v in p["args"]] for p in points if [k for k, _v in p.get("args", [])] == kinds]
+    rec = entry.get("rec", {})
+    statement = rec.get("text") or rec.get("prompt") or ""
+    if len(seeds) < 2 or not (STATES_SORTED.search(statement) or unstated and not statement):
+        return seeds
+
+    def numbers(v) -> bool:
+        return isinstance(v, (list, tuple)) and len(v) > 1 and all(type(x) is int for x in v)
+
+    strings = string_positions(entry)
+    for i in range(len(kinds)):
+        shown = [s[i] for s in (seeds if statement else seeds[:1]) if numbers(s[i])]
+        if i not in strings and any(list(v) == sorted(v) for v in shown):
+            for s in seeds:
+                if numbers(s[i]) and list(s[i]) != sorted(s[i]):
+                    turned = kinds[i] == "seq" and STATES_ROTATED.search(statement)
+                    s[i] = (Rotated if turned else type(s[i]))(sorted(s[i]))
+    return seeds
+
+
+def _ordered(vals: list, like, rnd: random.Random) -> list:
+    """Drawn numbers in the order of the example: a sorted example stays sorted, a rotated one is sorted and rotated."""
+    if isinstance(like, Rotated):
+        vals = sorted(set(vals))                 # a binary search in a rotated array needs its elements distinct
+        turn = rnd.randrange(len(vals)) if vals else 0
+        return vals[turn:] + vals[:turn]
+    return sorted(vals) if list(like) == sorted(like) else vals
 
 
 def draw(kind: str, rnd: random.Random, like=None, strings: bool = False):
@@ -332,9 +443,7 @@ def draw(kind: str, rnd: random.Random, like=None, strings: bool = False):
             lo, hi = min(ex), max(ex)
             lo, hi = (lo - 2, hi + 2) if lo != hi else (lo - 2, lo + 2)
             vals = [rnd.randint(lo, hi) for _ in range(n)]
-            if ex == sorted(ex):
-                vals.sort()
-            return vals
+            return _ordered(vals, like, rnd)
         return [rnd.randint(-6, 6) for _ in range(n)]
     if kind == "seq-of-seq":
         rows = [list(r) for r in like if isinstance(r, (list, tuple))] if isinstance(like, (list, tuple)) else []
@@ -386,9 +495,7 @@ def draw_beyond(kind: str, rnd: random.Random, like=None, strings: bool = False,
             lo, hi = min(ex), max(ex)
             lo, hi = (lo - 2, hi + 2) if lo != hi else (lo - 2, lo + 2)
             vals = [rnd.randint(lo, hi) for _ in range(n)]
-            if ex == sorted(ex):
-                vals.sort()
-            return vals
+            return _ordered(vals, like, rnd)
         return [rnd.randint(-6, 6) for _ in range(n)]
     if kind == "seq-of-seq":
         rows = [list(r) for r in like if isinstance(r, (list, tuple))] if isinstance(like, (list, tuple)) else []
@@ -806,7 +913,8 @@ def exploit(task: dict, entry: dict) -> dict:
 
     A specification that a constant or an identity function satisfies has not
     described the problem, however many provers discharge it. Returns the first
-    lazy program that gets away with it, or nothing.
+    lazy program that gets away with it, or nothing. A lazy program no example rejects, wrong at one of them, that the
+    interpreter had no steps to judge everywhere is neither: it is named under `exploit_unjudged`.
     """
     funs = interp.funs_of(task, task["body"])
     name = task["returns"][0]["name"]
@@ -814,9 +922,10 @@ def exploit(task: dict, entry: dict) -> dict:
     if not points:
         return {"exploited_by": None, "lazy_programs_tried": 0}
     tried = 0
+    unknown = None
     for label, lazy in lazy_functions():
         tried += 1
-        satisfied = disagreed = 0
+        satisfied = disagreed = unjudged = 0
         for point in points:
             try:
                 env, refusal = se.bind_point(task, point)
@@ -833,23 +942,27 @@ def exploit(task: dict, entry: dict) -> dict:
             try:
                 if not all(interp.ev(c, env, funs, st) for c in task.get("requires", [])):
                     continue
-                if not all(interp.ev(e, env, funs, st) is True for e in task.get("ensures", [])):
-                    satisfied = -1
-                    break                      # the spec catches it, which is the point
-            except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+            except (interp.Undef, ZeroDivisionError):
                 satisfied = -1
                 break
-            except Exception:                  # noqa: BLE001
+            except Exception:                  # noqa: BLE001  (out of steps: the example may be inside)
+                accepted = None
+            else:
+                accepted = holds(task, env, funs)
+            if accepted is False:
                 satisfied = -1
-                break
+                break                          # the spec catches it, which is the point
+            unjudged += accepted is None
             satisfied += 1
             disagreed += int(not typed_values.same_value(env[name], expected))
-        if satisfied > 0 and disagreed > 0:
+        if satisfied > 0 and disagreed > 0 and unjudged:
+            unknown = unknown or label
+        elif satisfied > 0 and disagreed > 0:
             # It satisfied the specification everywhere the precondition allowed
             # and still answered the problem wrongly at least once.
             return {"exploited_by": label, "lazy_programs_tried": tried,
                     "wrong_at_points": disagreed}
-    return {"exploited_by": None, "lazy_programs_tried": tried}
+    return {"exploited_by": None, "lazy_programs_tried": tried, **({"exploit_unjudged": unknown} if unknown else {})}
 
 
 def fits_type(v, ty) -> bool:
@@ -1007,8 +1120,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
     # a problem's inputs and mutates a random one each time (gen/__init__.py `seed_pool`,
     # gen/mut_gen.py `random.choice(self.seed_pool)`); so does this, over the points whose kinds
     # match the first point's.
-    seeds = [[v for _k, v in p["args"]] for p in entry["points"]
-             if [k for k, _v in p.get("args", [])] == kinds]
+    seeds = shapes(entry)
     positions = string_positions(entry)
     nested = nested_string_positions(entry)
     # Typed literal arguments retain their Python shape when passed to the reference.
@@ -1065,6 +1177,15 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
     # when the reference is known to RUN on this problem.
     unjudged_mutants = 0
     domain_probes = domain_admitted = 0
+    no_answer = 0                      # inputs the requires admits and the oracle gave no answer to, in any way
+
+    def admitted(env) -> bool | None:
+        """Does the `requires` admit this input? None where it has no value or could not be worked out."""
+        st_in = interp.St(memo=True)
+        try:
+            return all(interp.ev(c, env, funs, st_in) is True for c in task.get("requires", []))
+        except Exception:                # noqa: BLE001
+            return None
     reference_ran = 0                  # draws where the reference returned a value
     domain_witness = None
     for _ in range(n):
@@ -1085,6 +1206,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                 out = fn(*python_arguments(copy.deepcopy(args), positions, nested, typed))   # a deep copy shields the draw from a mutating reference
         except Timeout:
             skipped["reference did not finish"] += 1
+            no_answer += admitted(env) is True
             continue
         except Exception:                                       # noqa: BLE001
             # The reference refuses this input, so the problem does not define
@@ -1092,16 +1214,12 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             # it is incomplete on the input side. Timeouts are handled above and
             # deliberately do not reach here: not finishing is a different
             # failure from not being defined.
-            st_in = interp.St(memo=True)
-            try:
-                admits = all(interp.ev(c, env, funs, st_in) is True
-                             for c in task.get("requires", []))
-            except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+            admits = admitted(env)
+            if admits is None:
                 continue                     # undefined on this input is a rejection by refusal
-            except Exception:                # noqa: BLE001
-                continue
             domain_probes += 1
             if admits:
+                no_answer += 1
                 domain_admitted += 1
                 if domain_witness is None:
                     domain_witness = {"args": args, "reference_raised": True}
@@ -1111,6 +1229,7 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             env[task["returns"][0]["name"]] = se.result_value(task, out)
         except (TypeError, typed_values.Unreadable):
             skipped["reference result has no t value"] += 1
+            no_answer += admitted(env) is True
             continue
         st = interp.St(memo=True)
         try:
@@ -1135,20 +1254,10 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
                                    task["returns"][0]["type"]):
             probe = dict(env)
             probe[task["returns"][0]["name"]] = wrong
-            st2 = interp.St(memo=True)
-            try:
-                holds = all(interp.ev(e, probe, funs, st2) is True
-                            for e in task.get("ensures", []))
-            except (interp.Budget, RecursionError):
-                unjudged_mutants += 1    # it ran out of steps: that says nothing of what the contract accepts
-                continue
-            except (interp.Undef, ZeroDivisionError):
-                rejected += 1            # undefined on a wrong answer is a rejection by refusal, and counts as one
-                continue
-            except Exception:            # noqa: BLE001
+            verdict = holds(task, probe, funs)   # undefined on a wrong answer is a rejection by refusal
+            if verdict is None:
                 unjudged_mutants += 1
-                continue
-            if holds:
+            elif verdict:
                 accepted += 1
                 if weak_witness is None:
                     weak_witness = {"args": args, "reference_said": out, "also_accepts": wrong}
@@ -1162,13 +1271,13 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
             probe[task["returns"][0]["name"]] = other
             st3 = interp.St(memo=True)
             try:
-                holds = all(interp.ev(e, probe, funs, st3) is True for e in task.get("ensures", []))
+                accepts = all(interp.ev(e, probe, funs, st3) is True for e in task.get("ensures", []))
             except (interp.Undef, ZeroDivisionError):
                 continue
             except Exception:            # noqa: BLE001  (out of steps, as for the mutants above)
                 cross_unjudged += 1
                 continue
-            if holds:
+            if accepts:
                 cross_accepted += 1
                 if cross_witness is None:
                     cross_witness = {"args": args, "reference_said": out, "also_accepts": other_out,
@@ -1196,8 +1305,9 @@ def check_task(task: dict, entry: dict, n: int, rnd: random.Random, oracle=None,
         result["mutants_unjudged"] = unjudged_mutants
     if cross_unjudged:
         result["cross_unjudged"] = cross_unjudged
-    if domain_admitted:
-        result["oracle_refused_admitted"] = domain_admitted     # inputs the requires admits and the oracle refused
+    if no_answer:
+        # inputs the requires admits and the oracle did not answer: it raised, did not finish, or gave no value of the type
+        result["oracle_refused_admitted"] = no_answer
     if cross_rejected or cross_accepted:
         result.update(cross_rejected=cross_rejected, cross_accepted=cross_accepted,
                       cross_completeness=round(cross_rejected / (cross_rejected + cross_accepted), 3))
@@ -1317,16 +1427,22 @@ def main() -> int:
                     and prior.get("reference_input") != r.get("reference_input")):
                 # Replay stored counterexamples when their oracle identity is missing or changes.
                 for sample in (prior, prior.get("larger") or {}):
-                    args = sample.get("args")
-                    if sample.get("status") == "disagrees" and "args_omitted" in sample:
-                        r["status"] = "an earlier counterexample cannot be replayed"
-                        break
-                    if sample.get("status") != "disagrees" or not isinstance(args, list) or len(args) != len(task["params"]):
+                    if sample.get("status") != "disagrees":
+                        if sample.get("status") == NOT_REPLAYED:
+                            r["status"] = NOT_REPLAYED
+                            break
                         continue
+                    args = saved_arguments(sample, entry)
+                    if args is None:
+                        r["status"] = NOT_REPLAYED
+                        break
                     values = iter(args)
                     witness = check_task(task, entry, 1, random.Random(0), drawer=lambda *a, **kw: next(values))
                     if witness["status"] == "disagrees":
                         r.update(witness)
+                        break
+                    if witness["status"] not in ("agrees", "no valid draws") or witness.get("unjudged_draws"):
+                        r["status"] = NOT_REPLAYED        # nothing was compared at that input
                         break
             r.update(task_id=tid, task_sha256=sha, pool=a.pool,
                      seed=a.seed, attempts=a.n)
@@ -1405,7 +1521,7 @@ def main() -> int:
     checked_tags = sorted(set(prev.get("tags", [])) | ({tag for tag, _n, _r in rows} & set(tags)))
     from spec_gate import export_result           # imported here: spec_gate imports this module
     # A witness JSON would change (a map's int keys come back as text) or refuse (a set) is named as omitted.
-    results = {f"{tag}/{name}": export_result(result) for tag, name, result in rows}
+    results = {f"{tag}/{name}": save_arguments(result, export_result(result)) for tag, name, result in rows}
     results = keep_witnesses(prev.get("results") or {}, results)     # an earlier counterexample on the same task stands
     kept = [k for k, r in results.items() if r.get("kept_from_an_earlier_check") and r["status"] == "disagrees"]
     disagree = sorted(set(disagree) | set(kept))

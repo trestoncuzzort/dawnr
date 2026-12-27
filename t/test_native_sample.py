@@ -410,3 +410,313 @@ def test_a_replayed_candidate_cannot_print_its_own_pass(tmp_path):
     witness = {"property": "p", "inputs": {"a": {"width": 32, "hex": "5"}}}
     report = cases.replay(case, parts, [witness], out, "gcc", 30)
     assert report["witnesses"][0]["status"] == "stopped_early"
+
+
+# --- long inputs, words from the code, and a first state for every draw ---------------------------------------------------------------------------------
+
+def lengths_drawn(out, count):
+    return [int(line[1:]) for line in (out / "sample.stdout").read_text().splitlines() if line.startswith("L") and line[1:].isdigit()][:count]
+
+
+@needs_compiler
+def test_a_length_is_small_about_half_the_time_and_the_maximum_now_and_then(tmp_path):
+    source = "int same(int a)\n{\n\treturn a;\n}\n"
+    root = make_case(tmp_path / "case", source, function="same", prelude="#include <stdio.h>\n", inputs=[{"name": "s", "type": "char", "string": {"max": 200}}], assertions=["same.ran"],
+                     harness='    dprintf(1, "L%u\\n", s_len);\n    __CPROVER_assert(same(1) == 1, "same.ran");\n')
+    out = tmp_path / "out"
+    report = sampler.sample(root, "fixed", out, count=4000)
+    lengths = lengths_drawn(out, 4000)
+    assert report["status"] == "no_failure" and len(lengths) == 4000 and max(lengths) <= 200
+    assert 0.40 <= sum(length <= 8 for length in lengths) / len(lengths) <= 0.65     # uniform in 0..200 would give 4.5 percent
+    assert 0.03 <= sum(length == 200 for length in lengths) / len(lengths) <= 0.12   # and 0.5 percent
+    assert sum(100 < length < 200 for length in lengths) / len(lengths) > 0.15       # the middle is still drawn
+
+
+@needs_compiler
+def test_two_arrays_that_the_harness_ties_to_one_length_are_still_run_at_long_lengths(tmp_path):
+    source = "int same(int a)\n{\n\treturn a;\n}\n"
+    inputs = [{"name": "p", "type": "char", "array": {"max": 200}}, {"name": "q", "type": "char", "array": {"max": 200}}]
+    root = make_case(tmp_path / "case", source, function="same", prelude="#include <stdio.h>\n", inputs=inputs, assumptions=1, assertions=["same.ran"],
+                     harness='    __CPROVER_assume(q_len == p_len);\n    dprintf(1, "L%u\\n", p_len);\n    __CPROVER_assert(same(1) == 1, "same.ran");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=4000)
+    assert report["status"] == "no_failure" and report["reached_the_end"] > 3800   # drawn independently, about 1 in 200 would agree
+
+
+WORD = 'int is_enable(const char *s)\n{\n\treturn strcmp(s, "enable") == 0;\n}\n'
+
+
+@needs_compiler
+def test_a_word_in_the_code_is_drawn_whole_and_the_record_shows_what_was_passed(tmp_path):
+    root = make_case(tmp_path / "case", WORD, function="is_enable", prelude="#include <string.h>\n", inputs=[{"name": "s", "type": "char", "string": {"max": 200}}],
+                     assertions=["word.never"], harness='    __CPROVER_assert(!is_enable(s), "word.never");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=20000)
+    assert report["status"] == "failed_assertions" and report["failed_properties"] == ["word.never"]
+    first = report["first_inputs"][0]
+    assert "s_len=6" in first and "s_e0=65 s_e1=6e s_e2=61 s_e3=62 s_e4=6c s_e5=65" in first   # e n a b l e, and nothing past the length
+
+
+@needs_compiler
+def test_a_word_is_also_drawn_into_an_array_of_bytes_and_with_other_bytes_around_it(tmp_path):
+    source = 'int has_all(const unsigned char *p, unsigned n)\n{\n\tfor (unsigned i = 0; i + 3 <= n; ++i) { if (memcmp(p + i, "all", 3) == 0) { return i; } }\n\treturn -1;\n}\n'
+    root = make_case(tmp_path / "case", source, function="has_all", prelude="#include <string.h>\n", inputs=[{"name": "p", "type": "unsigned char", "array": {"max": 40}}],
+                     assertions=["word.inside"], harness='    __CPROVER_assert(has_all(p, p_len) <= 0, "word.inside");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=20000)
+    assert report["status"] == "failed_assertions" and report["failed_properties"] == ["word.inside"]
+    assert report["failed_assertions"] > 100   # not only the bare word: a word after other bytes is found too
+
+
+@needs_compiler
+def test_a_word_fills_no_input_of_another_width(tmp_path):
+    source = 'int tag(int a)\n{\n\treturn a == 5 ? 1 : strcmp("zz", "zz");\n}\n'
+    root = make_case(tmp_path / "case", source, function="tag", prelude="#include <string.h>\n", inputs=[{"name": "w", "type": "int", "array": {"max": 8}}],
+                     assertions=["tag.ran"], harness='    __CPROVER_assert(tag(w_len) != 1 || w_len == 5, "tag.ran");\n')
+    assert sampler.sample(root, "fixed", tmp_path / "out", count=3000)["status"] == "no_failure"
+
+
+STATIC = "int tick(void)\n{\n\tstatic int calls;\n\treturn ++calls;\n}\n"
+
+
+@needs_compiler
+def test_a_static_counter_starts_from_its_initializer_in_every_draw(tmp_path):
+    root = make_case(tmp_path / "case", STATIC, function="tick", assertions=["tick.once"], harness='    (void)a;\n    __CPROVER_assert(tick() < 2, "tick.once");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=500)
+    assert report["status"] == "no_failure" and report["reached_the_end"] == 500
+
+
+@needs_compiler
+def test_a_fault_that_needs_fresh_statics_fails_in_every_draw_and_not_in_the_first_alone(tmp_path):
+    source = "int use(int a)\n{\n\tstatic int ready;\n\tint was = ready;\n\tready = 1;\n\treturn was ? a : (a ^ 1);\n}\n"
+    root = make_case(tmp_path / "case", source, function="use", assertions=["use.ready"], harness='    __CPROVER_assert(use(a) == a, "use.ready");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=300)
+    assert report["status"] == "failed_assertions" and report["failed_assertions"] == 300
+
+
+GLOBALS = """static int level = 7;
+static char table[100] = {1};
+static int zeros[50];
+static const char *name;
+"""
+TOUCH = """int touch(int a)
+{
+	table[a & 63] = 9;
+	zeros[a & 31] = 4;
+	level = 9;
+	name = "x";
+	return level;
+}
+"""
+
+
+@needs_compiler
+def test_the_written_back_state_survives_ten_thousand_draws_without_a_report_of_its_own(tmp_path):
+    check = '    __CPROVER_assert(level == 7 && table[0] == 1 && table[5] == 0 && zeros[3] == 0 && name == 0, "globals.fresh");\n    (void)touch(a);\n'
+    root = make_case(tmp_path / "case", TOUCH, function="touch", prelude=GLOBALS, assertions=["globals.fresh"], harness=check)
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=10000, seed=3)
+    assert report["status"] == "no_failure" and report["draws"] == 10000 and report["reached_the_end"] == 10000   # the counters and the stream are not written back
+    again = sampler.sample(root, "fixed", tmp_path / "again", count=10000, seed=3)
+    assert (again["reached_the_end"], again["status"]) == (10000, "no_failure") and again["source_sha256"] == report["source_sha256"]
+    assert report["reset_bytes"] > 0
+
+
+@needs_compiler
+def test_the_old_way_stays_available_and_shows_what_a_leftover_state_does(tmp_path):
+    root = make_case(tmp_path / "case", STATIC, function="tick", assertions=["tick.once"], harness='    (void)a;\n    __CPROVER_assert(tick() < 2, "tick.once");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=500, reset=False)
+    assert report["status"] == "failed_assertions" and report["failed_assertions"] == 499 and report["reset_bytes"] == 0
+
+
+@needs_compiler
+def test_an_input_of_a_long_string_is_recorded_only_as_far_as_it_was_passed(tmp_path):
+    root = make_case(tmp_path / "case", "int one(int a)\n{\n\treturn a;\n}\n", function="one", inputs=[{"name": "s", "type": "char", "string": {"max": 200}}],
+                     assertions=["one.never"], harness='    __CPROVER_assert(s_len > 1000, "one.never");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=50)
+    assert report["status"] == "failed_assertions" and all(entry.count(" s_e") <= 200 for entry in report["first_inputs"])
+    assert all(entry.count(" s_e") == int(entry.split("s_len=")[1].split()[0], 16) for entry in report["first_inputs"])
+
+
+@needs_compiler
+def test_a_sanitizer_runtime_linked_into_the_program_is_left_alone(tmp_path):
+    """Clang links its runtime in by default, and gcc does with -static-libasan: its allocator's state is in the same .data and .bss."""
+    root = make_case(tmp_path / "case", STATIC, function="tick", assertions=["tick.ran"], harness='    (void)a;\n    (void)tick();\n    __CPROVER_assert(1 == 1, "tick.ran");\n')
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "fixed", root)
+    work = tmp_path / "static"
+    work.mkdir()
+    (work / "sample.i").write_text(parts["native_unit"] + sampler.sample_unit(case, parts))
+    flags = ["-std=gnu11", "-O0", "-w", "-fsanitize=undefined", "-fsanitize=address", "-static-libasan", "-static-libubsan", "-fno-sanitize-recover=all", "sample.i", "-o", "sample"]
+    if native_run.tool(["gcc", *flags], work, 60, output_names=("sample",))["exit"] != 0:
+        pytest.skip("this compiler cannot link the sanitizer runtimes statically")
+    run = native_run.run(work / "sample", ["300", "1", "384", "1", "mark"], 60)
+    counts = sampler.closing_counts(cases.marked_lines(run["stdout"], "mark"))
+    assert run["exit"] == 0 and counts["reached_the_end"] == 300 and counts["reset_bytes"] == 0
+
+
+def test_the_string_literals_of_a_unit_are_its_words_and_nothing_else_that_has_quotes():
+    text = ('#include "project.h"\n# 12 "file.c"\n/* "in a comment" */ // "also"\nint f(const char *s) { return s[0] == \'"\' || strcmp(s, "all") == 0 || strcmp(s, "%Y-%m-%d") == 0 '
+            '|| strcmp(s, "all") == 0 || strcmp(s, "") == 0 || strcmp(s, "a\\"b") == 0 || strcmp(s, "tab\\there") == 0; }\n#define NAME "defined"\n')
+    assert sampler.string_literals(text) == ['"all"', '"%Y-%m-%d"', '"a\\"b"', '"tab\\there"', '"defined"']
+
+
+def test_at_most_sixty_four_words_and_none_too_long_to_be_thirty_two_bytes():
+    text = " ".join(f'"w{index}"' for index in range(100)) + ' "' + "x" * 200 + '"'
+    words = sampler.string_literals(text)
+    assert len(words) == 64 and words[0] == '"w0"' and words[-1] == '"w63"'
+    assert sampler.string_literals(' "' + "x" * 200 + '" "ok"') == ['"ok"']
+
+
+@needs_compiler
+def test_a_word_with_escapes_is_what_the_compiler_decodes_and_one_with_a_nul_is_not_used(tmp_path):
+    source = 'int f(const char *s)\n{\n\treturn memcmp(s, "ab\\0cd", 5) == 0 || strcmp(s, "a\\tb\\x41") == 0;\n}\n'
+    root = make_case(tmp_path / "case", source, function="f", prelude="#include <string.h>\n", inputs=[{"name": "s", "type": "char", "string": {"max": 20}}],
+                     assertions=["word.never"], harness='    __CPROVER_assert(!(s_len == 4 && f(s)), "word.never");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=20000)
+    assert report["status"] == "failed_assertions"
+    assert "s_len=4 s_e0=61 s_e1=9 s_e2=62 s_e3=41" in report["first_inputs"][0]   # a, tab, b, A
+
+
+# A callee in a linked file is compiled with the sample, and one with no body anywhere stops only the draws that reach it.
+def linked_sample_case(root, callee, **fields):
+    source = "int outer(int a)\n{\n\treturn inner(a) + 1;\n}\n"
+    case = make_case(root, source, function="outer", prelude="int inner(int);\n", assertions=["outer.ran"], harness='    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n', **fields)
+    entries = []
+    if callee is not None:
+        (case / "linked_0.c").write_bytes(callee.encode())
+        entries = [{"file": "linked_0.c", "sha256": native.digest(callee), "path": "src/inner.c"}]
+    data = json.loads((case / "case.json").read_text())
+    data["linked"] = entries
+    (case / "case.json").write_text(json.dumps(data))
+    return case
+
+
+@needs_compiler
+def test_a_linked_callee_runs_natively_in_the_sample(tmp_path):
+    sound = linked_sample_case(tmp_path / "sound", "int inner(int a)\n{\n\treturn a & 255;\n}\n")
+    report = sampler.sample(sound, "original", tmp_path / "sound-out", count=2000)
+    assert report["status"] == "no_failure" and report["reached_the_end"] == 2000 and report["no_body_draws"] == 0
+    broken = linked_sample_case(tmp_path / "broken", "int inner(int a)\n{\n\tint table[4] = {0, 1, 2, 3};\n\treturn table[a & 7];\n}\n")
+    report = sampler.sample(broken, "original", tmp_path / "broken-out", count=2000)
+    assert report["status"] == "sanitizer_report" and "out of bounds" in report["report"]
+
+
+@needs_compiler
+def test_a_draw_that_reaches_a_function_with_no_body_is_counted_and_the_run_goes_on(tmp_path):
+    root = make_case(tmp_path / "case", "int outer(int a)\n{\n\treturn a % 4 == 1 ? missing(a) : a;\n}\n", function="outer", prelude="int missing(int);\n",
+                     assertions=["outer.ran"], harness='    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n')
+    data = json.loads((root / "case.json").read_text())
+    data["linked"] = []
+    (root / "case.json").write_text(json.dumps(data))
+    report = sampler.sample(root, "original", tmp_path / "out", count=4000)
+    assert report["status"] == "reached_no_body" and report["no_body"] == "missing"
+    assert report["no_body_draws"] > 0 and report["reached_the_end"] > 0 and report["reached_the_end"] + report["no_body_draws"] == 4000 and report["failed_assertions"] == 0
+    assert (tmp_path / "out" / "nobody.c").exists() and report["stubs_sha256"] == native.digest((tmp_path / "out" / "nobody.c").read_text())
+    assert sampler.sample(root, "original", tmp_path / "again", count=4000)["no_body_draws"] == report["no_body_draws"]
+
+
+@needs_compiler
+def test_a_failure_on_the_other_paths_still_outranks_a_no_body_draw(tmp_path):
+    source = "int outer(int a)\n{\n\tint table[4] = {0, 1, 2, 3};\n\treturn a % 4 == 1 ? missing(a) : table[a & 7];\n}\n"
+    root = make_case(tmp_path / "case", source, function="outer", prelude="int missing(int);\n", assertions=["outer.ran"], harness='    (void)outer(a);\n    __CPROVER_assert(1 == 1, "outer.ran");\n')
+    data = json.loads((root / "case.json").read_text())
+    data["linked"] = []
+    (root / "case.json").write_text(json.dumps(data))
+    assert sampler.sample(root, "original", tmp_path / "out", count=4000)["status"] == "sanitizer_report"
+
+
+@needs_compiler
+def test_a_case_with_no_linked_field_is_sampled_with_the_text_it_always_had(tmp_path):
+    root = make_case(tmp_path / "case", SUM, function="add", inputs=BOTH, assertions=["add.ran"], harness='    __CPROVER_assume(a > 0 && a < 100 && b > 0 && b < 100);\n    (void)add(a, b);\n    __CPROVER_assert(1 == 1, "add.ran");\n', assumptions=1)
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "original", root)
+    text = sampler.sample_unit(case, parts)
+    assert "no_body" not in text and "++dawnr_k.rejected;" in text and '\\"reset_bytes\\": %zu}' in text
+    report = sampler.sample(root, "original", tmp_path / "out", count=100)
+    assert "no_body_draws" not in report and report["status"] == "no_failure"
+
+
+@needs_compiler
+def test_a_program_state_over_one_mebibyte_is_not_written_back(tmp_path):
+    body = "int touch(int a)\n{\n\tbig[a & 4095] = (char)a;\n\treturn big[0];\n}\n"
+    root = make_case(tmp_path / "case", body, function="touch", prelude="static char big[2 << 20];\n", assertions=["big.fresh"], harness='    (void)touch(a);\n    __CPROVER_assert(big[0] == 0 || a != 0, "big.fresh");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=200, seed=3)
+    assert report["reset_bytes"] == 0
+
+
+GROWING = "int f(int x)\n{\n\tif (!cache) {\n\t\tcache = malloc(65536);\n\t\tmemset(cache, 1, 65536);\n\t}\n\treturn cache[x & 100];\n}\n"
+
+
+@needs_compiler
+def test_a_run_that_grows_past_the_memory_limit_stops_drawing_and_says_so(tmp_path):
+    root = make_case(tmp_path / "case", GROWING, function="f", prelude="#include <stdlib.h>\n#include <string.h>\nstatic char *cache;\n", assertions=["f.never"], harness='    (void)f(a);\n')
+    stopped = sampler.sample(root, "fixed", tmp_path / "out", count=200000, seed=1, memory_limit_mb=64)
+    assert stopped["memory_stop"] is True and 0 < stopped["draws"] < 200000 and stopped["draws"] == stopped["reached_the_end"] + stopped["rejected"]
+    calm = sampler.sample(root, "fixed", tmp_path / "calm", count=200, seed=1)
+    assert calm["memory_stop"] is False
+
+
+@needs_compiler
+def test_an_input_the_harness_ties_to_another_is_not_given_a_word(tmp_path):
+    source = 'int same(const char *p)\n{\n\treturn strcmp(p, "enable") == 0;\n}\n'
+    inputs = [{"name": "p", "type": "char", "array": {"max": 20}}, {"name": "q", "type": "char", "array": {"max": 20}}]
+    root = make_case(tmp_path / "case", source, function="same", prelude="#include <string.h>\n", inputs=inputs, assumptions=1, assertions=["same.ran"],
+                     harness='    __CPROVER_assume(q_len == p_len);\n    __CPROVER_assert(1 == 1, "same.ran");\n')
+    case = cases.load(root)
+    _, _, parts = cases.build_unit(case, "original", root)
+    text = sampler.sample_unit(case, parts)
+    assert "dawnr_targets0" in text and "&dawnr_k.in.p_e0" in text
+    assert "dawnr_targets1" not in text and text.count("dawnr_fill_word(") == 2   # its definition and the leader's call
+
+
+def test_a_word_is_decoded_as_the_compiler_does_and_one_a_string_cannot_hold_is_dropped():
+    decoded = {'"all"': b"all", r'"a\tb\x41"': b"a\tbA", r'"\101\60"': b"A0", r'"\\ \" \' \? \a\b\f\n\r\v"': b"\\ \" ' ? \a\b\f\n\r\v", '"\u00e9"': "\u00e9".encode(), r'"\u20ac"': "\u20ac".encode()}
+    assert {literal: sampler.word_bytes(literal) for literal in decoded} == decoded
+    for literal in ('""', r'"ab\0cd"', '"' + "x" * 33 + '"', r'"\x1ff"', r'"\q"', r'"\ud800"', '"a\\\nb"'):
+        assert sampler.word_bytes(literal) is None, literal
+
+
+@needs_compiler
+def test_the_sampler_holds_the_words_of_the_code_as_numbers_and_none_of_its_text(tmp_path):
+    root = make_case(tmp_path / "case", WORD, function="is_enable", prelude="#include <string.h>\n", inputs=[{"name": "s", "type": "char", "string": {"max": 20}}],
+                     harness="    (void)is_enable(s);\n")
+    _, _, parts = cases.build_unit(cases.load(root), "fixed", root)
+    assert "dawnr_word_0[] = {101, 110, 97, 98, 108, 101};" in parts["sample"] and "enable" not in parts["sample"]
+    assert not [line for line in parts["sample"].splitlines() if line.lstrip().startswith("#")], "it follows GCC's output, so nothing preprocesses it"
+
+
+@needs_compiler
+def test_a_function_that_prints_a_line_like_the_closing_one_is_sampled_as_any_other(tmp_path):
+    """sysstat's print_json_line_id prints {"UID": ...}; its text was once read as the sampler's own closing line."""
+    source = 'int show(int a)\n{\n\tprintf("{\\"UID\\": %d", a);\n\treturn a;\n}\n'
+    root = make_case(tmp_path / "case", source, function="show", prelude="#include <stdio.h>\n", assertions=["show.value"], harness='    __CPROVER_assert(show(a) == a, "show.value");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=500)
+    assert report["status"] == "no_failure" and report["reached_the_end"] == 500 and '{"UID": ' in (tmp_path / "out" / "sample.stdout").read_text()
+
+
+def test_a_closing_line_that_cannot_be_read_is_no_record_and_no_error():
+    whole = '{"draws": 2, "reached_the_end": 2, "rejected": 0, "failed_assertions": 0}'
+    assert sampler.closing_counts(["native-sample: reset_bytes 0", whole])["draws"] == 2
+    for said in ([], ["native-sample: reset_bytes 0"], [whole, "native-sample: died on draw 1:"], [whole[:-9]], ['{"UID": 1000'], ['{"UID": 1000}'], [whole.replace("2", '"2"')], ["{}"]):
+        assert sampler.closing_counts(said) == {}, said
+
+
+@needs_compiler
+def test_a_run_whose_closing_line_cannot_be_read_stopped_early(tmp_path, monkeypatch):
+    root = make_case(tmp_path / "case", "int same(int a)\n{\n\treturn a;\n}\n", function="same")
+    original = native_run.run
+    def cut_short(*args, **kwargs):
+        run = original(*args, **kwargs)
+        return {**run, "stdout": run["stdout"].replace('"rejected"', '"rejec')}
+    monkeypatch.setattr(native_run, "run", cut_short)
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=10)
+    assert report["status"] == "stopped_early" and "draws" not in report
+
+
+@needs_compiler
+def test_draws_counts_the_draws_that_were_made_and_not_the_number_asked_for(tmp_path):
+    source = "int keep(int a)\n{\n\tchar *block = malloc(65536);\n\tif (block) { block[0] = 1; }\n\treturn a;\n}\n"
+    root = make_case(tmp_path / "case", source, function="keep", prelude="#include <stdlib.h>\n", assertions=["keep.ran"],
+                     harness='    (void)keep(a);\n    __CPROVER_assert(1 == 1, "keep.ran");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=100000, memory_limit_mb=64)
+    assert report["memory_stop"] is True and 0 < report["draws"] < 100000
+    assert report["draws"] == report["reached_the_end"] + report["rejected"]
+    whole = sampler.sample(root, "fixed", tmp_path / "whole", count=100)
+    assert whole["memory_stop"] is False and whole["draws"] == whole["reached_the_end"] == 100

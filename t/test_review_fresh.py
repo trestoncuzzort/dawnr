@@ -39,21 +39,18 @@ def test_a_contract_the_constant_zero_satisfies_is_exploited():
     assert s["exploit"] == "constant zero" and rl_reward.tier(s, rl_reward.CLEAN) == "tests"
 
 
-@fails("spec_check.exploit reads a lazy program it had no steps to judge as one the contract rejects")
 def test_a_lazy_program_that_could_not_be_judged_is_not_read_as_rejected():
     # the same contract at a cost; Dafny 4 reads `verified / refuted` for it, so the answer is paid 1.00
     s = signals(reply(ZERO_TOO_SLOWLY, "r := x + 1;", "inc"), ENTRY)
     assert rl_reward.tier(s, rl_reward.CLEAN) != "proved"
 
 
-@fails("prove.pins_down counts a wrong result it had no steps to judge as rejected")
 def test_prove_does_not_count_an_unjudged_wrong_result_as_rejected():
     task = surface.parse(rl_reward.se.find_block(reply(ACCEPTS_ANY_POSITIVE, "r := x + 1;", "inc")))
     said = prove.pins_down(task)                # true of every positive result; said to reject 632 of 632
     assert said["completeness"] is None or said["completeness"] < prove.WEAK
 
 
-@fails("complete() is None for two reasons now, and this reader of it knows one")
 def test_no_wrong_answer_judged_is_not_said_where_some_were():
     # debug_rows.spec_message tells the model "No wrong answer could be judged against it" on this
     judged = {"status": "agrees", "completeness": 1.0, "mutants_rejected": 90, "mutants_accepted": 0,
@@ -72,7 +69,6 @@ def hangs(x):
     raise spec_check.Timeout                     # what spec_gate.python_oracle raises for a call that does not end
 
 
-@fails("only a second program that raises is counted: one that returns None, or does not end, is not")
 @pytest.mark.parametrize("program", [TABLE.get, hangs], ids=["returns None", "does not end"])
 def test_a_table_program_with_no_answer_does_not_pass_the_gate(program):
     # `def cube(x): return T.get(x)`, or `if x in T: return T[x]`, passes in the real sandbox too
@@ -119,7 +115,6 @@ task mbpp_550__find_Max(s: seq, lo: int, hi: int) returns (r: int)
 ```"""
 
 
-@fails("the draws shaped like the later examples leave the problem's domain, where the reference is wrong")
 def test_a_right_program_is_not_failed_by_the_draws_shaped_like_later_examples():
     # MBPP 550, the maximum of a sorted and rotated array: the first example is sorted and its draws stay sorted, the
     # second is rotated and its draws are in no order, where the reference's binary search is wrong. 0.50 became 0.10
@@ -147,7 +142,6 @@ def entry_of(code, values, answer):
 NAME = "arm/mbpp_1__f"
 
 
-@fails("the verdict that a counterexample cannot be replayed holds no counterexample, so the next run forgets it")
 def test_a_counterexample_that_cannot_be_replayed_is_not_forgotten_one_run_later(tmp_path):
     answer_set(tmp_path, task_of("m: map<int, int>", "r == card(m)", "card(m)"))
     first = entry_of("def f(m):\n    return len(m) + 1\n", [{1: 2}], lambda m: len(m) + 1)
@@ -158,7 +152,6 @@ def test_a_counterexample_that_cannot_be_replayed_is_not_forgotten_one_run_later
         raise AssertionError(said)
 
 
-@fails("JSON gives a tuple back as a list; it is not named as omitted, and the reference refuses the list")
 def test_a_counterexample_with_a_tuple_is_replayed_as_a_tuple(tmp_path):
     answer_set(tmp_path, task_of("p: (int, int)", "r == p.0 + p.1", "p.0 + p.1"))
     values = [(100, 200), (30, 7)]
@@ -171,7 +164,6 @@ def test_a_counterexample_with_a_tuple_is_replayed_as_a_tuple(tmp_path):
     assert again["status"] != "agrees", (witness, again)
 
 
-@fails("funnel.py, yield.py, constrained_compare.py, coverage_corpus.py and multiplier.py still take the prefix")
 def test_a_proof_the_prover_did_not_repeat_is_not_counted_clean_elsewhere(tmp_path):
     folder = answer_set(tmp_path, INC, cell="verified / refuted (FLAKED)")
     (folder / "extract.json").write_text(json.dumps({"1": {"name": INC["name"], "stage": "task"}}))

@@ -173,7 +173,7 @@ def verified_corpus(limit: int = 0) -> list[tuple[str, pathlib.Path]]:
         lifted = HERE / "out" / "lifted-tasks"
         stems = {p.name.lower().replace("-", "_"): p for p in lifted.glob("*.json")}
         for name, row in cells.items():
-            if not all(row.get(k, "").startswith("verified / refuted") for k in K):
+            if not all(row.get(k) == "verified / refuted" for k in K):
                 continue
             key = name.lower().replace("-", "_").replace("__", ".") + ".json"
             p = stems.get(key)
