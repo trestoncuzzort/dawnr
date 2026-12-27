@@ -562,6 +562,7 @@ def test_a_source_that_is_a_link_out_of_the_tree_is_refused_by_name(tmp_path):
         scaffold.preprocess(project / "unit.c", [], [])
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the walk follows a link as the job's kernel does: an absolute target starts again at /, which is not a root on Windows")
 def test_a_path_is_followed_as_the_job_would_follow_it(tmp_path):
     project, include, outside = _linked_tree(tmp_path)
     (project / "real").mkdir()
