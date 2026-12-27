@@ -53,8 +53,9 @@ What the audit distinguishes, all MEASURED on this install:
     still rules REFUTED.
 
 Hence: REFUTED needs severity "high" (plus a cntexmp for a prover check, in
-F or in a function that states a contract: a spec function states none, and
-its counterexample may be an input the task never passes, _states_nothing);
+F, in a function that states a contract, or in one that F calls on whatever
+it is given, _always_calls: a spec function states none, and its
+counterexample may be an input the task never passes, _states_nothing);
 "limit" is TIMEOUT; everything else unproved is UNPROVED. See
 _classify_unproved. The flags that make this measurable,
 --counterexamples=on --check-counterexamples=on --ce-steps=<steps>, are
@@ -678,12 +679,69 @@ def _states_nothing(src: str, name: str) -> bool:
     return bool(decls) and not any(re.search(r"\b(Pre|Post)\s*=>", d, re.IGNORECASE) for d in decls)
 
 
+# What Ada evaluates only sometimes comes after one of these words (or inside a declaration or an iteration).
+_SOMETIMES = re.compile(r"\b(if|case|for|and|or|declare)\b", re.IGNORECASE)
+
+
+def _parameters(plist: str) -> list[tuple[str, str]]:
+    """(name, type) of each parameter of `A : T; B : U`, in lower case."""
+    pairs = [p.partition(":")[::2] for p in plist.lower().split(";") if p.strip()]
+    return [(a.strip(), b.strip()) for a, b in pairs]
+
+
+def _always_calls(src: str, name: str) -> bool:
+    """Whether F, called with any values, evaluates `name` on parameters of its
+    own, a different one for each parameter of `name` and of the same type.
+    Every input of `name` is then one that the task passes, and a counterexample
+    there refutes the task: SPEC.md "Definedness" has each `ensures` defined
+    wherever `requires` holds, and an input where it is not reads REFUTED ("The
+    ensures-level undefined witness"). Read off the text, and False wherever it
+    is not plain: F states a Pre, or the call comes after a word that may leave
+    it unevaluated. The clauses of the Post are joined by `and then` outside all
+    parentheses, and there it does no harm: the clause before is false, so the
+    task is, or this one is evaluated. F's own expression is read whole."""
+    head = r"\bfunction\s+%s\s*\(([^()]*)\)\s*return\b"
+    f = list(re.finditer(head % "F", src, re.IGNORECASE))
+    g = re.search(head % re.escape(name), src, re.IGNORECASE)
+    if not f or not g:
+        return False
+    decls = [src[m.end():_end_of_expression(src, m.end())] for m in f]
+    if any(re.search(r"\bPre\s*=>", d, re.IGNORECASE) for d in decls):
+        return False
+    clauses = []
+    for d in decls:
+        post = re.search(r"\bPost\s*=>", d, re.IGNORECASE)
+        body = re.search(r"^\s*\w+\s+is\b", d, re.IGNORECASE)
+        if post:
+            depth, start, text = 0, 0, d[post.end():]
+            for m in re.finditer(r"[(),;]|\band\s+then\b", text, re.IGNORECASE):
+                if m.group() in "()":
+                    depth += 1 if m.group() == "(" else -1
+                elif depth == 0:
+                    clauses.append(text[start:m.start()])
+                    start = m.end()
+                    if m.group() in ",;":
+                        break
+        elif body:
+            clauses.append(d[body.end():])
+    own = dict(_parameters(f[0].group(1)))
+    want = [t for _n, t in _parameters(g.group(1))]
+    for clause in clauses:
+        for call in re.finditer(rf"\b{re.escape(name)}\s*\(([^()]*)\)", clause, re.IGNORECASE):
+            args = [a.strip() for a in call.group(1).lower().split(",")]
+            if (not _SOMETIMES.search(clause[:call.start()]) and len(set(args)) == len(args)
+                    and [own.get(a) for a in args] == want):
+                return True
+    return False
+
+
 def _unproved(entry: dict, how: str, uncontracted: bool = False) -> dict:
     """One undischarged check, reduced to the fields the verdict turns
     on. `cntexmp` is presence-only: the values are the user's witness, not
     the adapter's evidence, and copying them into a Result would put source
     text into a record that must stay hash-bound. `uncontracted`: the check is
-    in a function that states no contract (_states_nothing)."""
+    in a function that states no contract (_states_nothing), and the text does
+    not show that the task calls it on every input (_always_calls)."""
     return {"how": how, "rule": entry.get("rule", ""),
             "severity": entry.get("severity", ""),
             "status": (entry.get("unproved_status") or {}).get("status", ""),
@@ -695,7 +753,7 @@ def _countermodels(un: list[dict]) -> list[dict]:
     """The checks among `un` that refute: severity "high" from flow analysis,
     or with a confirmed counterexample to something the text states. One inside
     a function with no contract shows an input that function is undefined on,
-    not that the task ever passes it."""
+    and refutes only where the task is known to pass it (_always_calls)."""
     return [u for u in un if u["severity"] == "high"
             and (u["how"] == "flow" or (u["cntexmp"] and not u.get("uncontracted")))]
 
@@ -723,7 +781,8 @@ def _classify_unproved(un: list[dict]) -> tuple[str, str]:
     partial = [u for u in un if u["cntexmp"] and u.get("uncontracted")]
     return Outcome.UNPROVED, (
         ("could not prove; the only counterexample is to a function with no "
-         "contract, at an input the task need not pass: " if partial else
+         "contract, and whether the task passes it that input is not known "
+         "here: " if partial else
          "could not prove, no countermodel and no budget exhaustion: ")
         + "; ".join(f"{u['rule']} at {u['at']} severity {u['severity']}"
                     f"/{u['status'] or 'no-status'}" for u in un[:4]))
@@ -800,8 +859,9 @@ def _read_audit(work: Path) -> tuple[dict | None, str]:
                     if rule == "VC_POSTCONDITION":
                         a["cert"]["post_proved"] += 1
             elif entry.get("severity") != "info":
+                sub = owner.rsplit(".", 1)[-1]
                 a["unproved"].append(_unproved(
-                    entry, "prover", _states_nothing(text, owner.rsplit(".", 1)[-1])))
+                    entry, "prover", _states_nothing(text, sub) and not _always_calls(text, sub)))
             else:
                 a["proved"] += 1
                 if rule == "VC_POSTCONDITION":

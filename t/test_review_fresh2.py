@@ -148,7 +148,6 @@ def test_the_check_does_not_agree_with_the_wrong_rounding_where_requires_exclude
 # ------------------------------------------------------------------------------------- SPARK --
 
 @pytest.mark.skipif(not spark.GNATPROVE, reason="gnatprove is not installed")
-@fails("a counterexample in a function with no contract is set aside even when the task admits every input")
 def test_spark_refutes_a_contract_with_no_value_at_an_input_the_task_admits(tmp_path):
     # No `requires`, so x = 1e30 is an input, and x * x has no finite binary32 value there. One gnatprove run judged by
     # both rules: `refuted` before pull request 105, `unproved` after it, for "an input the task need not pass".
