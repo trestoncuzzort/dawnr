@@ -176,11 +176,13 @@ class _Writer:
             return "(" + "".join(v + ", " for v in [repr(c["name"])] + [self.expr(a) for a in c.get("args", [])]) + ")"
         if "match" in e:
             m = e["match"]
+            # check_wf asks for distinct constructor names within one datatype only, so the scrutinee's type says whose
+            of = self._ty(m["scrutinee"])
+            own = self.dtypes.get(of["datatype"], {}) if isinstance(of, dict) and "datatype" in of else {}
             arms = []
             for arm in m["arms"]:
                 binders = ", ".join(_ident(b) for b in arm.get("binders", []))
-                fields = next((c.get("fields") or [] for d in declared.values() for c in d["ctors"]
-                               if c["name"] == arm["ctor"]), [])
+                fields = next((c.get("fields") or [] for c in own.get("ctors", []) if c["name"] == arm["ctor"]), [])
                 with self._scope({b: f["type"] for b, f in zip(arm.get("binders", []), fields)}):
                     body = self.expr(arm["body"])
                 arms.append((arm["ctor"], f"(lambda {binders}: {body})(*_t_s[1:{1 + len(arm.get('binders', []))}])"))

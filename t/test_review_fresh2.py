@@ -123,7 +123,6 @@ def test_judging_one_result_costs_one_step_budget(monkeypatch):
 
 # ------------------------------------------------------------------------- the Python hand-back --
 
-@fails("a match arm takes its fields from the first datatype with a constructor of that name")
 def test_two_datatypes_may_share_a_constructor_name_in_a_task_with_a_float():
     # check_wf asks for distinct names within one datatype only. Translated before pull request 105, refused after it.
     source = ("datatype A = P(v: int) | N\ndatatype B = P(w: seq) | M\nt 1\n"
