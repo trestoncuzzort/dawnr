@@ -289,7 +289,7 @@ def _measured_again(predicate: dict, task: dict, entry: dict | None) -> tuple[st
     import prove
     again = prove.pins_down(task)
     c = again.get("completeness")
-    detail = ("no wrong result could be judged" if c is None else
+    detail = (again.get("why") or "no wrong result could be judged" if c is None else
               f"the specification rejects {100 * c:.0f}% of {again['mutants']} wrong results on {again['inputs']} inputs")
     if "completeness" in said and not _same(said.get("completeness"), c):
         return BAD, f"{detail}; the certificate says {said.get('completeness')!r}"
