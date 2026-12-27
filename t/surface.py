@@ -536,6 +536,15 @@ class Parser:
     def tok(self) -> Tok:
         return self.toks[self.i]
 
+    def quantifier_dot(self) -> None:
+        """The dot between a quantifier's range and its body. `lex` reads a number after any dot as a projection's
+        (`p.0.1`), and after this one `0.5` is a real literal: its three tokens, with nothing between them, are one."""
+        self.eat("sym", ".")
+        a, b, c = (self.toks[self.i:self.i + 3] + [self.toks[-1]] * 3)[:3]
+        if ((a.kind, b.kind, b.text, c.kind) == ("nat", "sym", ".", "nat") and a.pos + len(a.text) == b.pos
+                and b.pos + 1 == c.pos):
+            self.toks[self.i:self.i + 3] = [Tok("real", f"{a.text}.{c.text}", a.pos, a.line, a.col)]
+
     def at(self, kind: str, text=None) -> bool:
         t = self.tok
         return t.kind == kind and (text is None or t.text == text)
@@ -1202,7 +1211,7 @@ class Parser:
                         rng = self.mark(rtok, {"call": {"fun": ident, "args": cargs}})
                     else:
                         rng = self.mark(rtok, {"var": ident})
-                self.eat("sym", ".")
+                self.quantifier_dot()
                 body = self.expr()
                 self.production = "Expr"
                 return self.mark(start, {kind: {"var": v, "in": rng, "body": body}})
@@ -1213,7 +1222,7 @@ class Parser:
             hi = self.expr()
             self.production = "Expr"
             self.eat("sym", ")")            # half-open range, SPEC.md gate 1
-            self.eat("sym", ".")
+            self.quantifier_dot()
             body = self.expr()
             self.production = "Expr"
             return self.mark(start, {kind: {"var": v, "lo": lo, "hi": hi,
@@ -2158,7 +2167,18 @@ def parse(src: str, positions=None) -> dict:
     shared or interned; keep the returned task (or a structure built from
     walking it) alive for as long as `positions` is read, since `id()` can
     be reused once an object is garbage collected."""
-    return Parser(src, positions=positions).program()
+    return _parsed(Parser(src, positions=positions))
+
+
+def _parsed(parser: "Parser") -> dict:
+    """The task, or a SurfaceError at the token where the text was nested deeper than Python's stack lets a
+    recursive-descent parser follow (a sum of 500 terms is: each `+` nests the ones before it)."""
+    try:
+        return parser.program()
+    except RecursionError:
+        tok = parser.toks[min(parser.i, len(parser.toks) - 1)]      # past the last one when the text was read whole
+    raise SurfaceError("nested too deeply for this parser", file=parser.file, line=tok.line, col=tok.col,
+                       production="Expr")
 
 
 def parse_file(path: str, positions=None) -> dict:
@@ -2168,7 +2188,7 @@ def parse_file(path: str, positions=None) -> dict:
     for `positions`."""
     with open(path, encoding="utf-8") as fh:
         src = fh.read()
-    return Parser(src, file=path, positions=positions).program()
+    return _parsed(Parser(src, file=path, positions=positions))
 
 
 def check_file(path: str) -> list:
@@ -2303,7 +2323,7 @@ def pexpr(e, floor: int = P_QUANT) -> str:
             src = "[%s, %s)" % (pexpr(c["lo"]), pexpr(c["hi"]))
         else:
             src = pexpr(c["seq"])
-            if c["seq"].get("op") == "seq" or "comp" in c["seq"]:    # `in [` would read as a range; `in [x for` likewise
+            if src.startswith("["):    # `in [` would read as a range, whatever the bracket opens: `[1, 2] + s` too
                 src = "(%s)" % src
         cond = "" if c["cond"] == {"bool": True} else " if %s" % pexpr(c["cond"])
         return "[%s for %s in %s%s]" % (pexpr(c["body"]), c["var"], src, cond)

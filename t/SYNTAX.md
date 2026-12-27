@@ -987,6 +987,9 @@ exercises each of these.
 | a keyword as a name | `len` cannot be both an operator and a spec_fun |
 | **comments** | a comment has no AST node, so it cannot survive `print(parse(text)) == text`; admitting one would make the round trip conditional, and the round trip is the only reason the syntax exists |
 
+An expression nested deeper than the parser or `check_wf` can follow is refused too, with its position: both descend
+through Python's stack, and a sum of several hundred terms nests each `+` inside the next.
+
 ## Errors with a position
 
 Since 2026-09-11 (ROADMAP 14.2 "Errors with a position", parse side), every

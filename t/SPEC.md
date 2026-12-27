@@ -279,7 +279,9 @@ undefined, and the definedness rules above say who must guard it.
 
 Scope rule (v0 had it implicitly): `requires` sees params; `ensures` sees
 params and returns; body expressions see params, returns, and locals declared
-above them; invariants see all of those.
+above them; invariants see all of those. Two parameters of a task or of a spec
+function never share a name, and neither do two spec functions
+(`name-twice`).
 
 ### Gate 2: loops + invariants
 
@@ -768,8 +770,11 @@ each with the definedness of its arguments only:
 
 - `split(s)` : seq -> seq<seq>, Python's `s.split()`: runs of whitespace
   separate, leading and trailing whitespace is dropped, no row is empty;
-  `split("") == []`. Measured 2026-09-11 (`test_strlib.py`'s parity test):
-  "whitespace" is the 10 ASCII code points Python's own `str.isspace()`
+  `split("") == []`. Whitespace is ASCII only, by name, here and in every
+  member below (`strip`, `isspace`): Python's `str.isspace()` also holds for
+  19 code points outside ASCII (133 and 160 among them), which separate
+  nothing in t. Measured 2026-09-11 (`test_strlib.py`'s parity test):
+  it is the 10 ASCII code points Python's own `str.isspace()`
   holds for, 9-13 and 28-32 (FS/GS/RS/US alongside tab/LF/VT/FF/CR/space),
   not the 6-point guess an earlier draft of this line named; a `chr()`-
   free interpreter still has to enumerate them, since it never calls
@@ -1658,7 +1663,10 @@ byte-identical.
 - A datatype as a pair, seq or set component.
 - A datatype in a spec_fun's signature.
 - Field update (Dafny's `e.(f := v)`).
-- Field access in the Python hand-back, which refuses datatypes by name, as in v1.
+
+The Python hand-back, which refused datatypes when v1 and v2 were written, now writes a datatype value as a tuple of its
+constructor's name and fields, and reads a field by its place in it (`t/tasks/manhattan.t`). Values with no Python
+counterpart are refused by name, such as those of `t/tasks/color_code.t`.
 
 ### Datatypes (v3): recursion
 
@@ -3061,7 +3069,8 @@ and the two sizes never mix.
   overflow's witness), the smallest normal and the smallest subnormal. The step above the largest finite value is
   2^128, which is not finite, so no finite input stands for it.
 - **The hand-back** rounds each float32 operation by the same exact rule (its helper is copied from the interpreter),
-  and a float32 argument must be a binary32 value; a double that is not one is refused as an input.
+  and a float32 argument must be a binary32 value; a double that is not one is refused as an input. The elements of a
+  `seq<float32>` argument are not checked.
 - **SPARK:** `Float`, the 32-bit IEEE type that GNAT has in Standard, as `Long_Float` is the 64-bit one (no
   `with`-clause needed; `Interfaces.IEEE_Float_32` was the other choice). A literal is written as the exact decimal
   value of its binary32, written through the identity function `T_F32` (and `T_F64` for binary64), so that the
@@ -3336,9 +3345,11 @@ function this section's own paragraph names, read rather than reinvented.
 
 ## What v1 does not claim
 
-No unbounded quantifiers. No heap, no aliasing: `seq` is a value, and an
-array with mutation is a `seq` updated functionally ("Sequences as
-values"). No overflow semantics (mathematical integers; bounded backends
+No unbounded quantifiers. No general heap: `seq` is a value, and an array
+with mutation is a `seq` updated functionally ("Sequences as values").
+Since 2026-10-07 a task can also write its array parameters in place, which
+are taken to be distinct objects ("Heap (v1)"), and use refs into tables
+("Memory (v1)"); nothing else is shared or allocated. No overflow semantics (mathematical integers; bounded backends
 owe explicit range obligations). One return value. No mutual recursion,
 no function values: since 2026-10-06 a lambda exists only as the function
 argument of `fold`, `sort_by`, `max_by` and `min_by` ("Higher-order calls

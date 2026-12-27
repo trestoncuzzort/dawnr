@@ -68,6 +68,9 @@ says nothing about a seed alone. The 240-problem panel used for the same compari
 rows had matched; on the 206 unleaked problems this model and that one read 19.33 and 14.67 clean per decode, 12
 problems up and 8 down, permutation p 0.15: not separable. [CORRECTIONS.md](../docs/CORRECTIONS.md) has the full entry.
 
+**Note of 2026-12-27.** The specification check and the gate behind the counts of clean problems and the 0.785 have changed since. These readings
+were not made again and are not comparable with one made on today's code ([LIMITS](../docs/LIMITS.md#on-numbers-measured-before-27-december-2026)).
+
 ## Running it
 
 It runs offline on an ordinary CPU or an 8 GB laptop graphics card. The release is checked on such a laptop (an

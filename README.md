@@ -213,7 +213,8 @@ unsafe for this kind of label. So it is not the registered measure: 1 finding wa
 and of the 65 findings the filter showed, 64 were marked not useful
 ([the record](t/PREDICT-2026-12-17-taste-marks.md)). A fresh test on other people's pull requests
 was stopped before it scored anything: a trial rebuild of 167 merged pull requests from other months kept none, and of
-the 49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct
+the 49 whose file preprocessed, the draft refused 42, 33 of them because they take a pointer to a struct (it builds such pointers since
+2026-12-27, and the trial was not repeated)
 ([t/TASTE.md](t/TASTE.md), "The fresh test").
 
 ## GitHub Actions
