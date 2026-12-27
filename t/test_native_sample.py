@@ -648,7 +648,7 @@ GROWING = "int f(int x)\n{\n\tif (!cache) {\n\t\tcache = malloc(65536);\n\t\tmem
 def test_a_run_that_grows_past_the_memory_limit_stops_drawing_and_says_so(tmp_path):
     root = make_case(tmp_path / "case", GROWING, function="f", prelude="#include <stdlib.h>\n#include <string.h>\nstatic char *cache;\n", assertions=["f.never"], harness='    (void)f(a);\n')
     stopped = sampler.sample(root, "fixed", tmp_path / "out", count=200000, seed=1, memory_limit_mb=64)
-    assert stopped["memory_stop"] is True and stopped["draws"] == 200000 and stopped["reached_the_end"] < 200000
+    assert stopped["memory_stop"] is True and 0 < stopped["draws"] < 200000 and stopped["draws"] == stopped["reached_the_end"] + stopped["rejected"]
     calm = sampler.sample(root, "fixed", tmp_path / "calm", count=200, seed=1)
     assert calm["memory_stop"] is False
 
@@ -707,3 +707,15 @@ def test_a_run_whose_closing_line_cannot_be_read_stopped_early(tmp_path, monkeyp
     monkeypatch.setattr(native_run, "run", cut_short)
     report = sampler.sample(root, "fixed", tmp_path / "out", count=10)
     assert report["status"] == "stopped_early" and "draws" not in report
+
+
+@needs_compiler
+def test_draws_counts_the_draws_that_were_made_and_not_the_number_asked_for(tmp_path):
+    source = "int keep(int a)\n{\n\tchar *block = malloc(65536);\n\tif (block) { block[0] = 1; }\n\treturn a;\n}\n"
+    root = make_case(tmp_path / "case", source, function="keep", prelude="#include <stdlib.h>\n", assertions=["keep.ran"],
+                     harness='    (void)keep(a);\n    __CPROVER_assert(1 == 1, "keep.ran");\n')
+    report = sampler.sample(root, "fixed", tmp_path / "out", count=100000, memory_limit_mb=64)
+    assert report["memory_stop"] is True and 0 < report["draws"] < 100000
+    assert report["draws"] == report["reached_the_end"] + report["rejected"]
+    whole = sampler.sample(root, "fixed", tmp_path / "whole", count=100)
+    assert whole["memory_stop"] is False and whole["draws"] == whole["reached_the_end"] == 100

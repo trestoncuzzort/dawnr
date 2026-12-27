@@ -325,7 +325,7 @@ DRAWS
         }
         dawnr_k.inside = 0;
     }
-    dprintf(1, "\n%s {\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu, \"memory_stop\": %d, \"reset_bytes\": %zu}\n", dawnr_mark, total, dawnr_k.ran, dawnr_k.rejected, dawnr_k.failures, memory_stop, dawnr_k.reset_bytes);
+    dprintf(1, "\n%s {\"draws\": %llu, \"reached_the_end\": %llu, \"rejected\": %llu, \"failed_assertions\": %llu, \"memory_stop\": %d, \"reset_bytes\": %zu}\n", dawnr_mark, dawnr_k.draw_number, dawnr_k.ran, dawnr_k.rejected, dawnr_k.failures, memory_stop, dawnr_k.reset_bytes);
     return dawnr_k.failures != 0;
 }
 """
