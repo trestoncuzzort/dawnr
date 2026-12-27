@@ -417,6 +417,7 @@ def test_a_parameter_named_true_or_false_in_a_contract(word, value):
     "/*@ requires false; ensures \\result == 1; */ int f(int false); int f(int x) { return 2; }",
     # a parameter of a logic definition, which the definition's body names
     "/*@ predicate P(integer true) = true == 1; */ /*@ ensures P(x); */ int f(int x) { return x; }",
+    "/*@ logic integer g(integer true) = true; */ /*@ ensures \\result == g(7); */ int f(int x) { return 1; }",
 ])
 def test_a_contract_that_names_a_parameter_true_or_false_of_its_own(source):
     assert refusal(*pair(source)) == "contract-names"
