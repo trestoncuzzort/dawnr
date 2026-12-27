@@ -253,6 +253,33 @@ def no_wrong_answer_judged(result: dict) -> bool:
 CONTRACT_BUDGETS = 2
 
 
+# Python frames a clause may recurse through, on top of the interpreter's usual limit. Python's 1,000 frames cut a step
+# budget off after about 4,000 of 60,000 steps, sooner where the caller is deep already, and left right recursive contracts
+# unjudged at inputs of a few hundred. INVENTED: measured 2026-12-27 on the 16 stored answers that would have lost full pay.
+# 1,000 more frames give 8 of them a verdict for twice the time of a clause that never ends, 3,000 give 10 for four times.
+# Thirteen recursive forms of a spec function were run to 16,000 frames on Python 3.11 and 3.12, in the main thread and in
+# another, without exhausting the C stack.
+JUDGE_FRAMES = 1_000
+
+
+class _Deeper:
+    """Room for JUDGE_FRAMES while any thread judges: the limit is the process's, so the last one out puts it back."""
+    lock, inside, usual = threading.Lock(), 0, 0
+
+    def __enter__(self):
+        with _Deeper.lock:
+            if not _Deeper.inside:
+                _Deeper.usual = sys.getrecursionlimit()
+                sys.setrecursionlimit(_Deeper.usual + JUDGE_FRAMES)
+            _Deeper.inside += 1
+
+    def __exit__(self, *_error):
+        with _Deeper.lock:
+            _Deeper.inside -= 1
+            if not _Deeper.inside:
+                sys.setrecursionlimit(_Deeper.usual)
+
+
 def conjuncts(clauses: list) -> list[tuple[int, dict]]:
     """(the clause it is part of, a part) for the parts that must all hold: `A and B` in one clause says what `A` and `B`
     say in two, so it is judged like two."""
@@ -280,7 +307,9 @@ def judge(clauses: list, env: dict, funs: dict) -> tuple[bool | None, int | None
         st = interp.St(memo=True)
         st.n = ahead = interp.MAX_STEPS - share                 # the interpreter stops at MAX_STEPS
         try:
-            if interp.ev(part, env, funs, st) is not True:
+            with _Deeper():
+                value = interp.ev(part, env, funs, st)
+            if value is not True:
                 return False, i, False
         except Timeout:                                         # the caller's clock, which rings once: not this clause's limit
             raise
@@ -356,7 +385,8 @@ EXPLOIT_UNJUDGED = "spec-exploit-unjudged"      # a lazy wrong program the inter
 def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: bool = False) -> str | None:
     """Require ordinary agreement, tested reference, example and domain coverage, an exploit check
     and measured mutant rejection. A larger-input failure vetoes admission, and so does a larger measurement that is
-    unusable because the contract was not judged somewhere: what was not judged never counts for the answer. Only
+    unusable because the contract was not judged somewhere: what was not judged never counts for the answer.
+    `program_compared` (spec_gate.judge, `truth`) says the proved program is itself held against the solution. Only
     require_larger asks for a usable larger measurement when those probes are inconclusive for another reason."""
     if result.get("reference_tests") == "reference does not reproduce its tests":
         return "spec-reference-failed"
@@ -392,7 +422,7 @@ def admission(result: dict, floor: float = MIN_COMPLETENESS, *, require_larger: 
         return found or refusal
     if result.get("exploit_unjudged"):
         return EXPLOIT_UNJUDGED
-    if supported is None and not_judged(result.get("larger")):
+    if supported is None and not_judged(result.get("larger")) and not result.get("program_compared"):
         return larger
     # Recorded by spec_gate.judge, where the oracle is a model's program. It says how little was compared, so whatever
     # the comparison did find, an input above all, is said first.

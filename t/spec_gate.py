@@ -199,6 +199,11 @@ def judge(task: dict, entry: dict, code: str | None, seed: int = 1, n: int = DRA
                                            evidence=evidence)
             if beyond and (spec_check.admission(result) is None or spec_check.refused_unjudged(result)):
                 result["larger"] = spec_check.larger_inputs(task, entry, seed, beyond, oracle, evidence=evidence)
+            if truth:
+                # The body is compared with this function before it is shown (verify_probes), so a contract with larger
+                # draws nobody could judge admits no program that differs there. Refusing it turned away right contracts:
+                # one over an n by n by n result takes more than a step budget from n = 20.
+                result["program_compared"] = True
             if not truth and (refuses_domain(result) or refuses_domain(result.get("larger") or {})):
                 result["oracle_refuses_domain"] = True
     except py_sandbox.LoadError as e:

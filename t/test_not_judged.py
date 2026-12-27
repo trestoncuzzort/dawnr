@@ -5,6 +5,8 @@ import glob
 import itertools
 import json
 import random
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,7 @@ import certificate
 import interp
 import loop_filter
 import prove
+import py_sandbox
 import rl_reward
 import select_candidates
 import spec_check
@@ -20,6 +23,7 @@ import spec_experiment as se
 import spec_gate
 import spec_quality
 import surface
+import to_python
 import verify_py
 from test_review_fresh3 import DEAR, INC, RUNS_OUT, SAYS_TEN, TEN, inc, tier
 from test_review_grading import Second
@@ -167,6 +171,37 @@ def test_the_callers_clock_is_not_taken_for_a_limit_of_one_clause(monkeypatch):
     task = surface.parse(inc("r == x + 1", "r > x"))
     with pytest.raises(spec_check.Timeout):
         spec_check.holds(task, {"x": 1, "r": 2}, {})
+
+
+def test_a_recursion_of_a_few_hundred_calls_is_judged_from_a_deep_caller_and_from_threads():
+    # at Python's own limit it ended at about 245 calls, and at fewer where the caller was deep
+    task = surface.parse(inc("r == x + 1 and slow(350) == 0"))
+    funs, usual = interp.funs_of(task, task["body"]), sys.getrecursionlimit()
+
+    def deep(n):
+        return deep(n - 1) if n else spec_check.judge(task["ensures"], {"x": 1, "r": 2}, funs)[0]
+    assert deep(0) is True and deep(300) is True
+    with ThreadPoolExecutor(4) as many:
+        assert set(many.map(deep, [0, 300] * 8)) == {True}
+    assert sys.getrecursionlimit() == usual
+
+
+@pytest.mark.skipif(not py_sandbox.available(), reason="verify runs the person's function in the Python sandbox")
+@pytest.mark.parametrize("past", ["x > 10", "x > 300", "x * x > 5000"])
+def test_verify_admits_such_a_contract_and_still_catches_the_program_that_is_wrong_there(past):
+    # there the proved program is compared with the person's own function, which is why the contract may pass
+    contract = f"if {past} then ({RUNS_OUT} and r == 0) else r == x + 1"
+    f = verify_py.read_function("def inc(x: int) -> int:\n    return x + 1\n")
+    entry, _ = verify_py.entry_for(f, INC["rec"]["test_list"])
+    task = surface.parse(inc(contract, body=f"if {past} {{\n    r := 0;\n  }} else {{\n    r := x + 1;\n  }}"))
+    judged = spec_gate.judge(task, entry, f["code"], truth=True)
+    assert judged["passes"] and (past != "x > 10" or judged["larger"]["unjudged_draws"])
+    assert not spec_gate.judge(task, entry, f["code"])["passes"] or past != "x > 10"
+    source, name = to_python.translate(task)
+    assert to_python.check(task, source, name)["agrees"]        # the hand-back is right; the program is what differs
+    replies = iter(["```t\n" + inc(contract, body="") + "```", "```t\n" + surface.print_task(task) + "```"])
+    r = verify_py.by_specification(entry, f, lambda conversations, *_a: [[next(replies)] for _ in conversations], specs=1, answers=1, prover=proved)
+    assert r["shown"] is None and any("does not answer as your function does" in why for why in r["refused"]), r["refused"]
 
 
 # ------------------------------------------------------------------------------------- the other readers --
