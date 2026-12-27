@@ -174,6 +174,22 @@ a reader reaching a particular paragraph. The headline is in
     name, 2 timed out and 6 ended in `tool_error` ("the solver could not read
     N checks"). The cause of the six was not looked for. A quantified float
     `requires` is used only when the `ensures` repeats it word for word.
+- **A name in a task can still cost a right answer.** The lowerings rename a
+  task's names that meet the ones they write themselves. A scan that renamed
+  variables in `t/tasks` found 99 names this does not reach: Rocq 37, SPARK 17,
+  F\* 14, Frama-C 12, Lean 10, Dafny 8, Verus 1. They are mostly names of
+  datatypes, of proof hypotheses and of the task's own definitions
+  (`dt_Point`, `Hreq3`, `abs_t`). A datatype or constructor whose name holds a
+  word a prover's adapter bans (`magic` in F\*, `admit` in Verus, Lean and F\*)
+  makes a right answer read `vacuous`. Neither can make a wrong answer pass.
+- The well-formed check refuses a task that is nested too deep and gives the
+  end of the text as the place. It accepts a specification function with the
+  task's own name.
+- Seven recorded answers under `t/runs` declare one parameter twice and are
+  ill-formed since that is refused. The records and their tables are not
+  changed: counted again, the well-formed and novel counts of two rounds in
+  [`t/runs/2026-09-17/README.md`](../t/runs/2026-09-17/README.md) would be one
+  and three lower.
 - **Some of the engine's own checks do not pass on the PC they were last run
   on (2026-12-27).** Two cases of `t/test_lower_rocq.py` (`t_conj`, `t_rech`)
   run past their 120 s limit on a loaded machine. Three Frama-C scripts that
@@ -280,8 +296,7 @@ rests on tests against compiled C and on review.
   ([`CORRECTIONS.md`](CORRECTIONS.md)) came from reading the code, so a clean comparison is not a proof that there are no more.
 - **A file that defines its own `memset`, `memcpy`, `memmove`, `memcmp`, `bcmp`, `strlen` or `wcslen` is refused for any function with a loop or a memory access.** A
   compiler may turn a loop into a call of such a function: gcc -O2 did for `strlen`, clang 18 for `memset`; the other five are a precaution. C libraries and
-  kernels define these and build with options that stop such calls, which the translator does not read. A definition in another file is not seen, and neither is
-  one in this file written in a way the reader skips, such as a name in parentheses.
+  kernels define these and build with options that stop such calls, which the translator does not read. A definition in another file is not seen.
 - Two pointers to different struct types are taken not to overlap, and the translation says so. Called with one address for both, the compiled C gives another answer
   at `-O0` than at `-O2`.
 - Floats translate through gcc only: with `T_CC` set to clang every float function is refused. t has no infinity and no NaN, so where C gives one, nothing is proved. The sign
