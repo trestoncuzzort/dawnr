@@ -203,13 +203,20 @@ drawn inputs. That comparison is a test and not a proof. Where it cannot tell,
 `prove` and `ask` show the reason in place of the Python; the program and its
 proofs stand.
 
-- **A right function with 32-bit floats can be withheld.** When every compared
-  input gives the same answers with the float32 operations done in binary64,
-  nothing showed that the rounding is right, and the check says "no input told
-  the sizes apart". `x * float32(2)` is such a case, exact at both sizes. Of
-  125 recorded float tasks this happens to one. A certificate that holds such a
-  function is undecided, not failed. The other direction, a `float` operation
-  done in binary32 by mistake, is looked for only through the inputs.
+- **A right function with 32-bit floats can be withheld.** The Python for a
+  program with `float32` is shown only when the comparison would notice any one
+  of its operations done in binary64. Each operation the body can reach (`+`,
+  `-`, `*`, `/`, `sqrt`, a cast, a literal that binary32 rounds) is tried alone
+  at the wrong size, and then all of them together. If every compared input
+  still gives the same answer for one of these, nothing showed that the
+  rounding is right: no Python is shown, and the reason names the operation.
+  Arithmetic that is exact at both sizes, such as `x + x` or
+  `x * float32(2)`, can never be told apart, so a correct function is withheld
+  too, and so is one with more than 60 such operations. Of 125 recorded float
+  tasks this happens to three. A certificate that holds such a function is
+  undecided, not failed. Not covered: two or more operations wrong together in
+  a way that cancels, any other wrong rounding, and a `float` operation done in
+  binary32 by mistake, which is looked for only through the inputs.
 - A `requires` that states no usable number (`x * x >= 50 and x * x <= 60`,
   `5 in m`, `len(s) == 200`) gives the comparison no input, and it says so.
 - **Exact rationals are hardly carried.** Sums and products of `real`
@@ -226,10 +233,9 @@ proofs stand.
   stand. Declare the parameter as a sequence (`s: seq<float>`), use `toset(s)`
   in the program, and prove it again.
 - A pair comes back as a tuple. Where your tests write pairs as lists
-  (`[[1, 2]]`) the comparison disagrees and no Python is shown. A result that
-  needs a list and a tuple at one depth, such as `(seq<(int, int)>, seq<seq>)`,
-  is refused by name, and so is a field `b.v` where two datatypes hold `v` at
-  different places in constructors of one name.
+  (`[[1, 2]]`) the comparison disagrees and no Python is shown. A field `b.v`
+  is refused by name where two datatypes hold `v` at different places in
+  constructors of one name.
 
 ## On the native gate
 
