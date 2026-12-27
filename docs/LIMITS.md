@@ -121,6 +121,17 @@ a reader reaching a particular paragraph. The headline is in
   a `TypeError`, so `prove` shows no Python, though the program and its proofs
   stand. Declare the parameter as a sequence (`s: seq<float>`), use `toset(s)`
   in the program, and prove it again.
+- The Python hand-back of a program with `float32` is shown only when the
+  comparison would notice any one of its operations done in binary64. Each
+  operation the body can reach (`+`, `-`, `*`, `/`, `sqrt`, a cast, a literal
+  that binary32 rounds) is tried alone at the wrong size, and then all of them
+  together. If every compared input still gives the same answer, no Python is
+  shown and the reason names the operation. The price: arithmetic that is exact
+  at both sizes, such as `x + x` or `x * float32(2)`, can never be told apart,
+  so a correct hand-back is withheld too. So is one with more than 60 such
+  operations. Not covered: two or more operations wrong together in a way that
+  cancels, any other wrong rounding, and a binary64 `float` operation done in
+  binary32.
 
 ## On the native gate
 

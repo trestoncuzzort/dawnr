@@ -44,8 +44,11 @@ from __future__ import annotations
 
 import contextlib
 import inspect
+import itertools
 import json
 import keyword
+import random
+import struct
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -97,9 +100,11 @@ def _ident(name: str) -> str:
 
 
 class _Writer:
-    def __init__(self, task: dict, doubled: list | None = None):
+    def __init__(self, task: dict, versions: list | None = None):
         self.task = task
-        self.doubled = doubled                # with a list: every float32 operation is put in it and written in binary64
+        self.versions = versions              # with a list: each float32 operation is put in it and written `_t_one(k, ...)`
+        self.here = None                      # the function being written, None outside one (the `requires`)
+        self.calls: dict[str, set] = {}       # function -> the functions its text calls
         self.helpers: list[str] = []          # interp function names to copy in
         self.need_divmod = False
         self.fun_names = {f["name"] for f in task.get("spec_funs", [])} | {m["name"] for m in task.get("methods", [])}
@@ -126,14 +131,29 @@ class _Writer:
 
     def _is32(self, e: dict) -> bool:
         """Whether the float expression e has type float32 (SPEC.md "Floats (v1): binary32")."""
-        return self.doubled is None and self._ty(e) == "float32"
+        return self._ty(e) == "float32"
+
+    def _version(self, e: dict) -> int | None:
+        """The number of the float32 operation e among those that can be switched to binary64 one at a time, or None: no
+        versions are asked for, e is in the `requires`, or it has constants alone under it and one value at both sizes."""
+        if self.versions is None or self.here is None or _one_value_at_both(e):
+            return None
+        self.versions.append((self.here, e))
+        return len(self.versions) - 1
+
+    def reached(self, start: str = "_t_core") -> set:
+        """The functions `start` runs: itself and those its text calls, and so on."""
+        seen, todo = set(), [start]
+        while todo:
+            f = todo.pop()
+            if f not in seen:
+                seen.add(f)
+                todo += self.calls.get(f, ())
+        return seen
 
     def _unreadable(self, e: dict) -> bool:
         """Whether e, an operation in a task with a float, has no readable type and so no known rounding: refused."""
-        t = self._ty(e)
-        if self.doubled is not None and t == "float32":
-            self.doubled.append(e)
-        return t is None
+        return self._ty(e) is None
 
     def _element(self, e: dict):
         """The type of the elements of the sequence or set e, which a variable that ranges over it has; None where not
@@ -212,14 +232,16 @@ class _Writer:
             # SPEC.md "Floats (v1): binary32": a literal rounded here once to binary32, exactly as t rounds it; an int
             # or a binary64 converted at run time, an overflow raising
             a0 = e["args"][0]
+            k = self._version(e)
             if "rat" in a0 or "int" in a0:
                 import fractions
                 q = fractions.Fraction(a0["rat"][0], a0["rat"][1]) if "rat" in a0 else a0["int"]
                 try:
-                    return repr(float(interp.round_fraction(q, "float32")))
+                    v = repr(float(interp.round_fraction(q, "float32")))
                 except OverflowError:
                     raise Unsupported("float32() of a literal past the largest finite binary32") from None
-            return f"_t_r32({self.expr(a0)})"
+                return v if k is None else f"_t_one({k}, 'literal', {v}, {float(q)!r})"
+            return f"_t_r32({self.expr(a0)})" if k is None else f"_t_one({k}, 'float32', {self.expr(a0)})"
         if e.get("op") == "float":
             # SPEC.md "Floats (v1)": a real literal rounded here, exactly as t rounds it (Python's float of a
             # Fraction is correctly rounded); an int converted at run time, an overflow raising
@@ -233,7 +255,8 @@ class _Writer:
             if self._unreadable(e):
                 raise Unsupported("sqrt of a float whose size cannot be read here (SPEC.md 'Floats (v1): binary32')")
             if self._is32(e["args"][0]):
-                return f"_t_r32sqrt({self.expr(e['args'][0])})"
+                k, x0 = self._version(e), self.expr(e["args"][0])
+                return f"_t_r32sqrt({x0})" if k is None else f"_t_one({k}, 'sqrt', {x0})"
             return f"_t_sqrt({self.expr(e['args'][0])})"
         if "bool" in e:
             return "True" if e["bool"] else "False"
@@ -271,11 +294,11 @@ class _Writer:
             c = e["call"]
             name = c["fun"]
             args = ", ".join(self.expr(a) for a in c["args"])
-            if name == self.self_name:
-                return f"_t_core({args})"
-            if name not in self.fun_names:
+            if name != self.self_name and name not in self.fun_names:
                 raise Unsupported(f"a call to {name}, which the task does not define")
-            return f"_t_fn_{name}({args})"
+            written = "_t_core" if name == self.self_name else f"_t_fn_{name}"
+            self.calls.setdefault(self.here, set()).add(written)
+            return f"{written}({args})"
         op = e.get("op")
         a = e.get("args", [])
         x = self._hof_args(op, a) if op in check_wf.HOF_OPS else [self.expr(v) for v in a]
@@ -355,6 +378,8 @@ class _Writer:
         if self.floats and op in ("+", "-", "*", "div") and self._unreadable(e):
             # SPEC.md "Floats (v1): binary32": an operation whose size cannot be read, over a float, is refused
             raise Unsupported(f"{op} over a float whose size cannot be read here (SPEC.md 'Floats (v1): binary32')")
+        if self.versions is not None and op in ("+", "-", "*", "div") and self._is32(e) and (k := self._version(e)) is not None:
+            return f"_t_one({k}, {op!r}, {x[0]}, {x[1]})"
         if op == "div" and self.floats and self._is32(e):
             return f"_t_r32div({x[0]}, {x[1]})"    # SPEC.md "Floats (v1): binary32": one rounding, to binary32
         if op == "div" and self.floats:
@@ -451,8 +476,10 @@ class _Writer:
         pad = INDENT * depth
         ps = ", ".join(_ident(p["name"]) for p in params)
         lines = [f"{pad}def {py_name}({ps}):"]
+        self.here = py_name
         with self._own_scope([*params, ret]):
             lines += self.stmts(body, depth + 1)
+        self.here = None
         lines.append(f"{pad}{INDENT}return {_ident(ret['name'])}")
         return lines
 
@@ -460,6 +487,59 @@ class _Writer:
         """The scope of a definition that declares these names (each a {"name", "type"}): the task, a method, a spec
         function, the task's `requires`."""
         return self._scope({p["name"]: "seq" if p["type"] == "array" else p["type"] for p in declared}, own=True)
+
+
+def _one_value_at_both(e: dict) -> bool:
+    """Whether the float32 operation e has constants alone under it and gives the one value it has at both sizes
+    (`float32(2)`): written in binary64 it is the same program, not a wrong one."""
+    if any(f'"{k}"' in json.dumps(e) for k in ("var", "vars", "call", "ctor", "match", "field")):
+        return False
+    try:
+        a = [Fraction(interp.ev(x, {}, {}, interp.St())) for x in e["args"]]
+        if e["op"] == "sqrt":
+            return float(interp.round_sqrt(a[0], "float32")) == interp.round_sqrt(a[0], "float")
+        q = {"float32": lambda: a[0], "+": lambda: a[0] + a[1], "-": lambda: a[0] - a[1], "*": lambda: a[0] * a[1],
+             "div": lambda: a[0] / a[1]}[e["op"]]()
+        return float(interp.round_fraction(q, "float32")) == interp.round_fraction(q, "float")
+    except (interp.Undef, interp.Budget, ArithmeticError, ValueError, TypeError):
+        return False                                            # no value here: an operation like any other
+
+
+# The float32 operation number k as proved, or, while k is in `_t_wide`, with its binary64 result; and a call at the real
+# sizes, for the `requires`, which may call a function the body calls too.
+_ONE = """
+_t_wide = frozenset()
+
+def _t_one(k, op, x, y=None):
+    if k in _t_wide:
+        if op == 'literal':
+            return y
+        if op == 'float32':
+            return _t_tofloat(x)
+        if op == 'sqrt':
+            return _t_sqrt(x)
+        if op == 'div':
+            return _t_fdiv(x, y)
+        return _t_f(x + y if op == '+' else x - y if op == '-' else x * y)
+    if op == 'literal':
+        return x
+    if op == 'float32':
+        return _t_r32(x)
+    if op == 'sqrt':
+        return _t_r32sqrt(x)
+    if op == 'div':
+        return _t_r32div(x, y)
+    x, y = Fraction(x), Fraction(y)
+    return _t_r32(x + y if op == '+' else x - y if op == '-' else x * y)
+
+def _t_as_proved(f, *args):
+    global _t_wide
+    wide, _t_wide = _t_wide, frozenset()
+    try:
+        return f(*args)
+    finally:
+        _t_wide = wide
+"""
 
 
 # ------------------------------------------------------------------ the boundary --
@@ -896,43 +976,44 @@ def uncarried(ty, raws: list, dts: dict | None = None, result: bool = False) -> 
     return None
 
 
-def _result_containers(ty, in_tuple: bool = False) -> tuple[str, ...]:
-    """What a caller is given at each depth of a result of type `ty` that no test writes: a list for a sequence, a tuple
-    for a pair or a longer tuple, and tuples for all that a longer one holds, as `_t_value_to_py` writes the reference.
-    The function inside holds a sequence and a pair alike as tuples, so only the type tells them apart. Unsupported where
-    the parts of a tuple want a list and a tuple at one depth: `_t_shape` writes a depth one way."""
+def _handed(ty, v: str, depth: int = 1) -> str:
+    """The Python expression that hands back `v`, the text of a value of type `ty` as the function inside holds it (a
+    sequence and a pair alike a tuple), where no test shows how it is written: each part by its own type, a sequence a
+    list and a pair a tuple, as `_t_value_to_py` writes the reference. What a longer tuple, a set or a map holds stays as
+    it is, there and here."""
     if check_wf._is_seq(ty):
-        return ("tuple" if in_tuple else "list",) + _result_containers(check_wf._elem(ty), in_tuple)
-    if not isinstance(ty, dict) or not set(ty) & {"pair", "tuple"}:
-        return ()
-    (k, parts), = ty.items()
-    inner = [_result_containers(t, in_tuple or k == "tuple") for t in parts]
-    longest = max(inner, key=len)
-    if any(c != longest[:len(c)] for c in inner):
-        raise Unsupported(f"a result of type {_words(ty)}, whose parts are lists and tuples at one depth")
-    return ("tuple",) + longest
+        x = f"_t_x{depth}"
+        inner = _handed(check_wf._elem(ty), x, depth + 1)
+        # no name of Python's: a parameter may be called `list`
+        return f"[*{v}]" if inner == x else f"[{inner} for {x} in {v}]"
+    if isinstance(ty, dict) and "pair" in ty:
+        held = [f"{v}[{i}]" for i in (0, 1)]
+        given = [_handed(t, h, depth) for t, h in zip(ty["pair"], held)]
+        return v if given == held else f"({', '.join(given)})"
+    return v
 
 
 def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = None,
-              doubled: list | None = None) -> tuple[str, str]:
-    """(Python source, the function's name). Raises Unsupported for what it does not write. With `doubled`, a list, the
-    source is wrong on purpose: each float32 operation is done in binary64, and those the body can reach are put in the
-    list (`_sizes_not_told_apart`)."""
+              versions: list | None = None) -> tuple[str, str]:
+    """(Python source, the function's name). Raises Unsupported for what it does not write. With `versions`, a list, the
+    source can be made wrong on purpose: `_t_wide` names the float32 operations done in binary64 (`_ONE`), and the list
+    receives (number, words) for each one the body can reach (`_sizes_not_told_apart`)."""
     try:
         tshape.abstain_on_tables(task, task["body"], "python")   # SPEC.md "Memory (v1)"
     except NotImplementedError as e:
         raise Unsupported(str(e)) from None
-    w = _Writer(task, doubled)
+    ops: list | None = None if versions is None else []
+    w = _Writer(task, ops)
     name = _ident(fn_name or task["name"])
     ret = task["returns"][0]
     core = w.function("_t_core", task["params"], task["body"], ret)
-    if doubled is not None and not any("_t_fn_" in l for l in core):
-        w.doubled = []                                          # the body calls no function: what follows is not its own
     funs: list[str] = []
     for f in task.get("spec_funs", []):
         ps = ", ".join(_ident(p["name"]) for p in f["params"])
+        w.here = f"_t_fn_{f['name']}"
         with w._own_scope(f["params"]):
-            funs += [f"def _t_fn_{f['name']}({ps}):", f"{INDENT}return {w.expr(f['body'])}", ""]
+            funs += [f"def {w.here}({ps}):", f"{INDENT}return {w.expr(f['body'])}", ""]
+        w.here = None
     for m in task.get("methods", []):
         funs += w.function(f"_t_fn_{m['name']}", m["params"], m["body"], m["returns"][0]) + [""]
     ins, out = _boundary_kinds(task, tests or [])
@@ -950,13 +1031,12 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
                         f"{INDENT}except TypeError:", f"{INDENT}{INDENT}raise TypeError({said!r}) from None"]
         elif kind in _IN:
             conv_in.append(f"{INDENT}{p} = " + _IN[kind].format(v=p))
-    if doubled is not None:
-        w.doubled = []                                          # nor is what `requires` computes
     with w._own_scope(task["params"]):
         requires = [w.expr(c) for c in task.get("requires", [])]
     if requires:                                                # then the `requires`, on the values the program will see
         said = "; ".join(surface.pexpr(c) for c in task["requires"])
-        conv_in += [f"{INDENT}if not _t_requires({', '.join(params)}):",
+        admitted = f"_t_requires({', '.join(params)})" if ops is None else f"_t_as_proved({', '.join(['_t_requires', *params])})"
+        conv_in += [f"{INDENT}if not {admitted}:",
                     f"{INDENT}{INDENT}raise ValueError({f'{name}: this input is outside what was proved (requires {said})'!r})"]
         funs += [f"def _t_requires({', '.join(params)}):", f"{INDENT}try:",
                  f"{INDENT}{INDENT}return " + " and ".join(f"bool({r})" for r in requires),
@@ -970,8 +1050,8 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
         result = "tuple(''.join(chr(c) for c in x) for x in _t_result)"
     else:
         result = _OUT[out].format(v="_t_result")
-        if out in ("list", "value") and {"list", "tuple"} <= set(kinds := _result_containers(ret["type"])):
-            result = f"_t_shape(_t_result, {kinds!r})"
+        if out in ("list", "value") and '"pair"' in json.dumps(ret["type"]) or out == "list" and '"tuple"' in json.dumps(ret["type"]):
+            result = _handed(ret["type"], "_t_result")
     spec = [surface.pexpr(c) for c in task.get("requires", [])], [surface.pexpr(c) for c in task.get("ensures", [])]
     doc = [f'{INDENT}"""The program proved in `t`, written in Python (checked against `t`, not itself proved).',
            ""]
@@ -982,6 +1062,11 @@ def translate(task: dict, tests: list[str] | None = None, fn_name: str | None = 
     lines = [f"def {name}({', '.join(params)}):"] + doc + conv_in
     lines += [f"{INDENT}_t_result = _t_core({', '.join(params)})", f"{INDENT}return {result}", ""]
     lines += core + [""] + funs
+    if versions is not None:
+        lines += _ONE.strip().splitlines() + [""]
+        reached = w.reached()
+        versions += [(k, f"`{surface.pexpr(e)}`" + ("" if f == "_t_core" else f" in `{f.removeprefix('_t_fn_')}`"))
+                     for k, (f, e) in enumerate(ops) if f in reached]
     support: list[str] = []
     if any(h in l for l in lines for h in ("_t_r32(", "_t_r32div(", "_t_r32sqrt(", "_t_is32(")):
         # SPEC.md "Floats (v1): binary32": each operation rounds its exact result once to binary32 (round_fraction, copied
@@ -1257,10 +1342,7 @@ def _stated_ladders(task: dict, lad: dict) -> list[tuple[dict, list[int]]]:
     and the spec functions state: floats inside each gap between two of those numbers and past the last, at both signs
     (`abs(x) <= k`), the ints beside each, and each as a length. First every gap in one ladder, for parameters with bounds
     of their own; then each gap alone, for a sequence whose elements must all lie in one."""
-    stated = [task["requires"], task.get("spec_funs", [])]
-    ints = interp._dedup(interp.literals(stated))
-    marks = sorted({Fraction(0), *(abs(Fraction(v)) for v in ints + interp.rat_literals(stated))})
-    gaps = [(sign * a, sign * b) for sign in (1, -1) for a, b in zip(marks, marks[1:] + [marks[-1] + max(1, marks[-1])])]
+    ints, marks, gaps = _gaps([task["requires"], task.get("spec_funs", [])])
     # 97ths, since a tenth of a gap between round numbers is round itself (170 between 100 and 200) and exact at both sizes
     inside = [[a + (b - a) * Fraction(n, 97) for n in (68, 29, 10, 87, 19)] for a, b in gaps]
     out = []
@@ -1279,6 +1361,104 @@ def _stated_ladders(task: dict, lad: dict) -> list[tuple[dict, list[int]]]:
     return out
 
 
+def _gaps(stated) -> tuple[list, list, list]:
+    """(the ints stated, the size of every number stated and 0, the gaps between two of them and past the last, at both
+    signs)."""
+    ints = interp._dedup(interp.literals(stated))
+    marks = sorted({Fraction(0), *(abs(Fraction(v)) for v in ints + interp.rat_literals(stated))})
+    return ints, marks, [(sign * a, sign * b) for sign in (1, -1)
+                         for a, b in zip(marks, marks[1:] + [marks[-1] + max(1, marks[-1])])]
+
+
+def _drawn_inputs(task: dict, names: list, tries: int = interp.MAX_POINTS):
+    """More inputs the `requires` admits, each parameter drawn on its own (the same ones every time): a float inside a gap
+    between two numbers the task states, or of any exponent its size has, or one of its ends (the largest finite value, the
+    smallest normal one, the subnormals); a sequence of them, in one gap or in any. For a check that is about to abstain,
+    so that what is missing is not the input."""
+    rng = random.Random(0)
+    ints, marks, gaps = _gaps(task)
+    lad, funs = interp.ladders(task), interp.funs_of(task, task["body"])
+    lengths = sorted({0, 1, 2, 3, 4, *(n for v in ints for n in (v, v + 1) if 0 < n <= 128)})
+
+    def number(ty, gap):
+        low, high = gap or rng.choice(gaps)
+        q = low + (high - low) * Fraction(rng.random())
+        if ty == "int":
+            return rng.choice([round(q), rng.choice(lad["int"])])
+        _p, emin, emax = interp.FLOAT_FORMATS[ty]
+        kind = rng.random()
+        if kind < 0.1:
+            q = rng.choice([1, -1]) * (1 + Fraction(rng.random())) * Fraction(2) ** rng.randint(emin - _p, emax - 1)
+        elif kind < 0.2:
+            q = rng.choice([1, -1]) * rng.choice([*marks, Fraction(interp._largest(ty)), Fraction(2) ** emin,
+                                                  Fraction(2) ** emin - Fraction(2) ** (emin - _p + 1), Fraction(2) ** (emin - _p + 1)])
+        return interp.round_fraction(q, ty)
+
+    def value(ty, gap=None):
+        if ty in ("int", *check_wf.FLOATS):
+            return number(ty, gap)
+        if check_wf._is_seq(ty):
+            gap = gap or rng.choice([None, *gaps])
+            return tuple(value(check_wf._elem(ty), gap) for _ in range(rng.choice(lengths)))
+        if isinstance(ty, dict) and "pair" in ty:
+            return interp.Pair(*(value(t, gap) for t in ty["pair"]))
+        if isinstance(ty, dict) and "tuple" in ty:
+            return interp.Tup(tuple(value(t, gap) for t in ty["tuple"]))
+        return rng.choice(interp._ladder(lad, ty))
+    seen = set()
+    for _ in range(tries):
+        try:
+            env = {p: value(t) for p, t in names}
+            if repr(env) in seen or not all(interp.ev(c, dict(env), funs, interp.St()) for c in task.get("requires", [])):
+                continue
+            seen.add(repr(env))
+            yield env
+        except (OverflowError, interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+            continue
+
+
+def _edge_inputs(task: dict, names: list, envs: list, edges: int = 60):
+    """Where the answer is not a float (a comparison, a count): the two neighbouring values of a float parameter between
+    which it changes, found by halving between two of `envs` with different answers. An operation whose rounding shows
+    only as a comparison that turns out otherwise shows there, and hardly ever at a value drawn at random."""
+    if '"float' in json.dumps(task["returns"][0]["type"]):
+        return
+    sizes = {p: t for p, t in names if t in check_wf.FLOATS}
+
+    def answer(env):
+        try:
+            got, refusal = _interp_result(task, env)
+            return None if refusal else repr(got)
+        except (interp.Undef, interp.Budget, RecursionError, ZeroDivisionError):
+            return None
+
+    def place(v, ty) -> int:                                    # the number of a float in the order of its size's values
+        i = int.from_bytes(struct.pack(">f" if ty == "float32" else ">d", abs(v)), "big")
+        return -i if v < 0 else i
+
+    def at(i, ty):
+        v = struct.unpack(">f" if ty == "float32" else ">d", abs(i).to_bytes(4 if ty == "float32" else 8, "big"))[0]
+        return interp.round_fraction(Fraction(-v if i < 0 else v), ty)
+    found = 0
+    for a, b in zip(envs, envs[1:]):
+        if found >= edges:
+            return
+        for p, ty in sizes.items():
+            here, there = answer(a), answer({**a, p: b[p]})
+            if None in (here, there) or here == there:
+                continue
+            low, high = place(a[p], ty), place(b[p], ty)
+            while abs(high - low) > 1:
+                mid = (low + high) // 2
+                got = answer({**a, p: at(mid, ty)})
+                if got is None:
+                    break
+                low, high = (mid, high) if got == here else (low, mid)
+            found += 1
+            yield {**a, p: at(low, ty)}
+            yield {**a, p: at(high, ty)}
+
+
 def _stated_column(lad: dict, ty, lengths: list[int]) -> list:
     """The ladder of one parameter: for a sequence, first those of the stated lengths, its elements' ladder repeated."""
     col = list(interp._ladder(lad, ty))
@@ -1288,20 +1468,75 @@ def _stated_column(lad: dict, ty, lengths: list[int]) -> list:
     return col
 
 
-def _sizes_not_told_apart(task: dict, fn: str, tests: list[str], asserts: list[str], per_test: int) -> bool:
-    """Whether the task's body has a float32 operation and `asserts`, which its translation passes, would pass as well
-    with every one of them done in binary64: then they say nothing of its rounding. A mutant that survives, which may be
-    an equivalent one: `x * float32(2)` is exact at both sizes. The two are not told apart here."""
+DRAWN = 300                # more inputs, compared before a check abstains (`_drawn_inputs`)
+MAX_VERSIONS = 60         # operations tried one at a time; past it nothing is agreed
+_VERSIONS_SECONDS = 30     # for all versions of one task together; one not reached by then is not told apart
+
+_TOLD = """
+import time as _t_time
+_t_lines = [compile(a, 'compared', 'exec') for a in _t_lines]
+_t_end = None
+
+def _t_run(line):
+    try:
+        exec(line, dict(globals()))
+    except (RecursionError, MemoryError):
+        return None                     # says nothing of a value
+    except Exception:
+        return False
+    return True
+
+def _t_ready():
+    global _t_end
+    _t_lines[:] = [a for a in _t_lines if _t_run(a)]
+    _t_end = _t_time.monotonic() + %d
+
+def _t_told(numbers):
+    global _t_wide
+    _t_wide = frozenset(numbers)
+    for i, a in enumerate(_t_lines):
+        if _t_time.monotonic() > _t_end:
+            raise TimeoutError
+        if _t_run(a) is False:
+            _t_lines.insert(0, _t_lines.pop(i))      # what told one operation is tried first on the next
+            return True
+    return False
+"""
+
+
+def _sizes_not_told_apart(task: dict, fn: str, tests: list[str], asserts: list[str], per_test: int) -> str | None:
+    """None where, for each float32 operation the task's body can reach, one of `asserts` fails when that operation alone
+    keeps its binary64 result, and one fails when all do; else what was not told apart, in words. `requires` keeps its
+    real sizes throughout. This is mutation adequacy (DeMillo, Lipton and Sayward 1978) for one kind of mutant. A mutant
+    that survives may be an equivalent one (`x * float32(2)` is exact at both sizes); the two are not told apart here."""
     if '"float32' not in json.dumps(task):
-        return False
+        return None
     import py_sandbox
-    done: list = []
-    wrong, _name = translate(task, tests, fn, doubled=done)
-    if not done:
-        return False
-    # one assertion for all of them, so a run without end costs one limit; it settles nothing, so it is no difference
-    r = py_sandbox.run_tests(wrong + _REFUSES, ["\n".join(asserts)], per_test=10 * per_test)
-    return (r.get("verdicts") or ["timeout"])[0] in ("pass", "timeout")
+    ops: list = []
+    try:
+        text, _name = translate(task, tests, fn, versions=ops)
+    except Unsupported as why:                                  # the function compared is not this translation's
+        return f"the versions of its float32 operations cannot be written ({why})"
+    if not ops:
+        return None
+    if len(ops) > MAX_VERSIONS:
+        return f"it has {len(ops)} float32 operations, and at most {MAX_VERSIONS} are tried one at a time"
+    versions = [([k], words) for k, words in ops]
+    if len(ops) > 1:
+        versions.append(([k for k, _words in ops], "all of them together"))
+    # the last asserts first: the usual inputs, which come first in `asserts`, are the small round numbers
+    text += _REFUSES + f"\n_t_lines = {asserts[::-1]!r}\n" + _TOLD % _VERSIONS_SECONDS
+    r = py_sandbox.run_tests(text, ["_t_ready()"] + [f"assert _t_told({numbers!r})" for numbers, _words in versions],
+                             per_test=4 * per_test)
+    verdicts = (r.get("verdicts") or [])[1:] or ["timeout"] * len(versions)
+    left = [(words, v) for (_numbers, words), v in zip(versions, verdicts) if v != "pass"]
+    if not left:
+        return None
+    words, v = min(left, key=lambda x: x[1] != "fail")          # one that ran to its end, if there is one
+    return (f"no input told the sizes apart: the {len(asserts)} compared "
+            + (f"give the same answers with {words} done in binary64" if v == "fail"
+               else f"did not all end in time with {words} done in binary64")
+            + (f" (and {len(left) - 1} more of its {len(versions)} versions were not told apart)" if len(left) > 1 else ""))
 
 
 def _t_same(a, b) -> bool:
@@ -1354,8 +1589,9 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
     """Run the translation beside the interpreter, in the sandbox (t/py_sandbox.py), on the question's own tests,
     on up to `n` inputs from the interpreter's own domain that the program's `requires` admits, for a task with a float
     also on inputs that tell its two sizes apart (`_rounding_inputs`), and on up to
-    `outside` that it excludes, which the Python must refuse with a ValueError. Where every input passes and none of
-    them would have shown a float32 operation done in binary64, that is said (`abstained`) and nothing is agreed.
+    `outside` that it excludes, which the Python must refuse with a ValueError. Where every input passes and one
+    of its float32 operations could be done in binary64 with none of them failing, that is said (`abstained`) and
+    nothing is agreed (`_sizes_not_told_apart`).
     {"agrees": bool, "inputs": N, "refused": M, "why"?, "first"?: the first assertion that did not pass}."""
     import py_sandbox
     try:
@@ -1422,18 +1658,29 @@ def check(task: dict, src: str, fn: str, tests: list[str] | None = None, n: int 
     strict += [_strict_example(t) for t in own]
     if not asserts:
         return {"agrees": False, "inputs": 0, "why": "no input to check on"}
-    if '"real"' in json.dumps(task):
-        # a real is written as Fraction(1, 2): the name is the assertion's own, and not given to the function (each
-        # assertion runs in a copy of its names), where it would hide a hand-back that does not load it
-        strict, refusals = (["from fractions import Fraction; " + a for a in x] for x in (strict, refusals))
-    r = py_sandbox.run_tests(src + _REFUSES, strict + refusals, per_test=per_test)
-    ok = r.get("status") == "ran" and bool(r.get("all_pass"))
-    if ok and _sizes_not_told_apart(task, fn, tests or [], strict + refusals, per_test):
-        return {"agrees": False, "abstained": True, "inputs": len(asserts), "refused": len(refusals),
-                "why": f"no input told the sizes apart: the {len(asserts)} compared give the same answers with its float32 "
-                       "operations done in binary64"}
+    # a real is written as Fraction(1, 2): the name is the assertion's own, and not given to the function (each
+    # assertion runs in a copy of its names), where it would hide a hand-back that does not load it
+    named = "from fractions import Fraction; " if '"real"' in json.dumps(task) else ""
+    strict, refusals = ([named + a for a in x] for x in (strict, refusals))
+    def compare(lines: list) -> tuple[dict, bool, str | None]:
+        r = py_sandbox.run_tests(src + _REFUSES, lines, per_test=per_test)
+        ok = r.get("status") == "ran" and bool(r.get("all_pass"))
+        return r, ok, _sizes_not_told_apart(task, fn, tests or [], strict, per_test) if ok else None
+    shown = asserts + refusals
+    r, ok, untold = compare(strict + refusals)
+    if untold and untold.startswith("no input"):                # before that is said, more inputs than the first ones
+        before = len(asserts)
+        drawn = list(itertools.islice(_drawn_inputs(task, names), DRAWN))
+        for env in itertools.chain(drawn, _edge_inputs(task, names, drawn)):
+            one(env)
+        if len(asserts) > before:
+            shown = asserts[before:]
+            strict[before:] = [named + a for a in strict[before:]]
+            r, ok, untold = compare(strict[before:])
+    if untold:
+        return {"agrees": False, "abstained": True, "inputs": len(asserts), "refused": len(refusals), "why": untold}
     if ok:
         return {"agrees": True, "inputs": len(asserts), "refused": len(refusals)}
-    first = next((a for a, v in zip(asserts + refusals, r.get("verdicts") or []) if v != "pass"), None)
+    first = next((a for a, v in zip(shown, r.get("verdicts") or []) if v != "pass"), None)
     return {"agrees": False, "inputs": len(asserts), "refused": len(refusals), "why": json.dumps(r)[:300],
             **({"first": first} if first else {})}
