@@ -12,7 +12,9 @@ def linked(request: dict) -> dict:
     """One project file under the gate's rules, before a draft links it."""
     root = Path("linked")
     compiler = native_case.local_compiler_identity("gcc", Path("."))
-    return native_case.prepared_linked(request["entry"], request["text"].encode(), request["machine"], root, compiler)
+    result = native_case.prepared_linked(request["entry"], request["text"].encode(), request["machine"], root, compiler)
+    del result["names"]   # sets, which only the job that prepares a whole case compares
+    return result
 
 
 def project(action: str, request: dict):

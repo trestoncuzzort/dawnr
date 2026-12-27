@@ -1177,7 +1177,8 @@ def prepared_linked(entry: dict, data: bytes, machine: str, root: Path, compiler
     except ValueError as error:
         raise ValueError(f"linked file {entry['path']}: {error}") from error
     return {**{key: entry[key] for key in ("file", "sha256", "path")}, "source": text, "checker": result["checker"], "native": result["native"],
-            "dependencies": result["dependencies"], "defines": sorted(defined_functions(unit_words(result["native"]), external=True))}
+            "dependencies": result["dependencies"], "defines": sorted(defined_functions(unit_words(result["native"]), external=True)),
+            "names": {"written": defined_functions(unit_words(result["native"]), external=True), **compiled}}
 
 
 def unit_words(output: str) -> list[str]:
@@ -1197,14 +1198,23 @@ def refuse_object_names(words: list[str]) -> None:
                 raise ValueError(f"it declares an object with a name the gate relies on: {word}")
 
 
-def refuse_shared_definitions(unit: str, linked: list[dict]) -> None:
-    """A function defined in two of a case's files is a link error natively, where CBMC keeps one of the two bodies."""
-    owners = dict.fromkeys(defined_functions(unit_words(unit), external=True), "the unit")
-    for entry in linked:
-        for name in entry["defines"]:
+def refuse_shared_definitions(files: list[dict]) -> None:
+    """The unit and its linked files have to be one program that the linker and CBMC read alike. `written` holds the functions a file's
+    text gives a body and does not make static, `defined` and `needed` what its compiled object has.
+
+    Where the linker finds a name defined twice CBMC keeps one of the two, objects included. And an inline body that is no external
+    definition (C11 6.7.4 paragraph 7) is not there for the linker, where CBMC gives it to the calls in every file."""
+    owners: dict[str, str] = {}
+    for file in files:
+        for name in sorted(file["written"] | file["defined"]):
             if name in owners:
-                raise ValueError(f"linked file {entry['path']} defines {name}, which {owners[name]} defines too")
-            owners[name] = entry["path"]
+                raise ValueError(f"{file['path']} defines {name}, which {owners[name]} defines too")
+            owners[name] = file["path"]
+    for file in files:
+        for name in sorted(file["written"] - file["defined"]):
+            for other in files:
+                if other is not file and name in other["needed"]:
+                    raise ValueError(f"{other['path']} calls {name}, which {file['path']} has an inline body of and no definition for the linker")
 
 
 def preprocess_pair(text: str, prelude: str, machine: str, root: Path, harness_source: str,
@@ -1353,7 +1363,12 @@ def prepared_unit(case: dict, variant: str, root: Path, checked: Path | None) ->
         if "linked" in case:
             prepared["linked"] = [prepared_linked(entry, (root / entry["file"]).read_bytes(), case["machine"], root / f"linked-{index}", preprocessor, stopped)
                                   for index, entry in enumerate(case["linked"])]
-            refuse_shared_definitions(prepared["checker"], prepared["linked"])
+            try:
+                names = compiled_names(prepared["native"], "whole", case["machine"], root, preprocessor)
+            except ValueError as error:
+                raise ValueError(f"the unit: {error}") from error
+            refuse_shared_definitions([{"path": "the unit", "written": defined_functions(unit_words(prepared["native"]), external=True), **names},
+                                       *({"path": f"linked file {entry['path']}", **entry.pop("names")} for entry in prepared["linked"])])
     else:
         receipt = json.loads((checked / "receipt.json").read_bytes())
         material = (checked / "candidate.json").read_bytes()

@@ -1795,3 +1795,46 @@ def test_a_sound_function_is_not_a_confirmed_memory_error(tmp_path):
     out.mkdir()
     report = cases.replay(case, parts, [{"property": "x", "inputs": {"a": {"width": 32, "hex": "0"}}}], out, "gcc", 60)
     assert cases.confirmed({"native_replay": report}) == 0, report["witnesses"]
+
+
+SAME = '    __CPROVER_assert(outer(a) == %s, "outer.ran");\n'
+TWICE = {
+    "initialized_object": (DECLARED + "int limit = 1;\n", "int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "limit"),
+    "tentative_object": (DECLARED + "int limit;\n", "int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "2"),
+    "static_array_parameter": (DECLARED + "int size(int a[static 1]) { return 1; }\n", "int size(int a[static 1])\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(&a);\n}\n", 0, SAME % "size(&a)"),
+    "extern_inline": (DECLARED + "extern inline int size(int a) { return 1; }\n", "extern inline int size(int a)\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "size(a)"),
+    # an inline body with no external definition: the linker has none, and the checker gave one file's body to the other
+    "inline_in_both": (DECLARED + "inline int size(int a) { return 1; }\n", "inline int size(int a)\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "size(a)"),
+    "inline_in_the_unit": (DECLARED + "inline int size(int a) { return 1; }\n", "int size(int);\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "1"),
+}
+# Names the linker keeps apart, or joins as C does.
+APART = {
+    "static_functions": (DECLARED + "static int size(int a) { return 1; }\n", "static int size(int a)\n{\n\treturn 2;\n}\nint inner(int a)\n{\n\treturn size(a);\n}\n", 0, SAME % "2"),
+    "static_objects": (DECLARED + "static int limit = 1;\n", "static int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "2"),
+    "a_declared_object": (DECLARED + "extern int limit;\n", "int limit = 2;\nint inner(int a)\n{\n\treturn limit;\n}\n", 0, SAME % "limit"),
+}
+
+
+@pytest.mark.parametrize("name", TWICE)
+def test_no_name_the_linker_and_the_checker_would_read_apart_reaches_the_checker(tmp_path, name):
+    with pytest.raises(ValueError, match="linked file src/inner.c (defines|calls) (limit|size), which the unit"):
+        prepare(outer_case(tmp_path / "case", *TWICE[name]))
+
+
+@pytest.mark.parametrize("name", APART)
+def test_a_name_each_file_keeps_to_itself_is_no_double_definition(tmp_path, name):
+    _, _, parts = prepare(outer_case(tmp_path / "case", *APART[name]))
+    assert parts["linked"][0]["defines"] == ["inner"] and "names" not in parts["linked"][0]
+
+
+@real
+@pytest.mark.parametrize("name", TWICE)
+def test_a_case_whose_files_define_a_name_twice_is_never_complete(tmp_path, name):
+    never_complete(outer_case(tmp_path / "case", *TWICE[name]), tmp_path / "out")
+
+
+@real
+@pytest.mark.parametrize("name", APART)
+def test_a_case_whose_files_keep_their_names_apart_is_complete(tmp_path, name):
+    receipt = cases.check(outer_case(tmp_path / "case", *APART[name]), "original", tmp_path / "out", cbmc=CBMC)
+    assert receipt["verdict"] == "complete", receipt["reason"]
