@@ -181,8 +181,9 @@ a reader reaching a particular paragraph. The headline is in
   - The words come from the tasks in this repository and the conformance probes. A word that only another task brings
     out is known if the lowering's source declares it. Otherwise it is found when a task that uses it is added, by
     `t/test_vocabulary.py`.
-  - A name of a prover's library that no lowered text writes is not in the list. There the task's own declaration
-    stands, and nothing else in the text means the library's.
+  - A name of a prover's library that no lowered text writes is not in the list, except for Lean, which refuses a file
+    that declares one of its names again (`Seq`). In the others the task's own declaration stands, and nothing else in
+    the text means the library's.
   - In Frama-C a task with refs or tables is refused, not respelled, when one of its names is a word of the C text.
 - A task whose expressions and statements nest more than 120 levels is refused (`too-deep`), whatever machine it is
   checked on. The deepest recorded answer has 109. The refusal does not say where the nesting starts.

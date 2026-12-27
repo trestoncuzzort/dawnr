@@ -443,11 +443,12 @@ _RANK = "vdlmfctk"
 # - Rocq's pattern variables (`context [?a <? ?b] => destruct (Z.ltb_spec a b)`, `let v := fresh`) and Lean's `| succ n ih`
 #   and `with h | h` are bound in one branch of a proof, by the tactic that uses them there; `done` is a tactic of Lean;
 # - `t0`, `t1`, ... in Dafny and F* come from `fresh()`, which passes over every name of the task, and F*'s `r` and `j`
-#   are taken by `_quant_helper` only after it has looked for them in the quantifier it writes.
+#   are taken by `_quant_helper` only after it has looked for them in the quantifier it writes. F*'s `res` is taken only
+#   when the task has no such name.
 # Tasks of this repository use each of them as a variable and are verified. A function of that name is respelled all the
 # same. A new word is not in here, so it is reserved until someone shows as much for it.
 _HARMLESS = {"rocq": frozenset("a b c v".split()), "lean": frozenset("done h n".split()),
-             "fstar": frozenset("j r t#".split()), "dafny": frozenset({"t#"})}
+             "fstar": frozenset("j r res t#".split()), "dafny": frozenset({"t#"})}
 
 
 @functools.lru_cache(maxsize=None)
@@ -462,6 +463,13 @@ def _words(kernel: str) -> tuple[frozenset[str], frozenset[str], tuple]:
         forms.append((text, tuple(kinds), re.compile(pattern)))
     near = frozenset(said["near"])
     return near - _HARMLESS.get(kernel, frozenset()), near | frozenset(said["far"]), tuple(forms)
+
+
+@functools.lru_cache(maxsize=None)
+def _library(kernel: str) -> frozenset[str]:
+    """The names a prover's library declares and no file may declare again (Lean's `Seq`), whether or not a text uses them."""
+    said = json.loads(Path(__file__).with_name("vocabulary.json").read_text(encoding="utf-8"))["kernels"][kernel]
+    return frozenset(said.get("library", ()))
 
 
 def _kinds(task: dict, body: list | None = None) -> dict[str, set[str]]:
@@ -502,7 +510,8 @@ def _meets(kinds: dict[str, set[str]], kernel: str) -> set[tuple[str, str]]:
         for given in itertools.product(*(sorted(kinds[k]) for k in slots)):
             word, one = _fill(text, given, kernel), tuple(zip(slots, given))
             said.setdefault(word, {})[one] = text
-            if re.sub(r"\d+", "#", word) in (near if {"v", "d"} & set(slots) else every):
+            if re.sub(r"\d+", "#", word) in (near if {"v", "d"} & set(slots) else every) \
+                    or not {"v", "d", "c"} & set(slots) and word in _library(kernel):
                 out.add(min(one, key=lambda x: _RANK.index(x[0])))
     numbered = [f for f in forms if "#" in f[0]]
     for word, ones in said.items():

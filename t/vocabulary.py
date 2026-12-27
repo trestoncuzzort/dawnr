@@ -14,7 +14,12 @@ library without a path. A list kept by hand missed some each time: the names a t
 
 Left out: a keyword of `names.KEYWORDS`, which is reserved anyway; what stands behind a path (`FStar.Seq.index` gives
 `FStar`, not `index`); what t cannot spell (`_h1`, `x'`); and what starts with `t_`, which names.clashes respells
-whatever it is (Rocq's lowering does so itself, and there `tn_` starts the names that `names.sanitize` made). A number is written `#`, so `hinv1` stands for every `hinv<k>`.
+whatever it is (Rocq's lowering does so itself, and there `tn_` starts the names that `names.sanitize` made). So is a
+lowercase letter in a declaration that holds no name of the task: the text binds it there itself, since no library
+declares one (Rocq's `O`, `S` and `Z` are capitals). A number is written `#`, so `hinv1` stands for every `hinv<k>`.
+
+One prover also refuses a declaration for a name no text of ours writes: in Lean `inductive Seq` meets the library's own
+`Seq`. The others let a file declare it again. So Lean is asked for the names it declares without a path (`library`).
 
   python3 t/vocabulary.py --write     read every committed task (some minutes) and write t/vocabulary.json
   python3 t/vocabulary.py             read them and say what t/vocabulary.json does not have
@@ -29,7 +34,10 @@ import functools
 import importlib
 import json
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -75,9 +83,10 @@ def read(text: str, kernel: str) -> tuple[set[str], set[str], set[str]]:
     near, far, forms = set(), set(), set()
     for part in re.split(_CUT.get(kernel, r"\n(?=\S)"), text):
         words = {w.lower() if kernel == "spark" else w for w in _WORD.findall(part)}
-        held = any(k.lower() == "v" for k in _HOLDER.findall(part))
+        holders = {k.lower() for k in _HOLDER.findall(part)}
+        held = "v" in holders
         for w in words:
-            if w.startswith("_") or "'" in w or w.lower().startswith("tn_" if kernel == "rocq" else "t_"):
+            if not holders and len(w) == 1 and w.islower() or w.startswith("_") or "'" in w or w.lower().startswith("tn_" if kernel == "rocq" else "t_"):
                 continue
 
             def slot(m):
@@ -109,6 +118,28 @@ def words_of(task: dict, twin: bool = True) -> dict[str, tuple[set[str], set[str
                 have |= new
         out[kernel] = got
     return out
+
+
+_ROOTS = """import Lean
+open Lean
+run_cmd do
+  let env ← getEnv
+  for (n, _) in env.constants.map₁.toList do
+    if let .str .anonymous s := n then
+      if let some i := env.getModuleIdxFor? n then
+        if env.header.moduleNames[i.toNat]!.getRoot == `Init then IO.println s
+"""
+
+
+def lean_library() -> list[str]:
+    """The names without a path that Lean's `Init` declares, which every file of ours starts from, as far as t can spell
+    them; nothing without Lean."""
+    if shutil.which("lean") is None:
+        return []
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "roots.lean").write_text(_ROOTS, encoding="utf-8")
+        said = subprocess.run(["lean", "roots.lean"], cwd=d, capture_output=True, text=True, timeout=300, check=True).stdout
+    return sorted({n for n in said.splitlines() if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", n)})
 
 
 @functools.lru_cache(maxsize=1)
@@ -156,6 +187,7 @@ def main(argv: list[str]) -> int:
     for k in KERNELS:
         near, far, forms = (set().union(*(w[k][i] for w in got.values())) for i in range(3))
         kernels[k] = {"near": sorted(near), "far": sorted(far - near), "forms": sorted(forms)}
+    kernels["lean"]["library"] = lean_library() or recorded()["kernels"]["lean"]["library"]
     if "--write" not in argv:
         new = {k: sorted(set(kernels[k][p]) - set(recorded()["kernels"][k][p])) for k in KERNELS for p in ("near", "forms")}
         print(len(got), "tasks;", new)

@@ -133,6 +133,20 @@ def test_a_harmless_word_is_still_a_word():
         assert words <= set(SAID["kernels"][kernel]["near"]), kernel
 
 
+def test_a_datatype_does_not_declare_a_name_of_leans_library_again():
+    """`inductive Seq` was refused by Lean, whose own `Seq` no text of ours writes: a right task read malformed."""
+    for name in ("Seq", "Monad", "Id", "Task"):
+        task = surface.parse(f"datatype {name} = Red | Green\nt 1\ntask pick(x: {name}) returns (r: {name})\n  ensures r == {name}.Red\n"
+                             f"{{\n  r := {name}.Red;\n}}\n")
+        assert names.clashes(task, "lean") == {("t", name)}
+        assert f"inductive t_{name} where" in lowered("lean", task)
+
+
+@pytest.mark.skipif(shutil.which("lean") is None, reason="Lean is not installed")
+def test_the_names_of_leans_library_are_the_ones_lean_declares():
+    assert vocabulary.lean_library() == SAID["kernels"]["lean"]["library"]
+
+
 # -------------------------------------------------------- two names of one task --
 
 def test_a_name_like_a_word_made_of_another_name_is_respelled():
