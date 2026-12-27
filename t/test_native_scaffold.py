@@ -1112,7 +1112,8 @@ def plan_values(plan):
 @pytest.mark.skipif(not (SCANBENCH / "src/cronie-1").is_dir(), reason="the scan benchmark's clones are not here")
 @pytest.mark.parametrize("plan, count", [("cronie-1", 3), ("json-c-1", 3), ("libcoap-1", 3), ("rsync-1", 2)])
 def test_every_case_drafted_from_real_files_loads_and_compiles(tmp_path, plan, count):
-    """The gate may refuse a function's own text (an enum type, an attribute). Whatever it takes has to compile as it gives it to the compiler."""
+    """The gate may refuse a function's own text for a name or a type it uses. Any other refusal means that the draft cut the text wrong, and
+    whatever the gate takes has to compile as it gives it to the compiler."""
     if not (SCANBENCH / "src" / plan).is_dir():
         pytest.skip("the clone is not here")
     patterns, includes, defines, machine = plan_values(plan)
@@ -1131,7 +1132,7 @@ def test_every_case_drafted_from_real_files_loads_and_compiles(tmp_path, plan, c
                 try:
                     _, _, parts = cases.build_unit(case, "original", case_root)
                 except ValueError as error:
-                    assert str(error).startswith("candidate "), f"{path.name}:{name}: {error}"
+                    assert str(error).startswith(("candidate uses ", "candidate takes the type ")), f"{path.name}:{name}: {error}"
                     refused.append(name)
                     continue
                 built += 1
@@ -1264,3 +1265,32 @@ def test_a_long_draft_that_holds_another_text_than_the_gate_checked_is_no_result
     assert scaffold.scan_one(entry, scan_args(tmp_path / "out"))["sample"]["status"] == "no_failure"
     assert scaffold.scan_one({**entry, "sample_case": str(tmp_path / "f-long")}, scan_args(tmp_path / "out"))["sample"]["status"] == "sampler_error"
     assert seen == [tmp_path / "f-gate", None], "the short draft reuses the bytes the gate froze"
+
+
+@pytest.mark.parametrize("message, passes", [("candidate defines a function that is not one of the case's items: two", False), ("candidate does not end at the end of a declaration", False),
+                                             ("candidate uses a name that is not allowed: x", True), ("candidate takes the type of y", True)])
+def test_the_real_files_test_fails_when_a_draft_cuts_the_text_wrong(tmp_path, monkeypatch, message, passes):
+    clones = tmp_path / "bench"
+    (clones / "src/plan").mkdir(parents=True)
+    (clones / "src/plan/a.c").write_text("")
+    monkeypatch.setitem(globals(), "SCANBENCH", clones)
+    monkeypatch.setitem(globals(), "plan_values", lambda plan: (["*.c"], [], [], "LP64"))
+    monkeypatch.setattr(scaffold, "load_unit", lambda *args: {"functions": {"one": 0, "two": 1}, "own": {"one", "two"}})
+
+    def draft(unit, name, root, *rest):
+        root.mkdir()
+        return {"function": name, "built": ["p"]}
+
+    def build(case, variant, root):
+        if root.name.endswith("-one"):
+            raise ValueError(message)
+        return "", {}, {"native_unit": ""}
+    monkeypatch.setattr(scaffold, "draft", draft)
+    monkeypatch.setattr(cases, "load", lambda root: {})
+    monkeypatch.setattr(cases, "build_unit", build)
+    monkeypatch.setattr(cases.native_run, "tool", lambda *args, **kwargs: {"exit": 0, "stderr": ""})
+    if passes:
+        test_every_case_drafted_from_real_files_loads_and_compiles(tmp_path, "plan", 1)
+    else:
+        with pytest.raises(AssertionError, match="candidate"):
+            test_every_case_drafted_from_real_files_loads_and_compiles(tmp_path, "plan", 1)
