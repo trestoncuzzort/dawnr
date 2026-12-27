@@ -849,6 +849,9 @@ def remap_witness(witness: dict | None, mapping: dict[str, str]) -> dict | None:
     for k in ("_real_heap", "_twin_heap"):
         if isinstance(out.get(k), dict):
             out[k] = {_of(mapping, "v", a): value(v) for a, v in out[k].items()}
+    # A broken measure is certified at the function the witness names, which Frama-C's lowering looks up in the task.
+    if out.get("_kind") == "measure" and isinstance(out.get("_site"), str):
+        out["_site"] = _of(mapping, "f", out["_site"])
     # The expression an undefined-ensures witness names (`_expr`) is read
     # against the renamed task too, so its variables are renamed as well.
     if isinstance(out.get("_expr"), dict):

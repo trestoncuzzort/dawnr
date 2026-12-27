@@ -236,6 +236,17 @@ def test_a_rename_reaches_the_certificate(kernel):
     assert seen["kept"] > 20, seen
 
 
+@pytest.mark.parametrize("name", ["register", "match", "L"])
+def test_a_rename_reaches_the_function_whose_measure_breaks(name):
+    """The witness of a broken measure says which function breaks it; under the old name Frama-C's lowering found none."""
+    task = surface.parse(f"t 1\ntask q(n: int) returns (r: int)\n  requires n >= 0\n  ensures {name}(n) == {name}(n)\n"
+                         f"spec fun {name}(n: int): int\n  decreases n\n= if n <= 0 then 0 else {name}(n + 1)\n{{\n  r := 0;\n}}\n")
+    witness = harness.real_witness(task)
+    assert witness["_site"] == name
+    text = lowered("framac", task, None, witness)
+    assert "t_refutation_certificate" in text and f"logic integer t_{name}(integer n);" in text
+
+
 SEEDS = """import sys; sys.path.insert(0, "."); import surface, build, re
 class Reference:
     mods = []

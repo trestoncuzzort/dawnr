@@ -280,8 +280,12 @@ undefined, and the definedness rules above say who must guard it.
 Scope rule (v0 had it implicitly): `requires` sees params; `ensures` sees
 params and returns; body expressions see params, returns, and locals declared
 above them; invariants see all of those. Two parameters of a task or of a spec
-function never share a name, and neither do two spec functions
-(`name-twice`).
+function never share a name, neither do two spec functions, and no spec
+function has the task's own name (`name-twice`).
+
+A task nests no deeper than 120 levels of expressions and statements
+(`too-deep`), on every machine: the lowerings walk the tree by recursion, and
+each of them follows 160 levels on the smallest Python stack in use.
 
 ### Gate 2: loops + invariants
 
