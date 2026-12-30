@@ -78,6 +78,15 @@ def write_case(root: Path, **changes) -> Path:
     return root
 
 
+@pytest.mark.skipif(sys.platform != "linux" or shutil.which("gcc") is None, reason="needs GCC's precompiled headers")
+def test_the_poisoned_identifiers_are_read_without_leaving_precompiled_headers_behind(tmp_path):
+    """The job's folder holds 64 MiB and one precompiled header of a few system includes takes several, so none may stay."""
+    (tmp_path / "policy.c").write_text("#include <stdio.h>\n#pragma GCC poison dawnr_forbidden\n")
+    names = cases.gcc_poisoned_identifiers(tmp_path / "policy.c", "one", ["gcc", "-std=gnu11"], tmp_path, dict(os.environ, LC_ALL="C"))
+    assert "dawnr_forbidden" in names
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["one-state.h", "policy.c"]
+
+
 def test_braces_in_comments_and_literals_do_not_count():
     assert cases.balance(SOURCE.split("\n\n")[0] + "\n")[0] == 0
     depth, low, closed = cases.balance("int f(void) { return '}' + \"{{\"[0]; /* } */ }\n")

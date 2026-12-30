@@ -765,7 +765,9 @@ def attributed_text(output: str, file: str) -> str:
 
 
 def gcc_poisoned_identifiers(source: Path, tag: str, flags: list[str], root: Path, env: dict[str, str]) -> set[str]:
-    """Ask GCC which identifiers a header poisoned, using a PCH to enumerate its own state."""
+    """Ask GCC which identifiers a header poisoned, using a PCH to enumerate its own state.
+
+    A PCH holds megabytes and the job's folder is small, so each one is removed as soon as its names are read, and the probe after it."""
     state = root / f"{tag}-state.h"
     state.write_text("\n")
     pch = Path(str(state) + ".gch")
@@ -778,6 +780,7 @@ def gcc_poisoned_identifiers(source: Path, tag: str, flags: list[str], root: Pat
         raise ValueError(f"{tag} pragma policy artifact exceeded {PCH_LIMIT} bytes")
     with pch.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
         names = {match.group().decode("ascii") for match in PCH_IDENTIFIER.finditer(data)}
+    pch.unlink()
     normal_pch = root / f"{tag}-normal.gch"
     normal = subprocess.run([*flags, "-x", "c-header", source.name, "-o", normal_pch.name], cwd=root, env=env,
                             capture_output=True, text=True, timeout=30)
@@ -786,11 +789,13 @@ def gcc_poisoned_identifiers(source: Path, tag: str, flags: list[str], root: Pat
             raise ValueError(f"{tag} pragma policy artifact exceeded {PCH_LIMIT} bytes")
         with normal_pch.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
             names.update(match.group().decode("ascii") for match in PCH_IDENTIFIER.finditer(data))
+        normal_pch.unlink()
     probe = root / f"{tag}-poison-probe.c"
     probe.write_text("".join(f"#if defined({name})\n#endif\n" for name in sorted(names)))
     loading = ["-include", source.name] if normal.returncode == 0 else ["-imacros", source.name]
     checked = subprocess.run([*flags, *loading, "-fsyntax-only", probe.name], cwd=root, env=env,
                              capture_output=True, text=True, timeout=30)
+    probe.unlink()
     return set(re.findall(r'attempt to use poisoned [‘\'"]([^’\'"]+)', checked.stderr))
 
 

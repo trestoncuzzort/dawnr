@@ -322,8 +322,12 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   files for links in the projects (see below); the newer one has no record of 5, whose generated header the benchmark does not build. The
   engine has changed since `777b9424`, and those changes are not in these figures. The 1,547 drafts in the list of refused forms above are from an
   earlier engine's scan of 105 files, not from this run.
-- **Most drafts that link another file get no verdict.** In the run of `777b9424`, 313 of the 603 drafts with a linked file ended because the compiler's
-  files filled the confined job's 64 MiB folder, and 52 more at a resource limit the record does not name.
+- **The figures for `777b9424` undercount drafts that link another file.** In that run, 313 of the 603 such drafts ended because the compiler's
+  files filled the confined job's 64 MiB folder, and 52 more at a resource limit the record does not name. The precompiled headers that filled it are
+  now removed as soon as they are read. Only libcoap-1 was run again: of its 202 drafts, 107 with a linked file, 93 ran out of room and 14 ended at
+  `resource_limit` with [`f464a269`](https://github.com/trestoncuzzort/dawnr/actions/runs/52716287729), and none did either with
+  [`ef9c3fd8`](https://github.com/trestoncuzzort/dawnr/actions/runs/52716298750); decided went from 86 to 114. The other eight projects and the totals
+  above were not measured again. The folder is still 64 MiB, and the other files the compiler writes for each linked file stay until the job ends.
 - **You cannot check the scan figures from our records.** A candidate may be a defect nobody has reported, so the public log has counts only and the
   records are encrypted. Anyone can repeat the measurement in a fork, with a key of their own.
 - A draft still refuses by name a function pointer, variable arguments, a pointer to a pointer to a pointer, a `void *` with no length, a type the file does not
