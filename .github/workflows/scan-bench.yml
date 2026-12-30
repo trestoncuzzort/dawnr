@@ -1,0 +1,145 @@
+name: scan benchmark
+
+# What it measures: one engine commit's whole-file scan (t/native_scaffold.py FILE --scan) over the plans in
+# t/scan_bench/plans, which are pinned commits of nine open-source C projects, 111 files and about 2,100 functions. The
+# settings are in t/scan_bench/scan_bench.py and are the same for every engine, so two runs of this workflow on two
+# commits can be compared function by function.
+#
+# Why the records are sealed: a candidate from a scan may be a real defect in someone else's project that nobody has
+# reported, and the logs and artifacts of a public repository can be read by anyone. So the log shows, for each file, its name,
+# exit code and seconds, and for each group of files only counts. What was found, and in which function, leaves the
+# machine encrypted to the public key t/scan_bench/records-key.pub.pem.
+#
+# To run it yourself you need a key of your own, or nobody but the holder of this one can open your records:
+#   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out records-key.pem
+#   openssl pkey -in records-key.pem -pubout -out t/scan_bench/records-key.pub.pem
+# and to open the two files of an artifact:
+#   openssl pkeyutl -decrypt -inkey records-key.pem -pkeyopt rsa_padding_mode:oaep -in key.enc -out key
+#   openssl enc -d -aes-256-ctr -pbkdf2 -pass file:key -in records.enc -out records.tar.gz
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: "engine commit, all 40 digits"
+        required: true
+      label:
+        description: "a name for the results, such as base or after"
+        required: true
+      project_root:
+        description: "pass --project-root, which engines before 2026-12-27 do not know"
+        type: boolean
+        default: true
+      plans:
+        description: "plans to run, separated by spaces; empty for all"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  ENGINE: ${{ inputs.engine }}
+  LABEL: ${{ inputs.label }}
+  PROJECT_ROOT: ${{ inputs.project_root }}
+  PLANS: ${{ inputs.plans }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.list.outputs.jobs }}
+    steps:
+      - name: check out the benchmark
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: list the jobs
+        id: list
+        run: |
+          [[ "$ENGINE" =~ ^[0-9a-f]{40}$ ]] || { echo "the engine is not a full commit id"; exit 2; }
+          [[ "$LABEL" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || { echo "the label may hold letters, digits, dots, dashes and underscores"; exit 2; }
+          read -ra plans <<< "$PLANS"
+          jobs="$(python3 t/scan_bench/scan_bench.py matrix "${plans[@]}")"
+          echo "$jobs"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+
+  scan:
+    needs: plan
+    runs-on: ubuntu-24.04
+    # The script starts no file later than 3.5 hours in and stops each after two, so it ends before this limit.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      # The account's jobs share one allowance: this leaves room for the other workflows while it runs.
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    name: ${{ matrix.plan }} (${{ matrix.part }})
+    steps:
+      - name: check out the benchmark
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: check out the engine under test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ENGINE }}
+          path: engine
+          persist-credentials: false
+
+      - name: set up python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # This step and the next are those of the `real-tool` job in native.yml, with uv for the plan that calls uvx.
+      - name: install the native sandbox
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bubblewrap gcc-multilib
+          sudo bash engine/t/apparmor-bwrap.sh
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
+          python -m pip install uv==0.14.0
+
+      - name: install the pinned CBMC
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/cbmc.deb" https://github.com/diffblue/cbmc/releases/download/cbmc-6.11.0/ubuntu-24.04-cbmc-6.11.0-Linux.deb
+          echo "b3721aa541038384d7801ea3aeabbcddc3e8845ac8f1cbff637cf8dec7481ac8  $RUNNER_TEMP/cbmc.deb" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/cbmc.deb" "$RUNNER_TEMP/cbmc"
+          echo "CBMC=$RUNNER_TEMP/cbmc/usr/bin/cbmc" >> "$GITHUB_ENV"
+
+      - name: the confined job runs here
+        working-directory: engine/t
+        run: python -c 'import native_run; reason = native_run.unavailable(); print(reason or "ready"); raise SystemExit(bool(reason))'
+
+      # From here on, nothing a scan wrote may be printed: the script sends it to files, and only sealed files are uploaded.
+      - name: scan
+        id: scan
+        env:
+          PLAN: ${{ matrix.plan }}
+          PART: ${{ matrix.part }}
+        run: |
+          options=()
+          if [ "$PROJECT_ROOT" = true ]; then options+=(--project-root); fi
+          python t/scan_bench/scan_bench.py run --engine engine/t --label "$LABEL" --plan "$PLAN" --part "$PART" \
+            --records "$RUNNER_TEMP/records" "${options[@]}"
+
+      - name: seal the records
+        id: seal
+        if: always() && steps.scan.outcome != 'skipped'
+        run: python t/scan_bench/scan_bench.py seal --records "$RUNNER_TEMP/records" --out "$RUNNER_TEMP/sealed"
+
+      - name: keep the sealed records
+        if: always() && steps.seal.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sealed-${{ matrix.plan }}-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/sealed/records.enc
+            ${{ runner.temp }}/sealed/key.enc
+          if-no-files-found: error
+          retention-days: 30

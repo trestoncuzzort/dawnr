@@ -1,0 +1,6 @@
+REPO="sysstat/sysstat"
+REF="ed2b48c9dee8054e4fab5abf3a0f88133ca26eb0"
+FILES="common.c"
+INCLUDES="."
+PREPARE="./configure"
+PARTS=1

@@ -1,0 +1,6 @@
+REPO="json-c/json-c"
+REF="114482c954c66b7d421b9cf27684f84b72964c9a"
+FILES="json_util.c json_pointer.c printbuf.c arraylist.c linkhash.c strerror_override.c json_tokener.c json_object.c json_patch.c json_visit.c random_seed.c"
+INCLUDES="build ."
+PREPARE="cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug"
+PARTS=2

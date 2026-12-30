@@ -1,0 +1,7 @@
+REPO="cronie-crond/cronie"
+REF="ebf1ddf22bf23f5bc47dc26ec8fe16bfce994a8f"
+FILES="src/cron.c"
+INCLUDES=". src"
+DEFINES="HAVE_CONFIG_H=1"
+PREPARE="./autogen.sh && ./configure --enable-syscrontab --with-inotify && make cron-paths.h"
+PARTS=1

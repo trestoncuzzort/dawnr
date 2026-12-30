@@ -1,0 +1,7 @@
+REPO="curl/curl"
+REF="ac5605eb80f22a1046c880e64fd2d0c444962323"
+FILES="src/tool_paramhlp.c src/var.c src/tool_urlglob.c src/tool_operhlp.c src/tool_cb_hdr.c src/tool_progress.c src/tool_cb_prg.c src/tool_writeout_json.c src/tool_parsecfg.c src/tool_dirhie.c src/tool_ipfs.c lib/parsedate.c lib/curlx/strparse.c lib/curl_range.c lib/escape.c lib/curl_fnmatch.c lib/noproxy.c lib/strcase.c"
+INCLUDES="include lib bld/lib src"
+DEFINES="HAVE_CONFIG_H=1 BUILDING_LIBCURL=1"
+PREPARE="cmake -S . -B bld -DCURL_ENABLE_SSL=OFF -DCURL_USE_LIBPSL=OFF -DCURL_ZLIB=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DUSE_NGHTTP2=OFF -DUSE_LIBIDN2=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_DISABLE_LDAP=ON"
+PARTS=2

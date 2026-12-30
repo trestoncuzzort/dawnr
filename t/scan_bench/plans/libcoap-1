@@ -1,0 +1,7 @@
+REPO="obgm/libcoap"
+REF="dbe1ca054910a9ef36bbddadf13aca57d0868a6e"
+FILES="src/coap_uri.c src/coap_option.c src/coap_pdu.c src/coap_str.c src/coap_encode.c src/coap_block.c src/coap_time.c src/coap_debug.c src/coap_address.c src/coap_sha1.c src/coap_asn1.c src/coap_ws.c src/coap_cache.c"
+INCLUDES="build build/include include"
+DEFINES="HAVE_CONFIG_H=1"
+PREPARE="cmake -S . -B build -DENABLE_DTLS=OFF -DENABLE_DOCS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_TESTS=OFF"
+PARTS=2

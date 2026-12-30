@@ -298,12 +298,33 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   read it. A candidate from a scan is not a bug until it has been read, and a reading can be wrong: of 15 measured, 9 read as false
   alarms, 6 of those by reading alone, and one first read as a false alarm turned out real. No maintainer has seen them. A defect behind the
   project's own `assert` is not listed.
-- **A scan has no recall figure, and its counts are from older engines.** In the measurement of 2026-11-05, 115 of 199 functions were refused for taking a
-  struct pointer before anything looked at them. Since 2026-12-27 a draft builds structs, unions and pointers to them and links callees from the
-  project's other files (`--project-root`), under stricter rules for the text. What share of real functions it drafts now, and what it finds, has not been
-  measured on this engine. The 1,547 drafts counted above are from the engine before it.
+- **A scan has no recall figure.** In the measurement of 2026-11-05, 115 of 199 functions were refused for taking a struct pointer before anything
+  looked at them. Since 2026-12-27 a draft builds structs, unions and pointers to them and links callees from the project's other files
+  (`--project-root`), under stricter rules for the text. What share it drafted and decided on 2026-12-27 is measured below; what it misses is not known.
+- **The scan figures** come from [a workflow](../.github/workflows/scan-bench.yml) started by hand, on GitHub's machines with 4 processors. It scans 111 files of
+  nine C projects at [pinned commits](../t/scan_bench/plans) with one engine commit, under the settings in [`scan_bench.py`](../t/scan_bench/scan_bench.py).
+  Measured on 2026-12-27, before and after that day's scan work:
+
+  | | `68fc20b9` ([run 52139233462](https://github.com/trestoncuzzort/dawnr/actions/runs/52139233462)) | `777b9424` ([run 52140031652](https://github.com/trestoncuzzort/dawnr/actions/runs/52140031652)) |
+  |---|---|---|
+  | files scanned, of 111 | 65 | 106 |
+  | functions in them | 866 | 2,105 |
+  | drafted | 229 (26.4%) | 1,547 (73.5%) |
+  | decided (`complete` or `counterexample`) | 110 (12.7%) | 594 (28.2%) |
+  | candidates, none read yet | 26 | 293, of which 206 carry a doubt |
+
+  On the 65 files both scanned, 110 and then 283 of 866 functions were decided, and no decided function was lost. The older engine stopped at the other 46
+  files for links in the projects (see below); the newer one has no record of 5, whose generated header the benchmark does not build. The
+  engine has changed since `777b9424`, and those changes are not in these figures. The 1,547 drafts in the list of refused forms above are from an
+  earlier engine's scan of 105 files, not from this run.
+- **Most drafts that link another file get no verdict.** In the run of `777b9424`, 313 of the 603 drafts with a linked file ended because the compiler's
+  files filled the confined job's 64 MiB folder, and 52 more at a resource limit the record does not name.
+- **You cannot check the scan figures from our records.** A candidate may be a defect nobody has reported, so the public log has counts only and the
+  records are encrypted. Anyone can repeat the measurement in a fork, with a key of their own.
 - A draft still refuses by name a function pointer, variable arguments, a pointer to a pointer to a pointer, a `void *` with no length, a type the file does not
   define, an old-style definition (`int f(a, b) int a; int b; {`) and more than 256 input values. Callees are linked to a depth of 2 and from at most 6 files.
+- A scan refuses a file whose includes reach a link that leads out of the tree or to nothing. Until 2026-12-27 any such link in the project stopped the
+  scan, and Autotools makes them, into `/usr/share/automake` for one.
 - A scan refuses a unit, by name, when one of its includes could land on a link that the confined job cannot follow to a file in a staged root: a link out of the
   tree, a link to nothing, or a relative link from one staged root into another. Links no include can reach do not matter. This is stricter than GCC in one way: a link
   is refused also when GCC would have found the header in an earlier directory.
@@ -374,6 +395,6 @@ wrong). The published numbers were not changed. Each stands as what the code of 
 - **Rewards.** `REWARD_VERSION` is 11, was 8 before that day, and a cached reward of another version is measured again. On MBPP 108, 195, 225, 316, 382, 550, 733 and
   793 right answers were failed or wrong ones passed by earlier draws.
 - **The gate without a reference** (76% and 94.4% above, and the shown and right counts in [`DISCLAIMERS.md`](DISCLAIMERS.md)): not measured again.
-- **Scans and triage.** Their numbers are from engines that did not draft structs. The gate behind `dawnr triage` also held a finding when the sampler had run out of time,
+- **Triage.** Its numbers are from engines that did not draft structs. (Scans were measured again: see "On the native gate".) The gate behind `dawnr triage` also held a finding when the sampler had run out of time,
   which it no longer does. Not measured again.
 - **What was measured again:** the 12 published C cases ran whole and none of the 44 rows compared moved, and all 55 programs that the four kept `dawnr verify` runs showed still pass.
