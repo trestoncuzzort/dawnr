@@ -594,6 +594,7 @@ def test_the_specification_shown_is_the_whole_clause_however_the_program_is_laid
     assert certificate.spec_lines("not a program") == []
 
 
+@sandbox                                                        # without one the certificate has no Python to take out
 def test_a_part_that_is_listed_and_was_taken_out_fails_the_certificate():
     """With its Python set to null a certificate still listed function.py, and every step that was left said ok."""
     c = copy.deepcopy(proved())

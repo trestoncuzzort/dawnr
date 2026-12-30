@@ -71,14 +71,25 @@ a reader reaching a particular paragraph. The headline is in
   The gate refuses more since 2026-12-27, and these shares were not measured
   again on it.
 - **The specification check is a sample, and these gaps in it are known.**
-  - A wrong answer the interpreter runs out of steps on is counted as not
-    judged, never as rejected. Three cases are still open. Where only a few
-    results are unjudged, they stay under the floor and the answer can still
-    read as proved. A contract that is false only on larger inputs, and runs
-    out of steps exactly there, earns a reward of 0.75 where the same contract,
-    judged, earns 0.50. And after a clause that ran out, a false clause that
-    needs more than about 3,000 steps is left unjudged; the costliest of 1,122
-    stored clauses takes 2,406 on its example.
+  - Each clause of a contract is true, false or not judged at an input: the
+    interpreter ran out of steps or of recursion, crashed, or the clause has no
+    value there. The contract is false if any clause is, else not judged if any
+    is not, in every order of the clauses. One drawn input where the contract
+    is not judged at the solution's own answer costs full pay and admission.
+    So a right contract that is dear on large inputs loses them: 7 of the 870
+    stored answers that had full pay, none of which Dafny finished a proof of
+    when asked again.
+  - A part inside an `if`, an `or` or a quantifier is not looked at apart. A
+    contract that runs out there, and would have been false, earns a reward of
+    0.75 where the same contract, judged, earns 0.50. A wrong answer nobody
+    could judge counts as accepted, so while such answers are few the floor of
+    60% can still be met.
+  - `dawnr verify` accepts a contract that was not judged on some larger
+    inputs, because there the proved program itself is compared with your
+    function. Inputs that comparison does not try stay untried.
+  - A contract whose clauses never end is slow to check, since each clause is
+    tried on its own: 30 seconds of processor time with one such clause, 85
+    with three, 336 with twelve.
   - A right `requires` that longer random inputs seldom meet, such as "every
     character is a digit", can be refused. The floor that refuses it is also
     what stops a `requires` that closes off size in a form the check does not
@@ -174,18 +185,19 @@ a reader reaching a particular paragraph. The headline is in
     name, 2 timed out and 6 ended in `tool_error` ("the solver could not read
     N checks"). The cause of the six was not looked for. A quantified float
     `requires` is used only when the `ensures` repeats it word for word.
-- **A name in a task can still cost a right answer.** The lowerings rename a
-  task's names that meet the ones they write themselves. A scan that renamed
-  variables in `t/tasks` found 99 names this does not reach: Rocq 37, SPARK 17,
-  F\* 14, Frama-C 12, Lean 10, Dafny 8, Verus 1. They are mostly names of
-  datatypes, of proof hypotheses and of the task's own definitions
-  (`dt_Point`, `Hreq3`, `abs_t`). A datatype or constructor whose name holds a
-  word a prover's adapter bans (`magic` in F\*, `admit` in Verus, Lean and F\*)
-  makes a right answer read `vacuous`. Neither can make a wrong answer pass.
-- An expression nested too deep is refused, but the place named is not where
-  the nesting starts: a sum of 4,000 terms on line 5 is reported at the end of
-  the text, or at line 1. A specification function may have the task's own name;
-  only an `ensures` that calls it directly is refused.
+- **A name in a task is respelled when the prover's text would read it as something else, or the task is refused by
+  name.** The lowerings' own words are read out of the texts they write
+  ([`t/vocabulary.py`](../t/vocabulary.py)), and a task's name spelled like one, or like a word made of another of its
+  names (`s_len` beside `s`), gets a `t_` in front in that prover's text. What this leaves open:
+  - The words come from the tasks in this repository and the conformance probes. A word that only another task brings
+    out is known if the lowering's source declares it. Otherwise it is found when a task that uses it is added, by
+    `t/test_vocabulary.py`.
+  - A name of a prover's library that no lowered text writes is not in the list, except for Lean, which refuses a file
+    that declares one of its names again (`Seq`). In the others the task's own declaration stands, and nothing else in
+    the text means the library's.
+  - In Frama-C a task with refs or tables is refused, not respelled, when one of its names is a word of the C text.
+- A task whose expressions and statements nest more than 120 levels is refused (`too-deep`), whatever machine it is
+  checked on. The deepest recorded answer has 109. The refusal does not say where the nesting starts.
 - Seven recorded answers under `t/runs` declare one parameter twice and are
   ill-formed since that is refused. The records and their tables are not
   changed: counted again, the well-formed and novel counts of two rounds in
@@ -232,6 +244,11 @@ proofs stand.
   a `TypeError`, so `prove` shows no Python, though the program and its proofs
   stand. Declare the parameter as a sequence (`s: seq<float>`), use `toset(s)`
   in the program, and prove it again.
+- A pair parameter that holds a sequence (`x: (int, seq)`) works only in part.
+  The function can pass `x.1` on or take its length. Appending to it
+  (`x.1 + [1]`) raises a `TypeError`, and comparing it with a sequence
+  (`x.1 == [1]`) gives the wrong answer. The comparison catches both, so no
+  Python is shown.
 - A pair comes back as a tuple. Where your tests write pairs as lists
   (`[[1, 2]]`) the comparison disagrees and no Python is shown. A field `b.v`
   is refused by name where two datatypes hold `v` at different places in
@@ -283,7 +300,7 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   project's own `assert` is not listed.
 - **A scan has no recall figure.** In the measurement of 2026-11-05, 115 of 199 functions were refused for taking a struct pointer before anything
   looked at them. Since 2026-12-27 a draft builds structs, unions and pointers to them and links callees from the project's other files
-  (`--project-root`), under stricter rules for the text. What share it drafts and decides now is measured below; what it misses is not known.
+  (`--project-root`), under stricter rules for the text. What share it drafted and decided on 2026-12-27 is measured below; what it misses is not known.
 - **The scan figures** come from [a workflow](../.github/workflows/scan-bench.yml) started by hand, on GitHub's machines with 4 processors. It scans 111 files of
   nine C projects at [pinned commits](../t/scan_bench/plans) with one engine commit, under the settings in [`scan_bench.py`](../t/scan_bench/scan_bench.py).
   Measured on 2026-12-27, before and after that day's scan work:
@@ -298,7 +315,7 @@ their counts. The guide is `t/NATIVE-CASES.md`.
 
   On the 65 files both scanned, 110 and then 283 of 866 functions were decided, and no decided function was lost. The older engine stopped at the other 46
   files for links in the projects (see below); the newer one has no record of 5, whose generated header the benchmark does not build. The
-  engine changed again after `777b9424`, and that change is not in these figures. The 1,547 drafts in the list of refused forms above are from an
+  engine has changed since `777b9424`, and those changes are not in these figures. The 1,547 drafts in the list of refused forms above are from an
   earlier engine's scan of 105 files, not from this run.
 - **Most drafts that link another file get no verdict.** In the run of `777b9424`, 313 of the 603 drafts with a linked file ended because the compiler's
   files filled the confined job's 64 MiB folder, and 52 more at a resource limit the record does not name.
@@ -308,6 +325,14 @@ their counts. The guide is `t/NATIVE-CASES.md`.
   define, an old-style definition (`int f(a, b) int a; int b; {`) and more than 256 input values. Callees are linked to a depth of 2 and from at most 6 files.
 - A scan refuses a file whose includes reach a link that leads out of the tree or to nothing. Until 2026-12-27 any such link in the project stopped the
   scan, and Autotools makes them, into `/usr/share/automake` for one.
+- A scan refuses a unit, by name, when one of its includes could land on a link that the confined job cannot follow to a file in a staged root: a link out of the
+  tree, a link to nothing, or a relative link from one staged root into another. Links no include can reach do not matter. This is stricter than GCC in one way: a link
+  is refused also when GCC would have found the header in an earlier directory.
+- A scan refuses a unit when the text made from the staged files is not, to the character, the text GCC gives in the tree. The usual cause is a header the unit only
+  asks about with `__has_include` and does not include: it is not staged, so the answer there is no. The unit is refused also when the only difference is a macro nobody
+  uses, since the check cannot tell. Two copies of one `#pragma once` header with the same file time are refused too.
+- The test that drafts cases from real project files (`test_every_case_drafted_from_real_files_loads_and_compiles`) needs the scan benchmark's clones under the home
+  directory. No workflow makes them, so on GitHub it is always skipped. What runs there is a test of its assertion, on made-up drafts.
 - A scan runs what it drafts, inside the gate's confined job. The list of refused system calls keeps drafts away from the operating system and is not the sandbox.
 
 ## On the C translator

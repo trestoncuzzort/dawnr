@@ -120,8 +120,10 @@ def test_a_false_clause_is_found_wherever_it_stands_among_clauses_that_run_out(b
     assert judged(task, 7) is False and judged(task, 2) is True
 
 
-def test_a_deep_recursion_in_every_clause_costs_less_than_twice_one(monkeypatch):
-    # it ends at Python's recursion limit after a few thousand steps, so a budget of steps alone bounds nothing here
+def test_a_deep_recursion_in_every_clause_costs_at_most_two_step_budgets(monkeypatch):
+    # It ends at Python's recursion limit after a few thousand steps. Until reward version 12 twelve such clauses had to
+    # cost less than twice one. No rule that treats the clauses alike can do that and still judge a clause of 2,406 steps,
+    # which a stored answer has: the clauses after the first got what was left, so their order decided the verdict.
     steps, tick = [0], spec_check.interp.St.tick
 
     def counting(self):
@@ -129,11 +131,11 @@ def test_a_deep_recursion_in_every_clause_costs_less_than_twice_one(monkeypatch)
         tick(self)
     monkeypatch.setattr(spec_check.interp.St, "tick", counting)
     cost = {}
-    for n in (1, 2, 12):
+    for n in (1, 2, 12, 40):
         steps[0] = 0
         assert judged(adds_one(*[f"r == x + 1 or {RUNS_OUT}"] * n), 7) is None
         cost[n] = steps[0]
-    assert cost[2] < 2 * cost[1] and cost[12] < 2 * cost[1], cost
+    assert max(cost.values()) <= spec_check.CONTRACT_BUDGETS * spec_check.interp.MAX_STEPS, cost
 
 
 def test_a_clause_without_a_value_does_not_hide_a_false_one_from_another_inputs_answer():

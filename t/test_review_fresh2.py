@@ -6,6 +6,7 @@ import random
 import pytest
 
 import interp
+import py_sandbox
 import rl_reward
 import spec_check
 import spec_experiment
@@ -13,6 +14,8 @@ import surface
 import tlib
 import to_python
 from verifiers import spark
+
+needs_sandbox = pytest.mark.skipif(not py_sandbox.available(), reason="no sandbox for translated Python here")
 
 
 def fails(reason):
@@ -132,6 +135,7 @@ def test_two_datatypes_may_share_a_constructor_name_in_a_task_with_a_float():
     assert space[name]([4, 5], 0.5) == 6
 
 
+@needs_sandbox
 def test_the_check_does_not_agree_with_the_wrong_rounding_where_requires_excludes_the_tenths(monkeypatch):
     task = surface.parse("t 1\ntask q(x: float32) returns (r: float32)\n  requires float32(2) <= x and x <= float32(3)\n"
                          "  ensures true\n{\n  r := x * x;\n}\n")

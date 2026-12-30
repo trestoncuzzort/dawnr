@@ -9,10 +9,13 @@ import pytest
 import certificate
 import interp
 import prove
+import py_sandbox
 import rl_reward
 import spec_check
 import surface
 import to_python
+
+needs_sandbox = pytest.mark.skipif(not py_sandbox.available(), reason="no sandbox for translated Python here")
 
 
 def fails(reason):
@@ -45,7 +48,6 @@ def tier(source, seed=1):
 WRONG_PAST_TEN = inc(f"(x <= 10 or {RUNS_OUT}) and {SAYS_TEN}", body=TEN)
 
 
-@fails("larger inputs nobody could judge are not held against a contract while they are under half")
 def test_a_program_wrong_on_every_larger_input_is_not_paid_in_full_because_its_contract_runs_out_there():
     # the same contract without the recursion is false at the solution's answer for 11, and gets `tests`
     if tier(inc(SAYS_TEN, body=TEN)) != "tests":
@@ -57,7 +59,6 @@ def orders(first, last, body="r := x + 1;"):
     return [surface.parse(inc(*ensures, body=body)) for ensures in ((first, last), (last, first))]
 
 
-@fails("a false clause of more than 3,000 steps is not judged after one that ended at the recursion limit")
 def test_the_order_of_the_clauses_does_not_decide_whether_a_disagreement_is_found():
     dear_last, dear_first = (spec_check.larger_inputs(t, INC, 1, 10)["status"] for t in
                              orders(f"x <= 10 or {RUNS_OUT}", f"{DEAR} and {SAYS_TEN}", TEN))
@@ -66,7 +67,6 @@ def test_the_order_of_the_clauses_does_not_decide_whether_a_disagreement_is_foun
     assert dear_last == "disagrees"
 
 
-@fails("the clauses after one that ran out share half of the steps it took, 3,000 here, and had a budget each before")
 def test_the_order_of_the_clauses_does_not_leave_a_lazy_program_unjudged():
     # `exploit_unjudged` refuses the contract at the gate and, since reward version 11, costs it the reward of its proof
     dear_last, dear_first = (spec_check.exploit(t, INC) for t in orders(f"r == x + 1 or {RUNS_OUT}", f"{DEAR} and r == x + 1"))
@@ -89,7 +89,6 @@ def holds_before_110(task, env, funs):
     return None if unjudged else True
 
 
-@fails("the replay compares the recorded share with one that the new step rule can no longer measure")
 def test_a_certificate_made_before_the_step_rule_changed_does_not_fail(monkeypatch):
     def proved(tasks, jobs=2, **_kw):
         return {t["name"]: {k: "verified / refuted" for k in spec_check.KERNELS} for t in tasks}
@@ -129,6 +128,7 @@ def float_task(params, requires, body, ensures="true", spec=""):
                          + f"  ensures {ensures}\n{spec}{{\n  r := {body};\n}}\n")
 
 
+@needs_sandbox
 def test_the_rounding_of_requires_does_not_stand_for_the_bodys():
     # x == 2 alone is abstained on: 2 * 2 is exact at both sizes. The added clause is true at 2 and says nothing of the body
     alone, more = (float_task("x: float32", r, "x * x") for r in
@@ -138,12 +138,14 @@ def test_the_rounding_of_requires_does_not_stand_for_the_bodys():
     assert not to_python.check(more, *one_wide(more, 0))["agrees"]
 
 
+@needs_sandbox
 def test_a_function_only_ensures_calls_does_not_withhold_the_hand_back():
     task = float_task("x: float32", "", "h(x)", "g(r) == g(x)",
                       "spec fun h(a: float32): float32 = a\nspec fun g(a: float32): float32 = a * a\n")
     assert to_python.check(task, *to_python.translate(task))["agrees"]
 
 
+@needs_sandbox
 @pytest.mark.parametrize("params, requires, body, which, at", [
     ("x: float32", "abs(x) <= float32(0.5)", "x * x - x", 0, (-0.3656357526779175,)),
     ("x: float32, y: float32", "float32(2) <= x and x <= float32(3)", "(if y > float32(0) then x * x else y * y)", 1,
@@ -156,6 +158,7 @@ def test_the_check_does_not_agree_where_one_operation_of_several_is_rounded_wron
     assert not to_python.check(task, wrong, name)["agrees"]
 
 
+@needs_sandbox
 def test_a_pair_of_a_sequence_and_a_pair_is_handed_back_as_before():
     # 5615d35c: translated until then, and `check` agreed on 24 inputs
     task = surface.parse("t 1\ntask q(x: ((int, int), seq)) returns (r: (seq, (int, int)))\n  ensures true\n"

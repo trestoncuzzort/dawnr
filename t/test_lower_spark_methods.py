@@ -191,9 +191,12 @@ def test_abstain_pair_typed_method() -> None:
     _raises(t, "uses a pair type")
 
 
-def test_abstain_method_name_the_package_generates() -> None:
+def test_a_method_name_the_package_generates_is_respelled() -> None:
+    # refused by name until 2026-12-27; names.clashes knows the package's `W_1` now, so the method gets a name of its own
     t = json.loads(json.dumps(_load("methods/max3.t")).replace('"max2"', '"w_1"'))
-    _raises(t, "spells a name this package generates")
+    src = _real(t)
+    assert src.rstrip().endswith("-- t renames: w_1 -> t_t_w_1")
+    assert "function T_t_w_1 (X : Big_Integer; Y : Big_Integer)" in src and "function W_1" not in src
     # a method named like the task's own F is renamed by names.sanitize
     # (RESERVED holds "F"), never captured
     t = json.loads(json.dumps(_load("methods/max3.t")).replace('"max2"', '"f"'))

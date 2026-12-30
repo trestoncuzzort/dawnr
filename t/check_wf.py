@@ -126,8 +126,9 @@ RULES: dict[str, str] = {
                   "(Lemmas)",
     "lemma-order": "a lemma body calls only EARLIER lemmas, or itself with "
                    "a decreases; its contract calls no lemma or method (Lemmas)",
-    "name-twice": "two parameters of a task or a spec function, or two spec functions, never share a name (Gate 1 scope rule)",
-    "too-deep": "an expression nests no deeper than the checker can follow (What the notation refuses)",
+    "name-twice": "two parameters of a task or a spec function, or two spec functions, never share a name, and no spec function "
+                  "has the task's own (Gate 1 scope rule)",
+    "too-deep": "a task nests no deeper than 120 levels (What the notation refuses)",
     "local-shadow": "a local must not shadow a name already in scope (Gate 1 scope rule)",
     "local-v0": "locals are a v1 construct (Gate 2)",
     "datatype-name": "a datatype name matches [A-Za-z][A-Za-z0-9_]* (Datatypes)",
@@ -1358,8 +1359,12 @@ def check_wf(task: dict, positions: dict | None = None,
     The elaborator checks again without it after expansion. A contract with
     an empty task body can defer that body's assignment and recursion checks
     until implementation. Method and spec-function bodies are checked in full.
-    An expression nested deeper than Python's stack lets this recursive check follow is one error, `too-deep`: a sum of
-    300 terms is, since each `+` nests the ones before it."""
+    A task nested deeper than `DEPTH` levels is one error, `too-deep`: a sum of 300 terms is, since each `+` nests the
+    ones before it."""
+    if nesting(task) > DEPTH:
+        errs = _Errs(positions, file)
+        _e(errs, task, f"an expression or a statement is nested too deeply, over {DEPTH} levels", "too-deep")
+        return errs
     try:
         return _check_wf(task, positions, file, expression_funs=expression_funs, task_body_pending=task_body_pending)
     except RecursionError:
@@ -1367,6 +1372,27 @@ def check_wf(task: dict, positions: dict | None = None,
     errs = _Errs(positions, file)
     _e(errs, task, "an expression is nested too deeply to check", "too-deep")
     return errs
+
+
+# The most a task may nest, in nodes of its tree from the task down: a sum of n terms is n + 1 deep, a chain of n
+# `else if` twice as much. One number, and not the point where a Python stack runs out: that point moves with the Python
+# version and with the caller, and the lowerings reach it before this check does. Measured on 2026-12-27: the deepest of
+# the 1,183 committed .t files that parse has 18 levels and the deepest recorded answer under t/runs 109; every lowering
+# still follows 162 on Python 3.11, the check itself ends between 182 and 243 there.
+DEPTH = 120
+
+
+def nesting(node) -> int:
+    """How many nodes stand one inside the other, at the deepest place. It does not recurse."""
+    deepest, left = 0, [(node, 0)]
+    while left:
+        x, depth = left.pop()
+        if isinstance(x, dict):
+            deepest = max(deepest, depth + 1)
+            left += [(v, depth + 1) for v in x.values()]
+        elif isinstance(x, list):
+            left += [(v, depth) for v in x]
+    return deepest
 
 
 def _check_wf(task: dict, positions: dict | None, file: str, *, expression_funs: dict | None,
@@ -1467,6 +1493,9 @@ def _check_wf(task: dict, positions: dict | None, file: str, *, expression_funs:
         _e(errs, task, f"two parameters are named {n}", "name-twice")
     for n in _twice([f["name"] for f in task.get("spec_funs", [])]):
         _e(errs, task, f"two spec functions are named {n}", "name-twice")
+    if task["name"] in {f["name"] for f in task.get("spec_funs", [])}:
+        # in `ensures`, a call of the name is one of the task or one of the spec function: nothing says which
+        _e(errs, task, f"a spec function has the task's own name, {task['name']}", "name-twice")
     for f in task.get("spec_funs", []):
         for n in _twice([p["name"] for p in f["params"]]):
             _e(errs, f, f"two parameters of {f['name']} are named {n}", "name-twice")

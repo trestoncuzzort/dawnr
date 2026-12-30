@@ -567,6 +567,8 @@ def measure(task, entry, code, recorded=None, subject=None):
         result["specification calls"] = evidence.calls
     elif evidence.difference or len(evidence.calls) != len(recorded):
         result.update(passes=False, why=evidence.difference or "the specification call count differs")
+        if evidence.difference:
+            result["reply differs"] = True                      # a finding, whatever else could not be judged
     return result
 
 
