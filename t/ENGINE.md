@@ -5,7 +5,7 @@ split out of this one on 2026-10-06 with its history. That covers the parser and
 the kernel adapters, the twin harness, the matrix runner, the tasks and the twins. This directory carries a copy of
 that engine beside dawnr's own pipeline scripts, which still live here.
 
-Pinned commit: `459015404b6f203d577553bf4608bdc282d49edd` (t-language, 2026-12-19)
+Pinned commit: `d32d3f13ba76321dab5adad409f2211d01350b27` (t-language, 2026-12-30)
 
 Every file the engine tracks under `t/` is that commit's, except the ones `OWNED` names in
 [`sync_engine.sh`](sync_engine.sh). Between 2026-10-10 and this pin, files were imported a few at a time (the Frama-C
