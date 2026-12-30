@@ -164,3 +164,33 @@ def test_the_key_of_a_writer_is_not_sent_on_by_a_redirect(monkeypatch):
     handler = spec_experiment.urllib.request.HTTPRedirectHandler()
     moved = handler.redirect_request(sent[0], None, 302, "Found", {}, "https://elsewhere.example/")
     assert sent[0].get_header("Authorization") == "Bearer canary" and moved.get_header("Authorization") is None
+
+
+OP_PROGRAM = ("t 1\ntask op(x: int) returns (r: int)\n  ensures r == x + 1\nspec fun {fun}\n"
+              "{{\n  if x * x == 60481729 {{\n    r := x;\n  }} else {{\n    r := x + 1;\n  }}\n}}\n")
+OPERATORS = ("op_Equals(a: int, b: int): bool = false", "op_Plus(a: int, b: int): int = a",
+             "op_Equals_Equals(a: int, b: int): bool = true")
+
+
+@pytest.mark.parametrize("fun", OPERATORS)
+def test_a_spec_function_does_not_take_an_fstar_operator_over(fun):
+    """F* reads `=` as `op_Equals`: the spec function of that name made a wrong program verify."""
+    name = fun.split("(")[0]
+    text = lowered("fstar", OP_PROGRAM.format(fun=fun))
+    assert not re.search(rf"(?m)^let (?:rec )?{name}\b", text) and f"t_{name}" in text, text
+
+
+def test_a_task_and_a_parameter_named_like_an_fstar_operator_are_renamed():
+    text = lowered("fstar", "t 1\ntask op_Plus(op_Equals: int) returns (r: int)\n  ensures r == op_Equals\n"
+                            "{\n  r := op_Equals;\n}\n")
+    assert not re.search(r"(?<![\w.])op_(?:Plus|Equals)\b(?! ->)", text), text
+
+
+@pytest.mark.parametrize("fun", OPERATORS)
+def test_fstar_does_not_prove_the_wrong_program(fun, tmp_path):
+    from verifiers import fstar
+    if not fstar.FSTAR:
+        pytest.skip("F* is not installed")
+    file = tmp_path / "Op.fst"
+    file.write_text(lowered("fstar", OP_PROGRAM.format(fun=fun)), encoding="utf-8")
+    assert not fstar.verify(file).ok
