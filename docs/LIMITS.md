@@ -194,8 +194,13 @@ a reader reaching a particular paragraph. The headline is in
     `t/test_vocabulary.py`.
   - A name of a prover's library that no lowered text writes is not in the list, except for Lean, which refuses a file
     that declares one of its names again (`Seq`). In the others the task's own declaration stands, and nothing else in
-    the text means the library's.
+    the text means the library's, save where the prover reads a symbol as a name. F* does: `=` is `op_Equals`. There
+    every name that starts with `op_` is respelled; until 2026-12-30 it was not, and a specification function
+    `op_Equals` made F* prove a wrong program. No other prover was searched for names it resolves in this way.
   - In Frama-C a task with refs or tables is refused, not respelled, when one of its names is a word of the C text.
+- **A certificate's share of rejected wrong results can go unchecked while the verdict stays `reproduced`.** Where the
+  replaying machine's interpreter judges none of the wrong results, a claim that all of them were rejected is not found
+  false: that step reads `not checked here`, which does not by itself change the verdict. The proof is still replayed.
 - A task whose expressions and statements nest more than 120 levels is refused (`too-deep`), whatever machine it is
   checked on. The deepest recorded answer has 109. The refusal does not say where the nesting starts.
 - Seven recorded answers under `t/runs` declare one parameter twice and are

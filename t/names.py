@@ -544,7 +544,11 @@ def clashes(task: dict, kernel: str, body: list | None = None) -> set:
     gives and no lowering makes without looking (Dafny's `t_v<k>` is chosen against the task's names); and `t_` before a
     reserved word of the kernel, which `sanitize` itself makes of that word, unless the lowering writes that name: `sort`
     is reserved for Lean, whose text defines `t_sort`. The task's own name counts only where the text declares it as it
-    is (Verus, F*) or capitalized (Dafny)."""
+    is (Verus, F*) or capitalized (Dafny).
+
+    F* reads `=` as `op_Equals`, `+` as `op_Plus` and so on, and a declaration of such a name takes the operator over in
+    the text after it: with a spec function `op_Equals` a false contract was proved. The text writes only the operator,
+    so vocabulary.json cannot hold these names; every name that starts with `op_` counts for F*, whatever its kind."""
     words = {w.lower() for w in KEYWORDS[kernel]}
     kinds = _kinds(task, [task.get("body") or [], body or []])
     out: set = set()
@@ -557,11 +561,13 @@ def clashes(task: dict, kernel: str, body: list | None = None) -> set:
     def own(n: str) -> bool:
         name = n.lower() if kernel == "spark" else n
         prefixed = name.startswith("t_") and not re.fullmatch(r"t_v\d*", n) and name[2:].lower() not in words
-        return prefixed or _is_own(n, kernel) or bool(kernel in _NUMBERED and _NUMBERED[kernel].fullmatch(n))
+        operator = kernel == "fstar" and n.startswith("op_")
+        return prefixed or operator or _is_own(n, kernel) or bool(kernel in _NUMBERED and _NUMBERED[kernel].fullmatch(n))
     out |= {n for n in _declared_names(task, task.get("body") or [], False) | _declared_in(body or []) if own(n)}
     out |= {(k, n) for k in "tc" if "{%s}" % k in {f[0] for f in _words(kernel)[2]} for n in kinds[k] if own(n)}
     if kernel in ("verus", "fstar") and _is_own(task["name"], kernel) \
-            or kernel == "dafny" and _is_own(task["name"].capitalize(), kernel):
+            or kernel == "dafny" and _is_own(task["name"].capitalize(), kernel) \
+            or kernel == "fstar" and task["name"].startswith("op_"):
         out.add(task["name"])
     return out
 
