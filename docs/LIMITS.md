@@ -203,10 +203,10 @@ a reader reaching a particular paragraph. The headline is in
   changed: counted again, the well-formed and novel counts of two rounds in
   [`t/runs/2026-09-17/README.md`](../t/runs/2026-09-17/README.md) would be one
   and three lower.
-- **Two of the engine's own checks do not pass on the PC they were last run on
-  (2026-12-27).** The cases `t_conj` and `t_rech` of `t/test_lower_rocq.py` run
-  past their 120 s limit on a loaded machine. They did the same before that
-  day's changes.
+- The cases `t_conj` and `t_rech` of `t/test_lower_rocq.py` were run again on
+  2026-12-30 on a quiet 16-thread PC and both passed, `t_conj` in 80 s and
+  `t_rech` in 67 s, with the longest single Rocq call at 78 s and 45 s against
+  the test's limit of 120 s a call.
 
 ## On the Python handed back
 
